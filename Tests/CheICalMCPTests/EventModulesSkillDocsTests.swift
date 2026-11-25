@@ -3,7 +3,8 @@ import XCTest
 /// #593: the `event-modules` skill is plugin text, so no Swift path runs it. These pins keep what its
 /// frontmatter and body promise (trigger terms, pointers to the module contracts, the routing-config
 /// check, read-only tool authorization) and the plugin documents that name it. The capability is
-/// `event-modules-skill` in `openspec/changes/add-event-modules-skill/specs/event-modules-skill/spec.md`.
+/// `event-modules-skill` in `openspec/specs/event-modules-skill/spec.md` (the archived copy is under
+/// `openspec/changes/archive/2026-11-25-add-event-modules-skill/`).
 final class EventModulesSkillDocsTests: XCTestCase {
     private func repoRoot() throws -> URL {
         var dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
@@ -99,6 +100,30 @@ final class EventModulesSkillDocsTests: XCTestCase {
                       "the skill runs the config finder")
         XCTAssertTrue(body.contains("exits 1"), "the body says what the finder's exit 1 means")
         XCTAssertTrue(body.contains("calendar_routing"), "the body offers a calendar_routing config")
+    }
+
+    // spec-example: event-modules-skill / the body runs the finder and states what exit 1 means
+    // Review round 1 of #593: the finder only locates a file, so exit 0 does not prove a calendar_routing block,
+    // and the finder has more outcomes than 0 and 1 (2, 3, and a skipped-config warning on stderr).
+    func testTheBodyCoversTheOutcomesBeyondExitZeroAndOne() throws {
+        let body = try parts().body
+        XCTAssertTrue(body.contains("has no `calendar_routing` block"),
+                      "exit 0 is not enough: a config without the block routes nothing, so the body treats it like exit 1")
+        XCTAssertTrue(body.contains("never merged"),
+                      "the nearest config hides the user-level one, and the body says so")
+        XCTAssertTrue(body.contains("any other exit status"),
+                      "exit 2, exit 3 and an unreadable config are reported and asked about, not guessed through")
+        XCTAssertTrue(body.contains("do not offer a new config"),
+                      "when a config was skipped for its permissions the body reports it and does not offer a second file")
+    }
+
+    // spec-example: event-modules-skill / the body links the index and both module contracts
+    // Review round 1 of #593: the body's summary of the triggers must not be looser than the index.
+    func testTheTriggerSummaryKeepsTheIndexLimits() throws {
+        let body = try parts().body
+        XCTAssertTrue(body.contains("at most seven"), "the conference trigger keeps the seven-day cap of the index")
+        XCTAssertTrue(body.contains("reservation number"), "the lodging trigger keeps the reservation-number reach of the index")
+        XCTAssertTrue(body.contains("already produced a stay"), "the lodging trigger keeps the thread reach of the index")
     }
 
     // spec-example: event-modules-skill / no write tool is pre-approved

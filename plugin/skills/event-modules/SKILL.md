@@ -17,17 +17,18 @@ The plugin turns two kinds of input into a set of calendar events by contract. T
 
 ## 1. Which input comes here
 
-- A **conference program**: one named occasion on consecutive days with at least two separately scheduled timed items set by its organizer. The conference module applies.
-- A **booking confirmation, change notice or cancellation notice for a stay** at one property, or a stay the user states at a place. The lodging module applies.
+- A **conference program**: one named occasion on consecutive days (at most seven) with at least two separately scheduled timed items set by its organizer. The conference module applies.
+- A **booking confirmation, change notice or cancellation notice for a stay** at one property, a stay the user states at a place, or any message that carries the reservation number of a stay already on the calendar or sits in a thread that already produced a stay. The lodging module applies.
 - Anything else stays with the ordinary entry point: a single meeting with one start time, the agenda points inside one meeting, a recurring meeting, a seminar series, independent talks on separate dates, a hotel named only as a suggestion. The index decides the edge cases; a borderline one is asked about once by the module itself, not here.
 
 ## 2. Check for a routing config first
 
 Run `bash "${CLAUDE_PLUGIN_ROOT}"/bin/find-ical-config.sh` from the working directory, exactly this command (it is the only shell command this skill's tool list allows).
 
-- When it prints a path and exits 0, a config applies and the module resolves the calendar through it. Say nothing more about it.
-- When it exits 1, no config applies. Before any event is created, tell the user that the events of the module are not routed to a calendar by rule (a conference's sessions to one calendar, a stay to a travel calendar), that the entry point will then ask or use its own default, and offer to write a `calendar_routing` config; the shape is in `rules/calendar-routing.md`. Never fall back to a default calendar without saying so. If the user declines, go on and name the calendar that was used in the report.
-- A config the finder skips for unsafe ownership or permissions prints a warning on stderr: report it.
+- When it prints a path and exits 0, that file is the only config that applies: the nearest one wins and configs are never merged, so it also hides a user-level config. The finder only locates the file and never reads it, so read it before saying anything. If it has a `calendar_routing` block, the module resolves the calendar through it and nothing more needs saying. If the file has no `calendar_routing` block, or the block cannot be parsed, nothing is routed: name the file and handle it as the next bullet does.
+- When it exits 1, no config file applies. Before any event is created, tell the user that the events of the module are not routed to a calendar by rule (a conference's sessions to one calendar, a stay to a travel calendar), that the entry point will then ask or use its own default, and offer to write a `calendar_routing` config; the shape is in `rules/calendar-routing.md`. Never fall back to a default calendar without saying so. If the user declines, go on and name the calendar that was used in the report.
+- A config the finder skips for unsafe ownership or permissions prints a warning on stderr: report the file and the reason. When the finder then exits 1 because that was the only config, do not offer a new config at that path (the file exists and its ownership or permissions need fixing), and say so.
+- On any other exit status (2: the start directory is not a directory; 3: an untrusted directory), or when a config cannot be read, report it and ask how to proceed before anything is handed to an entry point. Do not guess a calendar.
 
 ## 3. Build through the entry points
 
