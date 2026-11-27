@@ -10,50 +10,54 @@ import EventKit
 /// from another one is counted twice, which only makes the check refuse more often.
 final class CountingEventStore: EKEventStore, @unchecked Sendable {
     /// Read and moved on the manager's actor (the only place this store is written through).
-    private(set) var commitCount = 0
+    private var commits = CommitCount()
+    var commitCount: Int { commits.value }
 
     override func save(_ event: EKEvent, span: EKSpan) throws {
-        defer { commitCount &+= 1 }
-        try super.save(event, span: span)
+        try commits.counting { try super.save(event, span: span) }
     }
 
     override func save(_ event: EKEvent, span: EKSpan, commit: Bool) throws {
-        defer { commitCount &+= 1 }
-        try super.save(event, span: span, commit: commit)
+        try commits.counting { try super.save(event, span: span, commit: commit) }
     }
 
     override func remove(_ event: EKEvent, span: EKSpan) throws {
-        defer { commitCount &+= 1 }
-        try super.remove(event, span: span)
+        try commits.counting { try super.remove(event, span: span) }
     }
 
     override func remove(_ event: EKEvent, span: EKSpan, commit: Bool) throws {
-        defer { commitCount &+= 1 }
-        try super.remove(event, span: span, commit: commit)
+        try commits.counting { try super.remove(event, span: span, commit: commit) }
     }
 
     override func save(_ reminder: EKReminder, commit: Bool) throws {
-        defer { commitCount &+= 1 }
-        try super.save(reminder, commit: commit)
+        try commits.counting { try super.save(reminder, commit: commit) }
     }
 
     override func remove(_ reminder: EKReminder, commit: Bool) throws {
-        defer { commitCount &+= 1 }
-        try super.remove(reminder, commit: commit)
+        try commits.counting { try super.remove(reminder, commit: commit) }
     }
 
     override func saveCalendar(_ calendar: EKCalendar, commit: Bool) throws {
-        defer { commitCount &+= 1 }
-        try super.saveCalendar(calendar, commit: commit)
+        try commits.counting { try super.saveCalendar(calendar, commit: commit) }
     }
 
     override func removeCalendar(_ calendar: EKCalendar, commit: Bool) throws {
-        defer { commitCount &+= 1 }
-        try super.removeCalendar(calendar, commit: commit)
+        try commits.counting { try super.removeCalendar(calendar, commit: commit) }
     }
 
     override func commit() throws {
-        defer { commitCount &+= 1 }
-        try super.commit()
+        try commits.counting { try super.commit() }
+    }
+}
+
+/// #328: the count of writes a store attempted. `counting` moves it in the same synchronous step as
+/// the write, on return and on throw (`defer`), so a write that throws after the store took it counts
+/// too. #600 (PR #603 Codex seat M3): a value of its own, so its test needs no store.
+struct CommitCount {
+    private(set) var value = 0
+
+    mutating func counting<T>(_ write: () throws -> T) rethrows -> T {
+        defer { value &+= 1 }
+        return try write()
     }
 }

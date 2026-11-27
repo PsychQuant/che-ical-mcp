@@ -12,7 +12,7 @@ import Foundation
 /// its name and throws `Reached`: a handler that gets this far proves the dispatch reached it, and
 /// nothing is read or written.
 ///
-/// When the server gains a source protocol, add a conformance here and pass it in `server()`; a
+/// When the server gains a source protocol, add a conformance here and fill it in `TestServer.make`; a
 /// source left at its default reaches `EventKitManager.shared` again. A default written
 /// `label: any Protocol = EventKitManager.shared` and not passed here fails
 /// `DispatchRoundTripTests.testTheProbeServerReplacesEveryInitParameterDefaultedToEventKitManagerShared`;
@@ -29,16 +29,6 @@ actor DispatchProbe: EventKitManaging, ReminderReadSource, EventCopySource, Even
     private func reach(_ method: String) throws -> Never {
         calls.append(method)
         throw Reached(method: method)
-    }
-
-    /// A server whose every source is `probe`, with an undo history of its own.
-    static func server(_ probe: DispatchProbe) async throws -> CheICalMCPServer {
-        try await CheICalMCPServer(
-            reminderCleanupSource: probe, reminderReadSource: probe, eventCopySource: probe, eventWriteSource: probe,
-            eventDeletionSource: probe, calendarDeletionSource: probe, calendarWriteSource: probe,
-            eventBatchDeletionSource: probe, duplicateSearchSource: probe, eventRangeReadSource: probe,
-            calendarListSource: probe, reminderWriteSource: probe, undoManager: CalendarUndoManager(),
-            reminderCompletionSource: probe, undoExecutionSource: probe)
     }
 
     // EventKitManaging

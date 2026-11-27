@@ -1,4 +1,5 @@
 import EventKit
+import CheICalMCPObjCTestSupport
 @testable import CheICalMCP
 
 /// The one `EKEventStore` the test target builds for in-memory items (#283). Tests that only need an
@@ -15,18 +16,9 @@ import EventKit
 ///
 /// #600 (PR #603 verify r2): it is a `GuardedTestStore`, whose every member that reads, writes,
 /// commits or refreshes the store stops the test process (`LiveStoreGuard`) before calling
-/// EventKit; building an item against it stays allowed. `counting` is the server's
-/// `CountingEventStore` for the one test of its commit count, which must opt in to reach EventKit.
+/// EventKit; building an item against it stays allowed.
 enum SharedTestStore {
     static let store = GuardedTestStore()
-
-    /// #328: the commit-count test's store, made on first use. Using it stops the test process
-    /// unless the test runs inside `LiveStoreGuard.allowingLiveStore`.
-    static var counting: CountingEventStore {
-        LiveStoreGuard.check("SharedTestStore.counting")
-        return countingStore
-    }
-    private static let countingStore = CountingEventStore()
 }
 
 /// #600: an `EKEventStore` that stops the test process before any member that reads, writes,
@@ -112,5 +104,85 @@ final class GuardedTestStore: EKEventStore, @unchecked Sendable {
     }
     override func requestAccess(to entityType: EKEntityType, completion: @escaping EKEventStoreRequestAccessCompletionHandler) {
         LiveStoreGuard.check("GuardedTestStore.requestAccess(to:)"); super.requestAccess(to: entityType, completion: completion)
+    }
+}
+
+/// #600 (PR #603 Codex seat M1): `CheICalRaisingEventStore` (#288) as the tests build it. The
+/// Objective-C parent overrides the two lookups an event lookup makes (`eventWithIdentifier:`,
+/// `calendarItemWithIdentifier:`), so they never reach EventKit; this subclass guards every other
+/// member `GuardedTestStore` guards, so a test or a future change that asks it for anything else
+/// stops the test process instead of reading the live store.
+final class GuardedRaisingEventStore: CheICalRaisingEventStore, @unchecked Sendable {
+    override var sources: [EKSource] { LiveStoreGuard.check("GuardedRaisingEventStore.sources"); return super.sources }
+    override func source(withIdentifier identifier: String) -> EKSource? {
+        LiveStoreGuard.check("GuardedRaisingEventStore.source(withIdentifier:)"); return super.source(withIdentifier: identifier)
+    }
+    override func calendars(for entityType: EKEntityType) -> [EKCalendar] {
+        LiveStoreGuard.check("GuardedRaisingEventStore.calendars(for:)"); return super.calendars(for: entityType)
+    }
+    override func calendar(withIdentifier identifier: String) -> EKCalendar? {
+        LiveStoreGuard.check("GuardedRaisingEventStore.calendar(withIdentifier:)"); return super.calendar(withIdentifier: identifier)
+    }
+    override var defaultCalendarForNewEvents: EKCalendar? {
+        LiveStoreGuard.check("GuardedRaisingEventStore.defaultCalendarForNewEvents"); return super.defaultCalendarForNewEvents
+    }
+    override func defaultCalendarForNewReminders() -> EKCalendar? {
+        LiveStoreGuard.check("GuardedRaisingEventStore.defaultCalendarForNewReminders"); return super.defaultCalendarForNewReminders()
+    }
+    override func saveCalendar(_ calendar: EKCalendar, commit: Bool) throws {
+        LiveStoreGuard.check("GuardedRaisingEventStore.saveCalendar"); try super.saveCalendar(calendar, commit: commit)
+    }
+    override func removeCalendar(_ calendar: EKCalendar, commit: Bool) throws {
+        LiveStoreGuard.check("GuardedRaisingEventStore.removeCalendar"); try super.removeCalendar(calendar, commit: commit)
+    }
+    override func calendarItems(withExternalIdentifier externalIdentifier: String) -> [EKCalendarItem] {
+        LiveStoreGuard.check("GuardedRaisingEventStore.calendarItems(withExternalIdentifier:)")
+        return super.calendarItems(withExternalIdentifier: externalIdentifier)
+    }
+    override func save(_ event: EKEvent, span: EKSpan) throws {
+        LiveStoreGuard.check("GuardedRaisingEventStore.save(event)"); try super.save(event, span: span)
+    }
+    override func save(_ event: EKEvent, span: EKSpan, commit: Bool) throws {
+        LiveStoreGuard.check("GuardedRaisingEventStore.save(event, commit)"); try super.save(event, span: span, commit: commit)
+    }
+    override func remove(_ event: EKEvent, span: EKSpan) throws {
+        LiveStoreGuard.check("GuardedRaisingEventStore.remove(event)"); try super.remove(event, span: span)
+    }
+    override func remove(_ event: EKEvent, span: EKSpan, commit: Bool) throws {
+        LiveStoreGuard.check("GuardedRaisingEventStore.remove(event, commit)"); try super.remove(event, span: span, commit: commit)
+    }
+    override func events(matching predicate: NSPredicate) -> [EKEvent] {
+        LiveStoreGuard.check("GuardedRaisingEventStore.events(matching:)"); return super.events(matching: predicate)
+    }
+    override func enumerateEvents(matching predicate: NSPredicate, using block: @escaping EKEventSearchCallback) {
+        LiveStoreGuard.check("GuardedRaisingEventStore.enumerateEvents(matching:using:)"); super.enumerateEvents(matching: predicate, using: block)
+    }
+    override func save(_ reminder: EKReminder, commit: Bool) throws {
+        LiveStoreGuard.check("GuardedRaisingEventStore.save(reminder)"); try super.save(reminder, commit: commit)
+    }
+    override func remove(_ reminder: EKReminder, commit: Bool) throws {
+        LiveStoreGuard.check("GuardedRaisingEventStore.remove(reminder)"); try super.remove(reminder, commit: commit)
+    }
+    override func fetchReminders(matching predicate: NSPredicate, completion: @escaping ([EKReminder]?) -> Void) -> Any {
+        LiveStoreGuard.check("GuardedRaisingEventStore.fetchReminders(matching:)"); return super.fetchReminders(matching: predicate, completion: completion)
+    }
+    override func commit() throws { LiveStoreGuard.check("GuardedRaisingEventStore.commit"); try super.commit() }
+    override func reset() { LiveStoreGuard.check("GuardedRaisingEventStore.reset"); super.reset() }
+    override func refreshSourcesIfNecessary() {
+        LiveStoreGuard.check("GuardedRaisingEventStore.refreshSourcesIfNecessary"); super.refreshSourcesIfNecessary()
+    }
+    // PR #603 verify r3: the delegate sources and the access requests too.
+    override var delegateSources: [EKSource] { LiveStoreGuard.check("GuardedRaisingEventStore.delegateSources"); return super.delegateSources }
+    override func requestFullAccessToEvents(completion: @escaping EKEventStoreRequestAccessCompletionHandler) {
+        LiveStoreGuard.check("GuardedRaisingEventStore.requestFullAccessToEvents"); super.requestFullAccessToEvents(completion: completion)
+    }
+    override func requestWriteOnlyAccessToEvents(completion: @escaping EKEventStoreRequestAccessCompletionHandler) {
+        LiveStoreGuard.check("GuardedRaisingEventStore.requestWriteOnlyAccessToEvents"); super.requestWriteOnlyAccessToEvents(completion: completion)
+    }
+    override func requestFullAccessToReminders(completion: @escaping EKEventStoreRequestAccessCompletionHandler) {
+        LiveStoreGuard.check("GuardedRaisingEventStore.requestFullAccessToReminders"); super.requestFullAccessToReminders(completion: completion)
+    }
+    override func requestAccess(to entityType: EKEntityType, completion: @escaping EKEventStoreRequestAccessCompletionHandler) {
+        LiveStoreGuard.check("GuardedRaisingEventStore.requestAccess(to:)"); super.requestAccess(to: entityType, completion: completion)
     }
 }

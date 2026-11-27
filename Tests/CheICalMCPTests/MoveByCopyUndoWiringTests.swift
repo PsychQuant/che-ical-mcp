@@ -68,7 +68,7 @@ final class MoveByCopyUndoWiringTests: XCTestCase {
         XCTAssertLessThan(access.lowerBound, check.lowerBound)
         let verified = try XCTUnwrap(SourcePins.body(of: "func verifiedEvent(", in: guardSource))
         XCTAssertEqual(SourcePins.ranges(ofPattern: #"\bawait\b"#, in: verified).count, 1, verified)
-        XCTAssertEqual(SourcePins.ranges(of: "try await verifiedHistoryTarget(of: operation, verb: verb)", in: verified).count, 1)
+        XCTAssertEqual(SourcePins.ranges(of: "try await verifiedHistoryTarget(of: operation, verb: verb, refreshingFirst: refreshingFirst)", in: verified).count, 1)   // #600
     }
 
     /// The redo of the record writes nothing (#247), like every record but completions.

@@ -91,9 +91,9 @@ final class SeriesUpdateUndoWiringTests: XCTestCase {
         XCTAssertTrue(undo.contains("return try await undoSeriesUpdate(operation, record)"))
 
         let arm = try Self.body("func undoSeriesUpdate(", in: Self.arm)
+        // #600 (PR #603 Codex seat L4): the refresh runs inside the guard, after its access check.
         try assertOrder(["markNeedsRefresh()",
-                         "refreshIfNeeded()",
-                         "let series = try await verifiedEvent(of: operation, verb: .undo)",
+                         "let series = try await verifiedEvent(of: operation, verb: .undo, refreshingFirst: true)",
                          "SeriesExceptionsUndo.capture(of: series, in: seriesExceptionsStore, windows: record.after.windows)",
                          "SeriesUpdateUndo.refusal(record, current:",
                          "throw SeriesUpdateUndo.refusalError(",
@@ -107,8 +107,21 @@ final class SeriesUpdateUndoWiringTests: XCTestCase {
                          "markNeedsRefresh()",
                          "throw SeriesUpdateUndo.readBackError(",
                          "return SeriesUpdateUndo.undoneMessage(record)"], in: arm)
-        let afterGuard = try XCTUnwrap(arm.range(of: "let series = try await verifiedEvent(of: operation, verb: .undo)")).upperBound
+        let afterGuard = try XCTUnwrap(arm.range(of: "let series = try await verifiedEvent(of: operation, verb: .undo, refreshingFirst: true)")).upperBound
         XCTAssertNil(arm[afterGuard...].range(of: "await"), "nothing suspends between the guard and the write")
+    }
+
+    /// #600: the guard's event case checks access first, then runs the series-update undo's refresh,
+    /// then looks the event up; and the arm no longer refreshes before the guard.
+    func testTheRefreshRunsAfterTheGuardsAccessCheck() throws {
+        let guardFile = "EventKit/EventKitManager+UndoGuard.swift"
+        let target = try Self.body("func verifiedHistoryTarget(", in: guardFile)
+        try assertOrder(["case .event:", "try await ensureCalendarAccess()", "if refreshingFirst { refreshIfNeeded() }",
+                         "return try UndoTargetCheck.check("], in: target)
+        let arm = try Self.body("func undoSeriesUpdate(", in: Self.arm)
+        let beforeGuard = try XCTUnwrap(arm.range(of: "let series = try await verifiedEvent(")).lowerBound
+        XCTAssertFalse(arm[..<beforeGuard].contains("refreshIfNeeded()"))
+        XCTAssertFalse(arm[..<beforeGuard].contains("ensureCalendarAccess()"))
     }
 
     func testRedoWritesNothing() throws {

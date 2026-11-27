@@ -38,13 +38,13 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
     /// #600: checked on each use, so under XCTest any manager, `forTesting` ones with a granting probe
     /// included, stops the process before it touches its store (`LiveStoreGuard`).
     nonisolated var eventStore: CountingEventStore {
-        LiveStoreGuard.check("EventKitManager.eventStore")
+        LiveStoreGuard.checkStore("EventKitManager.eventStore")
         return liveEventStore
     }
     private let liveEventStore: CountingEventStore
     /// #459: the separate stores existing reminder and list writes commit on (`ExistingReminderSave`).
     /// #600: making one is checked (`LiveStoreGuard`).
-    let writeStores = WriteStorePool<EKEventStore>(make: { LiveStoreGuard.check("EventKitManager.writeStores"); return EKEventStore() },
+    let writeStores = WriteStorePool<EKEventStore>(make: { LiveStoreGuard.checkStore("EventKitManager.writeStores"); return EKEventStore() },
                                                    isUsable: { !$0.sources.isEmpty })
     /// #459 / #328: every write attempted on a write store, so `writeGeneration` moves with those
     /// commits too (`onWriteStore` counts each in the same synchronous step as the commit).
@@ -434,6 +434,10 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
     /// Threads SSH / non-interactive session context into the gate so `EventKitError.accessDenied`
     /// surfaces with the appropriate context-specific workaround text. (#113, #144)
     func ensureCalendarAccess() async throws {
+        #if DEBUG
+        // #600: a binary a test launched answers access denied without reading the status.
+        if LiveStoreGuard.isDeniedChild { throw EventKitError.accessDenied(type: "Calendar", isNonInteractive: true) }
+        #endif
         try await AuthorizationGate.ensureAccess(
             for: .event,
             typeName: "Calendar",
@@ -446,6 +450,10 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
     /// Per-call TCC status check for Reminders. Counterpart of `ensureCalendarAccess()`.
     /// Threads SSH / non-interactive context (#113, #144) — same reasoning as `ensureCalendarAccess`.
     func ensureReminderAccess() async throws {
+        #if DEBUG
+        // #600: a binary a test launched answers access denied without reading the status.
+        if LiveStoreGuard.isDeniedChild { throw EventKitError.accessDenied(type: "Reminders", isNonInteractive: true) }
+        #endif
         try await AuthorizationGate.ensureAccess(
             for: .reminder,
             typeName: "Reminders",

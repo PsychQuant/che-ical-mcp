@@ -7,14 +7,14 @@ import XCTest
 final class ExceptionCatchTests: XCTestCase {
     func testAQuietLookupGivesNilAndNoName() {
         var name: NSString?
-        XCTAssertNil(CheICalEventWithIdentifier(CheICalRaisingEventStore(raising: nil), "id", &name))
+        XCTAssertNil(CheICalEventWithIdentifier(GuardedRaisingEventStore(raising: nil), "id", &name))
         XCTAssertNil(name)
     }
 
     func testARaiseGivesNilAndItsName() {
         for raised in [NSExceptionName.undefinedKeyException, .genericException] {
             var name: NSString?
-            XCTAssertNil(CheICalEventWithIdentifier(CheICalRaisingEventStore(raising: raised), "id", &name))
+            XCTAssertNil(CheICalEventWithIdentifier(GuardedRaisingEventStore(raising: raised), "id", &name))
             XCTAssertEqual(name as String?, raised.rawValue)
         }
     }
@@ -22,7 +22,7 @@ final class ExceptionCatchTests: XCTestCase {
     /// A non-nil name is how the caller knows it raised, so an exception with none still sets one.
     func testARaiseWithNoNameStillSetsTheName() {
         var name: NSString?
-        XCTAssertNil(CheICalEventWithIdentifier(CheICalRaisingEventStore(raisingWithoutAName: ()), "id", &name))
+        XCTAssertNil(CheICalEventWithIdentifier(GuardedRaisingEventStore(raisingWithoutAName: ()), "id", &name))
         XCTAssertEqual(name as String?, "")
     }
 }

@@ -48,7 +48,7 @@ final class StdioEOFDrainTests: XCTestCase {
         var env = ProcessInfo.processInfo.environment
         env["CHE_ICAL_MCP_NO_BANNER"] = "1"
         env["CHE_ICAL_MCP_NO_DISCLAIM"] = "1"
-        process.environment = env
+        process.environment = LaunchedBinary.environment(env)   // #600
         let stdin = Pipe(), stdout = Pipe(), stderr = Pipe()
         process.standardInput = stdin
         process.standardOutput = stdout

@@ -207,8 +207,9 @@ final class CalendarEmptinessTests: XCTestCase {
                        "override func commit()"] {
             let body = try XCTUnwrap(SourcePins.body(of: method, in: store), method)
             let code = SourcePins.code(body).replacingOccurrences(of: "\n", with: " ").split(whereSeparator: \.isWhitespace).joined(separator: " ")
-            XCTAssertTrue(code.hasSuffix("throws { defer { commitCount &+= 1 } try super.\(code.split(separator: "super.").last ?? "")"), "\(method): \(code)")
-            XCTAssertEqual(code.components(separatedBy: "try ").count - 1, 1, "only the super call: \(method)")
+            // #600 (PR #603 Codex seat M3): through `CommitCount.counting`, which counts in a `defer`.
+            XCTAssertTrue(code.hasSuffix("throws { try commits.counting { try super.\(code.split(separator: "super.").last ?? "")"), "\(method): \(code)")
+            XCTAssertEqual(code.components(separatedBy: "try ").count - 1, 2, "only the count and the super call: \(method)")
             XCTAssertEqual(SourcePins.ranges(ofPattern: #"\bawait\b"#, in: body).count, 0, method)
         }
 
@@ -243,16 +244,15 @@ final class CalendarEmptinessTests: XCTestCase {
     }
 
     /// The count moves on a write that throws, too (a save may throw after the store took it).
-    /// #600: the one test that opts in to EventKit (`LiveStoreGuard.allowingLiveStore`), on the
-    /// counting store of `SharedTestStore`: it must call the real `save` to see the count move. It is
-    /// safe because the reminder has no list, and EventKit refuses it before writing anything.
-    func testTheStoreCountsAWriteThatThrows() async throws {
-        try await LiveStoreGuard.allowingLiveStore {
-            let store = SharedTestStore.counting
-            let before = store.commitCount
-            XCTAssertThrowsError(try store.save(EKReminder(eventStore: store), commit: true), "a reminder with no list cannot be saved")
-            XCTAssertEqual(store.commitCount, before + 1)
-        }
+    /// #600 (PR #603 Codex seat M3): on `CommitCount`, which every write override goes through (pinned
+    /// above), so no store and no opt-in: a write that throws moves the count once, as one that returns.
+    func testTheStoreCountsAWriteThatThrows() {
+        struct Refused: Error {}
+        var count = CommitCount()
+        XCTAssertThrowsError(try count.counting { throw Refused() }, "a write that throws")
+        XCTAssertEqual(count.value, 1)
+        count.counting { }
+        XCTAssertEqual(count.value, 2)
     }
 
 

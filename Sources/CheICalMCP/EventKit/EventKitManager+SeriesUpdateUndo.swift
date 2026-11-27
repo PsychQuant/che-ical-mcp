@@ -76,24 +76,22 @@ extension EventKitManager {
                                   saved: saved, fields: plan.fields, before: plan.before, after: after)
     }
 
-    /// The undo of `.updateSeries`. An access check first (#600), then the #236 guard: it resolves the
-    /// series by its identifier, refreshes it and compares its fields with the state the update left
-    /// (the two access checks are the only suspensions, both before the comparison). From there
-    /// nothing suspends: the series' identity,
+    /// The undo of `.updateSeries`. The #236 guard first: after its access check it refreshes the store
+    /// (#600: the refresh used to come before the access check), resolves the series by its identifier,
+    /// refreshes it and compares its fields with the state the update left (its access check is the
+    /// only suspension, before the comparison). From there nothing suspends: the series' identity,
     /// rule, account and exceptions are checked (`SeriesUpdateUndo.refusal`; a refusal keeps the
     /// record), the recorded fields are written back with span "all" in one save (rolled back when
     /// it throws; the record is kept), and the series is read back. A read-back that does not show
     /// the state before the update is reported as such and the record discarded; the actor excludes
     /// this server's other calls, not another process's change in between.
     func undoSeriesUpdate(_ operation: UndoOperation, _ record: SeriesUpdateRecord) async throws -> String {
-        // #600: the access check that `verifiedEvent` makes comes first, so the refresh below never
-        // touches the store of a manager without access (the same error as before, a step earlier).
-        try await ensureCalendarAccess()
         // Verify r2: a refresh is requested before the guard and the listing that decide whether to
         // write, as before the two listings of the record site (in the background, not proven current).
+        // #600: it runs inside the guard, after its access check, so it never touches the store of a
+        // manager without access.
         markNeedsRefresh()
-        refreshIfNeeded()
-        let series = try await verifiedEvent(of: operation, verb: .undo)
+        let series = try await verifiedEvent(of: operation, verb: .undo, refreshingFirst: true)
         let exceptions = SeriesExceptionsUndo.capture(of: series, in: seriesExceptionsStore, windows: record.after.windows)
         let current = SeriesUpdateUndo.Current(
             eventIdentifier: series.eventIdentifier, externalIdentifier: series.calendarItemExternalIdentifier,

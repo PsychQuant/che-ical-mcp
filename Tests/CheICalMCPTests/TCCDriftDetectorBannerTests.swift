@@ -118,9 +118,7 @@ final class TCCDriftDetectorBannerTests: XCTestCase {
         let process = Process()
         process.executableURL = binary
         process.arguments = arguments
-        if let env = environment {
-            process.environment = env
-        }
+        process.environment = LaunchedBinary.environment(environment)   // #600
 
         let stderr = Pipe()
         let stdin = Pipe()
