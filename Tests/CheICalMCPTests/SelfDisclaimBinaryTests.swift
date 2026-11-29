@@ -46,7 +46,8 @@ final class SelfDisclaimBinaryTests: XCTestCase {
 
     private func locateBuiltBinary() throws -> URL {
         let cwd = FileManager.default.currentDirectoryPath
-        for path in ["\(cwd)/.build/debug/CheICalMCP", "\(cwd)/.build/release/CheICalMCP"]
+        // PR #603 verify r4: debug only; a release child ignores CHE_ICAL_DENY_LIVE_STORE.
+        for path in ["\(cwd)/.build/debug/CheICalMCP"]
             where FileManager.default.isExecutableFile(atPath: path) {
             return URL(fileURLWithPath: path)
         }
@@ -70,7 +71,7 @@ final class SelfDisclaimBinaryTests: XCTestCase {
         let process = Process()
         process.executableURL = executable
         process.arguments = arguments
-        if let environment { process.environment = environment }
+        process.environment = LaunchedBinary.environment(environment)   // #600
         let stdout = Pipe(), stderr = Pipe()
         process.standardOutput = stdout
         process.standardError = stderr
@@ -223,7 +224,7 @@ final class SelfDisclaimBinaryTests: XCTestCase {
         defer { posix_spawn_file_actions_destroy(&actions) }
         posix_spawn_file_actions_addopen(&actions, 1, output.path, O_WRONLY | O_CREAT | O_TRUNC, 0o600)
         posix_spawn_file_actions_addopen(&actions, 2, "/dev/null", O_WRONLY, 0)
-        let entries = environment(["CHE_ICAL_MCP_FORCE_DISCLAIM": "1"]).map { "\($0.key)=\($0.value)" }
+        let entries = LaunchedBinary.environment(environment(["CHE_ICAL_MCP_FORCE_DISCLAIM": "1"])).map { "\($0.key)=\($0.value)" }
             + ["CHE_ICAL_MCP_DISCLAIMED=x", "CHE_ICAL_MCP_DISCLAIMED="]
         let envp: [UnsafeMutablePointer<CChar>?] = entries.map { strdup($0) } + [nil]
         let argv: [UnsafeMutablePointer<CChar>?] = [strdup(binary.path), strdup("--print-tcc-path"), nil]

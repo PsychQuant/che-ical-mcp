@@ -20,6 +20,11 @@
 // would: it calls the live manager directly, and no test dispatches it so), and a handler that is
 // reached shows up in the probe's calls. The source pins below count listed text forms only (see
 // each test); other spellings they do not see are listed on #600.
+//
+// #600: the property is now enforced at run time. Under XCTest, `LiveStoreGuard` stops the test
+// process at each use of `EventKitManager.shared` and `CalendarUndoManager.shared` (and
+// `delete_reminder` with a `reminder_id` reaches `EventKitManager.shared` there), and every test
+// builds its server with `TestServer.make`. The pins below are kept as a second, textual check.
 
 import XCTest
 import MCP
@@ -45,7 +50,7 @@ final class DispatchRoundTripTests: XCTestCase {
         XCTAssertFalse(tools.isEmpty, "defineTools() returned an empty list")
 
         let probe = DispatchProbe()
-        let server = try await DispatchProbe.server(probe)
+        let server = try await TestServer.make(filler: probe)
         var undispatched: [String] = []
 
         for tool in tools {
@@ -78,7 +83,7 @@ final class DispatchRoundTripTests: XCTestCase {
     /// all other tests.
     func testCleanupCompletedRemindersIsDispatched() async throws {
         let probe = DispatchProbe()
-        let server = try await DispatchProbe.server(probe)
+        let server = try await TestServer.make(filler: probe)
         do {
             _ = try await server.executeToolCall(name: "cleanup_completed_reminders", arguments: [:])
         } catch ToolError.unknownTool(let name) {
@@ -103,7 +108,7 @@ final class DispatchRoundTripTests: XCTestCase {
         let serverCode = SourceScan.codeOnly(try SourcePins.source("Server.swift"))
         XCTAssertEqual(SourcePins.ranges(ofPattern: #"\beventKitManager\b"#, in: serverCode).count, 2,
                        "the identifier eventKitManager: its declaration and the delete_reminder call only")
-        XCTAssertEqual(SourcePins.ranges(of: "private let eventKitManager = EventKitManager.shared", in: serverCode).count, 1)
+        XCTAssertEqual(SourcePins.ranges(of: "private var eventKitManager: EventKitManager { EventKitManager.shared }", in: serverCode).count, 1)
         XCTAssertEqual(SourcePins.ranges(ofPattern: #"EKEventStore\(|CountingEventStore\("#, in: serverCode).count, 0, "no EKEventStore( or CountingEventStore( text")
         let handler = try XCTUnwrap(SourcePins.body(of: "private func handleDeleteReminder(arguments: [String: Value]) async throws -> String {", in: server))
         let guardRange = try XCTUnwrap(handler.range(of: "guard let reminderId = arguments["), "string literals are blanked by SourcePins.code")
@@ -112,9 +117,10 @@ final class DispatchRoundTripTests: XCTestCase {
     }
 
     /// PR #601 verify r1: every init parameter written `label: any Protocol = EventKitManager.shared` is
-    /// one `DispatchProbe.server` passes `probe` to, and the text `EventKitManager.shared` occurs in
-    /// `Server.swift` only as those defaults and the `eventKitManager` property; the probe server also
-    /// passes its own `CalendarUndoManager()`. A default written another way (`label: EventKitManager =
+    /// one `TestServer.make` (the probe server since PR #603 Codex seat L5, `TestServer.make(filler:)`)
+    /// fills with its filler when the test leaves it out, and the text `EventKitManager.shared` occurs
+    /// in `Server.swift` only as those defaults and the `eventKitManager` property; the factory also
+    /// gives the server its own `CalendarUndoManager()`. A default written another way (`label: EventKitManager =
     /// .shared`, a line break before `.shared`) is not counted (#600).
     func testTheProbeServerReplacesEveryInitParameterDefaultedToEventKitManagerShared() throws {
         let serverCode = SourceScan.codeOnly(try SourcePins.source("Server.swift"))
@@ -126,12 +132,17 @@ final class DispatchRoundTripTests: XCTestCase {
         XCTAssertEqual(shared, defaulted.count + 1, "the text EventKitManager.shared: the counted defaults and the eventKitManager property only")
         XCTAssertTrue(initSignature.contains("undoManager: CalendarUndoManager = .shared"))
 
+        let factory = SourceScan.codeOnly(try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .appendingPathComponent("Helpers/TestServer.swift"), encoding: .utf8))
+        let call = try XCTUnwrap(SourceScan.arguments(of: "try await CheICalMCPServer(", in: factory))
+        let passed = Set(SourcePins.ranges(ofPattern: #"([A-Za-z]+): ([A-Za-z]+) \?\? filler\b"#, in: call)
+            .map { String(call[$0].prefix { $0 != ":" }) })
+        XCTAssertEqual(passed, defaulted, "every counted default is filled with the filler")
+        XCTAssertTrue(call.contains("undoManager: undoManager ?? CalendarUndoManager()"), "a fresh undo history, not the shared one")
+        // The probe has no server factory of its own any more: TestServer.make is the one.
         let probe = SourceScan.codeOnly(try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .appendingPathComponent("Helpers/DispatchProbe.swift"), encoding: .utf8))
-        let call = try XCTUnwrap(SourceScan.arguments(of: "try await CheICalMCPServer(", in: probe))
-        let passed = Set(SourcePins.ranges(ofPattern: #"([A-Za-z]+): probe\b"#, in: call).map { String(call[$0].prefix { $0 != ":" }) })
-        XCTAssertEqual(passed, defaulted, "every counted default is passed the probe")
-        XCTAssertTrue(call.contains("undoManager: CalendarUndoManager()"), "a fresh undo history, not the shared one")
+        XCTAssertFalse(probe.contains("CheICalMCPServer("))
     }
 
     /// PR #601 verify r1: outside `EventKitManager.swift` and `Server.swift` (counted above), the texts
@@ -172,7 +183,7 @@ final class DispatchRoundTripTests: XCTestCase {
 
     /// The same, at run time: `delete_reminder` with no `reminder_id` is refused before the call.
     func testDeleteReminderWithoutAnIdentifierIsRefusedBeforeTheStore() async throws {
-        let server = try await DispatchProbe.server(DispatchProbe())
+        let server = try await TestServer.make()
         do {
             _ = try await server.executeToolCall(name: "delete_reminder", arguments: [:])
             XCTFail("delete_reminder took no reminder_id")

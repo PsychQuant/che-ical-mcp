@@ -24,7 +24,8 @@ final class PrintTCCPathBinaryTests: XCTestCase {
 
     private func locateBuiltBinary() throws -> URL {
         let cwd = FileManager.default.currentDirectoryPath
-        for path in ["\(cwd)/.build/debug/CheICalMCP", "\(cwd)/.build/release/CheICalMCP"]
+        // PR #603 verify r4: debug only; a release child ignores CHE_ICAL_DENY_LIVE_STORE.
+        for path in ["\(cwd)/.build/debug/CheICalMCP"]
             where FileManager.default.isExecutableFile(atPath: path) {
             return URL(fileURLWithPath: path)
         }
@@ -44,7 +45,7 @@ final class PrintTCCPathBinaryTests: XCTestCase {
         var env = ProcessInfo.processInfo.environment.filter { !$0.key.hasPrefix("CHE_ICAL_MCP_") }
         env["PATH"] = binary.deletingLastPathComponent().path + ":/usr/bin:/bin"
         env["CHE_ICAL_MCP_NO_DISCLAIM"] = "1"  // keep the run to one image; the re-exec is not under test
-        process.environment = env
+        process.environment = LaunchedBinary.environment(env)   // #600
         let stdout = Pipe()
         process.standardOutput = stdout
         process.standardError = Pipe()

@@ -11,7 +11,8 @@ import XCTest
 final class StdioEOFDrainTests: XCTestCase {
     private func locateBuiltBinary() throws -> URL {
         let cwd = FileManager.default.currentDirectoryPath
-        let candidates = ["\(cwd)/.build/debug/CheICalMCP", "\(cwd)/.build/release/CheICalMCP"]
+        // PR #603 verify r4: debug only; a release child ignores CHE_ICAL_DENY_LIVE_STORE.
+        let candidates = ["\(cwd)/.build/debug/CheICalMCP"]
         for path in candidates where FileManager.default.isExecutableFile(atPath: path) {
             return URL(fileURLWithPath: path)
         }
@@ -48,7 +49,7 @@ final class StdioEOFDrainTests: XCTestCase {
         var env = ProcessInfo.processInfo.environment
         env["CHE_ICAL_MCP_NO_BANNER"] = "1"
         env["CHE_ICAL_MCP_NO_DISCLAIM"] = "1"
-        process.environment = env
+        process.environment = LaunchedBinary.environment(env)   // #600
         let stdin = Pipe(), stdout = Pipe(), stderr = Pipe()
         process.standardInput = stdin
         process.standardOutput = stdout

@@ -402,7 +402,7 @@ final class UndoCalendarMissingTests: XCTestCase {
     /// invalidating, and takes its refusal from the record it is undoing.
     func testTheTargetCheckAndTheStandInPath() throws {
         let guardBody = try body("func verifiedHistoryTarget(of operation: UndoOperation", in: "EventKit/EventKitManager+UndoGuard.swift")
-        XCTAssertTrue(guardBody.contains("case .event: try await ensureCalendarAccess() let deletesSeries: Bool"), guardBody)
+        XCTAssertTrue(guardBody.contains("case .event: try await ensureCalendarAccess() if refreshingFirst { markNeedsRefresh(); refreshIfNeeded() } let deletesSeries: Bool"), guardBody)
         XCTAssertTrue(guardBody.contains("return try seriesMoveUndoTarget(operation, expected, verb: verb)"), guardBody)
         let target = try body("private func seriesMoveUndoTarget(", in: "EventKit/EventKitManager+UndoGuard.swift")
         XCTAssertTrue(target.contains("let original = SeriesMoveUndo.restoringCalendarID(of: expected).flatMap { restoring in EventRestoreCalendar.lookup(read: { refreshIfNeeded() return eventStore.calendar(withIdentifier: restoring) }, invalidate: { markNeedsRefresh() }) }"), target)

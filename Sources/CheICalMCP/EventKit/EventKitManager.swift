@@ -32,11 +32,20 @@ protocol EventKitManaging: Sendable {
 
 /// EventKit wrapper for Calendar and Reminders operations
 actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionSource {
-    // Internal for same-actor feature extensions; still actor-isolated. It counts its own commits
+    // Internal for the feature extensions, and nonisolated (a `let` behind it, so closures off the
+    // actor read it as they read the `let` before #600). It counts its own commits
     // (`CountingEventStore`, #328).
-    let eventStore: CountingEventStore
+    /// #600: checked on each use, so under XCTest any manager, `forTesting` ones with a granting probe
+    /// included, stops the process before it touches its store (`LiveStoreGuard`).
+    nonisolated var eventStore: CountingEventStore {
+        LiveStoreGuard.checkStore("EventKitManager.eventStore")
+        return liveEventStore
+    }
+    private let liveEventStore: CountingEventStore
     /// #459: the separate stores existing reminder and list writes commit on (`ExistingReminderSave`).
-    let writeStores = WriteStorePool<EKEventStore>(make: { EKEventStore() }, isUsable: { !$0.sources.isEmpty })
+    /// #600: making one is checked (`LiveStoreGuard`).
+    let writeStores = WriteStorePool<EKEventStore>(make: { LiveStoreGuard.checkStore("EventKitManager.writeStores"); return EKEventStore() },
+                                                   isUsable: { !$0.sources.isEmpty })
     /// #459 / #328: every write attempted on a write store, so `writeGeneration` moves with those
     /// commits too (`onWriteStore` counts each in the same synchronous step as the commit).
     var writeStoreCommits = 0
@@ -59,7 +68,13 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
     /// baseline and verdict. Outside a stretch it keeps nothing.
     let seriesListings = SeriesListingMemo<([EKEvent], [FirstRemainingOccurrence.Candidate])>()
 
-    static let shared = EventKitManager()
+    /// #600: checked on each use; under XCTest it stops the process unless the test opted in
+    /// (`LiveStoreGuard`).
+    static var shared: EventKitManager {
+        LiveStoreGuard.check("EventKitManager.shared")
+        return liveShared
+    }
+    private static let liveShared = EventKitManager()
 
     /// Singleton invariant: production code MUST go through `EventKitManager.shared`.
     /// Tests inject a mock probe via `EventKitManager.forTesting(probe:)` (DEBUG-only
@@ -73,7 +88,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
                      seriesExceptionsStore: (any SeriesExceptionsStoreSource)? = nil,
                      undoHistory: CalendarUndoManager = .shared) {
         let store = CountingEventStore()
-        self.eventStore = store
+        self.liveEventStore = store
         self.authorizationSource = authorizationSource ?? LiveAuthorizationStatusSource(store: store)
         self.seriesExceptionsStoreOverride = seriesExceptionsStore
         self.undoHistory = undoHistory
@@ -84,7 +99,8 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
     /// that returns `.notDetermined` without prompting). Production callers must use
     /// `EventKitManager.shared` — see fileprivate `init` above for the singleton invariant. (#115)
     static func forTesting(probe: AuthorizationStatusSource) -> EventKitManager {
-        EventKitManager(authorizationSource: probe)
+        // #600: an undo history of its own, not `CalendarUndoManager.shared`.
+        EventKitManager(authorizationSource: probe, undoHistory: CalendarUndoManager())
     }
 
     /// #322: also runs the `.deleteEvent` and `.deleteOccurrence` undo arms (`SeriesExceptionsUndo`,
@@ -92,7 +108,8 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
     /// sites' capture does not read it: it always runs on the manager's own store.
     static func forTesting(probe: AuthorizationStatusSource,
                            seriesExceptionsStore: any SeriesExceptionsStoreSource) -> EventKitManager {
-        EventKitManager(authorizationSource: probe, seriesExceptionsStore: seriesExceptionsStore)
+        EventKitManager(authorizationSource: probe, seriesExceptionsStore: seriesExceptionsStore,
+                        undoHistory: CalendarUndoManager())
     }
 
     /// #538: also moves older records after a delete-undo in `undoHistory`, the history the test
@@ -417,6 +434,10 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
     /// Threads SSH / non-interactive session context into the gate so `EventKitError.accessDenied`
     /// surfaces with the appropriate context-specific workaround text. (#113, #144)
     func ensureCalendarAccess() async throws {
+        #if DEBUG
+        // #600: a binary a test launched answers access denied without reading the status.
+        if LiveStoreGuard.isDeniedChild { throw EventKitError.accessDenied(type: "Calendar", isNonInteractive: true) }
+        #endif
         try await AuthorizationGate.ensureAccess(
             for: .event,
             typeName: "Calendar",
@@ -429,6 +450,10 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
     /// Per-call TCC status check for Reminders. Counterpart of `ensureCalendarAccess()`.
     /// Threads SSH / non-interactive context (#113, #144) — same reasoning as `ensureCalendarAccess`.
     func ensureReminderAccess() async throws {
+        #if DEBUG
+        // #600: a binary a test launched answers access denied without reading the status.
+        if LiveStoreGuard.isDeniedChild { throw EventKitError.accessDenied(type: "Reminders", isNonInteractive: true) }
+        #endif
         try await AuthorizationGate.ensureAccess(
             for: .reminder,
             typeName: "Reminders",

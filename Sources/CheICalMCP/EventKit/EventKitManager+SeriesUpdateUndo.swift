@@ -76,7 +76,8 @@ extension EventKitManager {
                                   saved: saved, fields: plan.fields, before: plan.before, after: after)
     }
 
-    /// The undo of `.updateSeries`. The #236 guard first: it resolves the series by its identifier,
+    /// The undo of `.updateSeries`. The #236 guard first: after its access check it refreshes the store
+    /// (#600: the refresh used to come before the access check), resolves the series by its identifier,
     /// refreshes it and compares its fields with the state the update left (its access check is the
     /// only suspension, before the comparison). From there nothing suspends: the series' identity,
     /// rule, account and exceptions are checked (`SeriesUpdateUndo.refusal`; a refusal keeps the
@@ -87,9 +88,10 @@ extension EventKitManager {
     func undoSeriesUpdate(_ operation: UndoOperation, _ record: SeriesUpdateRecord) async throws -> String {
         // Verify r2: a refresh is requested before the guard and the listing that decide whether to
         // write, as before the two listings of the record site (in the background, not proven current).
-        markNeedsRefresh()
-        refreshIfNeeded()
-        let series = try await verifiedEvent(of: operation, verb: .undo)
+        // #600: it runs inside the guard, after its access check, so it never touches the store of a
+        // manager without access. PR #603 Codex seat r4: the store is marked stale there too, right
+        // before the refresh, so another call cannot consume the mark while the access check suspends.
+        let series = try await verifiedEvent(of: operation, verb: .undo, refreshingFirst: true)
         let exceptions = SeriesExceptionsUndo.capture(of: series, in: seriesExceptionsStore, windows: record.after.windows)
         let current = SeriesUpdateUndo.Current(
             eventIdentifier: series.eventIdentifier, externalIdentifier: series.calendarItemExternalIdentifier,

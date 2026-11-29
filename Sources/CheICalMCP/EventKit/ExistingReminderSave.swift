@@ -306,6 +306,7 @@ extension EventKitManager {
     /// Runs `body` on the write store of this call: the lease a batch call holds, or one opened for
     /// this write alone and released after it.
     func onWriteStore<T>(_ body: (EKEventStore) throws -> T) throws -> T {
+        LiveStoreGuard.checkStore("EventKitManager.onWriteStore")   // #600: each use, a reused lease too
         defer { writeStoreCommits &+= 1 }   // #328: counted like a commit on the long-lived store
         if let lease = WriteStoreContext.current as? WriteStoreLease<EKEventStore> { return try lease.use(body) }
         let lease = WriteStoreLease(pool: writeStores)
