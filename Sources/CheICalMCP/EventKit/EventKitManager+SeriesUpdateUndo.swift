@@ -89,8 +89,8 @@ extension EventKitManager {
         // Verify r2: a refresh is requested before the guard and the listing that decide whether to
         // write, as before the two listings of the record site (in the background, not proven current).
         // #600: it runs inside the guard, after its access check, so it never touches the store of a
-        // manager without access.
-        markNeedsRefresh()
+        // manager without access. PR #603 Codex seat r4: the store is marked stale there too, right
+        // before the refresh, so another call cannot consume the mark while the access check suspends.
         let series = try await verifiedEvent(of: operation, verb: .undo, refreshingFirst: true)
         let exceptions = SeriesExceptionsUndo.capture(of: series, in: seriesExceptionsStore, windows: record.after.windows)
         let current = SeriesUpdateUndo.Current(

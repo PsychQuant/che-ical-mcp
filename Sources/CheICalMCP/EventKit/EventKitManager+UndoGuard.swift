@@ -135,7 +135,7 @@ extension EventKitManager {
             // access is reported as that, not as a missing event or calendar.
             try await ensureCalendarAccess()
             // #600: the series-update undo's refresh, after the access check and before the lookup.
-            if refreshingFirst { refreshIfNeeded() }
+            if refreshingFirst { markNeedsRefresh(); refreshIfNeeded() }
             let deletesSeries: Bool
             if case .createEvent = operation, verb == .undo { deletesSeries = true } else { deletesSeries = false }
             // #288: every event lookup of undo and redo comes through here. The general text says to

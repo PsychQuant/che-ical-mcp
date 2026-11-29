@@ -46,8 +46,7 @@ enum LiveStoreGuard {
     static func violation(_ what: StaticString) -> String? {
         guard isUnderXCTest, !liveStoreAllowed else { return nil }
         return "#600 LiveStoreGuard: \(what) was used under XCTest. Build the server with TestServer.make "
-            + "(every source a double, an undo history of its own), or wrap the test in "
-            + "LiveStoreGuard.allowingLiveStore if it must reach the real store."
+            + "(every source a double, an undo history of its own); no test may reach the real store."
     }
 
     /// The message a store check stops with: as `violation`, and also in a launched test binary.

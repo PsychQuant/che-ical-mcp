@@ -75,15 +75,32 @@ final class LiveStoreGuardTests: XCTestCase {
 
     /// PR #603 Codex seat M2: in a binary a test launched, both access checks answer denied before the
     /// gate reads the status, so a tool call there neither prompts nor reads.
+    func testNoTestLaunchesAReleaseBinary() throws {
+        // PR #603 verify r4: a release build compiles the deny variable out, so a launched release
+        // child would reach the live gate and store; every launcher takes the debug binary only.
+        let tests = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        let release = ".build/" + "release/CheICalMCP"
+        // Only files that launch a program count: a release path elsewhere is test data (e.g. an
+        // install path a sanitizer is given), not a launch.
+        let found = try SourceScan.swiftFiles(under: tests).filter {
+            let text = try String(contentsOf: $0, encoding: .utf8)
+            let launches = SourcePins.ranges(ofPattern: #"\bProcess\(\)|\bposix_spawn\("#, in: SourcePins.code(text)).count
+            return launches > 0 && text.contains(release)
+        }.map(\.lastPathComponent)
+        XCTAssertEqual(found, [])
+    }
+
     func testALaunchedChildDeniesAccessBeforeTheGate() throws {
-        let manager = SourcePins.code(try SourcePins.source("EventKit/EventKitManager.swift"))
+        let raw = try SourcePins.source("EventKit/EventKitManager.swift")
+        let manager = SourcePins.code(raw)
         for (entry, type) in [("func ensureCalendarAccess() async throws {", "Calendar"), ("func ensureReminderAccess() async throws {", "Reminders")] {
             let body = try XCTUnwrap(SourcePins.body(of: entry, in: manager), entry)
             let deny = try XCTUnwrap(body.range(of: "if LiveStoreGuard.isDeniedChild { throw EventKitError.accessDenied(type:"), entry)
             let gate = try XCTUnwrap(body.range(of: "try await AuthorizationGate.ensureAccess("), entry)
             XCTAssertLessThan(deny.lowerBound, gate.lowerBound, entry)
             XCTAssertEqual(SourcePins.ranges(of: "#if DEBUG", in: body).count, 1, entry)
-            _ = type
+            // `SourcePins.code` blanks string literals, so the entity type is read from the raw source.
+            XCTAssertEqual(raw.components(separatedBy: "if LiveStoreGuard.isDeniedChild { throw EventKitError.accessDenied(type: \"\(type)\"").count - 1, 1, entry)
         }
     }
 
@@ -128,6 +145,9 @@ final class LiveStoreGuardTests: XCTestCase {
             let environments = SourcePins.ranges(ofPattern: #"\.environment\s*=|posix_spawn\([^)]*envp"#, in: code).count
             let throughHelper = SourcePins.ranges(ofPattern: #"\.environment\s*=\s*LaunchedBinary\.environment\(|=\s*LaunchedBinary\.environment\("#, in: code).count
             if throughHelper == 0 { others.append(file.lastPathComponent); continue }
+            // PR #603 verify r4: every launch in a launcher file sets an environment (a second
+            // `Process()` that inherits the test runner's would carry no deny variable).
+            XCTAssertEqual(launches, environments, file.lastPathComponent)
             XCTAssertEqual(SourcePins.ranges(ofPattern: #"\.environment\s*="#, in: code).count,
                            SourcePins.ranges(ofPattern: #"\.environment\s*=\s*LaunchedBinary\.environment\("#, in: code).count,
                            "\(file.lastPathComponent): every Process environment through LaunchedBinary")

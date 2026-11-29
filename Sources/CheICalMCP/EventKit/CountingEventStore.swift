@@ -10,7 +10,7 @@ import EventKit
 /// from another one is counted twice, which only makes the check refuse more often.
 final class CountingEventStore: EKEventStore, @unchecked Sendable {
     /// Read and moved on the manager's actor (the only place this store is written through).
-    private var commits = CommitCount()
+    private let commits = CommitCount()
     var commitCount: Int { commits.value }
 
     override func save(_ event: EKEvent, span: EKSpan) throws {
@@ -52,11 +52,14 @@ final class CountingEventStore: EKEventStore, @unchecked Sendable {
 
 /// #328: the count of writes a store attempted. `counting` moves it in the same synchronous step as
 /// the write, on return and on throw (`defer`), so a write that throws after the store took it counts
-/// too. #600 (PR #603 Codex seat M3): a value of its own, so its test needs no store.
-struct CommitCount {
+/// too. #600 (PR #603 Codex seat M3): a type of its own, so its test needs no store. PR #603 Codex
+/// seat r4: a class, not a struct: a mutating method on a stored struct would hold exclusive access to
+/// it across the write, and a write EventKit makes from another overridden one (counted twice, above)
+/// would then overlap that access and trap, in release too. Here only the increment touches `value`.
+final class CommitCount: @unchecked Sendable {
     private(set) var value = 0
 
-    mutating func counting<T>(_ write: () throws -> T) rethrows -> T {
+    func counting<T>(_ write: () throws -> T) rethrows -> T {
         defer { value &+= 1 }
         return try write()
     }

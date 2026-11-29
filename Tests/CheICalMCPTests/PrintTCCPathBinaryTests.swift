@@ -24,7 +24,8 @@ final class PrintTCCPathBinaryTests: XCTestCase {
 
     private func locateBuiltBinary() throws -> URL {
         let cwd = FileManager.default.currentDirectoryPath
-        for path in ["\(cwd)/.build/debug/CheICalMCP", "\(cwd)/.build/release/CheICalMCP"]
+        // PR #603 verify r4: debug only; a release child ignores CHE_ICAL_DENY_LIVE_STORE.
+        for path in ["\(cwd)/.build/debug/CheICalMCP"]
             where FileManager.default.isExecutableFile(atPath: path) {
             return URL(fileURLWithPath: path)
         }

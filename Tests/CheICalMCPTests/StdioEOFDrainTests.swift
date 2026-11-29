@@ -11,7 +11,8 @@ import XCTest
 final class StdioEOFDrainTests: XCTestCase {
     private func locateBuiltBinary() throws -> URL {
         let cwd = FileManager.default.currentDirectoryPath
-        let candidates = ["\(cwd)/.build/debug/CheICalMCP", "\(cwd)/.build/release/CheICalMCP"]
+        // PR #603 verify r4: debug only; a release child ignores CHE_ICAL_DENY_LIVE_STORE.
+        let candidates = ["\(cwd)/.build/debug/CheICalMCP"]
         for path in candidates where FileManager.default.isExecutableFile(atPath: path) {
             return URL(fileURLWithPath: path)
         }

@@ -248,11 +248,22 @@ final class CalendarEmptinessTests: XCTestCase {
     /// above), so no store and no opt-in: a write that throws moves the count once, as one that returns.
     func testTheStoreCountsAWriteThatThrows() {
         struct Refused: Error {}
-        var count = CommitCount()
+        let count = CommitCount()
         XCTAssertThrowsError(try count.counting { throw Refused() }, "a write that throws")
         XCTAssertEqual(count.value, 1)
         count.counting { }
         XCTAssertEqual(count.value, 2)
+    }
+
+    /// PR #603 Codex seat r4: a write EventKit makes from inside another counted write (the
+    /// convenience overloads) is counted twice and does not trap: nothing holds access to the count
+    /// across the write.
+    func testANestedWriteIsCountedTwiceWithoutOverlappingAccess() {
+        let count = CommitCount()
+        count.counting { count.counting { } }
+        XCTAssertEqual(count.value, 2)
+        XCTAssertThrowsError(try count.counting { try count.counting { throw CocoaError(.userCancelled) } })
+        XCTAssertEqual(count.value, 4)
     }
 
 
