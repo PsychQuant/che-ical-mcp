@@ -20,20 +20,26 @@ import XCTest
 ///   only its own entity refused, so a gate of the wrong entity, or a missing second gate on an entry
 ///   that reads both (`list_calendars` with no type, `update_calendar`, `delete_calendar`), lets the
 ///   store be reached and stops the run.
-/// - Every undo record kind (`recordKind`, a switch the compiler checks) has fixtures, driven through
-///   undo, undo with `keep_later_edits`, undo with `restore_available`, redo, and the server's `undo`
-///   and `redo` tools.
+/// - Every undo record kind (`RecordKind`, mapped by a switch the compiler checks) has fixtures, driven
+///   through undo, undo with `keep_later_edits`, undo with `restore_available`, redo, and the server's
+///   `undo` and `redo` tools, with both entities refused, and again with only the fixture's own entity
+///   refused when it reads one entity.
 /// - The delete-undo arms run on `RestoreCalendarOnlyStore`: its `restoreCalendar` is the manager's own,
 ///   as production's `EventKitSeriesExceptionsStore.restoreCalendar` is, and every other member stops the
 ///   process. Building production's store only takes the reference (its `init` calls no EventKit API),
 ///   but the guard checks the `eventStore` accessor, so it cannot be built here.
 /// - `delete_reminder`'s handler reaches `EventKitManager.shared`, which no test may use, so its order is
-///   pinned from the source: the handler's only manager use is the call, and the call opens with the gate.
+///   pinned from the source: the handler uses no injected source and the manager only for the call, and
+///   the call opens with the gate.
 ///
-/// Not exercised: `EventKitSeriesExceptionsStore` itself (production's delete-undo store), an item's own
-/// `refresh()` (the guard does not intercept it; such an item comes only from an earlier store read),
-/// the state a long-lived manager carries between calls (the series-listing memo, a write lease held
-/// across calls), argument cases not listed here, and branches after the gate.
+/// Not exercised: `EventKitSeriesExceptionsStore` itself and the manager's dispatch to it when no test
+/// store is given (pinned from the source instead, `testProductionDeleteUndoStoreDoesNothingBeforeTheCalendarRead`),
+/// an item's own `refresh()` (the guard does not intercept it; such an item comes only from an earlier
+/// store read), the state a long-lived manager carries between calls (the series-listing memo, a write
+/// lease held across calls), argument cases not listed here, and branches after the gate. Undo batches
+/// that hold both events and reminders run only with both entities refused (with one granted, a correct
+/// run would use that entity's store and stop at the guard). Through the server's `redo` tool, only the
+/// three completion fixtures reach `executeRedo`; the others are answered by the history without it.
 final class AccessGateOrderDispatchTests: XCTestCase {
     private final class Probe: AuthorizationStatusSource {
         let calendar: EKAuthorizationStatus
@@ -209,34 +215,35 @@ final class AccessGateOrderDispatchTests: XCTestCase {
         case redoWritesNothing
     }
 
-    /// Every case of `UndoOperation`, by name. The switch has no default, so a new case does not
-    /// compile until it is named here, and `testEveryRecordKindHasAFixture` then asks for a fixture.
-    private static func recordKind(_ operation: UndoOperation) -> String {
-        switch operation {
-        case .createEvent: return "createEvent"
-        case .deleteEvent: return "deleteEvent"
-        case .deleteOccurrence: return "deleteOccurrence"
-        case .deleteFollowingOccurrences: return "deleteFollowingOccurrences"
-        case .updateEvent: return "updateEvent"
-        case .updateRecurringEvent: return "updateRecurringEvent"
-        case .updateSeries: return "updateSeries"
-        case .createReminder: return "createReminder"
-        case .deleteReminder: return "deleteReminder"
-        case .updateReminder: return "updateReminder"
-        case .completeReminder: return "completeReminder"
-        case .completeRecurringReminder: return "completeRecurringReminder"
-        case .moveEvent: return "moveEvent"
-        case .moveByCopy: return "moveByCopy"
-        case .calendarOperation: return "calendarOperation"
-        case .batch: return "batch"
-        }
+    /// Every case of `UndoOperation`. `recordKind` switches over them with no default, so a new case does
+    /// not compile until it is mapped here, and `testEveryRecordKindHasAFixture` then asks for a fixture
+    /// of every `RecordKind` (`allCases`), so a kind added here without a fixture fails too.
+    private enum RecordKind: String, CaseIterable {
+        case createEvent, deleteEvent, deleteOccurrence, deleteFollowingOccurrences, updateEvent, updateRecurringEvent
+        case updateSeries, createReminder, deleteReminder, updateReminder, completeReminder, completeRecurringReminder
+        case moveEvent, moveByCopy, calendarOperation, batch
     }
 
-    private static let allRecordKinds: Set<String> = [
-        "createEvent", "deleteEvent", "deleteOccurrence", "deleteFollowingOccurrences", "updateEvent", "updateRecurringEvent",
-        "updateSeries", "createReminder", "deleteReminder", "updateReminder", "completeReminder", "completeRecurringReminder",
-        "moveEvent", "moveByCopy", "calendarOperation", "batch",
-    ]
+    private static func recordKind(_ operation: UndoOperation) -> RecordKind {
+        switch operation {
+        case .createEvent: return .createEvent
+        case .deleteEvent: return .deleteEvent
+        case .deleteOccurrence: return .deleteOccurrence
+        case .deleteFollowingOccurrences: return .deleteFollowingOccurrences
+        case .updateEvent: return .updateEvent
+        case .updateRecurringEvent: return .updateRecurringEvent
+        case .updateSeries: return .updateSeries
+        case .createReminder: return .createReminder
+        case .deleteReminder: return .deleteReminder
+        case .updateReminder: return .updateReminder
+        case .completeReminder: return .completeReminder
+        case .completeRecurringReminder: return .completeRecurringReminder
+        case .moveEvent: return .moveEvent
+        case .moveByCopy: return .moveByCopy
+        case .calendarOperation: return .calendarOperation
+        case .batch: return .batch
+        }
+    }
 
     /// Fixtures for every record kind, with what undo answers and what redo answers. The batches are
     /// the shapes the tools record: `delete_events_batch` by events (whole events, or with span this or
@@ -283,9 +290,74 @@ final class AccessGateOrderDispatchTests: XCTestCase {
         ]
     }
 
+    /// The access a record's undo and redo check: one entity, or nil for a batch of both (whose run with
+    /// only one entity refused would legitimately use the store of the other) and for the kinds whose
+    /// undo refuses before any lookup.
+    private static func entity(of operation: UndoOperation) -> Entity? {
+        switch recordKind(operation) {
+        case .createEvent, .deleteEvent, .deleteOccurrence, .updateEvent, .updateSeries, .moveEvent, .moveByCopy: return .calendar
+        case .createReminder, .deleteReminder, .updateReminder, .completeReminder, .completeRecurringReminder: return .reminders
+        case .deleteFollowingOccurrences, .updateRecurringEvent, .calendarOperation: return nil
+        case .batch:
+            guard case .batch(let members) = operation else { return nil }
+            let entities = Set(members.map { entity(of: $0) })
+            guard entities.count == 1, let only = entities.first else { return nil }
+            return only
+        }
+    }
+
+    private func refusedOnly(_ entity: Entity) -> (calendar: EKAuthorizationStatus, reminders: EKAuthorizationStatus, type: String) {
+        entity == .reminders ? (.fullAccess, .denied, "Reminders") : (.denied, .fullAccess, "Calendar")
+    }
+
+    private func checkDenied(_ type: String, _ label: String, _ run: () async throws -> String) async {
+        do {
+            let answer = try await run()
+            XCTFail("\(label) answered without an error: \(answer.prefix(200))")
+        } catch EventKitError.accessDenied(type: let denied, isSSH: _, isNonInteractive: _, deniedByStatus: _) {
+            XCTAssertEqual(denied, type, label)
+        } catch {
+            XCTFail("\(label) threw \(error), not \(type) access denied")
+        }
+    }
+
+    /// With only a record's own entity refused (the other granted), each undo and redo entry stops at
+    /// that entity's gate, through the manager and through the server's tools.
+    func testEveryUndoAndRedoArmChecksTheGateOfItsOwnEntity() async throws {
+        for record in records {
+            guard let entity = Self.entity(of: record.operation) else { continue }
+            let probe = refusedOnly(entity)
+            let label = "\(record.name), only \(probe.type) refused"
+            if case .access = record.undo {
+                let m1 = await manager(calendar: probe.calendar, reminders: probe.reminders, history: CalendarUndoManager())
+                await checkDenied(probe.type, "undo \(label)") { try await m1.executeUndo(record.operation) }
+                let m2 = await manager(calendar: probe.calendar, reminders: probe.reminders, history: CalendarUndoManager())
+                await checkDenied(probe.type, "undo \(label) (keep_later_edits)") { try await m2.executeUndoKeepingLaterEdits(record.operation) }
+                let m3 = await manager(calendar: probe.calendar, reminders: probe.reminders, history: CalendarUndoManager())
+                await checkDenied(probe.type, "undo \(label) (restore_available)") { try await m3.executeUndo(record.operation, restoreAvailable: true) }
+                let history = CalendarUndoManager()
+                await history.record(record.operation)
+                let answer = text(try await server(calendar: probe.calendar, reminders: probe.reminders, history: history)
+                    .handleToolCallForTesting(name: "undo", arguments: [:]))
+                XCTAssertTrue(answer.contains("\(probe.type) access denied"), "undo tool, \(label): \(answer.prefix(200))")
+            }
+            if case .access = record.redo {
+                let m = await manager(calendar: probe.calendar, reminders: probe.reminders, history: CalendarUndoManager())
+                await checkDenied(probe.type, "redo \(label)") { try await m.executeRedo(record.operation) }
+                let history = CalendarUndoManager()
+                await history.record(record.operation)
+                let begun = try await history.beginUndo()
+                await history.finishHistoryOperation(try XCTUnwrap(begun))
+                let answer = text(try await server(calendar: probe.calendar, reminders: probe.reminders, history: history)
+                    .handleToolCallForTesting(name: "redo", arguments: [:]))
+                XCTAssertTrue(answer.contains("\(probe.type) access denied"), "redo tool, \(label): \(answer.prefix(200))")
+            }
+        }
+    }
+
     func testEveryRecordKindHasAFixture() {
         let kinds = Set(records.map { Self.recordKind($0.operation) })
-        XCTAssertEqual(kinds, Self.allRecordKinds, "a record kind without a fixture, or a name missing from allRecordKinds")
+        XCTAssertEqual(kinds, Set(RecordKind.allCases), "a record kind without a fixture")
     }
 
     private func check(_ outcome: Outcome, _ label: String, _ run: () async throws -> String) async {
@@ -377,12 +449,49 @@ final class AccessGateOrderDispatchTests: XCTestCase {
                                                     in: try SourcePins.source("Server.swift")))
         XCTAssertEqual(SourcePins.ranges(of: "eventKitManager", in: handler).count, 1, "the handler's only manager use")
         XCTAssertEqual(SourcePins.ranges(of: "try await eventKitManager.deleteReminder(identifier: reminderId)", in: handler).count, 1)
-        XCTAssertEqual(SourcePins.ranges(ofPattern: #"\bundoManager\b|\beventStore\b|EKEventStore"#, in: handler).count, 0)
+        // None of the server's injected sources, and no store, is used in the handler at all.
+        let sources = ["reminderCleanupSource", "eventCopySource", "eventWriteSource", "eventDeletionSource", "calendarDeletionSource",
+                       "calendarWriteSource", "eventBatchDeletionSource", "duplicateSearchSource", "eventRangeReadSource",
+                       "calendarListSource", "reminderWriteSource", "reminderReadSource", "undoManager", "undoExecutionSource",
+                       "reminderCompletionSource", "eventStore", "EKEventStore"]
+        for name in sources {
+            XCTAssertEqual(SourcePins.ranges(ofPattern: "\\b\(name)\\b", in: handler).count, 0, name)
+        }
         let body = try XCTUnwrap(SourcePins.body(of: "func deleteReminder(identifier: String) async throws",
                                                  in: try SourcePins.source("EventKit/EventKitManager.swift")))
         let afterBrace = body[body.index(after: try XCTUnwrap(body.firstIndex(of: "{")))...]
         XCTAssertTrue(afterBrace.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("try await ensureReminderAccess()"),
                       String(afterBrace.prefix(120)))
+    }
+
+    /// The delete-undo arms above run on `RestoreCalendarOnlyStore`. Production's dispatch to its own
+    /// store is pinned here: it builds `EventKitSeriesExceptionsStore` (whose `init` only stores the
+    /// reference and the closures, and whose getter calls no store member) and passes it to the same
+    /// generic arms, whose first statement is the gated calendar read.
+    func testProductionDeleteUndoStoreDoesNothingBeforeTheCalendarRead() throws {
+        let extensionSource = try SourcePins.source("EventKit/EventKitManager+SeriesExceptions.swift")
+        let getter = try XCTUnwrap(SourcePins.body(of: "var seriesExceptionsStore: EventKitSeriesExceptionsStore", in: extensionSource))
+        XCTAssertEqual(SourcePins.ranges(of: "EventKitSeriesExceptionsStore(eventStore: eventStore,", in: getter).count, 1)
+        XCTAssertEqual(SourcePins.ranges(ofPattern: #"\beventStore\s*\."#, in: getter).count, 0, "no store member in the getter")
+        let eventArm = try XCTUnwrap(SourcePins.body(of: "func undoDeletedEvent(_ snapshot: EventSnapshot, removedID: String?", in: extensionSource))
+        XCTAssertEqual(SourcePins.ranges(of: "undone = try await undoDeletedEvent(snapshot, kind: kind, on: seriesExceptionsStore)", in: eventArm).count, 1)
+        let occurrenceArm = try XCTUnwrap(SourcePins.body(of: "func undoDeletedOccurrence(_ snapshot: EventSnapshot, notCarriedOver: [String],", in: extensionSource))
+        XCTAssertEqual(SourcePins.ranges(of: "notCarriedOver: notCarriedOver, kind: kind, on: seriesExceptionsStore)", in: occurrenceArm).count, 1)
+        for declaration in ["private func undoDeletedEvent<Store: SeriesExceptionsStoreSource>(",
+                            "private func undoDeletedOccurrence<Store: SeriesExceptionsStoreSource>("] {
+            let body = try XCTUnwrap(SourcePins.body(of: declaration, in: extensionSource), declaration)
+            let afterBrace = body[body.index(after: try XCTUnwrap(body.firstIndex(of: "{")))...]
+            XCTAssertTrue(afterBrace.trimmingCharacters(in: .whitespacesAndNewlines)
+                .hasPrefix("let calendar = try await store.restoreCalendar(for: snapshot, kind: kind)"), declaration)
+        }
+        let storeSource = try SourcePins.source("EventKit/SeriesExceptionsStoreSource.swift")
+        let initBody = try XCTUnwrap(SourcePins.body(of: "    init(eventStore: EKEventStore,", in: storeSource))
+        let statements = initBody[initBody.index(after: try XCTUnwrap(initBody.firstIndex(of: "{")))...].dropLast()
+            .split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        XCTAssertFalse(statements.isEmpty)
+        for statement in statements {
+            XCTAssertNotNil(statement.range(of: #"^self\.\w+ = \w+$"#, options: .regularExpression), "init does only assignments: \(statement)")
+        }
     }
 }
 
