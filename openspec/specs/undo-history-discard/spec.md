@@ -91,7 +91,7 @@ The manager SHALL reject removal from an empty stack, removal with a nonmatching
 
 #### Scenario: Delete of one occurrence (#244)
 - **WHEN** undo meets the record of a `delete_event` with span "this" on a recurring event (or a detached occurrence), or such a member of a `delete_events_batch`
-- **THEN** it recreates that occurrence as a one-off event at its start and end (never a second series); when the series already holds that slot it writes nothing (the scenario "Occurrence delete whose slot the series already holds"); an absolute-date alarm of the series becomes an alarm at the occurrence's start, and the undo text names `absolute_alarms` (for a batch member that wrote its one-off event, the batch's undo text names it once, from what the member's undo returned, #323); `undo_history` lists the record as `Deleted occurrence of event: <title> (undo restores it as a one-off event)`
+- **THEN** it recreates that occurrence as a one-off event at its start and end (never a second series); when the record names the series and the slot its rule gave the occurrence, and the series already holds that slot, it writes nothing (the scenario "Occurrence delete whose slot the series already holds"); an absolute-date alarm of the series becomes an alarm at the occurrence's start, and the undo text names `absolute_alarms` (for a batch member that wrote its one-off event, the batch's undo text names it once, from what the member's undo returned, #323); `undo_history` lists the record as `Deleted occurrence of event: <title> (undo restores it as a one-off event)`
 
 #### Scenario: Delete of a whole series that holds no exceptions (#244, #285)
 - **WHEN** undo meets the record of a `delete_event` (or a `delete_events_batch` member) with span "future" that started at the series' first occurrence, after which the series' identifier no longer resolved, or with span "all", and the record holds no exceptions of the series because they could not be checked when the series was deleted (the series had no identifier or calendar, or none of its occurrences was listed inside the delete window)
@@ -191,6 +191,35 @@ source: idd-542-archive-series-exceptions
 updated: 2026-11-23
 code:
   - Tests/CheICalMCPTests/SeriesExceptionsSpecDocsTests.swift
+-->
+
+
+<!-- @trace
+source: idd-591-leftover-lows
+updated: 2026-12-02
+code:
+  - Tests/CheICalMCPTests/UndoChangedSourceTests.swift
+  - Sources/CheICalMCP/EventKit/EventKitManager+SeriesUpdateUndo.swift
+  - Sources/CheICalMCP/EventKit/SeriesExceptions.swift
+  - Tests/CheICalMCPTests/PrintTCCPathBinaryTests.swift
+  - Tests/CheICalMCPTests/SeriesExceptionsSpecDocsTests.swift
+  - Sources/CheICalMCP/EventKit/ExclusionRetryTarget.swift
+  - README_zh-TW.md
+  - Tests/CheICalMCPTests/StdioEOFDrainTests.swift
+  - CHANGELOG.md
+  - Tests/CheICalMCPTests/LiveStoreGuardTests.swift
+  - README.md
+  - Tests/CheICalMCPTests/DeletedOccurrenceHorizonTests.swift
+  - Tests/CheICalMCPTests/NoUnrequestedAllCalendarQueryWiringTests.swift
+  - Sources/CheICalMCP/EventKit/CountingEventStore.swift
+  - docs/UNDO_HISTORY.md
+  - Tests/CheICalMCPTests/AllDayOccurrenceSlotDocsTests.swift
+  - Tests/CheICalMCPTests/Helpers/LaunchedBinary.swift
+  - Tests/CheICalMCPTests/OccurrenceLookupGateDocsTests.swift
+  - Tests/CheICalMCPTests/SelfDisclaimBinaryTests.swift
+  - Tests/CheICalMCPTests/TCCDriftDetectorBannerTests.swift
+  - Sources/CheICalMCP/EventKit/UndoGuardErrors.swift
+  - Tests/CheICalMCPTests/UndoChangedSourceDocsTests.swift
 -->
 
 ---

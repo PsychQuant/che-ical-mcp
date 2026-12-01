@@ -44,15 +44,6 @@ final class SelfDisclaimBinaryTests: XCTestCase {
         try HostLoad.live.checkNotTimedOut(run.drainTimedOut, bound: Self.drainCap, "\(what): output drain", file: file, line: line)
     }
 
-    private func locateBuiltBinary() throws -> URL {
-        let cwd = FileManager.default.currentDirectoryPath
-        // PR #603 verify r4: debug only; a release child ignores CHE_ICAL_DENY_LIVE_STORE.
-        for path in ["\(cwd)/.build/debug/CheICalMCP"]
-            where FileManager.default.isExecutableFile(atPath: path) {
-            return URL(fileURLWithPath: path)
-        }
-        throw XCTSkip("CheICalMCP binary not built; run `swift build` first.")
-    }
 
     /// The test runner's environment minus every CHE_ICAL_MCP_* variable, plus `extra`.
     private func environment(_ extra: [String: String]) -> [String: String] {
@@ -66,12 +57,9 @@ final class SelfDisclaimBinaryTests: XCTestCase {
     /// instead of blocking this thread inside `readDataToEndOfFile` (verify of PR #347). The
     /// hang test drives this same function, so the bound it checks is the one every test uses.
     private static func runBounded(
-        executable: URL, arguments: [String], environment: [String: String]?, timeout: TimeInterval
+        executable: URL, arguments: [String], environment: [String: String]?, timeout: TimeInterval, running binary: URL? = nil
     ) throws -> Run {
-        let process = Process()
-        process.executableURL = executable
-        process.arguments = arguments
-        process.environment = LaunchedBinary.environment(environment)   // #600
+        let process = try LaunchedBinary.process(executable, arguments: arguments, environment: environment, running: binary)   // #600
         let stdout = Pipe(), stderr = Pipe()
         process.standardOutput = stdout
         process.standardError = stderr
@@ -111,7 +99,7 @@ final class SelfDisclaimBinaryTests: XCTestCase {
 
     private func runPrintTCCPath(extraEnvironment: [String: String] = [:], timeout: TimeInterval = printTCCPathTimeout) throws -> Run {
         try Self.runBounded(
-            executable: try locateBuiltBinary(), arguments: ["--print-tcc-path"],
+            executable: try LaunchedBinary.debugBuild(), arguments: ["--print-tcc-path"],
             environment: environment(extraEnvironment), timeout: timeout)
     }
 
@@ -199,11 +187,11 @@ final class SelfDisclaimBinaryTests: XCTestCase {
     /// the descriptor; `| :` leaves a pipe whose reader is gone.
     func testAClosedOrReaderlessStderrDoesNotStopTheReexec() throws {
         try requireHostAttributedChild()
-        let binary = try locateBuiltBinary()
+        let binary = try LaunchedBinary.debugBuild()
         let env = environment(["CHE_ICAL_MCP_FORCE_DISCLAIM": "1"])
         for script in [#"exec "$0" --print-tcc-path 2>&-"#, #"exec 3>&1; "$0" --print-tcc-path 2>&1 >&3 | :"#] {
             let run = try Self.runBounded(executable: URL(fileURLWithPath: "/bin/sh"), arguments: ["-c", script, binary.path],
-                                          environment: env, timeout: Self.printTCCPathTimeout)
+                                          environment: env, timeout: Self.printTCCPathTimeout, running: binary)
             try checkRunBounds(run)
             try skipIfThePolicyKeptTheHost(run)
             XCTAssertEqual(run.status, 0, script)
@@ -216,7 +204,7 @@ final class SelfDisclaimBinaryTests: XCTestCase {
     /// cannot build such an environment.
     func testDuplicateSentinelEntriesDoNotDefeatTheLoopGuard() throws {
         try requireHostAttributedChild()
-        let binary = try locateBuiltBinary()
+        let binary = try LaunchedBinary.debugBuild()
         let output = FileManager.default.temporaryDirectory.appendingPathComponent("disclaim-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: output) }
         var actions: posix_spawn_file_actions_t?
@@ -224,13 +212,10 @@ final class SelfDisclaimBinaryTests: XCTestCase {
         defer { posix_spawn_file_actions_destroy(&actions) }
         posix_spawn_file_actions_addopen(&actions, 1, output.path, O_WRONLY | O_CREAT | O_TRUNC, 0o600)
         posix_spawn_file_actions_addopen(&actions, 2, "/dev/null", O_WRONLY, 0)
-        let entries = LaunchedBinary.environment(environment(["CHE_ICAL_MCP_FORCE_DISCLAIM": "1"])).map { "\($0.key)=\($0.value)" }
-            + ["CHE_ICAL_MCP_DISCLAIMED=x", "CHE_ICAL_MCP_DISCLAIMED="]
-        let envp: [UnsafeMutablePointer<CChar>?] = entries.map { strdup($0) } + [nil]
-        let argv: [UnsafeMutablePointer<CChar>?] = [strdup(binary.path), strdup("--print-tcc-path"), nil]
-        defer { (envp + argv).forEach { free($0) } }
-        var pid: pid_t = 0
-        XCTAssertEqual(posix_spawn(&pid, binary.path, &actions, nil, argv, envp), 0)
+        let pid = try LaunchedBinary.spawn(binary, arguments: ["--print-tcc-path"],
+                                           environment: environment(["CHE_ICAL_MCP_FORCE_DISCLAIM": "1"]),
+                                           extraEntries: ["CHE_ICAL_MCP_DISCLAIMED=x", "CHE_ICAL_MCP_DISCLAIMED="],
+                                           fileActions: &actions)   // #600
         var status: Int32 = 0
         var timedOut = false
         let deadline = Date().addingTimeInterval(Self.printTCCPathTimeout)

@@ -30,7 +30,7 @@ final class UndoChangedSourceTests: XCTestCase {
     func testTheRedoTextIsWhole() throws {
         for kind in [UndoPostState.Kind.event, .reminder] {
             XCTAssertEqual(try text(.redo, kind),
-                           "Cannot redo: the \(kind.rawValue) 't' was changed after the undo (title). Redoing now would overwrite that change, so nothing was written and this redo entry was kept; ask the user whether to change it back in another app and run redo again. A change recorded through this server, complete_reminder included, clears the redo history and this entry with it; to set the completion through this server, call complete_reminder instead of redo.")
+                           "Cannot redo: the \(kind.rawValue) 't' was changed after the undo (title). Redoing now would overwrite that change, so nothing was written and this redo entry was kept; ask the user whether to change it back in another app and run redo again, or to set the completion through this server with complete_reminder instead of redo. A change recorded through this server, complete_reminder included, clears the redo history and this entry with it.")
         }
     }
 
