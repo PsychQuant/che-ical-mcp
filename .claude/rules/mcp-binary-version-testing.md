@@ -1577,7 +1577,7 @@ iCloud 以外的來源、長駐 process（session MCP）上讀到過期的系列
 
 ## Release gate：全天系列的 create-undo 與單獨改回的場次（#563）
 
-#563 讓 create-undo 的 `modified_occurrences` 檢查（`UndoPostState.onItsSlot`）在主機時區於場次那一天位於 UTC 或其以東時（隨季節跨過 UTC 的時區只在那個季節），把全天系列中單獨改過、
+#563 讓 create-undo 的 `modified_occurrences` 檢查（`UndoPostState.onItsSlot`）在主機時區於場次那一天的 00:00 UTC 位於 UTC 或其以東時（隨季節跨過 UTC 的時區只在那個季節），把全天系列中單獨改過、
 又改回系列值的場次當成仍在原時段：`/RID=` 剛好是 00:00 UTC、這個時刻在主機時區也是同一天、場次開始於那天的第一個時刻。只有純函式
 測試（`AllDayOccurrenceSlotTests`，含對 instant 比較的 33 個時區格點）與原始碼釘選；裝置上沒有量過。要在 session MCP 上做，是因為
 create-undo 有狀態（undo stack 在長駐 process 裡），`--cli` 走不到。下面第 1 到 3 步（第 3 步重做第 1 步）用系列 ID、span `this` 加 `occurrence_date` 的
@@ -1587,9 +1587,9 @@ create-undo 有狀態（undo stack 在長駐 process 裡），`--cli` 走不到�
 
 1. session：`create_event` 建全天、每週、5 次的系列 → session：`update_event` 用系列 ID、span `this`、`occurrence_date` 為第 3 場，改
    `notes` → 同樣再把 `notes` 改回空的（場次仍是 detached，欄位等於系列）→ `undo` 兩次（兩筆 update-undo：拒絕並丟棄，或照訊息處理）→
-   最後一筆 create-undo：主機在 UTC 或其以東時要刪掉整個系列；記下回應。
+   最後一筆 create-undo：主機時區在第 3 場那一天的 00:00 UTC 位於 UTC 或其以東時要刪掉整個系列；記下回應。
 2. 同上，但第 3 場用 `update_event` 帶 `start_time` 移到隔天（全天）→ create-undo 要以 `modified_occurrences` 拒絕，什麼都沒寫。
-3. 主機時區在 UTC 以西時（`TZ` 只改 server process，系統時區沒有量過），第 1 步預期仍以 `modified_occurrences` 拒絕；記下結果。
+3. 主機時區在第 3 場那一天的 00:00 UTC 位於 UTC 以西時（`TZ` 只改 server process，系統時區沒有量過），第 1 步預期仍以 `modified_occurrences` 拒絕；記下結果。
 
 任何一步與預期不同就回報到 #563。結果記在 #563。結束後刪掉拋棄式日曆，隔一分鐘以上 `list_calendars` 兩次，名稱含 `#563` 的都是 0。
 

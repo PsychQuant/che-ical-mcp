@@ -12,8 +12,11 @@ import XCTest
 ///
 /// #591 (PR #603 verify): the server binary is located here only, as the debug build, and before a
 /// launch the image it will run is read for the deny variable's name. A release build compiles that
-/// name out (`LiveStoreGuard` declares it under `#if DEBUG`), so a release image is refused however
-/// its path is spelled. `LiveStoreGuardTests` pins that no other test file launches anything.
+/// name out (`LiveStoreGuard` declares it under `#if DEBUG`; a release image was read to carry none),
+/// so a release image handed to `process` or `spawn` is refused however its path is spelled. An image
+/// a system program runs is read only when it is passed as `running:`, so `LiveStoreGuardTests` also
+/// pins that no file launching through here spells a build path, and that no other test file launches
+/// anything.
 enum LaunchedBinary {
     /// The debug build `swift test` makes, in the package root (SwiftPM runs tests there).
     static func debugBuild() throws -> URL {
@@ -42,6 +45,10 @@ enum LaunchedBinary {
     /// appended as written (an environment `Process` cannot build, #361). Returns the child's pid.
     static func spawn(_ binary: URL, arguments: [String], environment: [String: String], extraEntries: [String] = [],
                       fileActions: inout posix_spawn_file_actions_t?) throws -> pid_t {
+        // An entry after the helper's own could unset the deny variable (a later duplicate wins, #361).
+        guard !extraEntries.contains(where: { $0.hasPrefix(LiveStoreGuard.childDenyVariable + "=") }) else {
+            throw LaunchRefused(reason: "an extra entry may not set \(LiveStoreGuard.childDenyVariable)")
+        }
         try requireDebugImages(executable: binary, binary: nil)
         let entries = Self.environment(environment).map { "\($0.key)=\($0.value)" } + extraEntries
         let envp: [UnsafeMutablePointer<CChar>?] = entries.map { strdup($0) } + [nil]
