@@ -8,11 +8,11 @@ The gate's place is decided per function; no test drives the access surface with
 
 ## Proposed Solution
 
-`AccessGateOrderDispatchTests`: one `forTesting` manager whose probe never grants access behind every source, marked stale before each call; every declared tool under three statuses, every undo record kind through each undo and redo entry. The #600 guard stops the process at any store use before the gate. The delete-undo arms run on a store whose `restoreCalendar` is the manager's own and whose other members stop the process. `delete_reminder` is pinned from the source.
+`AccessGateOrderDispatchTests`: a `forTesting` manager whose probe withholds access behind every source, marked stale before each call. Every declared tool on the argument cases it lists, with both entities refused under three statuses and with only the entity each call reads refused; fixtures of every `UndoOperation` case through each undo and redo entry, the server's `undo` and `redo` tools included. The #600 guard stops the process at any store use before the first gate a call reaches. The delete-undo arms run on a store whose `restoreCalendar` is the manager's own and whose other members stop the process. `delete_reminder` is pinned from the source (handler and manager).
 
 ## Non-Goals
 
-Production changes (none needed). Branches after the gate.
+Production changes (none needed). Branches after the gate; production's `EventKitSeriesExceptionsStore`; an item's own `refresh()`; state a manager keeps between calls; argument cases not listed.
 
 ## Impact
 
