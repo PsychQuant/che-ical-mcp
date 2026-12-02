@@ -4,7 +4,7 @@ No [P]: every task ends in a build or a test run, and this machine runs one buil
 
 ## 1. Decision (pure, `CreateRetryMovedFirst.swift`)
 
-- [x] 1.1 `secondSlot(of:start:zone:)`, `movedFirstOccurrence(candidates:isAllDay:request:series:firstSlot:)`, `movedReason(seriesID:)`, `EditedOccurrenceAddress.echoedSeries` and the `createRetryMovedFirstOccurrence` error. Verify: `CreateRetryMovedFirstOccurrenceTests`, red against stubs that return `main`'s answer.
+- [x] 1.1 `secondSlot(of:start:zone:)`, `movedFirstOccurrence(candidates:isAllDay:request:series:firstSlot:)`, `movedReason(seriesID:)`, and the `createRetryMovedFirstOccurrence` error. Verify: `CreateRetryMovedFirstOccurrenceTests`, red against stubs that return `main`'s answer.
 
 ## 2. Wiring (`EventKitManager.createEvent`)
 

@@ -30,4 +30,4 @@ A recurring `create_event` retry over a series whose first occurrence was moved 
 ## Impact
 
 - Affected specs: `create-retry-edited-first-occurrence`
-- Affected code: `Sources/CheICalMCP/EventKit/CreateRetryMovedFirst.swift` (new), `Sources/CheICalMCP/EventKit/EventKitManager.swift`, `Sources/CheICalMCP/EventKit/EditedOccurrenceAddress.swift`, tests, `CHANGELOG.md`, README files, `.claude/rules/mcp-binary-version-testing.md`
+- Affected code: `Sources/CheICalMCP/EventKit/CreateRetryMovedFirst.swift` (new), `Sources/CheICalMCP/EventKit/EventKitManager.swift`, `Sources/CheICalMCP/Server.swift` (descriptions), tests, `CHANGELOG.md`, README files, `.claude/rules/mcp-binary-version-testing.md`

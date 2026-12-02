@@ -72,11 +72,15 @@ extension CreateRetryIdentity {
         return nil
     }
 
-    /// The refusal for `MovedFirst`. The series' identifier is written only in the characters and
-    /// length the edited-occurrence refusals echo; otherwise the text points to `list_events`. No `<`,
-    /// `>` or `&` (#166).
+    /// The refusal for `MovedFirst`. The series' identifier is written only when it holds no `/RID=`
+    /// (one that holds it is not a series' identifier) and `EditedOccurrenceAddress.echoed` would write
+    /// an occurrence of it (`/RID=0`): the same characters, and the length with room for the marker.
+    /// Here the identifier is read from the store, not passed by the caller, so it can form no words
+    /// beyond those characters. Otherwise the text points to `list_events`. No `<`, `>` or `&` (#166).
     static func movedReason(seriesID: String) -> String {
-        let series = EditedOccurrenceAddress.echoedSeries(seriesID).map { "An existing series (event ID \($0))" } ?? "An existing series (list_events shows it)"
+        let marker = DetachedOccurrenceSpan.slotMarker
+        let shown = seriesID.contains(marker) ? nil : EditedOccurrenceAddress.echoed(seriesID + marker + "0", seriesID: seriesID).map { _ in seriesID }
+        let series = shown.map { "An existing series (event ID \($0))" } ?? "An existing series (list_events shows it)"
         return "\(series) has this title and its first occurrence at this start, and that first occurrence was moved on its own to another time (list_events shows it under its own id), so this server cannot tell whether this request is a retry of that series. Nothing was created or modified; if it is a new series, change its title or start, or create it in Calendar."
     }
 }

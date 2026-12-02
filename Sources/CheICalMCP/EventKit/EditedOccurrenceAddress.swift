@@ -189,17 +189,6 @@ enum EditedOccurrenceAddress {
         return identifier
     }
 
-    /// #585: a series' identifier alone, as it may be written into a refusal, or nil: the same
-    /// characters and length `echoed` allows, and no `/RID=` (an identifier that holds one is not a
-    /// series' identifier). Here the identifier is read from the store, not passed by the caller, so
-    /// nothing in it can form words beyond those characters.
-    static func echoedSeries(_ seriesID: String) -> String? {
-        guard !seriesID.isEmpty, seriesID.unicodeScalars.count <= maxIdentifierLength,
-              seriesID.unicodeScalars.allSatisfy(allowedIdentifierScalars.contains),
-              !seriesID.contains(DetachedOccurrenceSpan.slotMarker) else { return nil }
-        return seriesID
-    }
-
     // MARK: - The refusal
 
     /// Where a span `future` call through an edited occurrence's identifier starts: at that
