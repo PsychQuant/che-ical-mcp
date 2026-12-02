@@ -76,10 +76,11 @@ final class LiveStoreGuardTests: XCTestCase {
         XCTAssertLessThan(check.lowerBound, store.lowerBound, "checked before its EKEventStore is made")
     }
 
-    /// PR #603 verify r4, #591: a release build compiles the deny variable out, so a launched release
-    /// child would reach the live gate and store. `LaunchedBinary` locates the debug build only, and
-    /// reads every image it is about to launch for the variable's name, so a release image is refused
-    /// however its path is spelled; an image without it is refused here, before anything runs.
+    /// PR #603 verify r4, #591, #613: a release build compiles the deny variable out, so a launched
+    /// release child would reach the live gate and store. `LaunchedBinary` locates the debug build only,
+    /// and reads the images it is given for the variable's name (`spawn`'s binary, `process`'s executable
+    /// unless it resolves under `/bin` or `/usr/bin`, and `running:`), so such a release image is refused;
+    /// an image without it is refused here, before anything runs.
     func testNoTestLaunchesAReleaseBinary() throws {
         let helper = SourcePins.code(try String(contentsOf: Self.tests.appendingPathComponent("Helpers/LaunchedBinary.swift"), encoding: .utf8))
         let locator = try XCTUnwrap(SourcePins.body(of: "static func debugBuild() throws -> URL {", in: helper))
