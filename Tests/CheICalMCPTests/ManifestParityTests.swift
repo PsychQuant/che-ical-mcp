@@ -928,7 +928,8 @@ final class ManifestParityTests: XCTestCase {
         once("When no occurrence is on that day, the error names the day as a date in the event's time zone, this Mac's for an event with none (#535).", in: delete, "delete_event")
         let move = try descriptions(of: "move_events_batch").declared
         once("to pass in event_ids with the day it starts, read in that occurrence's own time zone, as its occurrence_dates entry.", in: move, "move_events_batch")
-        once("that row answers that no occurrence falls on occurrence_date,", in: move, "move_events_batch")
+        once("or that no occurrence falls on occurrence_date when nothing does)", in: move, "move_events_batch")
+        XCTAssertFalse(move.contains("that row answers that no occurrence falls on occurrence_date,"), "#574: the moved-off day answers for what starts on it")
 
         func schemaDescriptions(of key: String, in value: Value) -> [String] {
             guard let object = value.objectValue else {
