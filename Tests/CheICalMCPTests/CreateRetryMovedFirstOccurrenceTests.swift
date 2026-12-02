@@ -52,8 +52,8 @@ final class CreateRetryMovedFirstOccurrenceTests: XCTestCase {
         XCTAssertEqual(asked, ["S"])
     }
 
-    /// Every unproven step keeps `main`'s answer (nil: the event is created): no series object (another
-    /// calendar: `testAnotherCalendarIsNotTakenAndNotListed`), an object without rules, another title, no title, another kind, a shown start still at the requested start or
+    /// Every unproven step keeps `main`'s answer (nil: the event is created): no series object, an object in
+    /// another calendar or in none (`testAnotherCalendarIsNotTakenAndNotListed`), an object without rules, another title, no title, another kind, a shown start still at the requested start or
     /// none, no proven first slot (a detached object, no `/RID=` read, nothing listed at its start), a
     /// proven first slot elsewhere, a raise in either read.
     func testEveryUnprovenStepKeepsMainsAnswer() {
