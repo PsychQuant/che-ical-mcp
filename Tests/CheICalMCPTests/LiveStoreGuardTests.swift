@@ -112,6 +112,13 @@ final class LiveStoreGuardTests: XCTestCase {
         posix_spawn_file_actions_init(&actions)
         defer { posix_spawn_file_actions_destroy(&actions) }
         XCTAssertEqual(Self.spawnRefusal(notDebug, environment: [:], fileActions: &actions)?.contains(noVariable), true)
+        // #613: a system program is told by the resolved path, so `/bin/..` exempts no image, and `spawn`
+        // reads its binary whatever its path (it launches the server only).
+        let throughBin = URL(fileURLWithPath: "/bin/.." + notDebug.path)
+        XCTAssertTrue(throughBin.path.hasPrefix("/bin/"), "the URL keeps the /bin/.. spelling: \(throughBin.path)")
+        XCTAssertEqual(Self.refusal { try LaunchedBinary.process(throughBin) }?.contains(noVariable), true, "/bin/.. names no system program")
+        XCTAssertEqual(Self.spawnRefusal(URL(fileURLWithPath: "/bin/sh"), arguments: ["-c", "exit 0"], environment: [:], fileActions: &actions)?.contains(noVariable), true,
+                       "spawn reads a /bin path too")
         XCTAssertNoThrow(try LaunchedBinary.process(URL(fileURLWithPath: "/bin/sleep"), arguments: ["0"]), "a system program is not an image of the server")
         let debug = try LaunchedBinary.debugBuild()
         XCTAssertNoThrow(try LaunchedBinary.process(debug), "the debug build carries it")
@@ -187,6 +194,20 @@ final class LiveStoreGuardTests: XCTestCase {
         XCTAssertTrue(raw.contains(#"static let childDenyVariable = "CHE_ICAL_DENY_LIVE_STORE""#))
         XCTAssertTrue(raw.contains("static let isDeniedChild: Bool = ProcessInfo.processInfo.environment[childDenyVariable] == \"1\""))
         XCTAssertEqual(SourcePins.ranges(of: "environment", in: code).count, 1, "the guard reads that one variable only")
+        // #613: `LaunchedBinary` tells a debug image by this name's bytes, so the name is compiled only in
+        // debug builds: in Sources with comments stripped it occurs once, between this file's `#if DEBUG`
+        // and `#else`.
+        let name = LiveStoreGuard.childDenyVariable
+        var occurrences: [String: Int] = [:]
+        for file in try SourceScan.swiftFiles() {
+            let count = SourceScan.strippingComments(try String(contentsOf: file, encoding: .utf8)).components(separatedBy: name).count - 1
+            if count > 0 { occurrences[file.lastPathComponent] = count }
+        }
+        XCTAssertEqual(occurrences, ["LiveStoreGuard.swift": 1], "the deny variable's name, outside comments")
+        let stripped = SourceScan.strippingComments(raw)
+        let literal = try XCTUnwrap(stripped.range(of: name))
+        XCTAssertLessThan(try XCTUnwrap(stripped.range(of: "#if DEBUG")).upperBound, literal.lowerBound)
+        XCTAssertLessThan(literal.upperBound, try XCTUnwrap(stripped.range(of: "#else")).lowerBound)
         // A store check stops in a launched child as well; an entry check only under XCTest.
         let store = try XCTUnwrap(SourcePins.body(of: "static func storeViolation(_ what: StaticString) -> String? {", in: code))
         XCTAssertTrue(store.contains("if let message = violation(what) { return message }"), store)
@@ -229,7 +250,9 @@ final class LiveStoreGuardTests: XCTestCase {
         XCTAssertTrue(process.hasSuffix("{ try requireDebugImages(executable: executable, binary: binary) let process = Process() process.executableURL = executable process.arguments = arguments process.environment = Self.environment(environment) return process }"), process)
         let spawn = SourceScan.collapsingWhitespace(try XCTUnwrap(SourcePins.body(of: "static func spawn(", in: helper)))
         for line in ["{ guard !extraEntries.contains(where: { $0.hasPrefix(LiveStoreGuard.childDenyVariable +",
-                     "try requireDebugImages(executable: binary, binary: nil) let entries = Self.environment(environment).map { } + extraEntries",
+                     "try requireDebugImage(binary) let entries = Self.environment(environment).map { } + extraEntries",
+                     // #613: the environment passed is the one built from those entries.
+                     "let envp: [UnsafeMutablePointer<CChar>?] = entries.map { strdup($0) } + [nil]",
                      "let result = posix_spawn(&pid, binary.path, &fileActions, nil, argv, envp)"] {
             XCTAssertEqual(SourcePins.ranges(of: line, in: spawn).count, 1, line)
         }
