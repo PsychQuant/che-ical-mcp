@@ -8,7 +8,7 @@ TBD - created by archiving change 'foreground-setup-tcc'. Update Purpose after a
 
 ### Requirement: Interactive --setup presents TCC dialogs from a foreground app context
 
-When `--setup` runs in an interactive session on a build with AppKit and SwiftUI, the binary SHALL run a foreground `NSApplication` (regular activation policy with a running main run loop) that presents the setup window of "Interactive --setup presents a window showing live Calendar and Reminders status", and SHALL issue Calendar and Reminders full-access requests only from that window's grant controls (see "The window grants access directly and surfaces the authorization target binary"), so that macOS EventKit can present its system permission dialogs. On such a build the binary SHALL NOT issue the interactive requests from a bare CLI async context, because on macOS 14+ the first such request returns denied without ever presenting a dialog. The interactive run SHALL end when its window is closed. A build without AppKit or SwiftUI has no window; its interactive run takes a headless fallback path that requests Calendar and then Reminders full access from a bare async context and is meant to print each entity's access line and exit. That path exists only on such a build, has never been built or run (the package targets macOS only), and as coded blocks the main actor and never finishes (#621). Until #621 is resolved this requirement states no behaviour for it: the fallback scenarios below record the intended outcome, not one the code meets.
+When `--setup` runs in an interactive session on a build with AppKit and SwiftUI, the binary SHALL run a foreground `NSApplication` (regular activation policy with a running main run loop) that presents the setup window of "Interactive --setup presents a window showing live Calendar and Reminders status", and SHALL issue Calendar and Reminders full-access requests only from that window's grant controls (see "The window grants access directly and surfaces the authorization target binary"), so that macOS EventKit can present its system permission dialogs. On such a build the binary SHALL NOT issue the interactive requests from a bare CLI async context, because on macOS 14+ the first such request returns denied without ever presenting a dialog. The interactive run SHALL end when its window is closed. Before the window opens, the binary SHALL print that the setup window is opening, that nothing is requested until a grant control is used, and that closing the window finishes the run; it SHALL NOT print the non-interactive path's `Requesting Calendar & Reminders permissions` line on this path. Every build of this package has AppKit and SwiftUI (the package targets macOS only): on a build without them the source SHALL NOT compile, because the setup window's entry point is a compile-time error there, so no interactive run without the window exists (#621).
 
 #### Scenario: The interactive run opens the setup window and requests nothing on its own
 
@@ -17,28 +17,41 @@ When `--setup` runs in an interactive session on a build with AppKit and SwiftUI
 - **AND** it issues no full-access request until the user activates a grant control in that window
 - **AND** the run ends when the user closes the window
 
+#### Scenario: The interactive run's opening lines describe the window
+
+- **WHEN** a user runs `<binary> --setup` from Terminal in an interactive session
+- **THEN** before the window opens the binary prints `CheICalMCP Setup — opening the setup window...` and a line saying that nothing is requested until a Grant button is clicked and that closing the window finishes
+- **AND** it does not print `CheICalMCP Setup — Requesting Calendar & Reminders permissions...`, which only the non-interactive path prints
+
 #### Scenario: Framework error during a window request is sanitized
 
 - **WHEN** an EventKit request issued from the window's grant control throws an error
 - **THEN** the window shows that entity in an error state, whose text has passed through control-character sanitization, until the next re-check
 
-#### Scenario: Headless fallback, both granted (intended outcome, not met; #621)
+#### Scenario: A build without AppKit or SwiftUI does not compile
 
-- **GIVEN** a build without AppKit or SwiftUI
-- **WHEN** a user runs `<binary> --setup` in an interactive session and both requests return granted
-- **THEN** the intended outcome is that the binary prints `Calendar access: ✓ granted` and `Reminders access: ✓ granted` and exits with status 0; as coded the run never finishes (#621)
+- **GIVEN** the package's sources compiled where AppKit or SwiftUI cannot be imported
+- **WHEN** the compiler reaches the setup window's entry point
+- **THEN** it stops at a compile-time error that says the interactive `--setup` window needs AppKit and SwiftUI
+- **AND** no binary with a headless interactive `--setup` path is produced
 
-#### Scenario: Headless fallback, a permission is denied (intended outcome, not met; #621)
 
-- **GIVEN** a build without AppKit or SwiftUI
-- **WHEN** a user runs `<binary> --setup` in an interactive session and the Calendar request returns denied
-- **THEN** the intended outcome is that the binary prints `Calendar access: ✗ denied` and manual-grant guidance for System Settings → Privacy & Security and exits with a non-zero status; as coded the run never finishes (#621)
-
-#### Scenario: Headless fallback, framework error is sanitized (intended outcome, not met; #621)
-
-- **GIVEN** a build without AppKit or SwiftUI
-- **WHEN** an EventKit request throws an error during the interactive run
-- **THEN** the intended outcome is that the binary prints the entity's access line with the error text passed through control-character sanitization and exits with a non-zero status; as coded the run never finishes (#621)
+<!-- @trace
+source: idd-621-setup-window-fallback-and-texts
+updated: 2026-12-02
+code:
+  - mcpb/README.md
+  - Tests/CheICalMCPTests/SetupWindowWiringTests.swift
+  - Tests/CheICalMCPTests/SetupOpeningLinesTests.swift
+  - Tests/CheICalMCPTests/SetupSettingsPaneTests.swift
+  - Sources/CheICalMCP/SetupWindow.swift
+  - Tests/CheICalMCPTests/SetupWindowDocsTests.swift
+  - README.md
+  - Sources/CheICalMCP/SetupRunner.swift
+  - CHANGELOG.md
+  - Sources/CheICalMCP/main.swift
+  - Tests/CheICalMCPTests/ArchivedChangesDocsTests.swift
+-->
 
 ---
 ### Requirement: Non-interactive --setup reports status without blocking on a dialog
@@ -104,7 +117,7 @@ When `--setup` runs in an interactive session on a build with AppKit and SwiftUI
 ---
 ### Requirement: The window grants access directly and surfaces the authorization target binary
 
-The window SHALL provide, for each entity that is not granted, a control that requests full access directly (triggering the system permission dialog when status is not yet determined), and SHALL re-read the statuses when the request returns normally. The window SHALL display the resolved absolute path of the binary being authorized and SHALL provide actions to copy that path and to open a System Settings privacy pane (the fallback path after a denial, where the request API no longer re-prompts); the window currently opens the Calendars pane.
+The window SHALL provide, for each entity that is not granted, a control that requests full access directly (triggering the system permission dialog when status is not yet determined), and SHALL re-read the statuses when the request returns normally. The window SHALL display the resolved absolute path of the binary being authorized and SHALL provide an action to copy that path. For each entity whose status is denied, write-only or an error, the window SHALL provide in that entity's row a control that opens that entity's own System Settings privacy pane (Calendars for Calendar, Reminders for Reminders): the fallback path after a denial, where the request API no longer re-prompts. A granted or not-yet-determined entity's row SHALL have no such control. Whether System Settings opens the Reminders pane from its link has not been checked on a device (#622).
 
 #### Scenario: Grant button triggers the system dialog
 
@@ -115,4 +128,27 @@ The window SHALL provide, for each entity that is not granted, a control that re
 
 - **WHEN** the window is open
 - **THEN** it displays the resolved absolute path of the running binary
-- **AND** provides a control to copy that path and a control to open a System Settings privacy pane
+- **AND** provides a control to copy that path
+
+#### Scenario: A denied entity's row opens its own settings pane
+
+- **WHEN** the window is open with Calendar granted and Reminders denied
+- **THEN** the Reminders row has a control that opens the Reminders privacy pane of System Settings
+- **AND** the Calendar row has no settings control
+
+<!-- @trace
+source: idd-621-setup-window-fallback-and-texts
+updated: 2026-12-02
+code:
+  - mcpb/README.md
+  - Tests/CheICalMCPTests/SetupWindowWiringTests.swift
+  - Tests/CheICalMCPTests/SetupOpeningLinesTests.swift
+  - Tests/CheICalMCPTests/SetupSettingsPaneTests.swift
+  - Sources/CheICalMCP/SetupWindow.swift
+  - Tests/CheICalMCPTests/SetupWindowDocsTests.swift
+  - README.md
+  - Sources/CheICalMCP/SetupRunner.swift
+  - CHANGELOG.md
+  - Sources/CheICalMCP/main.swift
+  - Tests/CheICalMCPTests/ArchivedChangesDocsTests.swift
+-->

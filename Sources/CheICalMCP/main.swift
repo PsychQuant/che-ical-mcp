@@ -183,8 +183,9 @@ if CommandLine.arguments.contains("--setup") {
         print("Permission dialogs cannot appear here. Run this command from Terminal.app instead.\n")
     }
 
-    print("CheICalMCP Setup — Requesting Calendar & Reminders permissions...")
-    print("(This triggers macOS TCC permission dialogs for this binary)")
+    // #622: each path prints its own opening lines; the interactive one opens the window, which
+    // requests nothing until a Grant button is clicked.
+    for line in SetupRunner.openingLines(nonInteractive: nonInteractive) { print(line) }
     print(ResponsibleProcessFormatter.setupTargetLine(
         LiveResponsibleProcessSource().responsibleProcess(for: getpid())) + "\n")
 
@@ -200,8 +201,9 @@ if CommandLine.arguments.contains("--setup") {
         exit(bad ? 1 : 0)
     } else {
         // Top-level code is @MainActor-isolated (SE-0343), so we can drive
-        // NSApplication directly on the main thread. runInteractive() never returns
-        // (the delegate exits once the TCC dialogs resolve).
+        // NSApplication directly on the main thread.
+        // runInteractive() never returns; the app ends when the setup window is closed
+        // (requests happen only from the window's Grant buttons, #622).
         SetupRunner.runInteractive()
     }
 }
