@@ -36,14 +36,17 @@ final class SetupWindowDocsTests: XCTestCase {
         XCTAssertFalse(step3.contains("Requesting Calendar & Reminders permissions"))
         XCTAssertFalse(step3.contains("pop up two dialogs"))
         XCTAssertFalse(step3.contains("access: ✓ granted"), "an interactive run prints no access line")
-        XCTAssertTrue(step3.contains("**Open System Settings**"), "a denied row's own settings button is named")
+        XCTAssertEqual(step3.components(separatedBy: "has its own **Open System Settings** button").count - 1, 1,
+                       "a denied row's own settings button is named once")
+        XCTAssertEqual(step3.components(separatedBy: "or a `WARNING:` line when the grant will be recorded for another app").count - 1, 1,
+                       "the line after the two is not always an Authorization target line")
     }
 
     func testTheLaunchdBlockSaysAWindowOpens() throws {
         let block = try section("### launchd / Automation", in: try repoFile("README.md"))
         XCTAssertFalse(block.contains("triggers TCC permission dialog"))
         XCTAssertFalse(block.contains("in the dialog that appears"))
-        XCTAssertTrue(block.contains("# Step 1: Run once from Terminal (opens the setup window)"))
+        XCTAssertEqual(block.components(separatedBy: "# Step 1: Run once from Terminal (opens the setup window)").count - 1, 1)
     }
 
     func testTheSourceCommentsNoLongerDescribeAHeadlessFallback() throws {
@@ -53,5 +56,26 @@ final class SetupWindowDocsTests: XCTestCase {
         XCTAssertFalse(runner.contains("degrade to the headless"))
         XCTAssertFalse(runner.contains("minus\n/// the SwiftUI window"))
         XCTAssertFalse(runner.contains("minus the SwiftUI window"))
+    }
+
+    /// The troubleshooting skill's re-prompt step and its Claude Code checklist describe the window.
+    func testTheTroubleshootingSkillDescribesTheWindow() throws {
+        let skill = try repoFile("plugin/skills/troubleshoot-tcc/SKILL.md")
+        XCTAssertFalse(skill.contains("Two macOS dialogs should appear"))
+        XCTAssertFalse(skill.contains("click **Allow** on both dialogs (Calendar + Reminders)"))
+        let step5 = try section("### Step 5: Trigger re-prompt via `--setup`", in: skill)
+        XCTAssertEqual(step5.components(separatedBy: "the setup window opens and nothing is requested until a Grant button is clicked").count - 1, 1)
+        XCTAssertEqual(skill.components(separatedBy: "in the setup window click each Grant button and **Allow** in the macOS dialog").count - 1, 1)
+    }
+
+    /// The changelog entries and the user-present release gate of #621 / #622 stand once each.
+    func testTheChangelogAndTheReleaseGateCarryTheChange() throws {
+        let changelog = try repoFile("CHANGELOG.md")
+        for phrase in ["**`--setup` window: each row opens its own System Settings pane, and the interactive run says a window opens** (#622)",
+                       "**The never-compiled headless `--setup` fallback is removed** (#621)"] {
+            XCTAssertEqual(changelog.components(separatedBy: phrase).count - 1, 1, phrase)
+        }
+        let gate = try repoFile(".claude/rules/mcp-binary-version-testing.md")
+        XCTAssertEqual(gate.components(separatedBy: "\n## Release gate：`--setup` 視窗的設定頁按鈕與開頭兩行（#621、#622）\n").count - 1, 1)
     }
 }

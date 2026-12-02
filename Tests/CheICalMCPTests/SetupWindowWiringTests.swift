@@ -42,6 +42,6 @@ final class SetupWindowWiringTests: XCTestCase {
         let raw = try SourcePins.source("main.swift")
         XCTAssertFalse(raw.contains("Requesting Calendar & Reminders permissions"))
         XCTAssertFalse(raw.contains("the delegate exits once the TCC dialogs resolve"))
-        XCTAssertTrue(raw.contains("runInteractive() never returns; the app ends when the setup window is closed"))
+        XCTAssertEqual(raw.components(separatedBy: "runInteractive() never returns; the app ends when the setup window is closed").count - 1, 1)
     }
 }
