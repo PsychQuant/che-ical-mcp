@@ -102,19 +102,46 @@ final class LiveStoreGuardTests: XCTestCase {
         let notDebug = FileManager.default.temporaryDirectory.appendingPathComponent("not-a-debug-build-\(UUID().uuidString)")
         try Data("a binary without the variable".utf8).write(to: notDebug)
         defer { try? FileManager.default.removeItem(at: notDebug) }
-        XCTAssertThrowsError(try LaunchedBinary.process(notDebug), "an image without the variable is not launched")
-        XCTAssertThrowsError(try LaunchedBinary.process(URL(fileURLWithPath: "/bin/sh"), arguments: ["-c", "exit 0"], running: notDebug),
-                             "nor run through a system program")
+        // #613: each refusal is asserted by its reason. These files are not executable, so a launch of
+        // one fails anyway, and a bare XCTAssertThrowsError would pass without the check.
+        let noVariable = "does not carry \(LiveStoreGuard.childDenyVariable)"
+        XCTAssertEqual(Self.refusal { try LaunchedBinary.process(notDebug) }?.contains(noVariable), true, "an image without the variable is not launched")
+        XCTAssertEqual(Self.refusal { try LaunchedBinary.process(URL(fileURLWithPath: "/bin/sh"), arguments: ["-c", "exit 0"], running: notDebug) }?.contains(noVariable), true,
+                       "nor run through a system program")
         var actions: posix_spawn_file_actions_t?
         posix_spawn_file_actions_init(&actions)
         defer { posix_spawn_file_actions_destroy(&actions) }
-        XCTAssertThrowsError(try LaunchedBinary.spawn(notDebug, arguments: [], environment: [:], fileActions: &actions))
+        XCTAssertEqual(Self.spawnRefusal(notDebug, environment: [:], fileActions: &actions)?.contains(noVariable), true)
         XCTAssertNoThrow(try LaunchedBinary.process(URL(fileURLWithPath: "/bin/sleep"), arguments: ["0"]), "a system program is not an image of the server")
         let debug = try LaunchedBinary.debugBuild()
         XCTAssertNoThrow(try LaunchedBinary.process(debug), "the debug build carries it")
         // An entry appended after the helper's own could unset the variable (a later duplicate wins, #361).
+        // #613: refused on a file that carries the variable's bytes but cannot run, never on the debug
+        // build, so a regressed guard starts nothing; the reason tells the guard from posix_spawn.
+        let carries = FileManager.default.temporaryDirectory.appendingPathComponent("carries-the-variable-\(UUID().uuidString)")
+        try Data(("not an executable, holding " + LiveStoreGuard.childDenyVariable).utf8).write(to: carries)
+        defer { try? FileManager.default.removeItem(at: carries) }
         for entry in [LiveStoreGuard.childDenyVariable + "=", LiveStoreGuard.childDenyVariable + "=0"] {
-            XCTAssertThrowsError(try LaunchedBinary.spawn(debug, arguments: [], environment: [:], extraEntries: [entry], fileActions: &actions), entry)
+            XCTAssertEqual(Self.spawnRefusal(carries, environment: [:], extraEntries: [entry], fileActions: &actions),
+                           "an extra entry may not set \(LiveStoreGuard.childDenyVariable)", entry)
+        }
+    }
+
+    /// The reason `LaunchedBinary` refused a launch with, or nil when it did not refuse.
+    private static func refusal(_ launch: () throws -> Process) -> String? {
+        do { _ = try launch(); return nil } catch { return (error as? LaunchedBinary.LaunchRefused)?.reason ?? "\(error)" }
+    }
+
+    /// `refusal` for `spawn`. A child it did start (a regressed check) is waited for, so none is left.
+    private static func spawnRefusal(_ binary: URL, arguments: [String] = [], environment: [String: String], extraEntries: [String] = [],
+                                     fileActions: inout posix_spawn_file_actions_t?) -> String? {
+        do {
+            let pid = try LaunchedBinary.spawn(binary, arguments: arguments, environment: environment, extraEntries: extraEntries, fileActions: &fileActions)
+            var status: Int32 = 0
+            waitpid(pid, &status, 0)
+            return nil
+        } catch {
+            return (error as? LaunchedBinary.LaunchRefused)?.reason ?? "\(error)"
         }
     }
 
