@@ -5,7 +5,7 @@ import XCTest
 /// check, read-only tool authorization) and the plugin documents that name it. The capability is
 /// `event-modules-skill` in `openspec/specs/event-modules-skill/spec.md`; its changes are archived under
 /// `openspec/changes/archive/` (`add-event-modules-skill`, `refine-event-modules-skill-config-check`,
-/// `idd-593-event-modules-finder-outcomes`).
+/// `idd-593-event-modules-finder-outcomes`, `idd-593-skip-and-decline-paths`).
 final class EventModulesSkillDocsTests: XCTestCase {
     private func repoRoot() throws -> URL {
         var dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
@@ -144,7 +144,8 @@ final class EventModulesSkillDocsTests: XCTestCase {
     // spec-example: event-modules-skill / the body stops and asks when a skipped config leaves a farther one
     func testTheBodyStopsAndAsksWhenASkippedConfigLeavesAFartherOne() throws {
         let body = try parts().body
-        for needle in ["stop and ask whether to go on with that farther file", "On no, hand nothing over"] {
+        // "On no, hand nothing over." with its period: the exit-1 bullet has "On no, hand nothing over after the skipped config".
+        for needle in ["stop and ask whether to go on with that farther file", "On no, hand nothing over."] {
             assertOnce(needle, in: body)
         }
     }
@@ -161,6 +162,25 @@ final class EventModulesSkillDocsTests: XCTestCase {
         let body = try parts().body
         assertOnce("**Exit 1 after a skip warning**", in: body)
         assertOnce("do not offer a new config file, at that path or anywhere else", in: body)
+    }
+
+    // spec-example: event-modules-skill / the body asks before going on after the only config was skipped
+    func testTheBodyAsksBeforeGoingOnAfterTheOnlyConfigWasSkipped() throws {
+        let body = try parts().body
+        assertOnce("stop and ask whether to go on without routing before anything is handed to an entry point", in: body)
+        assertOnce("On no, hand nothing over after the skipped config", in: body)
+    }
+
+    // spec-example: event-modules-skill / the body says how to go on after a config that does not parse
+    func testTheBodySaysHowToGoOnAfterAConfigThatDoesNotParse() throws {
+        let body = try parts().body
+        assertOnce("Ask the user to fix it, or whether to go on without routing", in: body)
+        assertOnce("If they go on, name the calendar that was used in the report", in: body)
+    }
+
+    // spec-example: event-modules-skill / the body goes on and names the calendar when the block is declined
+    func testTheBodyGoesOnAndNamesTheCalendarWhenTheBlockIsDeclined() throws {
+        assertOnce("If the user declines the block, go on and name the calendar that was used in the report", in: try parts().body)
     }
 
     // spec-example: event-modules-skill / the body reports any other exit status and does not name exit 3
@@ -208,23 +228,30 @@ final class EventModulesSkillDocsTests: XCTestCase {
         XCTAssertTrue(body.contains("already produced a stay"), "the lodging trigger keeps the thread reach of the index")
     }
 
-    // Not tied to a spec Example: the archive of idd-593-event-modules-finder-outcomes. Every requirement of its delta
-    // stands in the canonical spec with the same text, the trigger terms read "at least each of" (#598, not a closed
+    // Not tied to a spec Example: the archives of this round's two changes. Every requirement of their deltas
+    // stands in the canonical spec with the text of the newest delta that carries it, the trigger terms read "at least each of" (#598, not a closed
     // list), and none of the three archived changes of this capability carries an e-mail in its metadata.
     func testTheLatestDeltaStandsInTheCanonicalSpecAndTheMetadataCarriesNoEmail() throws {
         let archive = "openspec/changes/archive/"
-        let delta = ArchivedChangesDocsTests.requirementBlocks(
-            try read(archive + "2026-12-03-idd-593-event-modules-finder-outcomes/specs/event-modules-skill/spec.md"))
+        let delta = { (change: String) in
+            ArchivedChangesDocsTests.requirementBlocks(try self.read(archive + change + "/specs/event-modules-skill/spec.md"))
+        }
+        // The later change modifies the routing-config requirement again; each requirement is compared with the
+        // newest delta that carries it.
+        var latest = try delta("2026-12-03-idd-593-event-modules-finder-outcomes")
+        XCTAssertEqual(latest.count, 3, "the first change of this round modifies three requirements")
+        let later = try delta("2026-12-03-idd-593-skip-and-decline-paths")
+        XCTAssertEqual(Array(later.keys), ["### Requirement: The skill checks for a routing config before events are built"])
+        latest.merge(later) { _, newer in newer }
         let canonicalText = try read("openspec/specs/event-modules-skill/spec.md")
         let canonical = ArchivedChangesDocsTests.requirementBlocks(canonicalText)
-        XCTAssertEqual(delta.count, 3, "the delta modifies three requirements")
-        for (heading, body) in delta {
-            XCTAssertEqual(canonical[heading], body, "\(heading) differs from the archived delta")
+        for (heading, body) in latest {
+            XCTAssertEqual(canonical[heading], body, "\(heading) differs from the newest archived delta")
         }
         XCTAssertTrue(canonicalText.contains("at least each of these terms"), "the trigger terms are a floor, not a closed list")
         XCTAssertFalse(canonicalText.contains("closed list"), "the trigger terms are not written as a closed list")
         for change in ["2026-11-25-add-event-modules-skill", "2026-11-26-refine-event-modules-skill-config-check",
-                       "2026-12-03-idd-593-event-modules-finder-outcomes"] {
+                       "2026-12-03-idd-593-event-modules-finder-outcomes", "2026-12-03-idd-593-skip-and-decline-paths"] {
             XCTAssertFalse(try read(archive + change + "/.openspec.yaml").contains("@"), "\(change): e-mail in the archived metadata")
         }
     }
