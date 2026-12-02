@@ -2,7 +2,7 @@
 
 ### Requirement: Read recurrence metadata without changing legacy fields
 
-The list and search reminder handlers SHALL emit has_recurrence, recurrence_rules and due. Rules SHALL retain ordinal weekdays, all public integer selectors and termination constraints. Existing event output and reminder envelopes SHALL remain unchanged.
+The list and search reminder handlers SHALL emit has_recurrence, recurrence_rules and due. Rules SHALL retain ordinal weekdays, all public integer selectors and termination constraints. This capability adds no field to event output; the `event_recurrence_rules` and `reminder_recurrence_rules` aliases belong to `recurrence-read-formats`.
 
 #### Scenario: Last Monday of each month
 - WHEN a rule uses Monday with weekNumber -1
