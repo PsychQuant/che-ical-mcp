@@ -792,6 +792,20 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         }
     }
 
+    /// #585: the series object as `movedFirstOccurrence` reads it, without a refresh.
+    private func movedSeriesRead(id: String) throws -> CreateRetryIdentity.SeriesRead? {
+        try storedEvent(id: id).map {
+            CreateRetryIdentity.SeriesRead(hasRecurrenceRules: $0.hasRecurrenceRules, title: $0.title, isAllDay: $0.isAllDay, shownStart: $0.startDate)
+        }
+    }
+
+    /// #585: the series' first slot as #503 proves it (nil when not proven), listing only the series'
+    /// own calendar.
+    private func movedFirstSlot(id: String) throws -> Date? {
+        guard let series = try storedEvent(id: id) else { return nil }
+        return wholeSeriesBaseline(of: series, id: id, viaStandIn: false).slot
+    }
+
     /// Whether an event found around the start counts as the one `create_event` was asked to make.
     /// #364 verify round 1: an all-day create's start is midnight after normalization, and a
     /// same-titled all-day event on the previous day (ending 23:59:59) overlaps the search window,
@@ -907,6 +921,17 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
                candidates: recurrenceRule == nil ? [] : startWindowEvents(startDate: startDate, calendar: calendar).compactMap(CreateRetryIdentity.Candidate.init),
                isAllDay: isAllDay, request: retryRequest, series: retrySeriesFacts) {
             throw EventKitError.createRetryRetitledFirstOccurrence(seriesId: retitled.seriesID, occurrenceId: retitled.occurrenceID)
+        }
+        // #585: the series' first occurrence was moved on its own off the requested start, so neither
+        // read above saw the series. Its occurrence at the second slot of the request's rule names it;
+        // refused only when the series has the requested title and kind and its first slot is proven at
+        // the requested start (`CreateRetryIdentity.movedFirstOccurrence`). Otherwise created, as on `main`.
+        if duplicate == nil, let rule = recurrenceRule,
+           let second = CreateRetryIdentity.secondSlot(of: rule, start: startDate, zone: isAllDay ? .current : (timezone ?? .current)),
+           let moved = CreateRetryIdentity.movedFirstOccurrence(
+               candidates: startWindowEvents(startDate: second, calendar: calendar).compactMap(CreateRetryIdentity.Candidate.init),
+               isAllDay: isAllDay, request: retryRequest, series: movedSeriesRead, firstSlot: movedFirstSlot) {
+            throw EventKitError.createRetryMovedFirstOccurrence(seriesId: moved.seriesID)
         }
         if let existing = duplicate {
             // #182 — idempotency with exclusions: identical retry (every requested
@@ -4069,6 +4094,10 @@ enum EventKitError: LocalizedError {
     /// #578: a recurring retry whose title lookup missed, over the series' first occurrence edited on
     /// its own and retitled (`CreateRetryIdentity.Retitled`); nothing was created.
     case createRetryRetitledFirstOccurrence(seriesId: String, occurrenceId: String)
+    /// #585: a recurring retry whose title lookup and retitled read missed, over a series with the requested
+    /// title, kind and first slot whose first occurrence was moved on its own (`CreateRetryIdentity.MovedFirst`);
+    /// nothing was created.
+    case createRetryMovedFirstOccurrence(seriesId: String)
     /// #190 — all-day events are floating calendar days; a timezone would strip
     /// the all-day flag and shift occurrence days (defense-in-depth behind the
     /// handler-level guard).
@@ -4374,6 +4403,8 @@ enum EventKitError: LocalizedError {
             return ExclusionRetryTarget.notCheckedReason(occurrenceID: occurrenceId)
         case .createRetryRetitledFirstOccurrence(let seriesId, let occurrenceId):
             return CreateRetryIdentity.retitledReason(seriesID: seriesId, occurrenceID: occurrenceId)
+        case .createRetryMovedFirstOccurrence(let seriesId):
+            return CreateRetryIdentity.movedReason(seriesID: seriesId)
         }
     }
 }

@@ -1561,6 +1561,31 @@ iCloud 以外的來源、長駐 process（session MCP）上讀到過期的系列
 2026-11-24 在 iCloud 用這個 PR 的 Developer ID 簽章 release build 與 `main`（`88e5158a`）做過，結果記在 #578 與它的 PR。沒量過：長駐 process 上讀到過期的系列物件、iCloud 以外的來源。
 結束後依 id 刪掉日曆，隔一分鐘以上用名稱過濾的列表數兩次，名稱含 `#578` 的都是 0。
 
+## Release gate：第一個場次被單獨移走之後的重複系列重試（#585）
+
+**沒有在裝置上量過。** #585 的決定（`CreateRetryIdentity.secondSlot`、`movedFirstOccurrence`）是純函式，`createEvent` 的接線由
+`CreateRetryMovedFirstOccurrenceWiringTests` 釘住。它依賴兩件裝置上的事，都沒有量：系列物件（不 refresh）的 `startDate` 顯示移走後的時間、
+`isDetached` 是 false；#503 的第一時段證明（`wholeSeriesBaseline`）在移走的形狀上把系列的第一個時段讀成原本的時段（列在物件開始時間的
+那一個場次帶 `/RID=`）。任一件不成立，證明就不成立，重試照 `main` 建出第二個系列（不比 `main` 差，但這個修正在該來源上不會觸發）。
+重試什麼都不寫，是 stateless 的，用含 #589 的 binary 的 `--cli` 做，不用 AppleScript、不用 session MCP、不用 `create_events_batch`
+（理由同 #578 一節），只在名稱含 `#585` 的拋棄式日曆上做，每種形狀一個日曆。
+
+**出 #585 的版本打 tag 之前**，用出版的 binary 做下面全部的列。每一列先用 `--cli` 建每週一次、共六場、時區 Asia/Taipei、還沒開始的系列，
+再用 `update_event` span `this` 帶 `occurrence_date` 改第一場，然後送同標題、同開始時間、同規則的 `create_event`，前後各 `list_events`
+一次（只列那個拋棄式日曆）。
+
+1. **往後移**：第一場移到同一天晚一小時：失敗，訊息說第一個場次被單獨移走、無法判斷是不是那個系列的重試，什麼都沒建（`main` 建出第二個系列）。
+2. **往前移**：第一場移到前一天：預期同第 1 列。若建出第二個系列，記下系列物件的 `occurrenceDate`：讀成移走後的時間時，證明以 `ridAfterStart`
+   不成立，是已知限制（CHANGELOG 的 Not covered），記在 #585，不算失敗。
+3. **移走並改標題**：第一場晚一小時並改標題：同第 1 列（系列物件讀的是系列自己的標題）。
+4. **刪除**：用 span `this` 刪第一場：建出第二個系列（不在範圍內，與 `main` 相同）。
+5. **全天移到別天**：全天系列，第一場移到隔天：同第 1 列。
+6. **對照組**：第一場不動：`skipped`，`id` 是系列的識別碼（與 `main` 相同，#578 之前也是）。
+
+第 1、3、5 列若建出第二個系列，就是上面兩件裝置上的事有一件不成立：記下系列物件的 `startDate`、`occurrenceDate`、`isDetached`（`list_events`
+讀得到的部分）與列在移走時間的場次的 id 形狀（不貼真實 id，寫 `<series id>/RID=…`），回報到 #585。結束後依 id 刪掉日曆，隔一分鐘以上
+用名稱過濾的列表數兩次，名稱含 `#585` 的都是 0。
+
 ## Release gate：場次查詢只讀系列的日曆（#573）
 
 #573 讓 `findOccurrence` 與 `dayReadings` 只查系列物件的日曆（`OccurrenceLookup`），證據是記錄每次查詢點名哪些日曆的假 store，以及每個呼叫端傳哪個物件的日曆的原始碼釘選；沒有在裝置上跑過。改動之前的 binary 會列出每個日曆的那一天，所以**不要**拿 `main` 的 binary 在裝置上做對照。

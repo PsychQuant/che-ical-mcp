@@ -1,0 +1,82 @@
+import EventKit
+import Foundation
+
+/// #585: a recurring `create_event` retry whose series' first occurrence was moved on its own off the
+/// requested start. The title lookup and the retitled read (#578) both read only the 30-second window
+/// around the requested start, which then holds no event of the series, so `main` creates a second series.
+///
+/// This read runs only after both missed, for a recurring request. It looks at the window around the
+/// second slot of the request's own rule, takes the series an event there belongs to (the bare
+/// identifier of an occurrence with rules, or the part before `/RID=` of one edited on its own), and
+/// refuses only when all of these are shown: the series object reads with rules, the requested title
+/// and the request's kind (timed or all-day), shows its first occurrence somewhere other than the
+/// requested start, and #503's first-slot proof (`DeletedOccurrenceCheck.firstSlot` through
+/// `wholeSeriesBaseline`) puts its first slot at the requested start. Any step not shown, and any raise,
+/// keeps `main`'s answer: the event is created. Not measured on a device (a release gate in
+/// `.claude/rules/mcp-binary-version-testing.md`); on a store whose series object reads detached, or
+/// whose moved occurrence has no `/RID=`, the proof fails and the create goes on as on `main`.
+///
+/// Not covered (`main`'s answer): an existing series of another rule (its second slot is elsewhere), a
+/// second occurrence also moved or deleted, a rule the expander does not follow, a first occurrence
+/// deleted rather than moved (nothing lists at the object's start).
+extension CreateRetryIdentity {
+    /// What is read of the series object, without a refresh.
+    struct SeriesRead: Equatable {
+        let hasRecurrenceRules: Bool
+        let title: String?
+        let isAllDay: Bool
+        /// Where the object shows its first occurrence (`startDate`).
+        let shownStart: Date?
+    }
+
+    /// A series with the requested title, kind and first slot whose first occurrence was moved.
+    struct MovedFirst: Equatable { let seriesID: String }
+
+    /// The second slot of the request's rule from its start, in `zone`, or nil when the expander does
+    /// not follow the rule or the slot is four years or more after the start. The rule's end is not
+    /// read: a series that ended before it has no occurrence there, so nothing is found.
+    static func secondSlot(of rule: RecurrenceRuleInput, start: Date, zone: TimeZone) -> Date? {
+        let calendar = Calendar.gregorian(in: zone)
+        let frequency: EKRecurrenceFrequency
+        switch rule.frequency {
+        case .daily: frequency = .daily
+        case .weekly: frequency = .weekly
+        case .monthly: frequency = .monthly
+        case .yearly: frequency = .yearly
+        }
+        let expanded = DeletedOccurrenceCheck.Rule(frequency: frequency, interval: rule.interval, daysOfWeek: rule.daysOfWeek ?? [],
+                                                   daysOfMonth: rule.daysOfMonth ?? [], endDate: nil, occurrenceCount: 2, hasOtherParts: false)
+        guard let until = calendar.date(byAdding: .year, value: 4, to: start),
+              let slots = DeletedOccurrenceCheck.expectedSlots(of: expanded, firstStart: start, until: until, calendar: calendar),
+              slots.count == 2 else { return nil }
+        return slots[1]
+    }
+
+    /// The series of a candidate at the second slot whose first occurrence was moved off the requested
+    /// start, or nil (`main`'s answer). Each series is read once; the proof (a listing) runs only after
+    /// the object read passed.
+    static func movedFirstOccurrence(candidates: [Candidate], isAllDay: Bool, request: ExclusionRetryTarget.Request,
+                                     series: (String) throws -> SeriesRead?, firstSlot: (String) throws -> Date?) -> MovedFirst? {
+        var asked = Set<String>()
+        for candidate in candidates where candidate.isAllDay == isAllDay {
+            let match = candidate.match
+            guard let id = DetachedOccurrenceSpan.seriesIdentifier(of: match.identifier)
+                    ?? (match.hasRecurrenceRules && !match.isDetached ? match.identifier : nil),
+                  asked.insert(id).inserted else { continue }
+            guard let read = (try? series(id)) ?? nil, read.hasRecurrenceRules, read.title == request.title,
+                  read.isAllDay == isAllDay, let shown = read.shownStart,
+                  !UndoPostState.sameInstant(shown, request.start) else { continue }
+            guard let slot = (try? firstSlot(id)) ?? nil, UndoPostState.sameInstant(slot, request.start) else { continue }
+            return MovedFirst(seriesID: id)
+        }
+        return nil
+    }
+
+    /// The refusal for `MovedFirst`. The series' identifier is written only in the characters and
+    /// length the edited-occurrence refusals echo; otherwise the text points to `list_events`. No `<`,
+    /// `>` or `&` (#166).
+    static func movedReason(seriesID: String) -> String {
+        let series = EditedOccurrenceAddress.echoedSeries(seriesID).map { "An existing series (event ID \($0))" } ?? "An existing series (list_events shows it)"
+        return "\(series) has this title and its first occurrence at this start, and that first occurrence was moved on its own to another time (list_events shows it under its own id), so this server cannot tell whether this request is a retry of that series. Nothing was created or modified; if it is a new series, change its title or start, or create it in Calendar."
+    }
+}
