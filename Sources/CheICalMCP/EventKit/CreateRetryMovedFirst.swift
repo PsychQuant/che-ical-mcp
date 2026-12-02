@@ -3,7 +3,9 @@ import Foundation
 
 /// #585: a recurring `create_event` retry whose series' first occurrence was moved on its own off the
 /// requested start. The title lookup and the retitled read (#578) both read only the 30-second window
-/// around the requested start, which then holds no event of the series, so `main` creates a second series.
+/// around the requested start. Once the first occurrence is moved out of that window (for a timed one:
+/// later by more than 30 seconds, or earlier by more than its length plus 30 seconds), the window holds
+/// no event of the series, so `main` creates a second series.
 ///
 /// This read runs only after both missed, for a recurring request. It looks at the window around the
 /// second slot of the request's own rule, takes the series an event there belongs to (the bare
