@@ -11,6 +11,6 @@
 
 ## 3. 驗證
 
-- [ ] 3.1 完整 `swift test` 在主機時區、`TZ=UTC`、`TZ=America/Los_Angeles` 都 0 失敗；驗證：三個 log 的結尾
+- [x] 3.1 完整 `swift test` 在主機時區、`TZ=UTC`、`TZ=America/Los_Angeles` 都 0 失敗；驗證：三個 log 的結尾
 - [x] 3.2 每個新句子或改寫句子刪掉後對應測試轉紅（mutation）；驗證：mutation 表
 - [x] 3.3 `spectra validate idd-593-event-modules-finder-outcomes` 與 `spectra analyze` 沒有 Critical 或 Warning；驗證：指令輸出

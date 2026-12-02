@@ -208,6 +208,27 @@ final class EventModulesSkillDocsTests: XCTestCase {
         XCTAssertTrue(body.contains("already produced a stay"), "the lodging trigger keeps the thread reach of the index")
     }
 
+    // Not tied to a spec Example: the archive of idd-593-event-modules-finder-outcomes. Every requirement of its delta
+    // stands in the canonical spec with the same text, the trigger terms read "at least each of" (#598, not a closed
+    // list), and none of the three archived changes of this capability carries an e-mail in its metadata.
+    func testTheLatestDeltaStandsInTheCanonicalSpecAndTheMetadataCarriesNoEmail() throws {
+        let archive = "openspec/changes/archive/"
+        let delta = ArchivedChangesDocsTests.requirementBlocks(
+            try read(archive + "2026-12-03-idd-593-event-modules-finder-outcomes/specs/event-modules-skill/spec.md"))
+        let canonicalText = try read("openspec/specs/event-modules-skill/spec.md")
+        let canonical = ArchivedChangesDocsTests.requirementBlocks(canonicalText)
+        XCTAssertEqual(delta.count, 3, "the delta modifies three requirements")
+        for (heading, body) in delta {
+            XCTAssertEqual(canonical[heading], body, "\(heading) differs from the archived delta")
+        }
+        XCTAssertTrue(canonicalText.contains("at least each of these terms"), "the trigger terms are a floor, not a closed list")
+        XCTAssertFalse(canonicalText.contains("closed list"), "the trigger terms are not written as a closed list")
+        for change in ["2026-11-25-add-event-modules-skill", "2026-11-26-refine-event-modules-skill-config-check",
+                       "2026-12-03-idd-593-event-modules-finder-outcomes"] {
+            XCTAssertFalse(try read(archive + change + "/.openspec.yaml").contains("@"), "\(change): e-mail in the archived metadata")
+        }
+    }
+
     // spec-example: event-modules-skill / no write tool is pre-approved
     func testNoWriteToolIsPreApproved() throws {
         let entries = try allowedTools()
