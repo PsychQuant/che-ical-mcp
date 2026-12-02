@@ -80,6 +80,9 @@ struct EventWriteValue: Sendable, Equatable {
     /// #590: the calendar the event was saved in (or, for a skipped create, the calendar the
     /// existing duplicate is in); the only calendar `create_events_batch` searches for similar events.
     var calendarIdentifier: String? = nil
+    /// #591: that calendar's name, read off the same calendar object (no other read), for the
+    /// `calendar` of a failed similar-events search.
+    var calendarTitle: String? = nil
 }
 
 /// #506: what #503's deleted-occurrence check compared, on a series it could not list whole: every
@@ -135,7 +138,7 @@ extension EventWriteValue {
     init(_ event: EKEvent, seriesIdentifier: String? = nil) {
         self.init(eventIdentifier: event.eventIdentifier, title: event.title, isAllDay: event.isAllDay,
                   startDate: event.startDate, endDate: event.endDate, seriesIdentifier: seriesIdentifier,
-                  calendarIdentifier: event.calendar?.calendarIdentifier)
+                  calendarIdentifier: event.calendar?.calendarIdentifier, calendarTitle: event.calendar?.title)
     }
 }
 
