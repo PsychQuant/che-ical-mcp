@@ -283,11 +283,12 @@ final class AccessGateOrderDispatchTests: XCTestCase {
 
     /// Fixtures for every record kind, with what undo answers and what redo answers. Only delete batches
     /// are recorded by tools: `delete_events_batch` (`deleteEventsBatch` and `deleteEventSeriesBatch`, events
-    /// only: whole events, or with span this or future an occurrence and the following occurrences) and
-    /// `delete_reminders_batch` (`reminderBatchDelete`, reminders only). `move_events_batch` records one move
-    /// per row, not a batch. The other batches here are synthetic shapes no tool records: the batch of an
-    /// event delete and a reminder delete, the batch of creates, the completion batches, and one batch for
-    /// each remaining member kind (#609), so every `RecordKind` is driven as a batch member as well.
+    /// only: whole events, or with span this or future an occurrence and the following occurrences), and
+    /// `delete_reminders_batch` and `cleanup_completed_reminders` (`reminderBatchDelete`, reminders only).
+    /// `move_events_batch` records one move per row, not a batch. The other batches here are synthetic
+    /// shapes no tool records: the batch of an event delete and a reminder delete, the batch of creates, the
+    /// completion batches, and one batch for each remaining member kind (#609), so every `RecordKind` is
+    /// driven as a batch member as well.
     private typealias Record = (name: String, operation: UndoOperation, undo: Outcome, redo: Outcome)
 
     private var records: [Record] {
