@@ -56,7 +56,9 @@ final class CountingEventStore: EKEventStore, @unchecked Sendable {
 /// seat r4: a class, not a struct: a mutating method on a stored struct would hold exclusive access to
 /// it across the write, and a write EventKit makes from another overridden one (counted twice, above)
 /// would then overlap that access and trap, in release too. Here only the increment touches `value`.
-final class CommitCount: @unchecked Sendable {
+/// #591: no `Sendable` conformance: it is held only by `CountingEventStore` (itself unchecked) and
+/// moved only on the manager's actor, so nothing sends it across a concurrency boundary.
+final class CommitCount {
     private(set) var value = 0
 
     func counting<T>(_ write: () throws -> T) rethrows -> T {

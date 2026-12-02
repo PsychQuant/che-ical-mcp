@@ -34,18 +34,6 @@ final class TCCDriftDetectorBannerTests: XCTestCase {
 
     // MARK: - Setup
 
-    /// Locate the built binary. SwiftPM tests run from the package root, so debug
-    /// builds live at `.build/debug/CheICalMCP`. Release builds at `.build/release/`.
-    /// We prefer debug since `swift test` always builds debug.
-    private func locateBuiltBinary() throws -> URL {
-        let cwd = FileManager.default.currentDirectoryPath
-        // PR #603 verify r4: debug only; a release child ignores CHE_ICAL_DENY_LIVE_STORE.
-        let candidates = ["\(cwd)/.build/debug/CheICalMCP"]
-        for path in candidates where FileManager.default.isExecutableFile(atPath: path) {
-            return URL(fileURLWithPath: path)
-        }
-        throw XCTSkip("CheICalMCP binary not found at \(candidates). Run `swift build` first.")
-    }
 
     /// What `spawnAndCaptureStderr` observed.
     private struct SpawnResult {
@@ -113,10 +101,7 @@ final class TCCDriftDetectorBannerTests: XCTestCase {
         sigtermGrace: TimeInterval = 0.5,
         until: ((String) -> Bool)? = nil
     ) throws -> SpawnResult {
-        let process = Process()
-        process.executableURL = binary
-        process.arguments = arguments
-        process.environment = LaunchedBinary.environment(environment)   // #600
+        let process = try LaunchedBinary.process(binary, arguments: arguments, environment: environment)   // #600
 
         let stderr = Pipe()
         let stdin = Pipe()
@@ -347,7 +332,7 @@ final class TCCDriftDetectorBannerTests: XCTestCase {
     /// produced false reds, while 5.0 s still catches the 10-second class of regression
     /// #127 is about.
     func testBannerAppearsInDefaultMCPServerMode() throws {
-        let binary = try locateBuiltBinary()
+        let binary = try LaunchedBinary.debugBuild()
         let resolvedBinaryPath = BinaryPathResolver.resolveArgv0(binary.path)
 
         // Untimed warm-up exec. The first exec of a freshly linked or copied binary can include
@@ -407,7 +392,7 @@ final class TCCDriftDetectorBannerTests: XCTestCase {
         // Under a launcher that makes every child its own responsible process, the child is
         // already self-responsible, decides `alreadySelfResponsible`, and never re-execs.
         try ChildAttribution.requireHostAttributedChild()
-        let binary = try locateBuiltBinary()
+        let binary = try LaunchedBinary.debugBuild()
         // FORCE, so the re-exec happens on every host: whether a plain run re-execs depends on
         // the runner's own grant (status-aware rule), and Terminal / Xcode / CI may have one.
         var env = ProcessInfo.processInfo.environment.filter { !$0.key.hasPrefix("CHE_ICAL_MCP_") }
@@ -433,7 +418,7 @@ final class TCCDriftDetectorBannerTests: XCTestCase {
 
     /// Setting `CHE_ICAL_MCP_NO_BANNER=1` must completely suppress banner output.
     func testBannerSuppressedByEnvironmentVariable() throws {
-        let binary = try locateBuiltBinary()
+        let binary = try LaunchedBinary.debugBuild()
         var env = ProcessInfo.processInfo.environment
         env["CHE_ICAL_MCP_NO_BANNER"] = "1"
 
@@ -453,7 +438,7 @@ final class TCCDriftDetectorBannerTests: XCTestCase {
 
     /// `--version` exits before the MCP-server-mode code path, so no banner.
     func testNoBannerForVersionFlag() throws {
-        let binary = try locateBuiltBinary()
+        let binary = try LaunchedBinary.debugBuild()
         let run = try spawnAndCaptureStderr(
             binary: binary,
             arguments: ["--version"]
@@ -470,7 +455,7 @@ final class TCCDriftDetectorBannerTests: XCTestCase {
     /// `--help` exits before banner too. Same path as `--version`, separate test to
     /// document the contract explicitly.
     func testNoBannerForHelpFlag() throws {
-        let binary = try locateBuiltBinary()
+        let binary = try LaunchedBinary.debugBuild()
         let run = try spawnAndCaptureStderr(
             binary: binary,
             arguments: ["--help"]
@@ -573,7 +558,7 @@ final class TCCDriftDetectorBannerTests: XCTestCase {
     /// to the mcpb path, we just run from any arbitrary path and assert the banner
     /// recognizes the alternate path.
     func testBannerHandlesArbitraryBinaryPath() throws {
-        let builtBinary = try locateBuiltBinary()
+        let builtBinary = try LaunchedBinary.debugBuild()
         let tempDir = URL(fileURLWithPath: NSTemporaryDirectory())
             .appendingPathComponent("CheICalMCP-banner-test-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
