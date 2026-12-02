@@ -20,10 +20,12 @@ import XCTest
 ///   only its own entity refused, so a gate of the wrong entity, or a missing second gate on an entry
 ///   that reads both (`list_calendars` with no type, `update_calendar`, `delete_calendar`), lets the
 ///   store be reached and stops the run.
-/// - Every undo record kind (`RecordKind`, mapped by a switch the compiler checks) has fixtures, driven
-///   through undo, undo with `keep_later_edits`, undo with `restore_available`, redo, and the server's
-///   `undo` and `redo` tools, with both entities refused, and again with only the fixture's own entity
-///   refused when it reads one entity.
+/// - Every undo record kind (`RecordKind`, mapped by a switch the compiler checks and a pin that each
+///   case maps to the kind of its own name) has fixtures, driven through undo, undo with
+///   `keep_later_edits`, undo with `restore_available`, redo, and the server's `undo` and `redo` tools,
+///   with both entities refused, and again with only the fixture's own entity refused when it reads one
+///   entity. Every `RecurringUpdateKind` and `CalendarOperationKind` has a fixture, as does
+///   `completeReminder` with `wasRecurring` true, and every record kind is driven as a batch member (#609).
 /// - The delete-undo arms run on `RestoreCalendarOnlyStore`: its `restoreCalendar` is the manager's own,
 ///   as production's `EventKitSeriesExceptionsStore.restoreCalendar` is, and every other member stops the
 ///   process. Building production's store only takes the reference (its `init` calls no EventKit API),
@@ -36,10 +38,14 @@ import XCTest
 /// store is given (pinned from the source instead, `testProductionDeleteUndoStoreDoesNothingBeforeTheCalendarRead`),
 /// an item's own `refresh()` (the guard does not intercept it; such an item comes only from an earlier
 /// store read), the state a long-lived manager carries between calls (the series-listing memo, a write
-/// lease held across calls), argument cases not listed here, and branches after the gate. Undo batches
-/// that hold both events and reminders run only with both entities refused (with one granted, a correct
-/// run would use that entity's store and stop at the guard). Through the server's `redo` tool, only the
-/// three completion fixtures reach `executeRedo`; the others are answered by the history without it.
+/// lease held across calls), argument cases not listed here, and branches after the gate. Associated
+/// values other than the kinds named above are driven on the values the fixtures hold only (for example
+/// `completeReminder` only with `wasCompleted` false and `requestedCompleted` true, `moveEvent` and
+/// `moveByCopy` with the flags listed, batches of one or two members). The synthetic undo batch that holds
+/// both an event and a reminder (no tool records one) runs only with both entities refused (with one
+/// granted, a correct run would use that entity's store and stop at the guard). Through the server's
+/// `redo` tool, only the completion fixtures (the records whose redo writes) reach `executeRedo`; the
+/// others are answered by the history without it.
 final class AccessGateOrderDispatchTests: XCTestCase {
     private final class Probe: AuthorizationStatusSource {
         let calendar: EKAuthorizationStatus
@@ -216,12 +222,42 @@ final class AccessGateOrderDispatchTests: XCTestCase {
     }
 
     /// Every case of `UndoOperation`. `recordKind` switches over them with no default, so a new case does
-    /// not compile until it is mapped here, and `testEveryRecordKindHasAFixture` then asks for a fixture
-    /// of every `RecordKind` (`allCases`), so a kind added here without a fixture fails too.
+    /// not compile until it is mapped here. `testEveryRecordKindMapsToItsOwnName` (#609) reads that switch
+    /// and fails unless every arm maps a case to the kind of the same name, so a new case needs a new kind;
+    /// `testEveryRecordKindHasAFixture` then asks for a fixture of every `RecordKind` (`allCases`).
     private enum RecordKind: String, CaseIterable {
         case createEvent, deleteEvent, deleteOccurrence, deleteFollowingOccurrences, updateEvent, updateRecurringEvent
         case updateSeries, createReminder, deleteReminder, updateReminder, completeReminder, completeRecurringReminder
         case moveEvent, moveByCopy, calendarOperation, batch
+    }
+
+    /// #609: every `RecurringUpdateKind`, mapped by the same-name switch below (checked like `recordKind`);
+    /// each has an undo fixture.
+    private enum RecurringKind: String, CaseIterable {
+        case occurrence, future, rulesAdded, rulesRemoved, series
+    }
+
+    private static func recurringKind(_ kind: RecurringUpdateKind) -> RecurringKind {
+        switch kind {
+        case .occurrence: return .occurrence
+        case .future: return .future
+        case .rulesAdded: return .rulesAdded
+        case .rulesRemoved: return .rulesRemoved
+        case .series: return .series
+        }
+    }
+
+    /// #609: every `CalendarOperationKind`, mapped and checked the same way; each has an undo fixture.
+    private enum CalendarKind: String, CaseIterable {
+        case created, updated, deleted
+    }
+
+    private static func calendarKind(_ kind: CalendarOperationKind) -> CalendarKind {
+        switch kind {
+        case .created: return .created
+        case .updated: return .updated
+        case .deleted: return .deleted
+        }
     }
 
     private static func recordKind(_ operation: UndoOperation) -> RecordKind {
@@ -245,11 +281,17 @@ final class AccessGateOrderDispatchTests: XCTestCase {
         }
     }
 
-    /// Fixtures for every record kind, with what undo answers and what redo answers. The batches are
-    /// the shapes the tools record: `delete_events_batch` by events (whole events, or with span this or
-    /// future an occurrence and the following occurrences), `delete_reminders_batch`, and one batch of
-    /// creates and one of a completion. `move_events_batch` records one move per row, not a batch.
-    private var records: [(name: String, operation: UndoOperation, undo: Outcome, redo: Outcome)] {
+    /// Fixtures for every record kind, with what undo answers and what redo answers. Only delete batches
+    /// are recorded by tools: `delete_events_batch` (`deleteEventsBatch` and `deleteEventSeriesBatch`, events
+    /// only: whole events, or with span this or future an occurrence and the following occurrences), and
+    /// `delete_reminders_batch` and `cleanup_completed_reminders` (`reminderBatchDelete`, reminders only).
+    /// `move_events_batch` records one move per row, not a batch. The other batches here are synthetic
+    /// shapes no tool records: the batch of an event delete and a reminder delete, the batch of creates, the
+    /// completion batches, and one batch for each remaining member kind (#609), so every `RecordKind` is
+    /// driven as a batch member as well.
+    private typealias Record = (name: String, operation: UndoOperation, undo: Outcome, redo: Outcome)
+
+    private var records: [Record] {
         let event = UndoSnapshotFixtures.event(title: "E")
         let series = UndoSnapshotFixtures.event(title: "S", weeklyOccurrences: 3)
         let reminder = UndoSnapshotFixtures.reminder(title: "R")
@@ -257,8 +299,10 @@ final class AccessGateOrderDispatchTests: XCTestCase {
                                                     hasRecurrence: true, due: nil, rules: [], completionDate: nil)
         let complete = UndoOperation.completeReminder(id: "r", wasCompleted: false, requestedCompleted: true, completionDate: nil,
                                                       title: "R", redoCompletionDate: nil, wasRecurring: false)
+        let completeWasRecurring = UndoOperation.completeReminder(id: "r", wasCompleted: false, requestedCompleted: true, completionDate: nil,
+                                                                  title: "R", redoCompletionDate: nil, wasRecurring: true)
         let followingRefusal = "Cannot undo the delete of the recurring event"
-        return [
+        let listed: [Record] = [
             ("create event", .createEvent(id: "e", title: "E", created: event), .access, .redoWritesNothing),
             ("create series", .createEvent(id: "e", title: "S", created: series), .access, .redoWritesNothing),
             ("delete event", .deleteEvent(id: "e", snapshot: event), .access, .redoWritesNothing),
@@ -287,7 +331,29 @@ final class AccessGateOrderDispatchTests: XCTestCase {
             ("batch: delete_reminders_batch", UndoOperation.reminderBatchDelete([(id: "r", snapshot: reminder), (id: "q", snapshot: reminder)])!, .access, .redoWritesNothing),
             ("batch: creates", .batch([.createEvent(id: "e", title: "E", created: event), .createReminder(id: "r", title: "R", created: reminder)]), .access, .redoWritesNothing),
             ("batch: completion", .batch([complete]), .access, .access),
+            // #609: the associated values not driven above, and a batch of every other member kind (synthetic).
+            ("complete reminder (was recurring)", completeWasRecurring, .access, .access),
+            ("batch: update event", .batch([.updateEvent(id: "e", oldSnapshot: event, saved: UndoSnapshotFixtures.event(title: "E2"))]), .access, .redoWritesNothing),
+            ("batch: update recurring", .batch([.updateRecurringEvent(id: "e/RID=1", title: "S", kind: .occurrence)]),
+             .refusal("Cannot undo the update of the recurring event"), .redoWritesNothing),
+            ("batch: update series", .batch([UndoSnapshotFixtures.seriesUpdate()]), .access, .redoWritesNothing),
+            ("batch: update reminder", .batch([.updateReminder(id: "r", oldSnapshot: reminder, saved: UndoSnapshotFixtures.reminder(title: "R2"))]), .access, .redoWritesNothing),
+            ("batch: complete recurring", .batch([.completeRecurringReminder(before: completion, requestedCompleted: true, redoCompletionDate: nil)]), .access, .access),
+            ("batch: move event", .batch([.moveEvent(id: "e", fromCalendarIdentifier: "a", toCalendarIdentifier: "b", title: "E", isSeries: false)]), .access, .redoWritesNothing),
+            ("batch: move by copy", .batch([.moveByCopy(original: event, isSplit: true, notCarriedOver: [], copyID: "c", copy: event)]), .access, .redoWritesNothing),
+            ("batch: calendar operation", .batch([.calendarOperation(kind: .deleted, title: "C")]), .refusal("Cannot undo the deletion of a calendar"), .redoWritesNothing),
+            ("batch: nested batch", .batch([.batch([.deleteEvent(id: "e", snapshot: event)])]), .access, .redoWritesNothing),
         ]
+        let recurring = RecurringKind.allCases.filter { $0 != .occurrence }.map { kind -> Record in
+            ("update recurring (\(kind.rawValue))", .updateRecurringEvent(id: "e", title: "S", kind: RecurringUpdateKind(rawValue: kind.rawValue)!),
+             .refusal("Cannot undo the update of the recurring event"), .redoWritesNothing)
+        }
+        let calendarOperations = CalendarKind.allCases.filter { $0 != .created }.map { kind -> Record in
+            let operation = CalendarOperationKind(rawValue: kind.rawValue)!
+            return ("calendar operation (\(kind.rawValue))", .calendarOperation(kind: operation, title: "C"),
+                    .refusal("Cannot undo the \(operation.noun) of a calendar"), .redoWritesNothing)
+        }
+        return listed + recurring + calendarOperations
     }
 
     /// The access a record's undo and redo check: one entity, or nil for a batch of both (whose run with
@@ -358,6 +424,61 @@ final class AccessGateOrderDispatchTests: XCTestCase {
     func testEveryRecordKindHasAFixture() {
         let kinds = Set(records.map { Self.recordKind($0.operation) })
         XCTAssertEqual(kinds, Set(RecordKind.allCases), "a record kind without a fixture")
+    }
+
+    /// #609: the three mirror switches map every case to the case of the same name, with no `default`.
+    /// Read from this file: a new `UndoOperation` case mapped to an existing `RecordKind` would compile
+    /// and find that kind's fixtures, leaving the new case without one. Each fixture's case name, read
+    /// through `Mirror`, is also the name of the kind it is counted under.
+    func testEveryRecordKindMapsToItsOwnName() throws {
+        let own = try String(contentsOfFile: #filePath, encoding: .utf8)
+        let switches: [(declaration: String, names: [String])] = [
+            ("private static func recordKind(_ operation: UndoOperation) -> RecordKind {", RecordKind.allCases.map(\.rawValue)),
+            ("private static func recurringKind(_ kind: RecurringUpdateKind) -> RecurringKind {", RecurringKind.allCases.map(\.rawValue)),
+            ("private static func calendarKind(_ kind: CalendarOperationKind) -> CalendarKind {", CalendarKind.allCases.map(\.rawValue)),
+        ]
+        let arm = try NSRegularExpression(pattern: "^case \\.(\\w+): return \\.(\\w+)$")
+        for (declaration, names) in switches {
+            let start = try XCTUnwrap(own.range(of: declaration), declaration)
+            let end = try XCTUnwrap(own.range(of: "\n    }\n", range: start.upperBound..<own.endIndex), declaration)
+            var mapped: [String] = []
+            for line in own[start.upperBound..<end.lowerBound].split(separator: "\n").map({ $0.trimmingCharacters(in: .whitespaces) })
+            where !line.isEmpty && line != "}" && !line.hasPrefix("switch ") {
+                let range = NSRange(line.startIndex..., in: line)
+                guard let match = arm.firstMatch(in: line, range: range),
+                      let from = Range(match.range(at: 1), in: line), let to = Range(match.range(at: 2), in: line) else {
+                    XCTFail("\(declaration): not a same-name arm: \(line)")
+                    continue
+                }
+                XCTAssertEqual(line[from], line[to], "\(declaration): \(line)")
+                mapped.append(String(line[from]))
+            }
+            XCTAssertEqual(mapped.sorted(), names.sorted(), declaration)
+        }
+        for record in records {
+            XCTAssertEqual(Mirror(reflecting: record.operation).children.first?.label, Self.recordKind(record.operation).rawValue, record.name)
+        }
+    }
+
+    /// #609: every `RecurringUpdateKind` and every `CalendarOperationKind` has a fixture of its own.
+    func testEveryRecurringUpdateAndCalendarOperationKindHasAFixture() {
+        var recurring: Set<RecurringKind> = []
+        var calendar: Set<CalendarKind> = []
+        for record in records {
+            if case .updateRecurringEvent(_, _, let kind) = record.operation { recurring.insert(Self.recurringKind(kind)) }
+            if case .calendarOperation(let kind, _) = record.operation { calendar.insert(Self.calendarKind(kind)) }
+        }
+        XCTAssertEqual(recurring, Set(RecurringKind.allCases))
+        XCTAssertEqual(calendar, Set(CalendarKind.allCases))
+    }
+
+    /// #609: every record kind, a batch included, is driven as the member of a batch fixture.
+    func testEveryRecordKindIsDrivenAsABatchMember() {
+        var members: Set<RecordKind> = []
+        for record in records {
+            if case .batch(let inner) = record.operation { members.formUnion(inner.map(Self.recordKind)) }
+        }
+        XCTAssertEqual(members, Set(RecordKind.allCases), "a record kind with no batch fixture holding it")
     }
 
     private func check(_ outcome: Outcome, _ label: String, _ run: () async throws -> String) async {
@@ -449,11 +570,12 @@ final class AccessGateOrderDispatchTests: XCTestCase {
                                                     in: try SourcePins.source("Server.swift")))
         XCTAssertEqual(SourcePins.ranges(of: "eventKitManager", in: handler).count, 1, "the handler's only manager use")
         XCTAssertEqual(SourcePins.ranges(of: "try await eventKitManager.deleteReminder(identifier: reminderId)", in: handler).count, 1)
-        // None of the server's injected sources, and no store, is used in the handler at all.
+        // None of the server's injected sources, no store, and no other manager (`EventKitManager.shared`,
+        // #609) is used in the handler at all.
         let sources = ["reminderCleanupSource", "eventCopySource", "eventWriteSource", "eventDeletionSource", "calendarDeletionSource",
                        "calendarWriteSource", "eventBatchDeletionSource", "duplicateSearchSource", "eventRangeReadSource",
                        "calendarListSource", "reminderWriteSource", "reminderReadSource", "undoManager", "undoExecutionSource",
-                       "reminderCompletionSource", "eventStore", "EKEventStore"]
+                       "reminderCompletionSource", "eventStore", "EKEventStore", "EventKitManager"]
         for name in sources {
             XCTAssertEqual(SourcePins.ranges(ofPattern: "\\b\(name)\\b", in: handler).count, 0, name)
         }
@@ -467,7 +589,10 @@ final class AccessGateOrderDispatchTests: XCTestCase {
     /// The delete-undo arms above run on `RestoreCalendarOnlyStore`. Production's dispatch to its own
     /// store is pinned here: it builds `EventKitSeriesExceptionsStore` (whose `init` only stores the
     /// reference and the closures, and whose getter calls no store member) and passes it to the same
-    /// generic arms, whose first statement is the gated calendar read.
+    /// generic arms, whose first statement is the gated calendar read. That read is the store's
+    /// `restoreCalendar`, whose body only calls the closure `init` stored, which the getter builds as a
+    /// call of the manager's own `restoreCalendar(for:kind:)` (#609); the arms here run that same
+    /// method, so its gate is checked at run time.
     func testProductionDeleteUndoStoreDoesNothingBeforeTheCalendarRead() throws {
         let extensionSource = try SourcePins.source("EventKit/EventKitManager+SeriesExceptions.swift")
         let getter = try XCTUnwrap(SourcePins.body(of: "var seriesExceptionsStore: EventKitSeriesExceptionsStore", in: extensionSource))
@@ -492,6 +617,16 @@ final class AccessGateOrderDispatchTests: XCTestCase {
         for statement in statements {
             XCTAssertNotNil(statement.range(of: #"^self\.\w+ = \w+$"#, options: .regularExpression), "init does only assignments: \(statement)")
         }
+        // #609: the calendar read the arms open with reaches the manager's gated read with nothing before
+        // it: the getter's closure, `init`'s assignment and the store's method only pass the call on.
+        XCTAssertEqual(SourcePins.ranges(of: "restoreCalendar:", in: getter).count, 1)
+        XCTAssertEqual(SourcePins.ranges(ofPattern: #"restoreCalendar: \{ try await self\.restoreCalendar\(for: \$0, kind: \$1\) \},"#,
+                                         in: getter).count, 1, "the getter's restoreCalendar closure")
+        XCTAssertEqual(SourcePins.ranges(of: "self.readRestoreCalendar = restoreCalendar", in: initBody).count, 1)
+        let method = try XCTUnwrap(SourcePins.body(of: "func restoreCalendar(for snapshot: EventSnapshot, kind: EventRestoreKind) async throws -> EKCalendar {",
+                                                   in: storeSource))
+        let methodBody = method[method.index(after: try XCTUnwrap(method.firstIndex(of: "{")))...].dropLast()
+        XCTAssertEqual(methodBody.trimmingCharacters(in: .whitespacesAndNewlines), "try await readRestoreCalendar(snapshot, kind)")
     }
 }
 
