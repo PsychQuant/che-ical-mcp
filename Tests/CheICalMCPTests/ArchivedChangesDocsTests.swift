@@ -85,6 +85,29 @@ final class ArchivedChangesDocsTests: XCTestCase {
         }
     }
 
+    /// The plugin's rules, skills and changelog cite openspec files by path; after an archive every cited
+    /// path must still exist, and the conference contract names the archived design, not a bare `design.md`.
+    func testEveryOpenspecPathThePluginCitesExists() throws {
+        let root = try repoRoot()
+        let plugin = root.appendingPathComponent("plugin")
+        guard let walker = FileManager.default.enumerator(at: plugin, includingPropertiesForKeys: nil) else {
+            return XCTFail("plugin directory not readable")
+        }
+        let pattern = try NSRegularExpression(pattern: "openspec/[A-Za-z0-9_./-]+")
+        var cited = 0
+        for case let url as URL in walker where url.pathExtension == "md" {
+            let text = try String(contentsOf: url, encoding: .utf8)
+            for match in pattern.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
+                var path = String(text[Range(match.range, in: text)!])
+                while path.hasSuffix(".") { path.removeLast() }
+                cited += 1
+                XCTAssertTrue(try exists(path), "\(url.lastPathComponent) cites \(path), which does not exist")
+            }
+        }
+        XCTAssertGreaterThan(cited, 0)
+        XCTAssertFalse(try read("plugin/rules/modules/conference.md").contains("; `design.md`)"), "conference.md names a bare design.md")
+    }
+
     func testAnOpenTaskStaysOpenInTheArchivedTasks() throws {
         for change in Self.changes {
             guard let open = change.openTask else { continue }
