@@ -54,6 +54,17 @@ final class ExclusionRetryTargetTests: XCTestCase {
         XCTAssertEqual(lookup.asked, ["S"])
     }
 
+    /// #591, the maintainer's decision on #588 (option b): the exclusion path does not compare the
+    /// series' kind with the request's either. A timed series whose 00:00 first occurrence was turned
+    /// all-day on its own is the series an all-day retry at that 00:00 is checked against.
+    func testATimedSeriesWhoseMidnightFirstOccurrenceTurnedAllDayIsTheTarget() {
+        let midnight = Date(timeIntervalSinceReferenceDate: 818_265_600) // 2026-12-07 00:00 +08:00
+        let lookup = Lookup(facts(allDay: false, firstStart: midnight))
+        XCTAssertEqual(ExclusionRetryTarget.resolve(match: match("S/RID=818265600", start: midnight), request: request(start: midnight),
+                                                    series: lookup.read),
+                       .series(id: "S", zone: nil))
+    }
+
     /// X1 (a): an occurrence of another series, retitled on its own to the requested title, at the
     /// requested start. Its slot is the requested start, but its series has another title: not checked.
     func testAnOccurrenceOfAnotherSeriesRetitledOnItsOwnIsNotChecked() {

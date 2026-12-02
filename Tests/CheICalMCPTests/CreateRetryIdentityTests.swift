@@ -104,6 +104,21 @@ final class CreateRetryIdentityTests: XCTestCase {
                        CreateRetryIdentity.Retitled(occurrenceID: "S/RID=818294400", seriesID: "S"))
     }
 
+    /// #591, the maintainer's decision on #588 (option b): the skipped answer does not compare the
+    /// series' kind with the request's. A timed series whose 00:00 first occurrence was turned all-day
+    /// on its own, retried by an all-day recurring request at that 00:00, answers the timed series;
+    /// nothing is written. Pinned as chosen, so a kind check added here is seen.
+    func testAnAllDayRetryOverATimedSeriesTurnedAllDayAtMidnightAnswersTheSeries() {
+        let taipei = TimeZone(identifier: "Asia/Taipei")!
+        let midnight = Date(timeIntervalSinceReferenceDate: 818_265_600) // 2026-12-07 00:00 +08:00
+        let allDayRequest = ExclusionRetryTarget.Request(title: title, start: midnight, host: taipei)
+        let timed: (String) throws -> ExclusionRetryTarget.SeriesFacts? = { _ in
+            ExclusionRetryTarget.SeriesFacts(hasRecurrenceRules: true, timeZone: nil, title: self.title, isAllDay: false, firstStart: midnight)
+        }
+        XCTAssertEqual(CreateRetryIdentity.answeredSeries(recurring: true, match: match("S/RID=818265600", start: midnight),
+                                                          request: allDayRequest, series: timed), "S")
+    }
+
     /// The text names both identifiers only in the echoed shape, says nothing was written, and
     /// carries no `<`, `>` or `&` (#166).
     func testTheRetitledText() {

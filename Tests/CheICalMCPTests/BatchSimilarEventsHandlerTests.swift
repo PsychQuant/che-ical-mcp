@@ -46,6 +46,34 @@ private actor CountingSimilarSearches: EventWriteSource {
     func occurrenceDateTimeZone(identifier: String) async throws -> TimeZone? { nil }
 }
 
+/// #591 (#592 decision): creates every row in `cal-<calendar_name>`; the search of a calendar in
+/// `failing` throws, others find nothing.
+private actor FailingSimilarSearches: EventWriteSource {
+    struct Refused: Error {}
+    let failing: Set<String>
+    private var created = 0
+    init(failing: Set<String>) { self.failing = failing }
+
+    func updateEventValue(_ request: EventUpdateRequest) async throws -> EventWriteValue {
+        EventWriteValue(eventIdentifier: request.identifier, title: nil, isAllDay: false, startDate: Date(), endDate: Date())
+    }
+
+    func createEventValue(_ request: EventCreateRequest) async throws -> EventCreateValue {
+        created += 1
+        var event = EventWriteValue(eventIdentifier: "created-\(created)", title: request.title, isAllDay: false,
+                                    startDate: request.startDate, endDate: request.endDate)
+        event.calendarIdentifier = "cal-\(request.calendarName ?? "Default")"
+        return EventCreateValue(event: event, isDuplicate: false, existingSeriesIdentifier: nil)
+    }
+
+    func similarEventValues(title: String, calendarIdentifier: String, excluding: Set<String>, limit: Int) async throws -> [SimilarEventValue] {
+        if failing.contains(calendarIdentifier) { throw Refused() }
+        return []
+    }
+
+    func occurrenceDateTimeZone(identifier: String) async throws -> TimeZone? { nil }
+}
+
 final class BatchSimilarEventsHandlerTests: XCTestCase {
     private func row(_ title: String, calendar: String) -> Value {
         .object(["title": .string(title), "calendar_name": .string(calendar),
@@ -137,5 +165,41 @@ final class BatchSimilarEventsHandlerTests: XCTestCase {
         XCTAssertNil(response["similar_events_errors"], "\(response)")
         let searched = await fake.similarSearches
         XCTAssertEqual(searched, 0)
+    }
+
+    // MARK: - Failed searches (#591, the decision on #592)
+
+    private func run(_ rows: [Value], failing: Set<String>) async throws -> [String: Any] {
+        let server = try await TestServer.make(eventWriteSource: FailingSimilarSearches(failing: failing))
+        let raw = try await server.executeToolCall(name: "create_events_batch", arguments: ["events": .array(rows)])
+        return try XCTUnwrap(JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any])
+    }
+
+    private func errorPairs(_ response: [String: Any]) throws -> [String] {
+        let entries = try XCTUnwrap(response["similar_events_errors"] as? [[String: Any]], "\(response)")
+        return try entries.map { entry in
+            XCTAssertEqual(Set(entry.keys), ["title", "calendar", "error"])
+            let error = try XCTUnwrap(entry["error"] as? String)
+            XCTAssertFalse(error.isEmpty)
+            return "\(try XCTUnwrap(entry["title"] as? String)) in \(try XCTUnwrap(entry["calendar"] as? String))"
+        }
+    }
+
+    // spec-example: batch-similar-events / errors kept
+    /// The same title failing in two calendars keeps both errors, in the order searched; the rows
+    /// still succeed.
+    func testTheSameTitleFailingInTwoCalendarsKeepsBothErrors() async throws {
+        let response = try await run([row("Standup", calendar: "A"), row("Standup", calendar: "B")], failing: ["cal-A", "cal-B"])
+        let rows = try XCTUnwrap(response["results"] as? [[String: Any]])
+        XCTAssertEqual(rows.map { $0["success"] as? Bool }, [true, true])
+        XCTAssertEqual(try errorPairs(response), ["Standup in cal-A", "Standup in cal-B"])
+    }
+
+    /// Only the failed search is listed; with no failure the field is absent.
+    func testOnlyFailedSearchesAreListed() async throws {
+        let one = try await run([row("Standup", calendar: "A"), row("Retro", calendar: "B")], failing: ["cal-B"])
+        XCTAssertEqual(try errorPairs(one), ["Retro in cal-B"])
+        let none = try await run([row("Standup", calendar: "A")], failing: [])
+        XCTAssertNil(none["similar_events_errors"], "\(none)")
     }
 }

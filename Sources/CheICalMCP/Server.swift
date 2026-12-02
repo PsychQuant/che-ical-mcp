@@ -880,7 +880,7 @@ class CheICalMCPServer {
             // Feature 4: Batch Create Events
             Tool(
                 name: "create_events_batch",
-                description: "PREFERRED: Create multiple events in a single call. Use this instead of calling create_event multiple times - it's faster and more reliable. Returns detailed results for each event. Also returns similar_events hints: existing events with similar titles in the calendar each written row went to, searched once per title and calendar; no other calendar is read and a failed row gets no hint (#590). Each all-day item's date-only endpoints can use the first instant of a day whose midnight the server process time zone skips. Similar-event hints show stored dates.",
+                description: "PREFERRED: Create multiple events in a single call. Use this instead of calling create_event multiple times - it's faster and more reliable. Returns detailed results for each event. Also returns similar_events hints: existing events with similar titles in the calendar each written row went to, searched once per title and calendar; no other calendar is read and a failed row gets no hint (#590). A search that fails is listed in similar_events_errors, one {title, calendar, error} entry per failed title and calendar, calendar being the identifier of the calendar searched (#591). Each all-day item's date-only endpoints can use the first instant of a day whose midnight the server process time zone skips. Similar-event hints show stored dates.",
                 inputSchema: .object([
                     "type": .string("object"),
                     "properties": .object([
@@ -2968,7 +2968,9 @@ class CheICalMCPServer {
         // but must be visible so callers know the hint is incomplete rather
         // than treating an error as "no similar events exist".
         var similarHints: [[String: Any]] = []
-        var similarLookupErrors: [String: String] = [:]
+        // #591 (decision on #592): one entry per failed (title, calendar) search, so a title that fails
+        // in two calendars keeps both errors (it was an object keyed by title, which kept one).
+        var similarLookupErrors: [[String: Any]] = []
         for search in similarSearches {
             let title = search.title
             do {
@@ -2983,11 +2985,11 @@ class CheICalMCPServer {
                     ])
                 }
             } catch {
-                similarLookupErrors[title] = EventKitErrorSanitizer.writeFailureLog(
-                    handler: "findSimilarEvents",
-                    identifier: title,
-                    error: error
-                )
+                similarLookupErrors.append([
+                    "title": title,
+                    "calendar": search.calendarIdentifier,
+                    "error": EventKitErrorSanitizer.writeFailureLog(handler: "findSimilarEvents", identifier: title, error: error)
+                ])
             }
         }
         if !similarHints.isEmpty {
