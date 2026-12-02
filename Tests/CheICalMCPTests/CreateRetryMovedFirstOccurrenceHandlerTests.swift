@@ -30,7 +30,7 @@ private actor RefusingMovedCreates: EventWriteSource {
 /// does what `createEvent` does with the answer: throw the refusal, or create. `shape` nil is `main`:
 /// no decision, the create.
 private actor DecidingCreates: EventWriteSource {
-    enum Shape { case proven, detachedObject, noRID, titleUnknown }
+    enum Shape { case proven, detachedObject, noRID, titleUnknown, otherCalendar }
     let shape: Shape?
     private(set) var created: [String] = []
     init(shape: Shape?) { self.shape = shape }
@@ -46,8 +46,8 @@ private actor DecidingCreates: EventWriteSource {
                                                        isAllDay: false)
             let moved = CreateRetryIdentity.movedFirstOccurrence(
                 candidates: [second], isAllDay: false,
-                request: ExclusionRetryTarget.Request(title: request.title, start: start, host: .current),
-                series: { _ in CreateRetryIdentity.SeriesRead(hasRecurrenceRules: true, title: shape == .titleUnknown ? nil : request.title,
+                request: ExclusionRetryTarget.Request(title: request.title, start: start, host: .current), calendarIdentifier: "Work",
+                series: { _ in CreateRetryIdentity.SeriesRead(calendarIdentifier: shape == .otherCalendar ? "Home" : "Work", hasRecurrenceRules: true, title: shape == .titleUnknown ? nil : request.title,
                                                               isAllDay: false, shownStart: shown) },
                 firstSlot: { _ in
                     let rid: Date? = shape == .noRID ? nil : start
@@ -102,12 +102,13 @@ final class CreateRetryMovedFirstOccurrenceHandlerTests: XCTestCase {
     }
 
     /// The shapes the proof does not show answer exactly what `main` answers: the event is created.
-    /// A detached series object, a moved occurrence without `/RID=`, a series whose title does not read.
+    /// A detached series object, a moved occurrence without `/RID=`, a series whose title does not read,
+    /// a series object in another calendar than the request's.
     func testUnprovenShapesAnswerWhatMainAnswers() async throws {
         let main = try await answer(DecidingCreates(shape: nil))
         XCTAssertNotEqual(main.isError, true)
         XCTAssertEqual(main.created, ["retry"])
-        for shape: DecidingCreates.Shape in [.detachedObject, .noRID, .titleUnknown] {
+        for shape: DecidingCreates.Shape in [.detachedObject, .noRID, .titleUnknown, .otherCalendar] {
             let got = try await answer(DecidingCreates(shape: shape))
             XCTAssertEqual(got.text, main.text, "\(shape)")
             XCTAssertEqual(got.isError, main.isError, "\(shape)")

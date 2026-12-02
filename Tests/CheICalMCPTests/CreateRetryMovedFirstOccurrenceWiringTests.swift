@@ -18,7 +18,10 @@ final class CreateRetryMovedFirstOccurrenceWiringTests: XCTestCase {
     /// and throws before the duplicate branch and any write.
     func testTheMovedReadRunsAfterBothReadsMissedAndBeforeAnyWrite() throws {
         let create = try body(of: "func createEvent(")
-        assertOnce("if duplicate == nil, let rule = recurrenceRule, let second = CreateRetryIdentity.secondSlot(of: rule, start: startDate, zone: isAllDay ? .current : (timezone ?? .current)), let moved = CreateRetryIdentity.movedFirstOccurrence( candidates: startWindowEvents(startDate: second, calendar: calendar).compactMap(CreateRetryIdentity.Candidate.init), isAllDay: isAllDay, request: retryRequest, series: movedSeriesRead, firstSlot: movedFirstSlot) { throw EventKitError.createRetryMovedFirstOccurrence(seriesId: moved.seriesID) }", in: create)
+        assertOnce("if duplicate == nil, let rule = recurrenceRule, let second = CreateRetryIdentity.secondSlot(of: rule, start: startDate, zone: isAllDay ? .current : (timezone ?? .current)), let moved = CreateRetryIdentity.movedFirstOccurrence( candidates: startWindowEvents(startDate: second, calendar: calendar).compactMap(CreateRetryIdentity.Candidate.init), isAllDay: isAllDay, request: retryRequest, calendarIdentifier: calendar.calendarIdentifier, series: movedSeriesRead, firstSlot: movedFirstSlot) { throw EventKitError.createRetryMovedFirstOccurrence(seriesId: moved.seriesID) }", in: create)
+        // PR #611 verify round 1 (LOW 2): a nil answer goes straight on to `main`'s path. The duplicate
+        // branch follows the refusal with nothing between them (no else, no statement).
+        assertOnce("throw EventKitError.createRetryMovedFirstOccurrence(seriesId: moved.seriesID) } if let existing = duplicate {", in: create)
         let retitled = try XCTUnwrap(create.range(of: "CreateRetryIdentity.retitledFirstOccurrence("))
         let moved = try XCTUnwrap(create.range(of: "CreateRetryIdentity.movedFirstOccurrence("))
         let branch = try XCTUnwrap(create.range(of: "if let existing = duplicate {"))
@@ -35,7 +38,7 @@ final class CreateRetryMovedFirstOccurrenceWiringTests: XCTestCase {
     func testTheReadsAreTheSeriesObjectAndTheFirstSlotProof() throws {
         let cheap = try body(of: "private func movedSeriesRead(")
         assertOnce("try storedEvent(id: id).map {", in: cheap)
-        assertOnce("CreateRetryIdentity.SeriesRead(hasRecurrenceRules: $0.hasRecurrenceRules, title: $0.title, isAllDay: $0.isAllDay, shownStart: $0.startDate)", in: cheap)
+        assertOnce("CreateRetryIdentity.SeriesRead(calendarIdentifier: $0.calendar?.calendarIdentifier, hasRecurrenceRules: $0.hasRecurrenceRules, title: $0.title, isAllDay: $0.isAllDay, shownStart: $0.startDate)", in: cheap)
         let proof = try body(of: "private func movedFirstSlot(")
         assertOnce("guard let series = try storedEvent(id: id) else { return nil }", in: proof)
         assertOnce("return wholeSeriesBaseline(of: series, id: id, viaStandIn: false).slot", in: proof)

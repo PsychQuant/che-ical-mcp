@@ -795,7 +795,8 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
     /// #585: the series object as `movedFirstOccurrence` reads it, without a refresh.
     private func movedSeriesRead(id: String) throws -> CreateRetryIdentity.SeriesRead? {
         try storedEvent(id: id).map {
-            CreateRetryIdentity.SeriesRead(hasRecurrenceRules: $0.hasRecurrenceRules, title: $0.title, isAllDay: $0.isAllDay, shownStart: $0.startDate)
+            CreateRetryIdentity.SeriesRead(calendarIdentifier: $0.calendar?.calendarIdentifier, hasRecurrenceRules: $0.hasRecurrenceRules,
+                                           title: $0.title, isAllDay: $0.isAllDay, shownStart: $0.startDate)
         }
     }
 
@@ -930,7 +931,8 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
            let second = CreateRetryIdentity.secondSlot(of: rule, start: startDate, zone: isAllDay ? .current : (timezone ?? .current)),
            let moved = CreateRetryIdentity.movedFirstOccurrence(
                candidates: startWindowEvents(startDate: second, calendar: calendar).compactMap(CreateRetryIdentity.Candidate.init),
-               isAllDay: isAllDay, request: retryRequest, series: movedSeriesRead, firstSlot: movedFirstSlot) {
+               isAllDay: isAllDay, request: retryRequest, calendarIdentifier: calendar.calendarIdentifier,
+               series: movedSeriesRead, firstSlot: movedFirstSlot) {
             throw EventKitError.createRetryMovedFirstOccurrence(seriesId: moved.seriesID)
         }
         if let existing = duplicate {

@@ -21,14 +21,15 @@ final class CreateRetryMovedFirstOccurrenceTests: XCTestCase {
                                       isAllDay: allDay)
     }
     private func read(title: String? = "#585 weekly", rules: Bool = true, allDay: Bool = false,
-                      shown: Date?? = .none) -> CreateRetryIdentity.SeriesRead {
-        CreateRetryIdentity.SeriesRead(hasRecurrenceRules: rules, title: title, isAllDay: allDay,
+                      shown: Date?? = .none, calendar: String? = "C") -> CreateRetryIdentity.SeriesRead {
+        CreateRetryIdentity.SeriesRead(calendarIdentifier: calendar, hasRecurrenceRules: rules, title: title, isAllDay: allDay,
                                        shownStart: shown ?? requested.addingTimeInterval(29 * 3_600))
     }
     private func find(_ candidates: [CreateRetryIdentity.Candidate], allDay: Bool = false,
                       series: @escaping (String) throws -> CreateRetryIdentity.SeriesRead?,
                       firstSlot: @escaping (String) throws -> Date?) -> CreateRetryIdentity.MovedFirst? {
-        CreateRetryIdentity.movedFirstOccurrence(candidates: candidates, isAllDay: allDay, request: request, series: series, firstSlot: firstSlot)
+        CreateRetryIdentity.movedFirstOccurrence(candidates: candidates, isAllDay: allDay, request: request, calendarIdentifier: "C",
+                                                 series: series, firstSlot: firstSlot)
     }
 
     // MARK: - The decision
@@ -52,13 +53,15 @@ final class CreateRetryMovedFirstOccurrenceTests: XCTestCase {
     }
 
     /// Every unproven step keeps `main`'s answer (nil: the event is created): no series object, an object
-    /// without rules, another title, no title, another kind, a shown start still at the requested start or
+    /// in another calendar than the request's or in none, an object without rules, another title, no title, another kind, a shown start still at the requested start or
     /// none, no proven first slot (a detached object, no `/RID=` read, nothing listed at its start), a
     /// proven first slot elsewhere, a raise in either read.
     func testEveryUnprovenStepKeepsMainsAnswer() {
         let moved = { (_: String) -> Date? in self.requested }
         let cases: [(String, (String) throws -> CreateRetryIdentity.SeriesRead?, (String) throws -> Date?)] = [
             ("no object", { _ in nil }, moved),
+            ("another calendar", { _ in self.read(calendar: "D") }, moved),
+            ("no calendar", { _ in self.read(calendar: nil) }, moved),
             ("no rules", { _ in self.read(rules: false) }, moved),
             ("another title", { _ in self.read(title: "Other") }, moved),
             ("title unknown", { _ in self.read(title: nil) }, moved),

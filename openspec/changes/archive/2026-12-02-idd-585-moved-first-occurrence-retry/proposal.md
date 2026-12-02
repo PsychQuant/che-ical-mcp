@@ -9,12 +9,13 @@ A recurring `create_event` retry over a series whose first occurrence was moved 
 ## Proposed Solution
 
 - `CreateRetryIdentity.secondSlot` (pure): the second slot of the request's own rule (#503's expander, in the request's zone; all-day in this Mac's zone), nil for a rule the expander does not follow or a slot four years or more away.
-- `CreateRetryIdentity.movedFirstOccurrence` (pure): over the window at that slot in the request's calendar, the series an event names (its bare identifier with rules, or the part before `/RID=`), taken only when the series object (unrefreshed) reads with rules, the requested title and kind, shows its first occurrence away from the requested start, and #503's first-slot proof (`wholeSeriesBaseline`, never through a stand-in) puts its first slot at the requested start. Every unproven step or raise answers nil.
+- `CreateRetryIdentity.movedFirstOccurrence` (pure): over the window at that slot in the request's calendar, the series an event names (its bare identifier with rules, or the part before `/RID=`), taken only when the series object (unrefreshed) reads with rules, the requested title and kind, shows its first occurrence away from the requested start, and #503's first-slot proof (`wholeSeriesBaseline`, never through a stand-in) puts its first slot at the requested start. Every unproven step or thrown lookup failure answers nil; the series object must be in the request's calendar.
 - `createEvent`: after the title lookup and the retitled read missed, for a recurring request, before any write; a non-nil answer throws `createRetryMovedFirstOccurrence`, writing nothing; nil goes on to `main`'s create.
 
 ## Non-Goals
 
-- A first occurrence deleted rather than moved, a second occurrence also moved or deleted, an existing series of another rule, a rule the expander does not follow: `main`'s create, unchanged.
+- A first occurrence deleted rather than moved, a series without an occurrence at the request's second slot (a second occurrence also moved or deleted, another rule that misses that slot), a request whose own rule has no second slot there (a count of 1, an end before it, `excluded_occurrence_dates` holding it), a rule the expander does not follow: `main`'s create, unchanged.
+- Comparing rules: as in #578, a same-titled series of another rule with an occurrence at the request's second slot, whose first slot is proven at the requested start, is refused too.
 - Device measurement: not done; the shapes are a release gate.
 
 ## Success Criteria
