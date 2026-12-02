@@ -10,13 +10,15 @@ import XCTest
 /// denied without reading the status. Its startup (banner, `--print-tcc-path`) still reads the
 /// authorization status, which never prompts.
 ///
-/// #591 (PR #603 verify): the server binary is located here only, as the debug build, and before a
-/// launch the image it will run is read for the deny variable's name. A release build compiles that
-/// name out (`LiveStoreGuard` declares it under `#if DEBUG`; a release image was read to carry none),
-/// so a release image handed to `process` or `spawn` is refused however its path is spelled. An image
-/// a system program runs is read only when it is passed as `running:`, so `LiveStoreGuardTests` also
-/// pins that no file launching through here spells a build path, and that no other test file launches
-/// anything.
+/// #591 (PR #603 verify), #613: the server binary is located here only, as the debug build, and before
+/// a launch the images it will run are read for the deny variable's name. A release build compiles
+/// that name out (`LiveStoreGuard` declares it under `#if DEBUG`; a release image was read to carry
+/// none, and `LiveStoreGuardTests` pins the one literal there). So a release image is refused when it
+/// is `spawn`'s binary (always read), `process`'s executable (read unless it resolves, after `..` and
+/// symlinks, under `/bin` or `/usr/bin`), or the image `process` is told a system program will run
+/// (`running:`). An image a system program finds in its arguments is not read, so
+/// `LiveStoreGuardTests` also pins that no file launching through here spells a build path, and that
+/// no other test file launches anything.
 enum LaunchedBinary {
     /// The debug build `swift test` makes, in the package root (SwiftPM runs tests there).
     static func debugBuild() throws -> URL {
@@ -29,8 +31,8 @@ enum LaunchedBinary {
 
     /// A process for `executable` with `environment` (the test runner's when nil) plus the deny
     /// variable; the caller sets its pipes and runs it. `binary` is the server image a system
-    /// program such as `/usr/bin/env` or `/bin/sh` will run; an executable outside `/bin` and
-    /// `/usr/bin` is the image itself. Each image is checked to be a debug build.
+    /// program such as `/usr/bin/env` or `/bin/sh` will run; an executable that does not resolve under
+    /// `/bin` or `/usr/bin` is the image itself. Each image is checked to be a debug build.
     static func process(_ executable: URL, arguments: [String] = [], environment: [String: String]? = nil,
                         running binary: URL? = nil) throws -> Process {
         try requireDebugImages(executable: executable, binary: binary)
@@ -42,14 +44,15 @@ enum LaunchedBinary {
     }
 
     /// `posix_spawn` of `binary` with `environment` plus the deny variable, then `extraEntries`
-    /// appended as written (an environment `Process` cannot build, #361). Returns the child's pid.
+    /// appended as written (an environment `Process` cannot build, #361). `binary` is read whatever its
+    /// path: `spawn` launches the server only (#613). Returns the child's pid.
     static func spawn(_ binary: URL, arguments: [String], environment: [String: String], extraEntries: [String] = [],
                       fileActions: inout posix_spawn_file_actions_t?) throws -> pid_t {
         // An entry after the helper's own could unset the deny variable (a later duplicate wins, #361).
         guard !extraEntries.contains(where: { $0.hasPrefix(LiveStoreGuard.childDenyVariable + "=") }) else {
             throw LaunchRefused(reason: "an extra entry may not set \(LiveStoreGuard.childDenyVariable)")
         }
-        try requireDebugImages(executable: binary, binary: nil)
+        try requireDebugImage(binary)
         let entries = Self.environment(environment).map { "\($0.key)=\($0.value)" } + extraEntries
         let envp: [UnsafeMutablePointer<CChar>?] = entries.map { strdup($0) } + [nil]
         let argv: [UnsafeMutablePointer<CChar>?] = ([binary.path] + arguments).map { strdup($0) } + [nil]
@@ -72,8 +75,16 @@ enum LaunchedBinary {
     }
 
     private static func requireDebugImages(executable: URL, binary: URL?) throws {
-        let system = ["/bin/", "/usr/bin/"].contains { executable.path.hasPrefix($0) }
-        for image in (system ? [] : [executable]) + (binary.map { [$0] } ?? []) where !(try carriesTheDenyVariable(image)) {
+        // #613: decided on the resolved path, so `/bin/../<image>` is not a system program.
+        let resolved = executable.standardizedFileURL.resolvingSymlinksInPath().path
+        let system = ["/bin/", "/usr/bin/"].contains { resolved.hasPrefix($0) }
+        for image in (system ? [] : [executable]) + (binary.map { [$0] } ?? []) {
+            try requireDebugImage(image)
+        }
+    }
+
+    private static func requireDebugImage(_ image: URL) throws {
+        guard try carriesTheDenyVariable(image) else {
             throw LaunchRefused(reason: "\(image.path) does not carry \(LiveStoreGuard.childDenyVariable): not a debug build, so a launched child would reach the live store")
         }
     }

@@ -30,4 +30,15 @@ final class AllDayOccurrenceSlotDocsTests: XCTestCase {
         }
         XCTAssertNil(chinese.range(of: "只有在 UTC 或其以東的 Mac 上"))
     }
+
+    /// #613: the spec and the doc comment of `onItsSlot` say the same condition as the README and the
+    /// CHANGELOG.
+    func testTheSpecAndTheCommentSayTheHostZoneOnThatDay() throws {
+        let spec = try repoFile("openspec/specs/create-undo-edited-occurrences/spec.md")
+        once("read on a host whose zone is at or east of UTC at 00:00 UTC of the occurrence's day.", in: spec, "create-undo-edited-occurrences spec")
+        XCTAssertNil(spec.range(of: "read on a host at or east of UTC."))
+        let source = try repoFile("Sources/CheICalMCP/EventKit/UndoPostStateGuard.swift")
+        once("(a zone at or east of UTC at 00:00 UTC of that day)", in: source, "UndoPostStateGuard.swift")
+        XCTAssertNil(source.range(of: "(hosts at or east of UTC)"))
+    }
 }

@@ -124,10 +124,16 @@ final class SeriesExceptionsSpecDocsTests: XCTestCase {
             guard let suffix = name.range(of: #" \(#\d+(, #\d+)*\)$"#, options: .regularExpression) else { return name }
             return String(name[..<suffix.lowerBound])
         }
-        let references = SourcePins.ranges(ofPattern: #"the scenarios? "[^"]+""#, in: block).map { range -> String in
+        // #613: every form a reference takes here is read: `scenario "…"` or `scenarios "…"` (with or
+        // without `the`, in parentheses or not), `as in "…"` and `as "…"`. A quoted string after one of
+        // those words that names no scenario is listed in `notScenarios`, and must still be there.
+        let notScenarios = ["no exceptions"]
+        let quoted = SourcePins.ranges(ofPattern: #"\b(scenarios?|as in|as) "[^"]+""#, in: block).map { range -> String in
             String(block[range].drop { $0 != "\"" }.dropFirst().dropLast())
         }
-        XCTAssertGreaterThanOrEqual(references.count, 4, "the references read: \(references)")
+        for name in notScenarios { XCTAssertTrue(quoted.contains(name), "still quoted: \(name)") }
+        let references = quoted.filter { !notScenarios.contains($0) }
+        XCTAssertGreaterThanOrEqual(references.count, 11, "the references read: \(references)")
         for name in references {
             XCTAssertEqual(headings.filter { $0 == name }.count, 1, "a heading named \(name)")
         }
