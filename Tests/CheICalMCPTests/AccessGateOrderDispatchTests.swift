@@ -483,6 +483,24 @@ final class AccessGateOrderDispatchTests: XCTestCase {
         XCTAssertEqual(wasRecurring, [false, true], "completeReminder fixtures by wasRecurring")
     }
 
+    /// #613: two fixtures are batches whose members read both entities (the deletes and the creates), and
+    /// the Not-covered texts count them as two.
+    func testTheTextsCountTheTwoBatchesOfBothEntities() throws {
+        let both = records.filter { record in
+            guard case .batch(let members) = record.operation else { return false }
+            return Set(members.compactMap { Self.entity(of: $0) }) == [.calendar, .reminders]
+        }.map(\.name)
+        XCTAssertEqual(both, ["batch: event and reminder deletes", "batch: creates"])
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let changelog = try String(contentsOf: root.appendingPathComponent("CHANGELOG.md"), encoding: .utf8)
+        let unreleased = changelog.components(separatedBy: "\n## [1.23.0]").first ?? changelog
+        let spec = try String(contentsOf: root.appendingPathComponent("openspec/specs/test-store-isolation/spec.md"), encoding: .utf8)
+        for (name, text) in [("CHANGELOG [Unreleased]", unreleased), ("test-store-isolation spec", spec)] {
+            XCTAssertEqual(text.components(separatedBy: "the two synthetic undo batches holding both entities (the deletes and the creates;").count - 1, 1, name)
+            XCTAssertNil(text.range(of: "the synthetic undo batch holding both entities"), name)
+        }
+    }
+
     /// #609: every record kind, a batch included, is driven as the member of a batch fixture.
     func testEveryRecordKindIsDrivenAsABatchMember() {
         var members: Set<RecordKind> = []
