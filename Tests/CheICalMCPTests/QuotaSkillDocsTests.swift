@@ -20,7 +20,7 @@ final class QuotaSkillDocsTests: XCTestCase {
     }
 
     static let skill = "plugin/skills/quota/SKILL.md"
-    static let spec = "openspec/changes/add-quota-reminders/specs/quota-reminders/spec.md"
+    static let spec = "openspec/specs/quota-reminders/spec.md"
 
     /// The frontmatter between the first two `---` lines.
     static func frontmatter(_ text: String) -> String {

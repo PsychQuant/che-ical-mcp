@@ -135,7 +135,7 @@ final class ItineraryCheckDocsTests: XCTestCase {
         }
         XCTAssertFalse(text.contains("When none of them states a trip fact, say `No trip facts in the changed files"),
                        "the unconditional all-clear is gone")
-        let spec = try read("openspec/changes/add-itinerary-calendar-check/specs/itinerary-calendar-check/spec.md")
+        let spec = try read("openspec/specs/itinerary-calendar-check/spec.md")
         for phrase in [
             "It SHALL give an all-clear (no trip facts in the changed files, or every fact matching, in one line) only after a full check",
             "#### Scenario: A check that was not full gives no all-clear",
@@ -163,7 +163,7 @@ final class ItineraryCheckDocsTests: XCTestCase {
         ] {
             XCTAssertEqual(text.components(separatedBy: phrase).count - 1, 1, "\(skill) lacks, or repeats: \(phrase)")
         }
-        let spec = try read("openspec/changes/add-itinerary-calendar-check/specs/itinerary-calendar-check/spec.md")
+        let spec = try read("openspec/specs/itinerary-calendar-check/spec.md")
         for phrase in [
             "only those whose real path is inside the trip folder's own real path, both sides resolved",
             "or, when no logical ancestor holds it, the ancestor of the working directory's real path that holds it (a working directory entered through a symlink",
@@ -177,9 +177,9 @@ final class ItineraryCheckDocsTests: XCTestCase {
     /// #500 r7 #6: `cli` alone does not mean a person is there; background jobs report it too.
     func testBackgroundJobsReportCliAndAreExcludedByAttended() throws {
         let pins = [
-            "openspec/changes/add-itinerary-calendar-check/design.md": "背景 job 的 `CLAUDE_CODE_ENTRYPOINT` 也是 `cli`，只靠 `CLAUDE_CODE_SESSION_ATTENDED=0` 排除",
+            "openspec/changes/archive/2026-12-02-add-itinerary-calendar-check/design.md": "背景 job 的 `CLAUDE_CODE_ENTRYPOINT` 也是 `cli`，只靠 `CLAUDE_CODE_SESSION_ATTENDED=0` 排除",
             "plugin/CHANGELOG.md": "background jobs report `cli` too and are excluded only by `CLAUDE_CODE_SESSION_ATTENDED=0`",
-            "openspec/changes/add-itinerary-calendar-check/tasks.md": "互動 session 裡啟動的 `claude -p`",
+            "openspec/changes/archive/2026-12-02-add-itinerary-calendar-check/tasks.md": "互動 session 裡啟動的 `claude -p`",
         ]
         for (document, phrase) in pins {
             XCTAssertEqual(try read(document).components(separatedBy: phrase).count - 1, 1, "\(document) lacks, or repeats: \(phrase)")
@@ -192,7 +192,7 @@ final class ItineraryCheckDocsTests: XCTestCase {
         let pins = [
             "plugin/README.md": "**Known limit:** a session run as a Claude Code background job may get no reminder",
             "plugin/CHANGELOG.md": "**Known limit:** a session run as a Claude Code background job may get no reminder",
-            "openspec/changes/add-itinerary-calendar-check/tasks.md": "在背景 job 裡，用一個只把 `CLAUDE_CODE_ENTRYPOINT` 與 `CLAUDE_CODE_SESSION_ATTENDED` 寫進暫存檔的除錯 Stop hook",
+            "openspec/changes/archive/2026-12-02-add-itinerary-calendar-check/tasks.md": "在背景 job 裡，用一個只把 `CLAUDE_CODE_ENTRYPOINT` 與 `CLAUDE_CODE_SESSION_ATTENDED` 寫進暫存檔的除錯 Stop hook",
             "plugin/skills/itinerary-check/SKILL.md": "a `complete: false` list stopped early or could not open or list a folder",
         ]
         for (document, phrase) in pins {
@@ -210,7 +210,7 @@ final class ItineraryCheckDocsTests: XCTestCase {
     /// #500 r3 #7: the other documents name both Bash commands.
     func testTheOtherDocumentsNameBothCommands() throws {
         XCTAssertTrue(try read("plugin/CLAUDE.md").contains("two scoped Bash commands (the config lookup and the changed-paths helper)"))
-        XCTAssertTrue(try read("openspec/changes/add-itinerary-calendar-check/design.md").contains("\"/bin/itinerary-changed.sh *)"))
+        XCTAssertTrue(try read("openspec/changes/archive/2026-12-02-add-itinerary-calendar-check/design.md").contains("\"/bin/itinerary-changed.sh *)"))
     }
 
     func testTheUpgradeNoticeAndTheSwitchAreDocumented() throws {

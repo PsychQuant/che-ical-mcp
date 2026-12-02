@@ -10,7 +10,7 @@ final class ConferenceRecommendDocsTests: XCTestCase {
     static let layer = "plugin/rules/modules/conference-recommend.md"
     static let standard = "plugin/rules/modules/conference.md"
     static let index = "plugin/rules/event-modules.md"
-    static let spec = "openspec/changes/add-conference-recommend-layer/specs/conference-recommend-layer/spec.md"
+    static let spec = "openspec/specs/conference-recommend-layer/spec.md"
     static let conferenceSpec = "openspec/specs/conference-module/spec.md"
 
     /// The one exception to "Whose text is whose" (conference.md section 6): moving the layer's lines

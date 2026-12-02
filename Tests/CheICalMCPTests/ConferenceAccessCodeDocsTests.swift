@@ -31,7 +31,7 @@ final class ConferenceAccessCodeDocsTests: XCTestCase {
     }
 
     static let skill = "plugin/skills/itinerary-check/SKILL.md"
-    static let layerSpec = "openspec/changes/add-conference-recommend-layer/specs/conference-recommend-layer/spec.md"
+    static let layerSpec = "openspec/specs/conference-recommend-layer/spec.md"
 
     func testTheMaskedKindsAreAClosedList() throws {
         try assertOnce("**Access codes in copied program text are masked** (closed list).", in: Self.standard)

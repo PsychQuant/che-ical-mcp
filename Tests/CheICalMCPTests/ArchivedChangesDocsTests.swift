@@ -1,0 +1,98 @@
+import XCTest
+
+/// #580: the eight changes archived on 2026-12-02. For each one, every requirement of its archived delta
+/// stands in the canonical spec with the same text (ADDED and MODIFIED alike), the change directory is
+/// gone, the archived metadata carries no e-mail, and a task that was open stays open in the archived
+/// `tasks.md` (the maintainer's decision: nothing is marked done by archiving).
+final class ArchivedChangesDocsTests: XCTestCase {
+
+    private func repoRoot() throws -> URL {
+        var dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        for _ in 0..<6 {
+            if FileManager.default.fileExists(atPath: dir.appendingPathComponent("Package.swift").path) { return dir }
+            dir.deleteLastPathComponent()
+        }
+        throw XCTSkip("package root not found")
+    }
+
+    private func read(_ path: String) throws -> String {
+        try String(contentsOf: try repoRoot().appendingPathComponent(path), encoding: .utf8)
+    }
+
+    private func exists(_ path: String) throws -> Bool {
+        FileManager.default.fileExists(atPath: try repoRoot().appendingPathComponent(path).path)
+    }
+
+    /// (change, its capabilities, the task line that was open when it was archived; nil when none was).
+    static let changes: [(name: String, capabilities: [String], openTask: String?)] = [
+        ("add-conference-module", ["conference-module", "event-source-archiving"], nil),
+        ("reminder-recurrence-results", ["reminder-recurrence-results"], nil),
+        ("setup-window-gui", ["setup-permission-flow"], "- [~] 5.1 "),
+        ("add-calendar-routing", ["calendar-routing", "event-source-archiving"], "- [ ] 5.3 "),
+        ("add-conference-recommend-layer", ["conference-recommend-layer"], "- [ ] 3.2 "),
+        ("add-itinerary-calendar-check", ["itinerary-calendar-check"], "- [ ] 1.2 "),
+        ("add-quota-reminders", ["quota-reminders"], "- [ ] 3.2 "),
+        ("separate-reminder-write-store", ["reminder-write-store"], "- [ ] 4.6 "),
+    ]
+
+    static func archived(_ change: String) -> String { "openspec/changes/archive/2026-12-02-\(change)" }
+
+    /// Requirement blocks keyed by heading: from a `### Requirement:` line up to the next requirement,
+    /// section header, `---` separator or trace comment, with surrounding blank lines trimmed.
+    static func requirementBlocks(_ text: String) -> [String: String] {
+        var blocks: [String: String] = [:]
+        var heading: String?
+        var body: [String] = []
+        func close() {
+            if let h = heading { blocks[h] = body.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines) }
+            heading = nil
+            body = []
+        }
+        for line in text.components(separatedBy: "\n") {
+            if line.hasPrefix("### Requirement:") {
+                close()
+                heading = line
+            } else if line.hasPrefix("## ") || line == "---" || line.hasPrefix("<!-- @trace") {
+                close()
+            } else if heading != nil {
+                body.append(line)
+            }
+        }
+        close()
+        return blocks
+    }
+
+    func testEveryDeltaRequirementStandsInTheCanonicalSpecWithTheSameText() throws {
+        for change in Self.changes {
+            for capability in change.capabilities {
+                let delta = Self.requirementBlocks(try read("\(Self.archived(change.name))/specs/\(capability)/spec.md"))
+                let canonicalText = try read("openspec/specs/\(capability)/spec.md")
+                let canonical = Self.requirementBlocks(canonicalText)
+                XCTAssertFalse(delta.isEmpty, "\(change.name)/\(capability): no requirement in the delta")
+                for (heading, body) in delta {
+                    XCTAssertEqual(canonicalText.components(separatedBy: heading + "\n").count - 1, 1,
+                                   "\(change.name)/\(capability): \(heading) must occur once in the canonical spec")
+                    XCTAssertEqual(canonical[heading], body, "\(change.name)/\(capability): \(heading) differs from the delta")
+                }
+            }
+        }
+    }
+
+    func testTheChangeDirectoriesAreGoneAndTheMetadataCarriesNoEmail() throws {
+        for change in Self.changes {
+            XCTAssertFalse(try exists("openspec/changes/\(change.name)"), "\(change.name) is still an active change")
+            XCTAssertFalse(try read("\(Self.archived(change.name))/.openspec.yaml").contains("@"), "\(change.name): e-mail in the archived metadata")
+        }
+    }
+
+    func testAnOpenTaskStaysOpenInTheArchivedTasks() throws {
+        for change in Self.changes {
+            guard let open = change.openTask else { continue }
+            let tasks = try read("\(Self.archived(change.name))/tasks.md")
+            let lines = tasks.components(separatedBy: "\n")
+            let number = open.dropFirst(6)   // "5.3 " after "- [ ] " or "- [~] "
+            XCTAssertEqual(lines.filter { $0.hasPrefix(open) }.count, 1, "\(change.name): \(open) must stay open")
+            XCTAssertEqual(lines.filter { $0.hasPrefix("- [x] \(number)") }.count, 0, "\(change.name): task \(number) was ticked")
+        }
+    }
+}
