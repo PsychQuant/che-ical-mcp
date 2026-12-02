@@ -25,7 +25,7 @@ final class LodgingModuleDocsTests: XCTestCase {
     private let archive = "plugin/skills/archive-event/SKILL.md"
     private let management = "plugin/skills/calendar-management/SKILL.md"
     private let archivingSpec = "openspec/specs/event-source-archiving/spec.md"
-    private let conferenceSpec = "openspec/changes/add-conference-module/specs/conference-module/spec.md"
+    private let conferenceSpec = "openspec/specs/conference-module/spec.md"
     private let changelog = "plugin/CHANGELOG.md"
 
     /// (document, phrase, the #365 item it pins). One row per rule. Each phrase occurs exactly once in

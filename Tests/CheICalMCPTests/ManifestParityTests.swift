@@ -953,7 +953,9 @@ final class ManifestParityTests: XCTestCase {
         // first slot, is refused, creating nothing.
         let phrases = ["When the series' first occurrence was edited on its own in place, keeping its title and start, the retry is checked against the series named before /RID=, and its skipped answer and conflicts give the series' identifier (#544).",
                        "Any other match that is an occurrence edited on its own, or one whose series does not read as a recurring series with that title, is not checked: the call fails without checking the dates and writes nothing.",
-                       "When the series' first occurrence was retitled on its own in place (same start and kind) and the series reads with the requested title and first slot, a recurring retry over it fails without creating anything (#578)."]
+                       "When the series' first occurrence was retitled on its own in place (same start and kind) and the series reads with the requested title and first slot, a recurring retry over it fails without creating anything (#578).",
+                       // #585: a first occurrence moved off the requested start, refused only when shown.
+                       "When it was moved on its own off the requested start, a recurring retry fails without creating anything only when an occurrence at the second slot of the request's own rule names a series in the request's calendar, read with the requested title and kind, whose first-slot proof puts its first slot at the requested start (#585, not measured on a device); otherwise a second series is created."]
         let tools = CheICalMCPServer.defineTools()
         for name in ["create_event", "create_events_batch"] {
             let schema = try XCTUnwrap(tools.first { $0.name == name }?.inputSchema, name)
@@ -1071,6 +1073,17 @@ final class ManifestParityTests: XCTestCase {
         let undo = try descriptions(of: "undo")
         assertOnce("The undo of an in-place move, or of an update_event that changed the calendar of a one-off event and left it one-off, can give the event a new identifier where the store does that (measured within a Google account; for a calendar update also between iCloud and Google); the answer then ends with the new ID, and older entries of that event follow it (#484).", in: undo.declared, "undo")
         assertOnce("the undo of an in-place move or of a calendar update of a one-off event left one-off can give the event a new identifier (measured within a Google account; for a calendar update also between iCloud and Google), named at the end of the answer, and older entries of the event follow it", in: undo.summary, "manifest undo")
+    }
+
+    /// #590: the `create_events_batch` description and its manifest summary say the similar-events
+    /// search reads only the calendar each written row went to, each once.
+    func testTheBatchTextsSayTheSimilarEventsSearchReadsOnlyTheRowsCalendar() throws {
+        let batch = try descriptions(of: "create_events_batch")
+        let declared = "similar_events hints: existing events with similar titles in the calendar each written row went to, searched once per title and calendar; no other calendar is read and a failed row gets no hint (#590)"
+        let summary = "They come only from the calendar each written row went to (#590)."
+        XCTAssertEqual(batch.declared.components(separatedBy: declared).count - 1, 1, batch.declared)
+        XCTAssertEqual(batch.summary.components(separatedBy: summary).count - 1, 1, batch.summary)
+        XCTAssertFalse(batch.declared.contains("so you can reuse the correct calendar name"), "the cross-calendar purpose is gone")
     }
 
     /// #538: the `undo` description and its manifest summary say that older entries follow an item

@@ -32,11 +32,20 @@ protocol EventKitManaging: Sendable {
 
 /// EventKit wrapper for Calendar and Reminders operations
 actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionSource {
-    // Internal for same-actor feature extensions; still actor-isolated. It counts its own commits
+    // Internal for the feature extensions, and nonisolated (a `let` behind it, so closures off the
+    // actor read it as they read the `let` before #600). It counts its own commits
     // (`CountingEventStore`, #328).
-    let eventStore: CountingEventStore
+    /// #600: checked on each use, so under XCTest any manager, `forTesting` ones with a granting probe
+    /// included, stops the process before it touches its store (`LiveStoreGuard`).
+    nonisolated var eventStore: CountingEventStore {
+        LiveStoreGuard.checkStore("EventKitManager.eventStore")
+        return liveEventStore
+    }
+    private let liveEventStore: CountingEventStore
     /// #459: the separate stores existing reminder and list writes commit on (`ExistingReminderSave`).
-    let writeStores = WriteStorePool<EKEventStore>(make: { EKEventStore() }, isUsable: { !$0.sources.isEmpty })
+    /// #600: making one is checked (`LiveStoreGuard`).
+    let writeStores = WriteStorePool<EKEventStore>(make: { LiveStoreGuard.checkStore("EventKitManager.writeStores"); return EKEventStore() },
+                                                   isUsable: { !$0.sources.isEmpty })
     /// #459 / #328: every write attempted on a write store, so `writeGeneration` moves with those
     /// commits too (`onWriteStore` counts each in the same synchronous step as the commit).
     var writeStoreCommits = 0
@@ -59,7 +68,13 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
     /// baseline and verdict. Outside a stretch it keeps nothing.
     let seriesListings = SeriesListingMemo<([EKEvent], [FirstRemainingOccurrence.Candidate])>()
 
-    static let shared = EventKitManager()
+    /// #600: checked on each use; under XCTest it stops the process unless the test opted in
+    /// (`LiveStoreGuard`).
+    static var shared: EventKitManager {
+        LiveStoreGuard.check("EventKitManager.shared")
+        return liveShared
+    }
+    private static let liveShared = EventKitManager()
 
     /// Singleton invariant: production code MUST go through `EventKitManager.shared`.
     /// Tests inject a mock probe via `EventKitManager.forTesting(probe:)` (DEBUG-only
@@ -73,7 +88,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
                      seriesExceptionsStore: (any SeriesExceptionsStoreSource)? = nil,
                      undoHistory: CalendarUndoManager = .shared) {
         let store = CountingEventStore()
-        self.eventStore = store
+        self.liveEventStore = store
         self.authorizationSource = authorizationSource ?? LiveAuthorizationStatusSource(store: store)
         self.seriesExceptionsStoreOverride = seriesExceptionsStore
         self.undoHistory = undoHistory
@@ -84,7 +99,8 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
     /// that returns `.notDetermined` without prompting). Production callers must use
     /// `EventKitManager.shared` — see fileprivate `init` above for the singleton invariant. (#115)
     static func forTesting(probe: AuthorizationStatusSource) -> EventKitManager {
-        EventKitManager(authorizationSource: probe)
+        // #600: an undo history of its own, not `CalendarUndoManager.shared`.
+        EventKitManager(authorizationSource: probe, undoHistory: CalendarUndoManager())
     }
 
     /// #322: also runs the `.deleteEvent` and `.deleteOccurrence` undo arms (`SeriesExceptionsUndo`,
@@ -92,7 +108,8 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
     /// sites' capture does not read it: it always runs on the manager's own store.
     static func forTesting(probe: AuthorizationStatusSource,
                            seriesExceptionsStore: any SeriesExceptionsStoreSource) -> EventKitManager {
-        EventKitManager(authorizationSource: probe, seriesExceptionsStore: seriesExceptionsStore)
+        EventKitManager(authorizationSource: probe, seriesExceptionsStore: seriesExceptionsStore,
+                        undoHistory: CalendarUndoManager())
     }
 
     /// #538: also moves older records after a delete-undo in `undoHistory`, the history the test
@@ -417,6 +434,10 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
     /// Threads SSH / non-interactive session context into the gate so `EventKitError.accessDenied`
     /// surfaces with the appropriate context-specific workaround text. (#113, #144)
     func ensureCalendarAccess() async throws {
+        #if DEBUG
+        // #600: a binary a test launched answers access denied without reading the status.
+        if LiveStoreGuard.isDeniedChild { throw EventKitError.accessDenied(type: "Calendar", isNonInteractive: true) }
+        #endif
         try await AuthorizationGate.ensureAccess(
             for: .event,
             typeName: "Calendar",
@@ -429,6 +450,10 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
     /// Per-call TCC status check for Reminders. Counterpart of `ensureCalendarAccess()`.
     /// Threads SSH / non-interactive context (#113, #144) — same reasoning as `ensureCalendarAccess`.
     func ensureReminderAccess() async throws {
+        #if DEBUG
+        // #600: a binary a test launched answers access denied without reading the status.
+        if LiveStoreGuard.isDeniedChild { throw EventKitError.accessDenied(type: "Reminders", isNonInteractive: true) }
+        #endif
         try await AuthorizationGate.ensureAccess(
             for: .reminder,
             typeName: "Reminders",
@@ -767,6 +792,21 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         }
     }
 
+    /// #585: the series object as `movedFirstOccurrence` reads it, without a refresh.
+    private func movedSeriesRead(id: String) throws -> CreateRetryIdentity.SeriesRead? {
+        try storedEvent(id: id).map {
+            CreateRetryIdentity.SeriesRead(calendarIdentifier: $0.calendar?.calendarIdentifier, hasRecurrenceRules: $0.hasRecurrenceRules,
+                                           title: $0.title, isAllDay: $0.isAllDay, shownStart: $0.startDate)
+        }
+    }
+
+    /// #585: the series' first slot as #503 proves it (nil when not proven), listing only the series'
+    /// own calendar.
+    private func movedFirstSlot(id: String) throws -> Date? {
+        guard let series = try storedEvent(id: id) else { return nil }
+        return wholeSeriesBaseline(of: series, id: id, viaStandIn: false).slot
+    }
+
     /// Whether an event found around the start counts as the one `create_event` was asked to make.
     /// #364 verify round 1: an all-day create's start is midnight after normalization, and a
     /// same-titled all-day event on the previous day (ending 23:59:59) overlaps the search window,
@@ -882,6 +922,18 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
                candidates: recurrenceRule == nil ? [] : startWindowEvents(startDate: startDate, calendar: calendar).compactMap(CreateRetryIdentity.Candidate.init),
                isAllDay: isAllDay, request: retryRequest, series: retrySeriesFacts) {
             throw EventKitError.createRetryRetitledFirstOccurrence(seriesId: retitled.seriesID, occurrenceId: retitled.occurrenceID)
+        }
+        // #585: the series' first occurrence was moved on its own off the requested start, so neither
+        // read above saw the series. Its occurrence at the second slot of the request's rule names it;
+        // refused only when the series has the requested title and kind and its first slot is proven at
+        // the requested start (`CreateRetryIdentity.movedFirstOccurrence`). Otherwise created, as on `main`.
+        if duplicate == nil, let rule = recurrenceRule,
+           let second = CreateRetryIdentity.secondSlot(of: rule, start: startDate, zone: isAllDay ? .current : (timezone ?? .current)),
+           let moved = CreateRetryIdentity.movedFirstOccurrence(
+               candidates: startWindowEvents(startDate: second, calendar: calendar).compactMap(CreateRetryIdentity.Candidate.init),
+               isAllDay: isAllDay, request: retryRequest, calendarIdentifier: calendar.calendarIdentifier,
+               series: movedSeriesRead, firstSlot: movedFirstSlot) {
+            throw EventKitError.createRetryMovedFirstOccurrence(seriesId: moved.seriesID)
         }
         if let existing = duplicate {
             // #182 — idempotency with exclusions: identical retry (every requested
@@ -1543,190 +1595,6 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         // PR #510 round 1: gated on the series' rules, so the own-id routes (#416, #428) are checked
         // (HIGH 2); a zone change counts (MEDIUM 5); a rule passed in the call is checked against its
         // own end (MEDIUM 6).
-        let shiftStart: Date = datePlan.datesToWrite?.start ?? event.startDate
-        // PR #510 round 5 (MEDIUM): through the series id over the whole series the shown start may not be
-        // the first slot the store expands from, so any date written enters; the slot is proven below.
-        let wholeThroughSeries = applyToAll && !addressesOwnOccurrence
-        if RuleEndShift.applies(
-            repeats: RuleEndShift.repeats(masterHasRules: masterEvent.hasRecurrenceRules, addressesOwnOccurrence: addressesOwnOccurrence),
-            reachesEnd: applyToAll || span == .futureEvents,
-            movesStart: RuleEndShift.mayMoveStart(planned: shiftStart, from: [event.startDate, eventSlot],
-                                                  writesDates: datePlan.datesToWrite != nil, firstSlotUnread: wholeThroughSeries),
-            changesZone: changesZone,
-            changesAllDay: datePlan.isAllDay != event.isAllDay) {
-            let seriesID: String? = addressesOwnOccurrence ? DetachedOccurrenceSpan.seriesIdentifier(of: identifier) : identifier
-            let ruleHolder: EKEvent? = addressesOwnOccurrence ? try seriesObject(ofOccurrence: identifier) : event
-            // A series object that fails to refresh still holds its rules (#326); none read refuses below.
-            if addressesOwnOccurrence { _ = ruleHolder?.refresh() }
-            // PR #510 round 2 (HIGH 1): the series is known to repeat here, so no series object or no
-            // rules is a failure to read, refused before the plan, not a rule with no end.
-            guard let holder = ruleHolder, let rules = RuleEndShift.readRules(holder.recurrenceRules) else {
-                throw EventKitError.seriesWriteRefused(reason: RuleEndShift.uncheckedReason(.unreadable))
-            }
-            let storedEnds = rules.compactMap { $0.recurrenceEnd?.endDate }
-            let passedRule = RuleEndShift.passedRule(recurrenceRule, clearing: clearRecurrence)
-            // PR #510 round 4 (HIGH): whether a rule fixes its day, apart from whether it has BY parts.
-            let parts = rules.map(RuleEndShift.parts)
-            // #513: a rule passed in the call counts for the unit and the day (fail closed).
-            let passedUnit = recurrenceRule.map { RuleEndShift.unit(of: $0.frequency) }
-            let passedTakesDayFromStart = recurrenceRule.map { !RuleEndShift.namesDays(daysOfWeek: $0.daysOfWeek, daysOfMonth: $0.daysOfMonth) } ?? false
-            let unit = RuleEndShift.coarser(RuleEndShift.unit(of: rules), passedUnit)
-            let dayFromStart = parts.contains { !$0.fixesDay } || passedTakesDayFromStart
-            // Round 5 (MEDIUM): the first slot, proven as #503 proves it, where an end is checked or (PR #518
-            // round 1) where the month-end check of a series with no end can apply (#513); one that cannot be
-            // shown refuses (fail closed), in that check's own words when no end is checked.
-            let endsChecked = !RuleEndShift.ends(stored: storedEnds, passedRule: passedRule).isEmpty
-            let needsFirstSlot = RuleEndShift.needsFirstSlot(wholeThroughSeries: wholeThroughSeries, endsChecked: endsChecked,
-                                                             monthEndShape: RuleEndShift.monthEndShape(unit: unit, dayFromStart: dayFromStart, passedRule: passedRule))
-            let firstSlot: Date? = needsFirstSlot ? wholeSeriesBaseline(of: masterEvent, id: identifier, viaStandIn: resolved.viaStandIn).slot : nil
-            guard let storedStarts = RuleEndShift.storedStarts(shown: event.startDate, slot: eventSlot, needsFirstSlot: needsFirstSlot,
-                                                                firstSlot: firstSlot) else {
-                throw EventKitError.seriesWriteRefused(reason: endsChecked ? RuleEndShift.uncheckedReason(.firstSlot) : RuleEndShift.openFirstSlotReason)
-            }
-            if RuleEndShift.moves(planned: shiftStart, from: storedStarts) || changesZone || datePlan.isAllDay != event.isAllDay {
-                let storedZone: TimeZone = event.isAllDay ? .current : (event.timeZone ?? .current)
-                let newZone: TimeZone = datePlan.isAllDay || clearTimezone ? .current : (timezone ?? event.timeZone ?? .current)
-                let plan = RuleEndShift.Plan(storedStarts: storedStarts,
-                    plannedStart: shiftStart, storedZone: storedZone, newZone: newZone, unit: unit,
-                    keepsDays: parts.contains { $0.fixesDay }, dayFromStart: dayFromStart,
-                    expandable: parts.allSatisfy { $0.expandable }, weeklyDays: RuleEndShift.weeklyDays(rules))
-                // Round 2: an all-day series before or after the write is refused as not checked (LOW 7);
-                // through an occurrence's own id the route is Calendar (LOW 6). Round 3: so it is for a
-                // rule with days of its own (MEDIUM 3) and a series that ended after an occurrence
-                // happened (LOW 7, #451).
-                if let reason = ruleEndShiftRefusal(
-                    series: holder, seriesID: seriesID, storedEnds: storedEnds, passedRule: passedRule, plan: plan,
-                    from: applyToAll ? nil : eventSlot, allDay: event.isAllDay || datePlan.isAllDay || holder.isAllDay,
-                    route: RuleEndShift.route(ruleWritable: SeriesRuleWrite.writableRule(seriesRules) != nil, addressesOwnOccurrence: addressesOwnOccurrence,
-                                              viaStandIn: resolved.viaStandIn, keepsDays: plan.keepsDays,
-                                              startsAgree: RuleEndShift.startsAgree(storedStarts), endedAfterHappening: happened && storedEnds.contains { $0 < now })) {
-                    throw EventKitError.seriesWriteRefused(reason: reason)
-                }
-            }
-        }
-        // #451 (PR #471 verify item 4): a rule from an occurrence that happened keeps only the
-        // stored pattern with a bound that keeps what happened; any other rewrote the past.
-        // The stored count runs from the original first start, which only a call over the whole
-        // series from its first slot holds (PR #471 verify round 3).
-        if let reason = SeriesRuleWrite.startedRuleRefusal(
-            recurrenceRule, stored: seriesRules, happened: happened,
-            countBase: SeriesRuleWrite.countBase(reach: reach, viaStandIn: resolved.viaStandIn,
-                                                 firstSlotGone: ownNeighbours?.own.firstSlotGone ?? false),
-            now: now, calendar: Calendar.gregorian(in: event.timeZone ?? .current)) {
-            throw EventKitError.seriesWriteRefused(reason: reason)
-        }
-
-        // Validate recurrence weekday consistency (#5, #454): which days apply is `WeekdayCheck.daysToCheck`.
-        // Skip entirely if clearRecurrence is true (event becoming non-recurring)
-        // Read from the values the event will have after this update: the planned start, in the
-        // zone WeekdayCheck.zone picks (the host zone for an all-day result).
-        let effectiveRule: RecurrenceRuleInput? = clearRecurrence ? nil : recurrenceRule
-        // #428: the detached object has no rules of its own; a new start over the series still has
-        // to fit the series' rule.
-        let detachedWrite = (applyToAll || span != .thisEvent)
-            && DetachedOccurrenceSpan.addressesOneOccurrence(identifier: identifier, isDetached: event.isDetached)
-        let storedRule = clearRecurrence ? nil
-            : (detachedWrite ? try seriesObject(ofOccurrence: identifier)?.recurrenceRules : event.recurrenceRules)?.first
-        let plannedStart: Date = datePlan.datesToWrite?.start ?? event.startDate
-        let startDayMoves = WeekdayCheck.dayChanges(
-            from: event.startDate, in: WeekdayCheck.zone(resultIsAllDay: event.isAllDay, requested: nil, clearTimezone: false, stored: event.timeZone),
-            to: plannedStart, in: WeekdayCheck.zone(resultIsAllDay: datePlan.isAllDay, requested: timezone, clearTimezone: clearTimezone, stored: event.timeZone),
-            host: Calendar.current)
-        let storedNumbered = storedRule.map {
-            WeekdayCheck.isNumberedRule(weekNumbers: $0.daysOfTheWeek?.map(\.weekNumber) ?? [], setPositions: $0.setPositions?.map(\.intValue))
-        } ?? false
-        let ruleKeepsStoredPattern: Bool = {
-            guard let effectiveRule, let storedRule else { return false }
-            let otherParts = [storedRule.monthsOfTheYear, storedRule.weeksOfTheYear, storedRule.daysOfTheYear]
-                .contains { $0?.isEmpty == false }
-            return WeekdayCheck.keepsStoredPattern(
-                frequency: effectiveRule.frequency, interval: effectiveRule.interval, daysOfMonth: effectiveRule.daysOfMonth,
-                stored: storedRule.frequency, storedInterval: storedRule.interval,
-                storedDaysOfMonth: storedRule.daysOfTheMonth?.map(\.intValue),
-                storedNumbered: storedNumbered, storedHasOtherParts: otherParts)
-        }()
-        let daysToValidate = WeekdayCheck.daysToCheck(
-            requested: effectiveRule?.daysOfWeek, ruleInCall: effectiveRule != nil,
-            stored: storedRule?.daysOfTheWeek?.map { $0.dayOfTheWeek.rawValue },
-            storedCount: storedRule.map { WeekdayCheck.storedDaysCount(isWeekly: $0.frequency == .weekly, span: span) } ?? false,
-            ruleKeepsStoredPattern: ruleKeepsStoredPattern, startDayMoves: startDayMoves)
-        // #416: through an occurrence's own id the rule runs from its original day, not the day it
-        // shows. A new start moves that day, and `recurrence` is not written with one here.
-        let originalDay = startDate != nil ? nil : DetachedOccurrenceSpan.originalDay(
-            identifier: identifier, isDetached: event.isDetached, wholeSeries: applyToAll, futureSpan: span == .futureEvents,
-            externalIdentifier: event.calendarItemExternalIdentifier, occurrenceDate: event.occurrenceDate, isAllDay: event.isAllDay)
-        // #428 verify r4: through an occurrence's own id a new weekly days_of_week is read against
-        // the original day before #454's exemptions, which read the series' stored rule.
-        if let originalDay, let rule = effectiveRule, rule.frequency == .weekly,
-           DetachedOccurrenceSpan.refusesRecurrenceDay(
-               originalWeekday: WeekdayCheck.weekday(of: originalDay, resultIsAllDay: datePlan.isAllDay, requested: timezone,
-                                                     clearTimezone: clearTimezone, stored: event.timeZone, host: Calendar.current),
-               requestedDays: rule.daysOfWeek) {
-            throw EventKitError.occurrenceAddressRefused(reason: DetachedOccurrenceSpan.recurrenceDayReason)
-        }
-        if let days = daysToValidate, !days.isEmpty {
-            let weekday = WeekdayCheck.weekday(
-                of: originalDay ?? datePlan.datesToWrite?.start ?? event.startDate, resultIsAllDay: datePlan.isAllDay,
-                requested: timezone, clearTimezone: clearTimezone, stored: event.timeZone, host: Calendar.current)
-            if !days.contains(weekday) {
-                if originalDay != nil, effectiveRule != nil { throw EventKitError.occurrenceAddressRefused(reason: DetachedOccurrenceSpan.recurrenceDayReason) }
-                let names = WeekdayCheck.names(weekday: weekday, days: days)
-                if effectiveRule == nil, storedNumbered {
-                    throw EventKitError.weekdayOffNumberedRule(startDay: names.start)
-                }
-                throw EventKitError.weekdayMismatch(startDay: names.start, expectedDays: names.expected)
-            }
-        }
-
-        // #461: days_of_month by the same rules, read on the same day in the same zone.
-        let storedUsesMonthDays = storedRule.map { $0.frequency == .monthly || $0.frequency == .yearly } ?? false
-        if MonthDayCheck.refusesStoredMove(ruleInCall: effectiveRule != nil, stored: storedRule?.daysOfTheMonth?.map(\.intValue),
-                                           storedUsesMonthDays: storedUsesMonthDays, span: span, startDayMoves: startDayMoves) {
-            let otherParts = storedRule.map { [$0.monthsOfTheYear, $0.weeksOfTheYear, $0.daysOfTheYear].contains { $0?.isEmpty == false } } ?? false
-            throw EventKitError.monthDayMoveRefused(
-                expectedDays: MonthDayCheck.names(storedRule?.daysOfTheMonth?.map(\.intValue) ?? []),
-                unwritable: MonthDayCheck.storedUnwritable(days: storedRule?.daysOfTheMonth?.map(\.intValue), numbered: storedNumbered, otherParts: otherParts),
-                spanAll: applyToAll)
-        }
-        let monthDaysToValidate = MonthDayCheck.daysToCheck(
-            requested: effectiveRule?.daysOfMonth, ruleInCall: effectiveRule != nil,
-            stored: storedRule?.daysOfTheMonth?.map(\.intValue),
-            storedUsesMonthDays: storedUsesMonthDays,
-            span: span, ruleKeepsStoredPattern: ruleKeepsStoredPattern, startDayMoves: startDayMoves)
-        if let days = monthDaysToValidate {
-            let start = MonthDayCheck.day(
-                of: originalDay ?? plannedStart,
-                zone: WeekdayCheck.zone(resultIsAllDay: datePlan.isAllDay, requested: timezone, clearTimezone: clearTimezone, stored: event.timeZone),
-                host: Calendar.current)
-            if !MonthDayCheck.contains(day: start.day, daysInMonth: start.daysInMonth, list: days) {
-                if originalDay != nil { throw EventKitError.occurrenceAddressRefused(reason: MonthDayCheck.occurrenceReason) }
-                throw EventKitError.dayOfMonthMismatch(startDay: start.day, expectedDays: MonthDayCheck.names(days))
-            }
-        }
-
-        // #503: a change of the start, end or all-day flag over more than one occurrence brought back
-        // every occurrence deleted on its own among them (device, iCloud), answered updated, and undo
-        // refuses recurring updates. Refused while one is found or cannot be ruled out; read only
-        // when the write is that shape, and still before the first field is assigned (#373).
-        // PR #505 round 4 (MEDIUM): a calendar of another account is a create plus a delete (not
-        // measured), so it goes through the same verdict; its refusal says so when no date changes.
-        // PR #505 round 5 (LOW): a rule written over several occurrences with another pattern (not
-        // measured) goes through the verdict too, which reads the stored rule.
-        // A weekly rule without days runs on its start's weekday (a monthly one on its start's day), so
-        // the measured end-date-only call is not a pattern change whether the store reads that day back
-        // or none. Round 6 (LOW 4): read from the series' original first slot, and every stored rule
-        // is compared (more than one is a pattern change).
-        let changesPattern = effectiveRule.map {
-            DeletedOccurrenceCheck.changesPattern(DeletedOccurrenceCheck.Rule($0), stored: (rulesSeries?.recurrenceRules ?? []).map(DeletedOccurrenceCheck.Rule.init),
-                                                  startWeekday: seriesFirstSlotDay?.weekday, startDay: seriesFirstSlotDay?.day)
-        } ?? false
-        func deletedOccurrenceCheckApplies(changesAccount: Bool, baseline: DeletedOccurrenceCheck.StoredBaseline = .stored) -> Bool {
-            DeletedOccurrenceCheck.applies(
-                reachesSeveral: reach.isWholeSeries || reach.isFromLaterOccurrence, clearingRecurrence: clearRecurrence,
-                plannedDates: datePlan.datesToWrite.map { ($0.start, $0.end) }, storedStart: event.startDate, storedEnd: event.endDate,
-                resultAllDay: datePlan.isAllDay, storedAllDay: event.isAllDay, changesZone: changesZone, changesAccount: changesAccount,
-                changesPattern: changesPattern, baseline: baseline)
-        }
         // The series the check lists, read once and only when the check needs it.
         var checkSeries: (EKEvent, String)??
         func seriesForCheck() throws -> (EKEvent, String)? {
@@ -1741,38 +1609,231 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
             checkSeries = .some(found)
             return found
         }
-        let viaStandInForCheck = addressesOwnOccurrence ? false : resolved.viaStandIn
-        // PR #505 round 5 (MEDIUM): a whole-series write of the stored start and end compares them with
-        // the first occurrence's shown times, which are its slot only when it was not edited on its own
-        // and its slot is shown; otherwise any date in the call is checked (fail closed).
-        // Round 6 (LOW 5): the proven slot is also what a planned start is compared with for the route text.
-        var baseline = DeletedOccurrenceCheck.StoredBaseline.stored
-        var provenSlot: Date? = event.startDate
         // #506: what the check reached on a series the listing does not cover, for the response.
         var deletionsChecked: DeletionCheckHorizon?
-        // #527: the baseline and the verdict list the same series one after the other. Inside this
-        // stretch a listing is made once per set of ranges, so where the verdict lists the ranges the
-        // baseline listed (no horizon, a series begun less than about three years ago, or one the
-        // base ranges cover) it reads the baseline's listing. Otherwise (#506: a horizon the base
-        // ranges end before, on a series they do not cover) it lists under a key of its own, the base
-        // window and the window around now merged and cut into one-query pieces
-        // (`DeletedOccurrenceCheck.listingRanges`), which lists the baseline's dates again with the
-        // rest. The stretch cannot suspend and ends before `seriesUpdatePlan`,
-        // which lists after a refresh is requested, and before the first field is assigned.
-        // Only these two readers share: every other listing of the call is made on its own. Those
-        // made through `seriesOccurrences` each list the series' base ranges, the ones the baseline
-        // lists when it runs, whatever is listed in the stretch. Before it: #428's where the series'
-        // id is answered through its first edited occurrence (`firstEditedOccurrenceID`, before the
-        // call made again through that occurrence's id), #416's through an occurrence's own id
-        // (`occurrenceNeighbours`), #442's for an all_day change (`allDayEditFacts`), and the #509
-        // check when it needs the first slot (`needsFirstSlot` above). After it: the first-slot proof
-        // of the #263 plan (`seriesUpdatePlan`). The #326 stand-in (`firstRemainingOccurrence`) is
-        // listed from the stored series object's start; through a stand-in the baseline reads its
-        // ranges from the stand-in occurrence, so those two need not be the same ranges.
-        // The series is read by `seriesForCheck()`, whose first call is inside the stretch and comes
-        // before the first listing: through an occurrence's own id it refreshes the series object
-        // once (the result is cached in `checkSeries`), never between the two listings.
+        // #533: the stretch of #527 (see the comment above the baseline below) opens here, so the #509
+        // check's first-slot read and the #503 baseline, which ask for the same listing through the
+        // series' id, share it.
         try seriesListings.sharing {
+            let shiftStart: Date = datePlan.datesToWrite?.start ?? event.startDate
+            // PR #510 round 5 (MEDIUM): through the series id over the whole series the shown start may not be
+            // the first slot the store expands from, so any date written enters; the slot is proven below.
+            let wholeThroughSeries = applyToAll && !addressesOwnOccurrence
+            if RuleEndShift.applies(
+                repeats: RuleEndShift.repeats(masterHasRules: masterEvent.hasRecurrenceRules, addressesOwnOccurrence: addressesOwnOccurrence),
+                reachesEnd: applyToAll || span == .futureEvents,
+                movesStart: RuleEndShift.mayMoveStart(planned: shiftStart, from: [event.startDate, eventSlot],
+                                                      writesDates: datePlan.datesToWrite != nil, firstSlotUnread: wholeThroughSeries),
+                changesZone: changesZone,
+                changesAllDay: datePlan.isAllDay != event.isAllDay) {
+                let seriesID: String? = addressesOwnOccurrence ? DetachedOccurrenceSpan.seriesIdentifier(of: identifier) : identifier
+                let ruleHolder: EKEvent? = addressesOwnOccurrence ? try seriesObject(ofOccurrence: identifier) : event
+                // A series object that fails to refresh still holds its rules (#326); none read refuses below.
+                if addressesOwnOccurrence { _ = ruleHolder?.refresh() }
+                // PR #510 round 2 (HIGH 1): the series is known to repeat here, so no series object or no
+                // rules is a failure to read, refused before the plan, not a rule with no end.
+                guard let holder = ruleHolder, let rules = RuleEndShift.readRules(holder.recurrenceRules) else {
+                    throw EventKitError.seriesWriteRefused(reason: RuleEndShift.uncheckedReason(.unreadable))
+                }
+                let storedEnds = rules.compactMap { $0.recurrenceEnd?.endDate }
+                let passedRule = RuleEndShift.passedRule(recurrenceRule, clearing: clearRecurrence)
+                // PR #510 round 4 (HIGH): whether a rule fixes its day, apart from whether it has BY parts.
+                let parts = rules.map(RuleEndShift.parts)
+                // #513: a rule passed in the call counts for the unit and the day (fail closed).
+                let passedUnit = recurrenceRule.map { RuleEndShift.unit(of: $0.frequency) }
+                let passedTakesDayFromStart = recurrenceRule.map { !RuleEndShift.namesDays(daysOfWeek: $0.daysOfWeek, daysOfMonth: $0.daysOfMonth) } ?? false
+                let unit = RuleEndShift.coarser(RuleEndShift.unit(of: rules), passedUnit)
+                let dayFromStart = parts.contains { !$0.fixesDay } || passedTakesDayFromStart
+                // Round 5 (MEDIUM): the first slot, proven as #503 proves it, where an end is checked or (PR #518
+                // round 1) where the month-end check of a series with no end can apply (#513); one that cannot be
+                // shown refuses (fail closed), in that check's own words when no end is checked.
+                let endsChecked = !RuleEndShift.ends(stored: storedEnds, passedRule: passedRule).isEmpty
+                let needsFirstSlot = RuleEndShift.needsFirstSlot(wholeThroughSeries: wholeThroughSeries, endsChecked: endsChecked,
+                                                                 monthEndShape: RuleEndShift.monthEndShape(unit: unit, dayFromStart: dayFromStart, passedRule: passedRule))
+                let firstSlot: Date? = needsFirstSlot ? wholeSeriesBaseline(of: masterEvent, id: identifier, viaStandIn: resolved.viaStandIn).slot : nil
+                guard let storedStarts = RuleEndShift.storedStarts(shown: event.startDate, slot: eventSlot, needsFirstSlot: needsFirstSlot,
+                                                                    firstSlot: firstSlot) else {
+                    throw EventKitError.seriesWriteRefused(reason: endsChecked ? RuleEndShift.uncheckedReason(.firstSlot) : RuleEndShift.openFirstSlotReason)
+                }
+                if RuleEndShift.moves(planned: shiftStart, from: storedStarts) || changesZone || datePlan.isAllDay != event.isAllDay {
+                    let storedZone: TimeZone = event.isAllDay ? .current : (event.timeZone ?? .current)
+                    let newZone: TimeZone = datePlan.isAllDay || clearTimezone ? .current : (timezone ?? event.timeZone ?? .current)
+                    let plan = RuleEndShift.Plan(storedStarts: storedStarts,
+                        plannedStart: shiftStart, storedZone: storedZone, newZone: newZone, unit: unit,
+                        keepsDays: parts.contains { $0.fixesDay }, dayFromStart: dayFromStart,
+                        expandable: parts.allSatisfy { $0.expandable }, weeklyDays: RuleEndShift.weeklyDays(rules))
+                    // Round 2: an all-day series before or after the write is refused as not checked (LOW 7);
+                    // through an occurrence's own id the route is Calendar (LOW 6). Round 3: so it is for a
+                    // rule with days of its own (MEDIUM 3) and a series that ended after an occurrence
+                    // happened (LOW 7, #451).
+                    if let reason = ruleEndShiftRefusal(
+                        series: holder, seriesID: seriesID, storedEnds: storedEnds, passedRule: passedRule, plan: plan,
+                        from: applyToAll ? nil : eventSlot, allDay: event.isAllDay || datePlan.isAllDay || holder.isAllDay,
+                        route: RuleEndShift.route(ruleWritable: SeriesRuleWrite.writableRule(seriesRules) != nil, addressesOwnOccurrence: addressesOwnOccurrence,
+                                                  viaStandIn: resolved.viaStandIn, keepsDays: plan.keepsDays,
+                                                  startsAgree: RuleEndShift.startsAgree(storedStarts), endedAfterHappening: happened && storedEnds.contains { $0 < now })) {
+                        throw EventKitError.seriesWriteRefused(reason: reason)
+                    }
+                }
+            }
+            // #451 (PR #471 verify item 4): a rule from an occurrence that happened keeps only the
+            // stored pattern with a bound that keeps what happened; any other rewrote the past.
+            // The stored count runs from the original first start, which only a call over the whole
+            // series from its first slot holds (PR #471 verify round 3).
+            if let reason = SeriesRuleWrite.startedRuleRefusal(
+                recurrenceRule, stored: seriesRules, happened: happened,
+                countBase: SeriesRuleWrite.countBase(reach: reach, viaStandIn: resolved.viaStandIn,
+                                                     firstSlotGone: ownNeighbours?.own.firstSlotGone ?? false),
+                now: now, calendar: Calendar.gregorian(in: event.timeZone ?? .current)) {
+                throw EventKitError.seriesWriteRefused(reason: reason)
+            }
+
+            // Validate recurrence weekday consistency (#5, #454): which days apply is `WeekdayCheck.daysToCheck`.
+            // Skip entirely if clearRecurrence is true (event becoming non-recurring)
+            // Read from the values the event will have after this update: the planned start, in the
+            // zone WeekdayCheck.zone picks (the host zone for an all-day result).
+            let effectiveRule: RecurrenceRuleInput? = clearRecurrence ? nil : recurrenceRule
+            // #428: the detached object has no rules of its own; a new start over the series still has
+            // to fit the series' rule.
+            let detachedWrite = (applyToAll || span != .thisEvent)
+                && DetachedOccurrenceSpan.addressesOneOccurrence(identifier: identifier, isDetached: event.isDetached)
+            let storedRule = clearRecurrence ? nil
+                : (detachedWrite ? try seriesObject(ofOccurrence: identifier)?.recurrenceRules : event.recurrenceRules)?.first
+            let plannedStart: Date = datePlan.datesToWrite?.start ?? event.startDate
+            let startDayMoves = WeekdayCheck.dayChanges(
+                from: event.startDate, in: WeekdayCheck.zone(resultIsAllDay: event.isAllDay, requested: nil, clearTimezone: false, stored: event.timeZone),
+                to: plannedStart, in: WeekdayCheck.zone(resultIsAllDay: datePlan.isAllDay, requested: timezone, clearTimezone: clearTimezone, stored: event.timeZone),
+                host: Calendar.current)
+            let storedNumbered = storedRule.map {
+                WeekdayCheck.isNumberedRule(weekNumbers: $0.daysOfTheWeek?.map(\.weekNumber) ?? [], setPositions: $0.setPositions?.map(\.intValue))
+            } ?? false
+            let ruleKeepsStoredPattern: Bool = {
+                guard let effectiveRule, let storedRule else { return false }
+                let otherParts = [storedRule.monthsOfTheYear, storedRule.weeksOfTheYear, storedRule.daysOfTheYear]
+                    .contains { $0?.isEmpty == false }
+                return WeekdayCheck.keepsStoredPattern(
+                    frequency: effectiveRule.frequency, interval: effectiveRule.interval, daysOfMonth: effectiveRule.daysOfMonth,
+                    stored: storedRule.frequency, storedInterval: storedRule.interval,
+                    storedDaysOfMonth: storedRule.daysOfTheMonth?.map(\.intValue),
+                    storedNumbered: storedNumbered, storedHasOtherParts: otherParts)
+            }()
+            let daysToValidate = WeekdayCheck.daysToCheck(
+                requested: effectiveRule?.daysOfWeek, ruleInCall: effectiveRule != nil,
+                stored: storedRule?.daysOfTheWeek?.map { $0.dayOfTheWeek.rawValue },
+                storedCount: storedRule.map { WeekdayCheck.storedDaysCount(isWeekly: $0.frequency == .weekly, span: span) } ?? false,
+                ruleKeepsStoredPattern: ruleKeepsStoredPattern, startDayMoves: startDayMoves)
+            // #416: through an occurrence's own id the rule runs from its original day, not the day it
+            // shows. A new start moves that day, and `recurrence` is not written with one here.
+            let originalDay = startDate != nil ? nil : DetachedOccurrenceSpan.originalDay(
+                identifier: identifier, isDetached: event.isDetached, wholeSeries: applyToAll, futureSpan: span == .futureEvents,
+                externalIdentifier: event.calendarItemExternalIdentifier, occurrenceDate: event.occurrenceDate, isAllDay: event.isAllDay)
+            // #428 verify r4: through an occurrence's own id a new weekly days_of_week is read against
+            // the original day before #454's exemptions, which read the series' stored rule.
+            if let originalDay, let rule = effectiveRule, rule.frequency == .weekly,
+               DetachedOccurrenceSpan.refusesRecurrenceDay(
+                   originalWeekday: WeekdayCheck.weekday(of: originalDay, resultIsAllDay: datePlan.isAllDay, requested: timezone,
+                                                         clearTimezone: clearTimezone, stored: event.timeZone, host: Calendar.current),
+                   requestedDays: rule.daysOfWeek) {
+                throw EventKitError.occurrenceAddressRefused(reason: DetachedOccurrenceSpan.recurrenceDayReason)
+            }
+            if let days = daysToValidate, !days.isEmpty {
+                let weekday = WeekdayCheck.weekday(
+                    of: originalDay ?? datePlan.datesToWrite?.start ?? event.startDate, resultIsAllDay: datePlan.isAllDay,
+                    requested: timezone, clearTimezone: clearTimezone, stored: event.timeZone, host: Calendar.current)
+                if !days.contains(weekday) {
+                    if originalDay != nil, effectiveRule != nil { throw EventKitError.occurrenceAddressRefused(reason: DetachedOccurrenceSpan.recurrenceDayReason) }
+                    let names = WeekdayCheck.names(weekday: weekday, days: days)
+                    if effectiveRule == nil, storedNumbered {
+                        throw EventKitError.weekdayOffNumberedRule(startDay: names.start)
+                    }
+                    throw EventKitError.weekdayMismatch(startDay: names.start, expectedDays: names.expected)
+                }
+            }
+
+            // #461: days_of_month by the same rules, read on the same day in the same zone.
+            let storedUsesMonthDays = storedRule.map { $0.frequency == .monthly || $0.frequency == .yearly } ?? false
+            if MonthDayCheck.refusesStoredMove(ruleInCall: effectiveRule != nil, stored: storedRule?.daysOfTheMonth?.map(\.intValue),
+                                               storedUsesMonthDays: storedUsesMonthDays, span: span, startDayMoves: startDayMoves) {
+                let otherParts = storedRule.map { [$0.monthsOfTheYear, $0.weeksOfTheYear, $0.daysOfTheYear].contains { $0?.isEmpty == false } } ?? false
+                throw EventKitError.monthDayMoveRefused(
+                    expectedDays: MonthDayCheck.names(storedRule?.daysOfTheMonth?.map(\.intValue) ?? []),
+                    unwritable: MonthDayCheck.storedUnwritable(days: storedRule?.daysOfTheMonth?.map(\.intValue), numbered: storedNumbered, otherParts: otherParts),
+                    spanAll: applyToAll)
+            }
+            let monthDaysToValidate = MonthDayCheck.daysToCheck(
+                requested: effectiveRule?.daysOfMonth, ruleInCall: effectiveRule != nil,
+                stored: storedRule?.daysOfTheMonth?.map(\.intValue),
+                storedUsesMonthDays: storedUsesMonthDays,
+                span: span, ruleKeepsStoredPattern: ruleKeepsStoredPattern, startDayMoves: startDayMoves)
+            if let days = monthDaysToValidate {
+                let start = MonthDayCheck.day(
+                    of: originalDay ?? plannedStart,
+                    zone: WeekdayCheck.zone(resultIsAllDay: datePlan.isAllDay, requested: timezone, clearTimezone: clearTimezone, stored: event.timeZone),
+                    host: Calendar.current)
+                if !MonthDayCheck.contains(day: start.day, daysInMonth: start.daysInMonth, list: days) {
+                    if originalDay != nil { throw EventKitError.occurrenceAddressRefused(reason: MonthDayCheck.occurrenceReason) }
+                    throw EventKitError.dayOfMonthMismatch(startDay: start.day, expectedDays: MonthDayCheck.names(days))
+                }
+            }
+
+            // #503: a change of the start, end or all-day flag over more than one occurrence brought back
+            // every occurrence deleted on its own among them (device, iCloud), answered updated, and undo
+            // refuses recurring updates. Refused while one is found or cannot be ruled out; read only
+            // when the write is that shape, and still before the first field is assigned (#373).
+            // PR #505 round 4 (MEDIUM): a calendar of another account is a create plus a delete (not
+            // measured), so it goes through the same verdict; its refusal says so when no date changes.
+            // PR #505 round 5 (LOW): a rule written over several occurrences with another pattern (not
+            // measured) goes through the verdict too, which reads the stored rule.
+            // A weekly rule without days runs on its start's weekday (a monthly one on its start's day), so
+            // the measured end-date-only call is not a pattern change whether the store reads that day back
+            // or none. Round 6 (LOW 4): read from the series' original first slot, and every stored rule
+            // is compared (more than one is a pattern change).
+            let changesPattern = effectiveRule.map {
+                DeletedOccurrenceCheck.changesPattern(DeletedOccurrenceCheck.Rule($0), stored: (rulesSeries?.recurrenceRules ?? []).map(DeletedOccurrenceCheck.Rule.init),
+                                                      startWeekday: seriesFirstSlotDay?.weekday, startDay: seriesFirstSlotDay?.day)
+            } ?? false
+            func deletedOccurrenceCheckApplies(changesAccount: Bool, baseline: DeletedOccurrenceCheck.StoredBaseline = .stored) -> Bool {
+                DeletedOccurrenceCheck.applies(
+                    reachesSeveral: reach.isWholeSeries || reach.isFromLaterOccurrence, clearingRecurrence: clearRecurrence,
+                    plannedDates: datePlan.datesToWrite.map { ($0.start, $0.end) }, storedStart: event.startDate, storedEnd: event.endDate,
+                    resultAllDay: datePlan.isAllDay, storedAllDay: event.isAllDay, changesZone: changesZone, changesAccount: changesAccount,
+                    changesPattern: changesPattern, baseline: baseline)
+            }
+            let viaStandInForCheck = addressesOwnOccurrence ? false : resolved.viaStandIn
+            // PR #505 round 5 (MEDIUM): a whole-series write of the stored start and end compares them with
+            // the first occurrence's shown times, which are its slot only when it was not edited on its own
+            // and its slot is shown; otherwise any date in the call is checked (fail closed).
+            // Round 6 (LOW 5): the proven slot is also what a planned start is compared with for the route text.
+            var baseline = DeletedOccurrenceCheck.StoredBaseline.stored
+            var provenSlot: Date? = event.startDate
+            // #527: the baseline and the verdict list the same series one after the other. Inside this
+            // stretch a listing is made once per set of ranges, so where the verdict lists the ranges the
+            // baseline listed (no horizon, a series begun less than about three years ago, or one the
+            // base ranges cover) it reads the baseline's listing. Otherwise (#506: a horizon the base
+            // ranges end before, on a series they do not cover) it lists under a key of its own, the base
+            // window and the window around now merged and cut into one-query pieces
+            // (`DeletedOccurrenceCheck.listingRanges`), which lists the baseline's dates again with the
+            // rest. The stretch cannot suspend and ends before `seriesUpdatePlan`,
+            // which lists after a refresh is requested, and before the first field is assigned.
+            // #533: the stretch opens above the #509 check, whose first-slot read (`needsFirstSlot`, span
+            // all through the series' id only) asks for the baseline's listing too; the three readers
+            // share. Between that read and the baseline nothing suspends, writes, saves or replaces the
+            // store; the refreshes in the stretch (#509's rule holder, `seriesForCheck()`'s series) are on
+            // the own-id route, where #509 reads no first slot, so they come before the first shared
+            // listing. Every other listing of the call is made on its own. Those
+            // made through `seriesOccurrences` each list the series' base ranges, the ones the baseline
+            // lists when it runs, whatever is listed in the stretch. Before it: #428's where the series'
+            // id is answered through its first edited occurrence (`firstEditedOccurrenceID`, before the
+            // call made again through that occurrence's id), #416's through an occurrence's own id
+            // (`occurrenceNeighbours`) and #442's for an all_day change (`allDayEditFacts`); inside it but
+            // not shared, the #509 refusal's listing around the rule end (`ruleEndShiftRefusal`, another
+            // range, not through `seriesOccurrences`). After it: the first-slot proof
+            // of the #263 plan (`seriesUpdatePlan`). The #326 stand-in (`firstRemainingOccurrence`) is
+            // listed from the stored series object's start; through a stand-in the baseline reads its
+            // ranges from the stand-in occurrence, so those two need not be the same ranges.
+            // The series is read by `seriesForCheck()`, whose first call is inside the stretch and comes
+            // before the first listing: through an occurrence's own id it refreshes the series object
+            // once (the result is cached in `checkSeries`), never between the two listings.
             if reach.isWholeSeries, datePlan.datesToWrite != nil {
                 let proof = try seriesForCheck().map { wholeSeriesBaseline(of: $0.0, id: $0.1, viaStandIn: viaStandInForCheck) }
                 baseline = proof?.baseline ?? .unproven
@@ -2309,43 +2370,23 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         )
     }
 
-    /// Find events with similar titles (case-insensitive substring match).
-    /// Used to provide hints when creating events, helping LLMs reuse correct calendar names.
-    /// - Parameters:
-    ///   - title: The title to match against
-    ///   - limit: Maximum number of results (default 5)
-    /// - Returns: Array of matching events, sorted by start date descending (most recent first)
-    func findSimilarEvents(title: String, limit: Int = 5) async throws -> [EKEvent] {
+    /// The events of the calendar `calendarIdentifier`, within the default search range, whose title
+    /// contains a word (two or more characters) of `title`, chosen by `SimilarEvents.select`: the
+    /// events in `excluding` left out first, then the most recent of each title, at most `limit`.
+    /// #590: only that calendar is read (a batch row's own); the search read every calendar before.
+    /// An identifier that names no calendar throws `calendarNotFound`.
+    func findSimilarEvents(title: String, calendarIdentifier: String, excluding: Set<String> = [], limit: Int = 5) async throws -> [EKEvent] {
         try await ensureCalendarAccess()
         refreshIfNeeded()
 
+        guard let calendar = eventStore.calendar(withIdentifier: calendarIdentifier) else {
+            throw EventKitError.calendarNotFound(identifier: calendarIdentifier)
+        }
         let searched = EventRangeQuery.defaultSearchRange(now: Date())
-        let allEvents = try events(from: searched.start, to: searched.end, calendars: nil)
-
-        let lowercasedTitle = title.lowercased()
-        // Split title into words for flexible matching
-        let titleWords = lowercasedTitle.split(separator: " ").map(String.init).filter { $0.count >= 2 }
-
-        let matches = allEvents.filter { event in
-            guard let eventTitle = event.title?.lowercased() else { return false }
-            // Match if any significant word from the new title appears in existing event title
-            return titleWords.contains { eventTitle.contains($0) }
-        }
-        .sorted { ($0.startDate ?? .distantPast) > ($1.startDate ?? .distantPast) }
-
-        // Deduplicate by title+calendar (keep most recent)
-        var seen = Set<String>()
-        var unique: [EKEvent] = []
-        for event in matches {
-            let key = "\(event.title ?? "")|\(event.calendar.title)"
-            if !seen.contains(key) {
-                seen.insert(key)
-                unique.append(event)
-            }
-            if unique.count >= limit { break }
-        }
-
-        return unique
+        let allEvents = try events(from: searched.start, to: searched.end, calendars: [calendar])
+        return SimilarEvents.select(allEvents, title: title, excluding: excluding, limit: limit,
+                                    id: { $0.eventIdentifier }, title: { $0.title }, calendar: { $0.calendar?.title ?? "" },
+                                    start: { $0.startDate })
     }
 
     // MARK: - Batch Operations
@@ -3949,6 +3990,12 @@ struct RecurrenceRuleInput: Sendable {
     /// `create_events_batch` populate this (parser-level caller gating); EventKit
     /// has no EXDATE, so exclusions execute as post-save occurrence removals.
     let excludedOccurrenceDates: [Date]?
+
+    /// A copy with `endDate` replaced (#584: a date-only end read again in the event's stored zone).
+    func withEndDate(_ endDate: Date?) -> RecurrenceRuleInput {
+        RecurrenceRuleInput(frequency: frequency, interval: interval, endDate: endDate, occurrenceCount: occurrenceCount,
+                            daysOfWeek: daysOfWeek, daysOfMonth: daysOfMonth, excludedOccurrenceDates: excludedOccurrenceDates)
+    }
 }
 
 struct StructuredLocationInput {
@@ -4049,6 +4096,10 @@ enum EventKitError: LocalizedError {
     /// #578: a recurring retry whose title lookup missed, over the series' first occurrence edited on
     /// its own and retitled (`CreateRetryIdentity.Retitled`); nothing was created.
     case createRetryRetitledFirstOccurrence(seriesId: String, occurrenceId: String)
+    /// #585: a recurring retry whose title lookup and retitled read missed, over a series with the requested
+    /// title, kind and first slot whose first occurrence was moved on its own (`CreateRetryIdentity.MovedFirst`);
+    /// nothing was created.
+    case createRetryMovedFirstOccurrence(seriesId: String)
     /// #190 — all-day events are floating calendar days; a timezone would strip
     /// the all-day flag and shift occurrence days (defense-in-depth behind the
     /// handler-level guard).
@@ -4267,7 +4318,7 @@ enum EventKitError: LocalizedError {
             return reason
         case .recurrenceChangeOnOccurrenceRefused(let clearing, let address):
             // Not delete_event: it takes the occurrence named as well, and undo refuses it.
-            let ending = "To end a series at an occurrence, call update_event with the series' id, span 'all', and recurrence holding the series' whole rule with end_date on that day after the occurrence's start, such as 23:59:59: a bare date ends before that day's occurrence. Later occurrences are deleted, also one edited on its own. On a series that has started, an end_date before now is refused, as one before an occurrence that happened deletes it; on a series with an occurrence_count, only a call with the series' id and span 'all' can tell whether it still has occurrences to come, and other calls pass only the series' own bound (#451)."
+            let ending = "To end a series at an occurrence, call update_event with the series' id, span 'all', and recurrence holding the series' whole rule with end_date on that day after the occurrence's start, such as 23:59:59, or a bare date, which includes that day (#584). Later occurrences are deleted, also one edited on its own. On a series that has started, an end_date before now is refused, as one before an occurrence that happened deletes it; on a series with an occurrence_count, only a call with the series' id and span 'all' can tell whether it still has occurrences to come, and other calls pass only the series' own bound (#451)."
             let wholeSeries = "span 'all' leaves one event on the series' first day and deletes the other occurrences"
             switch (clearing, address) {
             case (false, .seriesId):
@@ -4354,6 +4405,8 @@ enum EventKitError: LocalizedError {
             return ExclusionRetryTarget.notCheckedReason(occurrenceID: occurrenceId)
         case .createRetryRetitledFirstOccurrence(let seriesId, let occurrenceId):
             return CreateRetryIdentity.retitledReason(seriesID: seriesId, occurrenceID: occurrenceId)
+        case .createRetryMovedFirstOccurrence(let seriesId):
+            return CreateRetryIdentity.movedReason(seriesID: seriesId)
         }
     }
 }

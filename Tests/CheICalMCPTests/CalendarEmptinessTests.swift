@@ -188,7 +188,7 @@ final class CalendarEmptinessTests: XCTestCase {
     /// the setup's, the authorization default's and `NewObjectSave`'s read-only one.
     func testEveryCommitThroughTheManagersStoreMovesTheGenerationAtOnce() throws {
         let manager = try SourcePins.source("EventKit/EventKitManager.swift")
-        XCTAssertEqual(SourcePins.ranges(of: "let eventStore: CountingEventStore", in: manager).count, 1)
+        XCTAssertEqual(SourcePins.ranges(of: "private let liveEventStore: CountingEventStore", in: manager).count, 1)   // #600: behind the checked `eventStore`
         XCTAssertEqual(SourcePins.ranges(of: "let store = CountingEventStore()", in: manager).count, 1)
         let generation = try XCTUnwrap(SourcePins.body(of: "var writeGeneration: Int", in: manager))
         XCTAssertEqual(SourcePins.ranges(of: "eventStore.commitCount", in: generation).count, 1)
@@ -207,8 +207,9 @@ final class CalendarEmptinessTests: XCTestCase {
                        "override func commit()"] {
             let body = try XCTUnwrap(SourcePins.body(of: method, in: store), method)
             let code = SourcePins.code(body).replacingOccurrences(of: "\n", with: " ").split(whereSeparator: \.isWhitespace).joined(separator: " ")
-            XCTAssertTrue(code.hasSuffix("throws { defer { commitCount &+= 1 } try super.\(code.split(separator: "super.").last ?? "")"), "\(method): \(code)")
-            XCTAssertEqual(code.components(separatedBy: "try ").count - 1, 1, "only the super call: \(method)")
+            // #600 (PR #603 Codex seat M3): through `CommitCount.counting`, which counts in a `defer`.
+            XCTAssertTrue(code.hasSuffix("throws { try commits.counting { try super.\(code.split(separator: "super.").last ?? "")"), "\(method): \(code)")
+            XCTAssertEqual(code.components(separatedBy: "try ").count - 1, 2, "only the count and the super call: \(method)")
             XCTAssertEqual(SourcePins.ranges(ofPattern: #"\bawait\b"#, in: body).count, 0, method)
         }
 
@@ -243,11 +244,26 @@ final class CalendarEmptinessTests: XCTestCase {
     }
 
     /// The count moves on a write that throws, too (a save may throw after the store took it).
+    /// #600 (PR #603 Codex seat M3): on `CommitCount`, which every write override goes through (pinned
+    /// above), so no store and no opt-in: a write that throws moves the count once, as one that returns.
     func testTheStoreCountsAWriteThatThrows() {
-        let store = SharedTestStore.store
-        let before = store.commitCount
-        XCTAssertThrowsError(try store.save(EKReminder(eventStore: store), commit: true), "a reminder with no list cannot be saved")
-        XCTAssertEqual(store.commitCount, before + 1)
+        struct Refused: Error {}
+        let count = CommitCount()
+        XCTAssertThrowsError(try count.counting { throw Refused() }, "a write that throws")
+        XCTAssertEqual(count.value, 1)
+        count.counting { }
+        XCTAssertEqual(count.value, 2)
+    }
+
+    /// PR #603 Codex seat r4: a write EventKit makes from inside another counted write (the
+    /// convenience overloads) is counted twice and does not trap: nothing holds access to the count
+    /// across the write.
+    func testANestedWriteIsCountedTwiceWithoutOverlappingAccess() {
+        let count = CommitCount()
+        count.counting { count.counting { } }
+        XCTAssertEqual(count.value, 2)
+        XCTAssertThrowsError(try count.counting { try count.counting { throw CocoaError(.userCancelled) } })
+        XCTAssertEqual(count.value, 4)
     }
 
 

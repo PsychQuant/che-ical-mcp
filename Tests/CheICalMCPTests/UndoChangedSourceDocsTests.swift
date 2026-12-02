@@ -69,4 +69,20 @@ final class UndoChangedSourceDocsTests: XCTestCase {
         once("with the comparison's text, which names this server's own later operations among the possible sources (#540)", in: spec, "undo-history-discard spec")
         once("A change made back through this server is recorded as an entry of its own above the refused one, and the next undo takes that entry first", in: spec, "undo-history-discard spec")
     }
+
+    /// #591 (PR #583 verify): the sentences the round-1 fix added to the #540 entry, the source the
+    /// reminder text names in docs/UNDO_HISTORY.md, and the scenario of a change-back through this
+    /// server are pinned (its two stack facts are run in `UndoChangedSourceTests`).
+    func testTheRoundOneSentencesAndTheReminderSourceArePinned() throws {
+        let changelog = try repoFile("CHANGELOG.md")
+        let unreleased = changelog.components(separatedBy: "\n## [1.23.0]").first ?? changelog
+        once("and now says what works for the change-back: a change made back through this server is recorded as an entry of its own above the refused one, and the next undo takes that entry first, so it has to be given up with `discard_id` before undo runs again (a change made back in another app records nothing here).", in: unreleased, "CHANGELOG [Unreleased]")
+        once("The redo text asks the user whether to change it back in another app or to set the completion through this server with `complete_reminder` instead of redo, because a change recorded through this server clears the redo history.", in: unreleased, "CHANGELOG [Unreleased]")
+        never("`complete_reminder` sets the completion instead", in: unreleased, "CHANGELOG [Unreleased]")
+        let history = try repoFile("docs/UNDO_HISTORY.md")
+        once("(another app, the calendar server, or a later operation of this server that has no entry in the undo history now, #540; for a reminder also a failed write of this server that landed later, #274)", in: history, "docs/UNDO_HISTORY.md")
+        let spec = try repoFile("openspec/specs/undo-history-discard/spec.md")
+        once("#### Scenario: Change-back through this server before the undo\n", in: spec, "undo-history-discard spec")
+        once("the move back is a new entry above the create record; the refusal said to give that entry up with `discard_id` before running undo again, and the undo after that removes the event", in: spec, "undo-history-discard spec")
+    }
 }

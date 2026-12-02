@@ -9,14 +9,6 @@ import XCTest
 /// times. The no-request case must still exit by itself (`TCCDriftDetectorBannerTests` relies on
 /// it).
 final class StdioEOFDrainTests: XCTestCase {
-    private func locateBuiltBinary() throws -> URL {
-        let cwd = FileManager.default.currentDirectoryPath
-        let candidates = ["\(cwd)/.build/debug/CheICalMCP", "\(cwd)/.build/release/CheICalMCP"]
-        for path in candidates where FileManager.default.isExecutableFile(atPath: path) {
-            return URL(fileURLWithPath: path)
-        }
-        throw XCTSkip("CheICalMCP binary not found at \(candidates). Run `swift build` first.")
-    }
 
     private struct Run {
         let stdoutLines: [String]
@@ -43,12 +35,10 @@ final class StdioEOFDrainTests: XCTestCase {
     /// Spawn the binary, write `input`, close stdin at once, and wait for the child to exit by
     /// itself (capped at `maxWait`, then SIGKILL). stdout and stderr are drained off-thread.
     private func run(_ input: String, maxWait: TimeInterval = 20) throws -> Run {
-        let process = Process()
-        process.executableURL = try locateBuiltBinary()
         var env = ProcessInfo.processInfo.environment
         env["CHE_ICAL_MCP_NO_BANNER"] = "1"
         env["CHE_ICAL_MCP_NO_DISCLAIM"] = "1"
-        process.environment = env
+        let process = try LaunchedBinary.process(try LaunchedBinary.debugBuild(), environment: env)   // #600
         let stdin = Pipe(), stdout = Pipe(), stderr = Pipe()
         process.standardInput = stdin
         process.standardOutput = stdout

@@ -22,29 +22,19 @@ final class PrintTCCPathBinaryTests: XCTestCase {
         try super.tearDownWithError()
     }
 
-    private func locateBuiltBinary() throws -> URL {
-        let cwd = FileManager.default.currentDirectoryPath
-        for path in ["\(cwd)/.build/debug/CheICalMCP", "\(cwd)/.build/release/CheICalMCP"]
-            where FileManager.default.isExecutableFile(atPath: path) {
-            return URL(fileURLWithPath: path)
-        }
-        throw XCTSkip("CheICalMCP binary not built; run `swift build` first.")
-    }
 
     func testBareArgv0ThroughPATH_namesTheBinaryTheKernelRan_notAFileInTheCurrentDirectory() throws {
-        let binary = try locateBuiltBinary()
+        let binary = try LaunchedBinary.debugBuild()
         let planted = workDir.appendingPathComponent("CheICalMCP")
         try Data().write(to: planted)
 
         // `env` execs `CheICalMCP` found on PATH and passes the bare name as argv[0].
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-        process.arguments = ["CheICalMCP", "--print-tcc-path"]
-        process.currentDirectoryURL = workDir
         var env = ProcessInfo.processInfo.environment.filter { !$0.key.hasPrefix("CHE_ICAL_MCP_") }
         env["PATH"] = binary.deletingLastPathComponent().path + ":/usr/bin:/bin"
         env["CHE_ICAL_MCP_NO_DISCLAIM"] = "1"  // keep the run to one image; the re-exec is not under test
-        process.environment = env
+        let process = try LaunchedBinary.process(URL(fileURLWithPath: "/usr/bin/env"), arguments: ["CheICalMCP", "--print-tcc-path"],
+                                                 environment: env, running: binary)   // #600
+        process.currentDirectoryURL = workDir
         let stdout = Pipe()
         process.standardOutput = stdout
         process.standardError = Pipe()

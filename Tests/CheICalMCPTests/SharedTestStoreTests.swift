@@ -9,7 +9,7 @@ final class SharedTestStoreTests: XCTestCase {
     /// `EKEventStore()`, `EKEventStore.init()` and `EKEventStore(sources: …)`, and a typed
     /// `: EKEventStore = .init()` (also `!` / `?`, PR #390 round 2), with any spacing; the same for
     /// the server's subclass `CountingEventStore` (#328, PR #413 round 2), which is a store too.
-    static let construction = #"\b(?:EKEventStore|CountingEventStore)\s*(\.\s*init\s*)?\(|\b(?:EKEventStore|CountingEventStore)\s*[!?]?\s*=\s*\.\s*init\s*\("#
+    static let construction = #"\b(?:EKEventStore|CountingEventStore|GuardedTestStore)\s*(\.\s*init\s*)?\(|\b(?:EKEventStore|CountingEventStore|GuardedTestStore)\s*[!?]?\s*=\s*\.\s*init\s*\("#
 
     private func testFiles() throws -> [(name: String, code: String)] {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
@@ -41,10 +41,67 @@ final class SharedTestStoreTests: XCTestCase {
                        "#283: build in-memory EventKit items on SharedTestStore.store; every other EKEventStore() adds to EventKit's per-process store limit (error_ekcaderrordomain_1021), and an instance property adds one per test case")
     }
 
+    /// PR #603 verify r3: every `EKEventStore` subclass the test target defines (Swift `class X:
+    /// EKEventStore`, Objective-C `@interface X : EKEventStore`) is known, and so is every place a test
+    /// builds one: `SharedTestStore`'s `GuardedTestStore` (every store member checked), and
+    /// `CheICalRaisingEventStore` (#288), built (six times) only as its guarded subclass
+    /// `GuardedRaisingEventStore` and only as the store of an event lookup, whose two lookups the
+    /// Objective-C parent answers itself.
+    func testEveryStoreSubclassTheTestsDefineAndBuildIsKnown() throws {
+        let tests = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        var subclasses: [String] = []
+        var declared: [(name: String, parent: String)] = []
+        for file in FileManager.default.enumerator(at: tests, includingPropertiesForKeys: nil)?.compactMap({ $0 as? URL }) ?? [] {
+            guard ["swift", "h"].contains(file.pathExtension) else { continue }
+            let code = SourceScan.codeOnly(try String(contentsOf: file, encoding: .utf8))
+            for range in SourcePins.ranges(ofPattern: #"(?:\bclass\s+|@interface\s+)\w+\s*:\s*\w+"#, in: code) {
+                let words = code[range].split(whereSeparator: { !$0.isLetter && !$0.isNumber && $0 != "_" && $0 != "@" })
+                declared.append((String(words[1]), String(words[2])))
+            }
+        }
+        // Subclasses of EKEventStore, and of those, whatever the depth.
+        var known: Set<String> = ["EKEventStore"]
+        while true {
+            let next = known.union(declared.filter { known.contains($0.parent) }.map(\.name))
+            if next == known { break }
+            known = next
+        }
+        subclasses = known.subtracting(["EKEventStore"]).sorted()
+        XCTAssertEqual(subclasses.sorted(), ["CheICalRaisingEventStore", "GuardedRaisingEventStore", "GuardedTestStore"])
+
+        var built: [String: Int] = [:]
+        let pattern = #"\b(?:EKEventStore|CountingEventStore|GuardedTestStore|CheICalRaisingEventStore|GuardedRaisingEventStore)\s*(\.\s*init\s*)?\("#
+        for (name, code) in try testFiles() {
+            let count = SourcePins.ranges(ofPattern: pattern, in: code).count
+            if count > 0 { built[name] = count }
+        }
+        XCTAssertEqual(built, [Self.helper: 1, "ExceptionCatchTests.swift": 3, "EventLookupTests.swift": 3])
+        // Codex seat M1: the raising fixture is built only as its guarded subclass.
+        for (name, code) in try testFiles() {
+            XCTAssertEqual(SourcePins.ranges(ofPattern: #"\bCheICalRaisingEventStore\s*(\.\s*init\s*)?\("#, in: code).count, 0, name)
+        }
+
+        // Each raising store is handed straight to the lookup, and nothing else is called on it.
+        for (name, code) in try testFiles() where code.contains("GuardedRaisingEventStore(") {
+            for line in code.split(separator: "\n") where line.contains("GuardedRaisingEventStore(") {
+                XCTAssertTrue(line.contains("CheICalEventWithIdentifier(GuardedRaisingEventStore(") || line.contains("in: GuardedRaisingEventStore(")
+                              || line.contains("assertLookupFails(GuardedRaisingEventStore("), "\(name): \(line)")
+            }
+        }
+        let lookup = try XCTUnwrap(try testFiles().first { $0.name == "EventLookupTests.swift" }?.code)
+        let assertion = try XCTUnwrap(SourcePins.body(of: "private func assertLookupFails(_ store: GuardedRaisingEventStore, _ label: String,", in: lookup))
+        // The body as `SourcePins.body` gives it: the declaration included, string literals blanked.
+        XCTAssertEqual(SourcePins.ranges(ofPattern: #"\bstore\b"#, in: assertion).count, 2, "declared, then used once, as the lookup's store")
+        XCTAssertEqual(SourcePins.ranges(ofPattern: #"EventLookup\.event\(identifier:\s*,\s*in: store\)"#, in: assertion).count, 1, assertion)
+        let objc = try String(contentsOf: tests.appendingPathComponent("CheICalMCPObjCTestSupport/CheICalMCPObjCTestSupport.m"), encoding: .utf8)
+        XCTAssertEqual(SourcePins.ranges(ofPattern: #"(?m)^- \(\w+[^)]*\)\w+"#, in: objc).map { String(objc[$0]).split(separator: ")").last.map(String.init) ?? "" }.sorted(),
+                       ["calendarItemWithIdentifier", "eventWithIdentifier", "initRaising", "initRaisingWithoutAName"])
+    }
+
     /// The helper's store is a `static let`: built once, on first use, not per test case.
     func testTheSharedStoreIsAStaticLet() throws {
         let code = try XCTUnwrap(try testFiles().first { $0.name == Self.helper }?.code, Self.helper)
-        XCTAssertEqual(SourcePins.ranges(ofPattern: #"static\s+let\s+store\s*=\s*CountingEventStore\(\)"#, in: code).count, 1, code)
+        XCTAssertEqual(SourcePins.ranges(ofPattern: #"static\s+let\s+store\s*=\s*GuardedTestStore\(\)"#, in: code).count, 1, code)
     }
 
     /// The pattern catches the spellings a new fixture may use and nothing in a comment or string.
