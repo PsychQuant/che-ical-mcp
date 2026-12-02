@@ -9,7 +9,7 @@ import XCTest
 final class ConferenceAccessCodeDocsTests: XCTestCase {
 
     static let standard = "plugin/rules/modules/conference.md"
-    static let spec = "openspec/changes/add-conference-module/specs/conference-module/spec.md"
+    static let spec = "openspec/specs/conference-module/spec.md"
     static let layer = "plugin/rules/modules/conference-recommend.md"
     static let changelog = "plugin/CHANGELOG.md"
 

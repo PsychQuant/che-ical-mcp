@@ -11,7 +11,7 @@ final class ConferenceRecommendDocsTests: XCTestCase {
     static let standard = "plugin/rules/modules/conference.md"
     static let index = "plugin/rules/event-modules.md"
     static let spec = "openspec/changes/add-conference-recommend-layer/specs/conference-recommend-layer/spec.md"
-    static let conferenceSpec = "openspec/changes/add-conference-module/specs/conference-module/spec.md"
+    static let conferenceSpec = "openspec/specs/conference-module/spec.md"
 
     /// The one exception to "Whose text is whose" (conference.md section 6): moving the layer's lines
     /// below the marker would make them the user's text, and they would come back on every paste.
