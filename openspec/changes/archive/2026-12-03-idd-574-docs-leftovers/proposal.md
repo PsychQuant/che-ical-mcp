@@ -10,7 +10,7 @@ PR #562 的 verify 留下一批文字與測試的尾巴（#574）：發布流程
 - `undo`：新的 ID 是 store 給的（iCloud 量過）；同一個 ID 的限制加上 create 的 undo 通過檢查（#236）；move by copy 的 slot-held 子句改成 split move、還原成功之後才查副本。
 - spec `edited-occurrence-addressing` 的搜尋、回顯與重試規則不再重疊；`matches()` 的註解只說量過的來源。
 - `.claude/rules/mcp-binary-version-testing.md` 的 #538 gate 第 6、8 步（#559 的 G38、G23）。
-- 測試：`/RID=` deny 改讀保留字面值的函式本體；`.none` 的兩個註解加上沒有獨立事件的條件；新的 `ReleaseProcedureDocsTests`（含把 README 的區塊貼進互動式 zsh 對本機 bare repository 跑）。
+- 測試：`/RID=` deny 改讀保留字面值的函式本體；`.none` 的兩個註解加上沒有獨立事件的條件；新的 `ReleaseProcedureDocsTests`。README 的區塊另外用手貼進互動式 zsh、對本機 bare repository 跑過；測試裡不跑，因為測試只能經 `LaunchedBinary` 啟動 process（`LiveStoreGuardTests`）。
 
 ## Non-Goals
 

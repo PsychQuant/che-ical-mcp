@@ -6,8 +6,9 @@ import XCTest
 /// exact ref names, stop unless its commit is the build SHA, and publish with `--repo` and
 /// `--verify-tag`; the commands run in one subshell that stops at the first failure and holds no
 /// comment, so a paste into an interactive zsh without `interactivecomments` keeps every check.
-/// Each phrase is pinned exactly once in its document (the repo's docs-pin rule), and the block
-/// itself is run against a local bare repository with `make` and `gh` replaced.
+/// Each phrase is pinned exactly once in its document (the repo's docs-pin rule). The block was run
+/// by hand against a local bare repository (the README says how); it is not run here, since a test
+/// may launch a process only through `LaunchedBinary` (`LiveStoreGuardTests`).
 final class ReleaseProcedureDocsTests: XCTestCase {
     private static let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         .deletingLastPathComponent()
@@ -108,80 +109,5 @@ final class ReleaseProcedureDocsTests: XCTestCase {
         }
         XCTAssertFalse(script.contains("--target"), "build-mcpb.sh: --target")
         XCTAssertFalse(script.contains("git ls-remote origin"), "build-mcpb.sh: origin")
-    }
-
-    // MARK: - Running the block
-
-    /// Runs `command` with `arguments`, `input` on stdin, in `directory`; returns stdout and stderr together.
-    @discardableResult
-    private func run(_ command: String, _ arguments: [String], in directory: URL, input: String? = nil) throws -> String {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: command)
-        process.arguments = arguments
-        process.currentDirectoryURL = directory
-        var environment = ProcessInfo.processInfo.environment
-        environment["GIT_CONFIG_NOSYSTEM"] = "1"
-        environment["HOME"] = directory.path
-        environment["GIT_AUTHOR_NAME"] = "t"; environment["GIT_AUTHOR_EMAIL"] = "t@example.invalid"
-        environment["GIT_COMMITTER_NAME"] = "t"; environment["GIT_COMMITTER_EMAIL"] = "t@example.invalid"
-        process.environment = environment
-        let output = Pipe(), stdin = Pipe()
-        process.standardOutput = output
-        process.standardError = output
-        process.standardInput = stdin
-        try process.run()
-        if let input { stdin.fileHandleForWriting.write(Data(input.utf8)) }
-        try stdin.fileHandleForWriting.close()
-        let data = output.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        return String(decoding: data, as: UTF8.self)
-    }
-
-    /// A bare repository with two commits on `main`; returns its directory and the two SHAs.
-    private func scratchRemote() throws -> (dir: URL, remote: URL, first: String, second: String) {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("release-574-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let remote = dir.appendingPathComponent("origin.git"), work = dir.appendingPathComponent("work")
-        try run("/usr/bin/git", ["init", "-q", "--bare", remote.path], in: dir)
-        try run("/usr/bin/git", ["init", "-q", work.path], in: dir)
-        try run("/usr/bin/git", ["commit", "-q", "--allow-empty", "-m", "a"], in: work)
-        let first = try run("/usr/bin/git", ["rev-parse", "HEAD"], in: work).trimmingCharacters(in: .whitespacesAndNewlines)
-        try run("/usr/bin/git", ["commit", "-q", "--allow-empty", "-m", "b"], in: work)
-        let second = try run("/usr/bin/git", ["rev-parse", "HEAD"], in: work).trimmingCharacters(in: .whitespacesAndNewlines)
-        try run("/usr/bin/git", ["push", "-q", remote.path, "HEAD:refs/heads/main"], in: work)
-        return (dir, remote, first, second)
-    }
-
-    /// The README block with its values set, pasted into an interactive `zsh -f` after stand-ins for
-    /// `make` and `gh` (each prints its name).
-    private func paste(sha: String, remote: URL, makeStandIn: String = "make() { echo built; }", in dir: URL) throws -> String {
-        let block = try blocks().english
-            .replacingOccurrences(of: "SHA='<full SHA of the commit the release pull request landed as>'", with: "SHA='\(sha)'")
-            .replacingOccurrences(of: "V='X.Y.Z'", with: "V='9.9.9'")
-            .replacingOccurrences(of: "URL=https://github.com/PsychQuant/che-ical-mcp.git", with: "URL='\(remote.path)'")
-        XCTAssertTrue(block.contains("SHA='\(sha)'") && block.contains("V='9.9.9'") && block.contains("URL='\(remote.path)'"), block)
-        let script = "PS1=''\n\(makeStandIn)\ngh() { echo \"gh $*\"; }\n\(block)\necho \"status=$?\"\nexit\n"
-        return try run("/bin/zsh", ["-f", "-i"], in: dir, input: script)
-    }
-
-    func testThePastedBlockPublishesAVerifiedTagAndStopsOtherwise() throws {
-        let scratch = try scratchRemote()
-        defer { try? FileManager.default.removeItem(at: scratch.dir) }
-        let tagged = try paste(sha: scratch.first, remote: scratch.remote, in: scratch.dir)
-        XCTAssertTrue(tagged.contains("gh release create v9.9.9 ") && tagged.contains("--verify-tag"), tagged)
-        XCTAssertTrue(tagged.contains("released v9.9.9 at \(scratch.first)"), tagged)
-        XCTAssertTrue(tagged.contains("status=0"), tagged)
-
-        // A tag of that name reaches the remote, on another commit, while the build runs: the push is refused.
-        let racedDir = scratch.dir.appendingPathComponent("raced")
-        try FileManager.default.createDirectory(at: racedDir, withIntermediateDirectories: true)
-        try run("/usr/bin/git", ["--git-dir", scratch.remote.path, "tag", "-d", "v9.9.9"], in: scratch.dir)
-        let raced = try paste(sha: scratch.first, remote: scratch.remote,
-                              makeStandIn: "make() { git --git-dir '\(scratch.remote.path)' tag v9.9.9 \(scratch.second); echo built; }",
-                              in: racedDir)
-        XCTAssertTrue(raced.contains("built"), raced)
-        XCTAssertFalse(raced.contains("gh release create"), raced)
-        XCTAssertFalse(raced.contains("released v9.9.9"), raced)
-        XCTAssertFalse(raced.contains("status=0"), raced)
     }
 }
