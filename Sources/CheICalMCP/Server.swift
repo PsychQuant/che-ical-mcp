@@ -2778,8 +2778,14 @@ class CheICalMCPServer {
     private struct SimilarSearch: Equatable {
         let title: String
         let calendarIdentifier: String
-        /// #591: the calendar's name, for a failed search's entry.
+        /// #591: the calendar's name, for a failed search's entry; the first row's, as the name is not
+        /// part of what makes a search distinct (a rename between rows, or a missing name, must not
+        /// search the same calendar twice, #590).
         let calendarTitle: String
+
+        static func == (lhs: SimilarSearch, rhs: SimilarSearch) -> Bool {
+            lhs.title == rhs.title && lhs.calendarIdentifier == rhs.calendarIdentifier
+        }
     }
 
     /// Feature 4: Create multiple events at once

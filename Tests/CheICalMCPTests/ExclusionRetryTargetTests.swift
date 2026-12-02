@@ -57,19 +57,29 @@ final class ExclusionRetryTargetTests: XCTestCase {
     /// #591, the maintainer's decision on #588 (option b): the exclusion path does not compare the
     /// series' kind with the request's either (`Request` has no kind; the handler's call is pinned in
     /// `ExclusionRetryTargetWiringTests`). A timed series whose 00:00 first occurrence was turned
-    /// all-day on its own is the series an all-day retry at that 00:00 is checked against, when the
-    /// series object reads as a timed event; read as the all-day occurrence, the check does not run
-    /// (not measured on a device which one EventKit returns).
-    func testATimedSeriesWhoseMidnightFirstOccurrenceTurnedAllDayIsTheTarget() {
-        let midnight = Date(timeIntervalSinceReferenceDate: 818_265_600) // 2026-12-07 00:00 +08:00
-        let lookup = Lookup(facts(allDay: false, firstStart: midnight))
-        XCTAssertEqual(ExclusionRetryTarget.resolve(match: match("S/RID=818265600", start: midnight), request: request(start: midnight),
-                                                    series: lookup.read),
-                       .series(id: "S", zone: nil))
-        let allDay = Lookup(facts(allDay: true, firstStart: midnight))
-        XCTAssertEqual(ExclusionRetryTarget.resolve(match: match("S/RID=818265600", start: midnight), request: request(start: midnight),
-                                                    series: allDay.read),
-                       .notChecked(occurrenceID: "S/RID=818265600"))
+    /// all-day on its own is the series an all-day retry at that 00:00 is checked against, on any
+    /// host, when the series object reads as a timed event. Read as the all-day occurrence, the
+    /// `/RID=` is a floating date (its UTC date on the host's day): on a host east of UTC (Taipei)
+    /// that is the day before and the check does not run; on a host at or west of UTC (UTC, Los
+    /// Angeles) it is the request's day and the series is checked. Which of the two EventKit returns
+    /// was not measured on a device.
+    func testAnAllDayRetryAtATimedSeriesMidnightIsCheckedOrNotByHostOffset() {
+        // (host, that host's 2026-12-07 00:00, whether the all-day reading is checked)
+        let hosts: [(TimeZone, TimeInterval, Bool)] = [(taipei, 818_265_600, false), (TimeZone(identifier: "UTC")!, 818_294_400, true),
+                                                       (losAngeles, 818_323_200, true)]
+        for (host, seconds, allDayChecked) in hosts {
+            let midnight = Date(timeIntervalSinceReferenceDate: seconds)
+            let slot = "S/RID=\(Int(seconds))"
+            let timed = Lookup(facts(allDay: false, firstStart: midnight))
+            XCTAssertEqual(ExclusionRetryTarget.resolve(match: match(slot, start: midnight), request: request(start: midnight, host: host),
+                                                        series: timed.read),
+                           .series(id: "S", zone: nil), "read as timed, \(host.identifier)")
+            let allDay = Lookup(facts(allDay: true, firstStart: midnight))
+            XCTAssertEqual(ExclusionRetryTarget.resolve(match: match(slot, start: midnight), request: request(start: midnight, host: host),
+                                                        series: allDay.read),
+                           allDayChecked ? .series(id: "S", zone: nil) : .notChecked(occurrenceID: slot),
+                           "read as the all-day occurrence, \(host.identifier)")
+        }
     }
 
     /// X1 (a): an occurrence of another series, retitled on its own to the requested title, at the
