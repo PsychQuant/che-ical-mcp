@@ -83,4 +83,4 @@ The folder `Trips/Kyoto Symposium/` has a project-level config. During the sessi
 
 ## Normative source
 
-`openspec/changes/add-itinerary-calendar-check/specs/itinerary-calendar-check/spec.md` until the change is archived, then `openspec/specs/itinerary-calendar-check/spec.md`.
+`openspec/specs/itinerary-calendar-check/spec.md`.

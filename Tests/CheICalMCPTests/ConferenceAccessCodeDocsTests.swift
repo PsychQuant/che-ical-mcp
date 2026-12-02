@@ -9,7 +9,7 @@ import XCTest
 final class ConferenceAccessCodeDocsTests: XCTestCase {
 
     static let standard = "plugin/rules/modules/conference.md"
-    static let spec = "openspec/changes/add-conference-module/specs/conference-module/spec.md"
+    static let spec = "openspec/specs/conference-module/spec.md"
     static let layer = "plugin/rules/modules/conference-recommend.md"
     static let changelog = "plugin/CHANGELOG.md"
 
@@ -31,7 +31,7 @@ final class ConferenceAccessCodeDocsTests: XCTestCase {
     }
 
     static let skill = "plugin/skills/itinerary-check/SKILL.md"
-    static let layerSpec = "openspec/changes/add-conference-recommend-layer/specs/conference-recommend-layer/spec.md"
+    static let layerSpec = "openspec/specs/conference-recommend-layer/spec.md"
 
     func testTheMaskedKindsAreAClosedList() throws {
         try assertOnce("**Access codes in copied program text are masked** (closed list).", in: Self.standard)

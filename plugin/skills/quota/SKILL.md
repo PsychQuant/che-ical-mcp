@@ -18,7 +18,7 @@ allowed-tools:
 
 # Quota reminders
 
-A **quota** is an allowance that resets on a fixed cycle and is lost if it is not used before the reset: a weekly usage limit, a monthly credit grant. **Each period is its own one-off reminder** in a dedicated list, due at the last useful moment before that period's reset. The user ticks it once the quota is used up; an unticked reminder turns overdue, which records that the period was not used up. Normative source: the `quota-reminders` spec (`openspec/changes/add-quota-reminders/specs/quota-reminders/spec.md` until the change is archived, then `openspec/specs/quota-reminders/spec.md`).
+A **quota** is an allowance that resets on a fixed cycle and is lost if it is not used before the reset: a weekly usage limit, a monthly credit grant. **Each period is its own one-off reminder** in a dedicated list, due at the last useful moment before that period's reset. The user ticks it once the quota is used up; an unticked reminder turns overdue, which records that the period was not used up. Normative source: the `quota-reminders` spec (`openspec/specs/quota-reminders/spec.md`).
 
 Reminders only, no calendar events: a calendar event cannot be ticked, so it cannot carry "used" versus "not used".
 
