@@ -121,11 +121,11 @@ final class LiveStoreGuardTests: XCTestCase {
         XCTAssertEqual(Self.spawnRefusal(URL(fileURLWithPath: "/bin/sh"), arguments: ["-c", "exit 0"], environment: [:], fileActions: &actions)?.contains(noVariable), true,
                        "spawn reads a /bin path too")
         XCTAssertNoThrow(try LaunchedBinary.process(URL(fileURLWithPath: "/bin/sleep"), arguments: ["0"]), "a system program is not an image of the server")
-        let debug = try LaunchedBinary.debugBuild()
-        XCTAssertNoThrow(try LaunchedBinary.process(debug), "the debug build carries it")
         // An entry appended after the helper's own could unset the variable (a later duplicate wins, #361).
         // #613: refused on a file that carries the variable's bytes but cannot run, never on the debug
         // build, so a regressed guard starts nothing; the reason tells the guard from posix_spawn.
+        // #618: before `debugBuild()`, which skips the test when the debug build is missing; this check
+        // needs no build.
         let carries = FileManager.default.temporaryDirectory.appendingPathComponent("carries-the-variable-\(UUID().uuidString)")
         try Data(("not an executable, holding " + LiveStoreGuard.childDenyVariable).utf8).write(to: carries)
         defer { try? FileManager.default.removeItem(at: carries) }
@@ -133,6 +133,8 @@ final class LiveStoreGuardTests: XCTestCase {
             XCTAssertEqual(Self.spawnRefusal(carries, environment: [:], extraEntries: [entry], fileActions: &actions),
                            "an extra entry may not set \(LiveStoreGuard.childDenyVariable)", entry)
         }
+        let debug = try LaunchedBinary.debugBuild()
+        XCTAssertNoThrow(try LaunchedBinary.process(debug), "the debug build carries it")
     }
 
     /// The reason `LaunchedBinary` refused a launch with, or nil when it did not refuse.
@@ -198,11 +200,23 @@ final class LiveStoreGuardTests: XCTestCase {
         // #613: `LaunchedBinary` tells a debug image by this name's bytes, so the name is compiled only in
         // debug builds: in Sources with comments stripped it occurs once, between this file's `#if DEBUG`
         // and `#else`.
+        // #618: every file under `Sources/`, `CheICalMCPObjC` included (it links into the binary): comments
+        // stripped in Swift and Objective-C files, the raw text of the others (the property lists).
         let name = LiveStoreGuard.childDenyVariable
         var occurrences: [String: Int] = [:]
-        for file in try SourceScan.swiftFiles() {
-            let count = SourceScan.strippingComments(try String(contentsOf: file, encoding: .utf8)).components(separatedBy: name).count - 1
+        var scanned: [String] = []
+        let sources = try SourceScan.sourcesDirectory().deletingLastPathComponent()
+        let files = try XCTUnwrap(FileManager.default.enumerator(at: sources, includingPropertiesForKeys: [.isRegularFileKey]))
+        for case let file as URL in files {
+            guard try file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else { continue }
+            let text = String(decoding: try Data(contentsOf: file), as: UTF8.self)
+            let code = ["swift", "m", "h"].contains(file.pathExtension) ? SourceScan.strippingComments(text) : text
+            let count = code.components(separatedBy: name).count - 1
             if count > 0 { occurrences[file.lastPathComponent] = count }
+            scanned.append(file.lastPathComponent)
+        }
+        for file in ["CheICalMCPObjC.m", "CheICalMCPObjC.h", "Info.plist", "LiveStoreGuard.swift"] {
+            XCTAssertTrue(scanned.contains(file), "the scan reads \(file)")
         }
         XCTAssertEqual(occurrences, ["LiveStoreGuard.swift": 1], "the deny variable's name, outside comments")
         let stripped = SourceScan.strippingComments(raw)
@@ -277,14 +291,26 @@ final class LiveStoreGuardTests: XCTestCase {
             XCTAssertEqual(text.components(separatedBy: phrase).count - 1, 1, "\(name): \(phrase)")
             XCTAssertNil(text.range(of: "LaunchedBinary.environment"), name)
         }
+        // #618: the image is read only where the helper reads it, so a launch through a system program
+        // passes it as `running:`.
+        XCTAssertEqual(claude.components(separatedBy: "so a launch through a system program (`/usr/bin/env`, `/bin/sh`) must pass the server image as `running:`").count - 1, 1)
+        XCTAssertNil(claude.range(of: "the server image they are given is read first"))
     }
 
     /// What `testEveryLaunchOfTheBinarySetsTheDenyVariable` counts as launching, or as setting a launch's
     /// executable or environment. #613: an in-place write to a `Process`'s optional environment
     /// (`?[…] =`, `![…] =`, `removeValue` and the like), `popen(` and `launchedProcess(` count too; a
-    /// read of `ProcessInfo`'s environment, which is not optional, does not.
+    /// read of `ProcessInfo`'s environment, which is not optional, does not. #618: also a compound
+    /// assignment, a `?` or `!` after the subscript (a `!` followed by `=` stays a comparison), a key
+    /// holding one level of brackets, a mutating method on the dictionary (`remove…`, `updateValue`,
+    /// `merge`, `popFirst`, `reserveCapacity`) or on the value (`append…`, `insert…`, `remove…`,
+    /// `replace…`), and the environment passed inout (`&…environment`, not after `&` or a word).
     private static let launch = #"\bProcess\s*\(\s*\)|\bProcess\.run\(|\bposix_spawnp?\(|\bfork\(|\bexecv[pe]*\(|\bsystem\(|\.(environment|executableURL|launchPath)\s*="#
-        + #"|\.environment[?!]\s*\[[^\]\n]*\]\s*=(?!=)|\.environment[?!]\s*\.\s*(removeValue|removeAll|updateValue|merge)\b|\bpopen\(|\blaunchedProcess\("#
+        + #"|\.environment[?!]\s*"# + key + #"(?:\?|!(?!=))?\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)"#
+        + #"|\.environment[?!]\s*(?:"# + key + #"[?!]?\s*)?\.\s*(remove\w*|updateValue|merge|popFirst|reserveCapacity|append\w*|insert\w*|replace\w*)\b"#
+        + #"|(?<![&\w])&[\w.?!\[\]]*\.environment\b|\bpopen\(|\blaunchedProcess\("#
+    /// A subscript whose key may hold one level of brackets (`[keys[0]]`).
+    private static let key = #"\[(?:[^\[\]\n]|\[[^\[\]\n]*\])*\]"#
 
     /// #613: each form the launch scan is meant to catch is caught, and a read is not.
     func testTheLaunchScanCatchesEveryForm() {
@@ -294,11 +320,22 @@ final class LiveStoreGuardTests: XCTestCase {
                      "p.environment = [:]", "p.executableURL = url", "p.launchPath = path",
                      #"p.environment?["X"] = "0""#, #"p.environment!["X"]=nil"#, #"p.environment?.removeValue(forKey: "X")"#,
                      "p.environment!.removeValue(forKey: key)", "p.environment?.merge(extra) { $1 }", "p.environment?.removeAll()",
-                     #"popen("ls", "r")"#, "Process.launchedProcess(launchPath: path, arguments: [])"] {
+                     #"popen("ls", "r")"#, "Process.launchedProcess(launchPath: path, arguments: [])",
+                     // #618: each row below is caught by one part of the pattern only (a compound assignment, a
+                     // `?` or `!` after the subscript, a key holding brackets, a method on the value, `remove(at:)`,
+                     // `updateValue`, an inout argument, and each other method name).
+                     #"p.environment?["X"]? += "0""#, "p.environment![key]! = value", #"p.environment?[keys[0]] = "0""#,
+                     #"p.environment?["X"]?.append("0")"#, "p.environment?.remove(at: index)",
+                     #"p.environment?.updateValue("0", forKey: "X")"#, "strip(&p.environment)", "p.environment?.popFirst()",
+                     "p.environment!.reserveCapacity(4)", #"p.environment?["X"]?.insert("0", at: i)"#,
+                     #"p.environment?["X"]?.replaceSubrange(r, with: "0")"#] {
             XCTAssertTrue(caught(text), text)
         }
         for text in [#"ProcessInfo.processInfo.environment["TZ"]"#, #"ProcessInfo.processInfo.environment["TZ"] == zone"#,
-                     #"if p.environment?["X"] == "1" {"#, #"let value = p.environment?["X"]"#, "p.environment?.keys"] {
+                     #"if p.environment?["X"] == "1" {"#, #"let value = p.environment?["X"]"#, "p.environment?.keys",
+                     // #618: comparisons and reads next to the new forms.
+                     #"p.environment?["X"] != nil"#, #"p.environment!["X"]!="1""#, #"p.environment?["X"]?.hasPrefix("1")"#,
+                     #"if a&&p.environment?["X"] == "1" {"#] {
             XCTAssertFalse(caught(text), text)
         }
     }
