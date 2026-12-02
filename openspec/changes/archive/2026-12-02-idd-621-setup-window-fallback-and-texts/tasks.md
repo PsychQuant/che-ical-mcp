@@ -12,4 +12,4 @@
 
 - [x] 3.1 MODIFIED 兩個 requirement；`ArchivedChangesDocsTests` 改成拿最後一個帶有該 requirement 的封存 delta 比對，並釘住 `setup-window-gui` 被後來改過的正好是這兩個 requirement；`testTheSetupFallbackIsNotWrittenAsRequiredBehaviour` 改寫。驗證：canonical 與新 delta 差一個字時變紅。
 - [x] 3.2 CHANGELOG `[Unreleased]`、release gate（使用者在場：Reminders 被拒時按鈕開的頁、互動路徑的開頭兩行）。
-- [ ] 3.3 三個時區的 suite、移除測試檢查、mutants、CI。
+- [x] 3.3 三個時區的 suite、移除測試檢查、mutants、CI。
