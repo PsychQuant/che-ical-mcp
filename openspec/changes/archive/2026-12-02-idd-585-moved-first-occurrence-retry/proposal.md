@@ -1,6 +1,6 @@
 ## Problem
 
-A recurring `create_event` retry over a series whose first occurrence was moved on its own off the requested start (more than 30 seconds) matches nothing and creates a second series (#585). Both reads of #578 (the title lookup and the retitled read) look only at the 30-second window around the requested start, which then holds no event of the series.
+A recurring `create_event` retry over a series whose first occurrence was moved on its own off the requested start, out of the 30-second window around it (for a timed one: later by more than 30 seconds, or earlier by more than its length plus 30 seconds), matches nothing and creates a second series (#585). Both reads of #578 (the title lookup and the retitled read) look only at the 30-second window around the requested start, which then holds no event of the series.
 
 ## Root Cause
 

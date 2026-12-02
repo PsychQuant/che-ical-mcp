@@ -2775,12 +2775,16 @@ class CheICalMCPServer {
     }
 
     /// #590: a title and the calendar a batch row was written to, searched once for similar events.
+    /// #618: `==` compares the title and the calendar's identifier only. Do not give this type a
+    /// synthesized `Hashable`: it would hash `calendarTitle` too and disagree with `==`.
     private struct SimilarSearch: Equatable {
         let title: String
         let calendarIdentifier: String
         /// #591: the calendar's name, for a failed search's entry; the first row's, as the name is not
         /// part of what makes a search distinct (a rename between rows, or a missing name, must not
-        /// search the same calendar twice, #590).
+        /// search the same calendar twice, #590). #618: the name and the identifier are read off the
+        /// same calendar object (`EventWriteValue.init`), and an `EKCalendar` always has a title, so a
+        /// searched row without a name (the `?? ""` below) is a state only a test double makes.
         let calendarTitle: String
 
         static func == (lhs: SimilarSearch, rhs: SimilarSearch) -> Bool {

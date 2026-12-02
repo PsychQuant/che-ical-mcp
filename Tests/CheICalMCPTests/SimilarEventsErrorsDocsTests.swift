@@ -43,4 +43,10 @@ final class SimilarEventsErrorsDocsTests: XCTestCase {
         }
         XCTAssertNil(retry.range(of: "Changing that is not part of this requirement."))
     }
+
+    /// #618 (PR #614 verify round 3): both READMEs name the field and its change to a list in the #590 paragraph.
+    func testTheReadmesNameTheErrorsList() throws {
+        once("A search that fails leaves every row's result as it is and is listed in `similar_events_errors`, one `{title, calendar, calendar_id, error}` entry per failed title and calendar, where `calendar` is the calendar's name and `calendar_id` its identifier (#591, a breaking change: the field used to be an object keyed by title, so a client that read it as an object must read it as a list).", in: try repoFile("README.md"), "README.md")
+        once("搜尋失敗不會改變任何一列的結果，會列在 `similar_events_errors`，每個失敗的標題與日曆一筆 `{title, calendar, calendar_id, error}`，`calendar` 是日曆名稱、`calendar_id` 是它的 ID（#591，不相容的改動：這個欄位以前是以標題為鍵的物件，把它當物件讀的 client 要改成當清單讀）。", in: try repoFile("README_zh-TW.md"), "README_zh-TW.md")
+    }
 }
