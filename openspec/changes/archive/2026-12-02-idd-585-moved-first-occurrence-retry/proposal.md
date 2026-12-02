@@ -20,7 +20,7 @@ A recurring `create_event` retry over a series whose first occurrence was moved 
 
 ## Success Criteria
 
-- Pure tests of the decision, the second slot and the proof on the moved shapes; handler tests of the refusal and of the unproven shapes (detached object, no `/RID=`, unknown title) answering what `main` answers; wiring pins.
+- Pure tests of the decision, the second slot and the proof on the moved shapes; handler tests of the refusal and of the unproven shapes (detached object, no `/RID=`, unknown title, a series object in another calendar) answering what `main` answers; wiring pins.
 
 ## Capabilities
 

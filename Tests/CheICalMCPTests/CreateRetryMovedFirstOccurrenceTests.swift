@@ -52,16 +52,14 @@ final class CreateRetryMovedFirstOccurrenceTests: XCTestCase {
         XCTAssertEqual(asked, ["S"])
     }
 
-    /// Every unproven step keeps `main`'s answer (nil: the event is created): no series object, an object
-    /// in another calendar than the request's or in none, an object without rules, another title, no title, another kind, a shown start still at the requested start or
+    /// Every unproven step keeps `main`'s answer (nil: the event is created): no series object (another
+    /// calendar: `testAnotherCalendarIsNotTakenAndNotListed`), an object without rules, another title, no title, another kind, a shown start still at the requested start or
     /// none, no proven first slot (a detached object, no `/RID=` read, nothing listed at its start), a
     /// proven first slot elsewhere, a raise in either read.
     func testEveryUnprovenStepKeepsMainsAnswer() {
         let moved = { (_: String) -> Date? in self.requested }
         let cases: [(String, (String) throws -> CreateRetryIdentity.SeriesRead?, (String) throws -> Date?)] = [
             ("no object", { _ in nil }, moved),
-            ("another calendar", { _ in self.read(calendar: "D") }, moved),
-            ("no calendar", { _ in self.read(calendar: nil) }, moved),
             ("no rules", { _ in self.read(rules: false) }, moved),
             ("another title", { _ in self.read(title: "Other") }, moved),
             ("title unknown", { _ in self.read(title: nil) }, moved),
@@ -75,6 +73,19 @@ final class CreateRetryMovedFirstOccurrenceTests: XCTestCase {
         ]
         for (name, series, firstSlot) in cases {
             XCTAssertNil(find([candidate("S")], series: series, firstSlot: firstSlot), name)
+        }
+    }
+
+    /// PR #611 verify round 2: a series object in another calendar than the request's, or in none, is
+    /// not taken, and its proof (a listing of its calendar) never runs, so nothing outside the
+    /// request's calendar is listed.
+    func testAnotherCalendarIsNotTakenAndNotListed() {
+        for (name, calendar) in [("another calendar", "D"), ("no calendar", nil) as (String, String?)] {
+            var proofs: [String] = []
+            let found = find([candidate("S")], series: { _ in self.read(calendar: calendar) },
+                             firstSlot: { id in proofs.append(id); return self.requested })
+            XCTAssertNil(found, name)
+            XCTAssertEqual(proofs, [], name)
         }
     }
 

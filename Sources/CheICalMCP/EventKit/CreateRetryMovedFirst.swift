@@ -12,8 +12,11 @@ import Foundation
 /// rules, the requested title and the request's kind (timed or all-day), shows its first occurrence
 /// somewhere other than the requested start, and #503's first-slot proof (`DeletedOccurrenceCheck.firstSlot`
 /// through `wholeSeriesBaseline`) puts its first slot at the requested start. Any step not shown, and a
-/// thrown lookup failure, keeps `main`'s answer: the event is created. (An Objective-C exception in the
-/// lookup is not a thrown failure: it ends the process, as it does for every lookup, #293.) Not measured
+/// thrown lookup failure, keeps `main`'s answer: the event is created. An Objective-C exception in the
+/// series lookup (`storedEvent`) takes one of two paths: in the kind check that runs first
+/// (`calendarItem(withIdentifier:)`, not wrapped) it ends the process, as for every lookup (#293); in
+/// the event lookup that follows, #288 catches it and throws `eventLookupFailed`, which `try?` reads as
+/// nil here, so the event is created. Not measured
 /// on a device (a release gate in `.claude/rules/mcp-binary-version-testing.md`); on a store whose series
 /// object reads detached, or whose moved occurrence has no `/RID=`, the proof fails and the create goes
 /// on as on `main`. The object is read without a refresh, so in a long-lived process a series retitled
