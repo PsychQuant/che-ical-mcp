@@ -108,6 +108,29 @@ final class ArchivedChangesDocsTests: XCTestCase {
         XCTAssertFalse(try read("plugin/rules/modules/conference.md").contains("; `design.md`)"), "conference.md names a bare design.md")
     }
 
+    /// PR #619 round 2: the interactive `--setup` requirement binds only builds with AppKit and SwiftUI, and
+    /// the headless fallback (never built, blocks forever as coded, #621) is recorded as intent, not as a
+    /// SHALL. Each phrase occurs once in the canonical spec (the delta check above keeps the archive equal).
+    func testTheSetupFallbackIsNotWrittenAsRequiredBehaviour() throws {
+        let spec = try read("openspec/specs/setup-permission-flow/spec.md")
+        let once = [
+            "On such a build the binary SHALL NOT issue the interactive requests from a bare CLI async context",
+            "Until #621 is resolved this requirement states no behaviour for it",
+            "in an error state, whose text has passed through control-character sanitization, until the next re-check",
+            "SHALL re-read the statuses when the request returns normally.",
+            "to open a System Settings privacy pane (the fallback path after a denial, where the request API no longer re-prompts); the window currently opens the Calendars pane.",
+            "- **WHEN** `--setup` runs in a non-interactive session and an entity already has full access",
+            "When `--setup` runs in an interactive session on a build with AppKit and SwiftUI, the foreground app SHALL present a window",
+            "- **WHEN** a user runs `<binary> --setup` interactively on a build with AppKit and SwiftUI",
+        ]
+        for phrase in once {
+            XCTAssertEqual(spec.components(separatedBy: phrase).count - 1, 1, phrase)
+        }
+        XCTAssertEqual(spec.components(separatedBy: "(intended outcome, not met; #621)").count - 1, 3)
+        XCTAssertNil(spec.range(of: "SHALL fall back"))
+        XCTAssertNil(spec.range(of: "or in the headless fallback"))
+    }
+
     func testAnOpenTaskStaysOpenInTheArchivedTasks() throws {
         for change in Self.changes {
             guard let open = change.openTask else { continue }
