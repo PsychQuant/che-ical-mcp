@@ -105,9 +105,14 @@ final class CreateRetryIdentityTests: XCTestCase {
     }
 
     /// #591, the maintainer's decision on #588 (option b): the skipped answer does not compare the
-    /// series' kind with the request's. A timed series whose 00:00 first occurrence was turned all-day
-    /// on its own, retried by an all-day recurring request at that 00:00, answers the timed series;
-    /// nothing is written. Pinned as chosen, so a kind check added here is seen.
+    /// series' kind with the request's. `Request` carries no kind: the handler builds it from the
+    /// title, the start (an all-day start is its day's 00:00) and the host zone, and passes the series
+    /// lookup unfiltered (`CreateRetryIdentityWiringTests`); the duplicate heuristic matched an
+    /// all-day event. So this input is what an all-day recurring retry at that 00:00 resolves.
+    /// When the series object reads as a timed event, the answer is the timed series; when it reads
+    /// as the all-day first occurrence, the `/RID=` is read as a floating date on the host day (the
+    /// day before, here) and the matched occurrence's identifier is kept. Which one EventKit returns
+    /// was not measured on a device.
     func testAnAllDayRetryOverATimedSeriesTurnedAllDayAtMidnightAnswersTheSeries() {
         let taipei = TimeZone(identifier: "Asia/Taipei")!
         let midnight = Date(timeIntervalSinceReferenceDate: 818_265_600) // 2026-12-07 00:00 +08:00
@@ -117,6 +122,11 @@ final class CreateRetryIdentityTests: XCTestCase {
         }
         XCTAssertEqual(CreateRetryIdentity.answeredSeries(recurring: true, match: match("S/RID=818265600", start: midnight),
                                                           request: allDayRequest, series: timed), "S")
+        let readAsTheAllDayOccurrence: (String) throws -> ExclusionRetryTarget.SeriesFacts? = { _ in
+            ExclusionRetryTarget.SeriesFacts(hasRecurrenceRules: true, timeZone: nil, title: self.title, isAllDay: true, firstStart: midnight)
+        }
+        XCTAssertNil(CreateRetryIdentity.answeredSeries(recurring: true, match: match("S/RID=818265600", start: midnight),
+                                                        request: allDayRequest, series: readAsTheAllDayOccurrence))
     }
 
     /// The text names both identifiers only in the echoed shape, says nothing was written, and
