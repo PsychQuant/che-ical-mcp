@@ -100,7 +100,7 @@ final class SeriesExceptionsSpecDocsTests: XCTestCase {
     func testTheMergedClausesAreThere() throws {
         let block = try staleAndBusyRequirement()
         for phrase in [
-            "(never a second series); when the series already holds that slot it writes nothing",
+            "(never a second series); when the record names the series and the slot its rule gave the occurrence, and the series already holds that slot, it writes nothing",
             "with one exception: the duplicate guard of a deleted occurrence's record",
             "else from its occurrence date or, without one, its start",
             "says that undo with restore_available restores those and keeps the others",
@@ -114,8 +114,23 @@ final class SeriesExceptionsSpecDocsTests: XCTestCase {
         XCTAssertFalse(block.contains("no batch member's write throws such an error today"))
         XCTAssertFalse(block.contains("A partial restore is #287"))
         XCTAssertFalse(block.contains("never a second series, unless"))
-        // Every scenario reference names a heading as it stands, without the issue suffix.
-        XCTAssertFalse(block.contains("(the scenario \"Occurrence delete whose slot the series already holds (#285)\")"))
+        // #591: every scenario the requirement refers to by name is a heading of the spec as it
+        // stands, spelled exactly, without the heading's issue suffix (the convention of these
+        // references): "Occurrence delete whose slot the series already holds" for the heading
+        // "… holds (#285, #321)". A reference with a suffix, or with an older wording, names none.
+        let spec = try repoFile("openspec/specs/undo-history-discard/spec.md")
+        let headings = spec.split(separator: "\n").filter { $0.hasPrefix("#### Scenario: ") }.map { line -> String in
+            let name = String(line.dropFirst("#### Scenario: ".count))
+            guard let suffix = name.range(of: #" \(#\d+(, #\d+)*\)$"#, options: .regularExpression) else { return name }
+            return String(name[..<suffix.lowerBound])
+        }
+        let references = SourcePins.ranges(ofPattern: #"the scenarios? "[^"]+""#, in: block).map { range -> String in
+            String(block[range].drop { $0 != "\"" }.dropFirst().dropLast())
+        }
+        XCTAssertGreaterThanOrEqual(references.count, 4, "the references read: \(references)")
+        for name in references {
+            XCTAssertEqual(headings.filter { $0 == name }.count, 1, "a heading named \(name)")
+        }
     }
 
     /// The change is archived with its two open tasks recorded, not marked done.

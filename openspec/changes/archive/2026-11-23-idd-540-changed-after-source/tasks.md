@@ -6,6 +6,7 @@
 ## 1. 文字（`UndoGuardErrors.swift`）
 
 - [x] 1.1 先寫 `UndoChangedSourceTests`（純函式）：事件與提醒事項的 undo 文字、兩種的 redo 文字都列出 another app、calendar server 與本 server 沒有紀錄的後續操作；提醒事項仍有 failed write，事件沒有；沒有「Whoever made the change」；固定開頭與 #265 的 note 不變。看到紅，再改 `changedBy` 與兩段 revertable 文字，看到綠。
+  - 更正（#591）：redo 文字沒有列出來源（commit d8b3ed87，審查時改了計畫），見 `2026-11-23-idd-540-fix1/proposal.md` 的〈Corrections to the archived change〉。
 
 ## 2. 規格與文件
 
