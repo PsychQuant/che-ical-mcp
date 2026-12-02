@@ -953,7 +953,9 @@ final class ManifestParityTests: XCTestCase {
         // first slot, is refused, creating nothing.
         let phrases = ["When the series' first occurrence was edited on its own in place, keeping its title and start, the retry is checked against the series named before /RID=, and its skipped answer and conflicts give the series' identifier (#544).",
                        "Any other match that is an occurrence edited on its own, or one whose series does not read as a recurring series with that title, is not checked: the call fails without checking the dates and writes nothing.",
-                       "When the series' first occurrence was retitled on its own in place (same start and kind) and the series reads with the requested title and first slot, a recurring retry over it fails without creating anything (#578)."]
+                       "When the series' first occurrence was retitled on its own in place (same start and kind) and the series reads with the requested title and first slot, a recurring retry over it fails without creating anything (#578).",
+                       // #585: a first occurrence moved off the requested start, refused only when shown.
+                       "When it was moved on its own off the requested start, a recurring retry fails without creating anything only when an occurrence at the second slot of the request's own rule names a series in the request's calendar, read with the requested title and kind, whose first-slot proof puts its first slot at the requested start (#585, not measured on a device); otherwise a second series is created."]
         let tools = CheICalMCPServer.defineTools()
         for name in ["create_event", "create_events_batch"] {
             let schema = try XCTUnwrap(tools.first { $0.name == name }?.inputSchema, name)
