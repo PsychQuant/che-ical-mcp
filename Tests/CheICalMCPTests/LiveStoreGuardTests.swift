@@ -223,7 +223,7 @@ final class LiveStoreGuardTests: XCTestCase {
     /// process's executable or environment, except the two that launch other programs only:
     /// `LiveTCCDatabaseSourceTests` (`/usr/bin/sqlite3`) and `Helpers/ChildAttribution` (`/bin/sleep`).
     func testEveryLaunchOfTheBinarySetsTheDenyVariable() throws {
-        let launch = #"\bProcess\s*\(\s*\)|\bProcess\.run\(|\bposix_spawnp?\(|\bfork\(|\bexecv[pe]*\(|\bsystem\(|\.(environment|executableURL|launchPath)\s*="#
+        let launch = Self.launch
         var others: [String: Int] = [:]
         var throughHelper: [String] = []
         for file in try SourceScan.swiftFiles(under: Self.tests) where file.lastPathComponent != "LaunchedBinary.swift" {
@@ -261,6 +261,45 @@ final class LiveStoreGuardTests: XCTestCase {
         let environment = SourceScan.collapsingWhitespace(try XCTUnwrap(SourcePins.body(of: "private static func environment(", in: raw)))
         XCTAssertTrue(environment.hasSuffix("{ var environment = base ?? ProcessInfo.processInfo.environment environment[LiveStoreGuard.childDenyVariable] = return environment }"), environment)
         XCTAssertEqual(raw.components(separatedBy: #"environment[LiveStoreGuard.childDenyVariable] = "1""#).count - 1, 1)
+    }
+
+    /// #613: `CLAUDE.md` and the #600 entry name the helper's entry points, not its private `environment`.
+    func testTheDocsNameTheLaunchHelpersEntryPoints() throws {
+        let root = Self.tests.deletingLastPathComponent().deletingLastPathComponent()
+        let claude = try String(contentsOf: root.appendingPathComponent("CLAUDE.md"), encoding: .utf8)
+        let changelog = try String(contentsOf: root.appendingPathComponent("CHANGELOG.md"), encoding: .utf8)
+        let unreleased = changelog.components(separatedBy: "\n## [1.23.0]").first ?? changelog
+        for (name, text, phrase) in [
+            ("CLAUDE.md", claude, "`LaunchedBinary.debugBuild()` locates it, and `LaunchedBinary.process(...)` or `LaunchedBinary.spawn(...)` launches it"),
+            ("CHANGELOG [Unreleased]", unreleased, "(through `LaunchedBinary.process` or `LaunchedBinary.spawn`, on the image `LaunchedBinary.debugBuild` locates; #613)"),
+        ] {
+            XCTAssertEqual(text.components(separatedBy: phrase).count - 1, 1, "\(name): \(phrase)")
+            XCTAssertNil(text.range(of: "LaunchedBinary.environment"), name)
+        }
+    }
+
+    /// What `testEveryLaunchOfTheBinarySetsTheDenyVariable` counts as launching, or as setting a launch's
+    /// executable or environment. #613: an in-place write to a `Process`'s optional environment
+    /// (`?[…] =`, `![…] =`, `removeValue` and the like), `popen(` and `launchedProcess(` count too; a
+    /// read of `ProcessInfo`'s environment, which is not optional, does not.
+    private static let launch = #"\bProcess\s*\(\s*\)|\bProcess\.run\(|\bposix_spawnp?\(|\bfork\(|\bexecv[pe]*\(|\bsystem\(|\.(environment|executableURL|launchPath)\s*="#
+        + #"|\.environment[?!]\s*\[[^\]\n]*\]\s*=(?!=)|\.environment[?!]\s*\.\s*(removeValue|removeAll|updateValue|merge)\b|\bpopen\(|\blaunchedProcess\("#
+
+    /// #613: each form the launch scan is meant to catch is caught, and a read is not.
+    func testTheLaunchScanCatchesEveryForm() {
+        func caught(_ text: String) -> Bool { !SourcePins.ranges(ofPattern: Self.launch, in: text).isEmpty }
+        for text in ["let p = Process()", "try Process.run(url, arguments: [])", "posix_spawn(&pid, path, nil, nil, argv, envp)",
+                     "posix_spawnp(&pid, name, nil, nil, argv, envp)", "fork()", "execve(path, argv, envp)", "system(command)",
+                     "p.environment = [:]", "p.executableURL = url", "p.launchPath = path",
+                     #"p.environment?["X"] = "0""#, #"p.environment!["X"]=nil"#, #"p.environment?.removeValue(forKey: "X")"#,
+                     "p.environment!.removeValue(forKey: key)", "p.environment?.merge(extra) { $1 }", "p.environment?.removeAll()",
+                     #"popen("ls", "r")"#, "Process.launchedProcess(launchPath: path, arguments: [])"] {
+            XCTAssertTrue(caught(text), text)
+        }
+        for text in [#"ProcessInfo.processInfo.environment["TZ"]"#, #"ProcessInfo.processInfo.environment["TZ"] == zone"#,
+                     #"if p.environment?["X"] == "1" {"#, #"let value = p.environment?["X"]"#, "p.environment?.keys"] {
+            XCTAssertFalse(caught(text), text)
+        }
     }
 
     /// PR #603 verify r2 and r3, Codex seat M1: the stores tests build on are guarded. `SharedTestStore.store`

@@ -4,8 +4,10 @@ import XCTest
 /// #590: no event or reminder query in `Sources/` names every calendar (or none) in its own text.
 /// What is checked is that text: a `calendars:` argument written as `nil`, `.none`, `Optional.none` or
 /// `[]`, `predicateForReminders(in:` with any of those (spacing ignored), and an `[EKCalendar]?`
-/// that defaults to nil (#591, PR #592 verify: a parameter or variable whose default is every
-/// calendar). A query whose calendars come from a variable is not
+/// whose default is written as any of those (#591, PR #592 verify: a parameter or variable whose
+/// default is every calendar or none; #613: every spelling, not only `= nil`). An optional `var`
+/// declared without a default is nil too, but its value is a variable's: it is left to the rule that
+/// follows. A query whose calendars come from a variable is not
 /// checked here: the query paths a caller asks for (`list_events` without `calendar_name`, and the
 /// like) pass a value that is nil only then, and `OccurrenceLookup.scope` reads every calendar when a
 /// series object has no calendar (the choice default of #573). Read over the code with comments and
@@ -29,11 +31,12 @@ final class NoUnrequestedAllCalendarQueryWiringTests: XCTestCase {
         XCTAssertEqual(found, [], "a calendars argument written as nil, .none or [] queries every calendar or none")
     }
 
-    private static let noCalendars = #"(nil|\.none|Optional\.none|\[\s*\])"#
+    /// Not followed by a word character, so a variable such as `nilScope` is not read as nil (#613).
+    private static let noCalendars = #"(nil|\.none|Optional\.none|\[\s*\])(?!\w)"#
     private static let patterns = [
         #"calendars\s*:\s*"# + noCalendars,
         #"predicateForReminders\(\s*in\s*:\s*"# + noCalendars,
-        #":\s*\[EKCalendar\]\?\s*=\s*nil\b"#,
+        #":\s*\[EKCalendar\]\?\s*=\s*"# + noCalendars,
     ]
 
     /// #591: each spelling the guard is meant to catch is caught, and a query of named calendars is not.
@@ -42,11 +45,14 @@ final class NoUnrequestedAllCalendarQueryWiringTests: XCTestCase {
         for text in ["events(from: a, to: b, calendars: nil)", "calendars : .none", "calendars: Optional.none", "calendars: [ ]",
                      "predicateForReminders(in: nil)", "predicateForReminders(in: .none)", "predicateForReminders(in : nil)",
                      "predicateForReminders( in: [])", "predicateForReminders(in: Optional.none)",
-                     "func find(in calendars: [EKCalendar]? = nil)", "var scope: [EKCalendar]?=nil"] {
+                     "func find(in calendars: [EKCalendar]? = nil)", "var scope: [EKCalendar]?=nil",
+                     "func find(in scope: [EKCalendar]? = .none)", "var scope: [EKCalendar]? = Optional.none", "let scope: [EKCalendar]? = []"] {
             XCTAssertTrue(caught(text), text)
         }
         for text in ["predicateForReminders(in: [calendar])", "predicateForReminders(in: calendars)", "calendars: [calendar]",
-                     "var calendars: [EKCalendar]?", "calendars: scope", "let named: [EKCalendar]? = nilIfEmpty(x)"] {
+                     "var calendars: [EKCalendar]?", "calendars: scope", "let named: [EKCalendar]? = nilIfEmpty(x)",
+                     "let named: [EKCalendar]? = [calendar]", "let scope: [EKCalendar]? = nilScope",
+                     "calendars: nilScope", "calendars: .noneOf"] {
             XCTAssertFalse(caught(text), text)
         }
     }

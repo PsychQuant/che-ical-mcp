@@ -266,9 +266,10 @@ enum UndoPostState {
     /// the instant of a timed slot of a series later made all-day, and which one they are cannot be
     /// read later (#543, PR #565). So the floating reading is taken only where the two readings name
     /// one day in `zone`: occurrence and series all-day (`allDay`), digits from `/RID=` at exactly
-    /// 00:00 UTC, their instant on that same date in `zone` (hosts at or east of UTC), and the start
-    /// at the first instant of that date there. West of UTC the readings name different days, and an
-    /// occurrence there is compared by the instant alone, as before.
+    /// 00:00 UTC, their instant on that same date in `zone`
+    /// (a zone at or east of UTC at 00:00 UTC of that day), and the start at the first instant of that
+    /// date there. West of UTC the readings name different days, and an occurrence there is compared
+    /// by the instant alone, as before.
     static func onItsSlot(start: Date, slot: Date, slotFromRID: Bool, allDay: Bool, zone: TimeZone) -> Bool {
         if sameInstant(start, slot) { return true }
         guard allDay, slotFromRID, let utc = TimeZone(identifier: "UTC") else { return false }

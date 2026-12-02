@@ -41,9 +41,10 @@ import XCTest
 /// lease held across calls), argument cases not listed here, and branches after the gate. Associated
 /// values other than the kinds named above are driven on the values the fixtures hold only (for example
 /// `completeReminder` only with `wasCompleted` false and `requestedCompleted` true, `moveEvent` and
-/// `moveByCopy` with the flags listed, batches of one or two members). The synthetic undo batch that holds
-/// both an event and a reminder (no tool records one) runs only with both entities refused (with one
-/// granted, a correct run would use that entity's store and stop at the guard). Through the server's
+/// `moveByCopy` with the flags listed, batches of one or two members). The two synthetic undo batches that
+/// hold both an event and a reminder (the deletes and the creates; no tool records either) run only with
+/// both entities refused (with one granted, a correct run would use that entity's store and stop at the
+/// guard). Through the server's
 /// `redo` tool, only the completion fixtures (the records whose redo writes) reach `executeRedo`; the
 /// others are answered by the history without it.
 final class AccessGateOrderDispatchTests: XCTestCase {
@@ -344,11 +345,15 @@ final class AccessGateOrderDispatchTests: XCTestCase {
             ("batch: calendar operation", .batch([.calendarOperation(kind: .deleted, title: "C")]), .refusal("Cannot undo the deletion of a calendar"), .redoWritesNothing),
             ("batch: nested batch", .batch([.batch([.deleteEvent(id: "e", snapshot: event)])]), .access, .redoWritesNothing),
         ]
-        let recurring = RecurringKind.allCases.filter { $0 != .occurrence }.map { kind -> Record in
+        // #613: the kinds generated below are listed by hand, not taken from `allCases`, so a case added to
+        // a mirror enum without a fixture leaves `testEveryRecurringUpdateAndCalendarOperationKindHasAFixture` red.
+        let generatedRecurring: [RecurringKind] = [.future, .rulesAdded, .rulesRemoved, .series]
+        let generatedCalendar: [CalendarKind] = [.updated, .deleted]
+        let recurring = generatedRecurring.map { kind -> Record in
             ("update recurring (\(kind.rawValue))", .updateRecurringEvent(id: "e", title: "S", kind: RecurringUpdateKind(rawValue: kind.rawValue)!),
              .refusal("Cannot undo the update of the recurring event"), .redoWritesNothing)
         }
-        let calendarOperations = CalendarKind.allCases.filter { $0 != .created }.map { kind -> Record in
+        let calendarOperations = generatedCalendar.map { kind -> Record in
             let operation = CalendarOperationKind(rawValue: kind.rawValue)!
             return ("calendar operation (\(kind.rawValue))", .calendarOperation(kind: operation, title: "C"),
                     .refusal("Cannot undo the \(operation.noun) of a calendar"), .redoWritesNothing)
@@ -427,6 +432,8 @@ final class AccessGateOrderDispatchTests: XCTestCase {
     }
 
     /// #609: the three mirror switches map every case to the case of the same name, with no `default`.
+    /// #613: the only lines read past are `}` and the `switch` line written exactly, so an arm on any
+    /// other line is read.
     /// Read from this file: a new `UndoOperation` case mapped to an existing `RecordKind` would compile
     /// and find that kind's fixtures, leaving the new case without one. Each fixture's case name, read
     /// through `Mirror`, is also the name of the kind it is counted under.
@@ -443,7 +450,7 @@ final class AccessGateOrderDispatchTests: XCTestCase {
             let end = try XCTUnwrap(own.range(of: "\n    }\n", range: start.upperBound..<own.endIndex), declaration)
             var mapped: [String] = []
             for line in own[start.upperBound..<end.lowerBound].split(separator: "\n").map({ $0.trimmingCharacters(in: .whitespaces) })
-            where !line.isEmpty && line != "}" && !line.hasPrefix("switch ") {
+            where !line.isEmpty && line != "}" && !["switch operation {", "switch kind {"].contains(line) {
                 let range = NSRange(line.startIndex..., in: line)
                 guard let match = arm.firstMatch(in: line, range: range),
                       let from = Range(match.range(at: 1), in: line), let to = Range(match.range(at: 2), in: line) else {
@@ -461,15 +468,19 @@ final class AccessGateOrderDispatchTests: XCTestCase {
     }
 
     /// #609: every `RecurringUpdateKind` and every `CalendarOperationKind` has a fixture of its own.
+    /// #613: and `completeReminder` has one with `wasRecurring` false and one with it true.
     func testEveryRecurringUpdateAndCalendarOperationKindHasAFixture() {
         var recurring: Set<RecurringKind> = []
         var calendar: Set<CalendarKind> = []
+        var wasRecurring: Set<Bool> = []
         for record in records {
             if case .updateRecurringEvent(_, _, let kind) = record.operation { recurring.insert(Self.recurringKind(kind)) }
             if case .calendarOperation(let kind, _) = record.operation { calendar.insert(Self.calendarKind(kind)) }
+            if case .completeReminder(_, _, _, _, _, _, let flag) = record.operation { wasRecurring.insert(flag) }
         }
         XCTAssertEqual(recurring, Set(RecurringKind.allCases))
         XCTAssertEqual(calendar, Set(CalendarKind.allCases))
+        XCTAssertEqual(wasRecurring, [false, true], "completeReminder fixtures by wasRecurring")
     }
 
     /// #609: every record kind, a batch included, is driven as the member of a batch fixture.
