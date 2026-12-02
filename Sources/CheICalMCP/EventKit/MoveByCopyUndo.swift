@@ -47,8 +47,9 @@ enum MoveByCopyUndo {
         /// as separate events, which leaves the record on the removed identifier (#538 `.flag`; after
         /// a recreate with none, read back under a new identifier, the record follows,
         /// `CalendarUndoManager.replaceEventIdentifier`). Not named in the answer: a recreated series
-        /// read back with no identifier, which `DeleteUndoFollow.decision` answers `.none`, so the
-        /// record stays on the removed identifier too (PR #562 verify r3, N1).
+        /// with none back as a separate event, read back with no identifier, which
+        /// `DeleteUndoFollow.decision` answers `.none` (with one or more it is `.flag`, named above), so
+        /// the record stays on the removed identifier too (PR #562 verify r3, N1; #574).
         case notFound
         /// Changed after the move in the fields named (the #236 compare of a created event).
         case changed([String])

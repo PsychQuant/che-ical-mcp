@@ -891,11 +891,16 @@ final class ManifestParityTests: XCTestCase {
         }
         for name in ["update_event", "delete_event", "move_events_batch"] {
             let tool = try descriptions(of: name)
-            once("reaches only an occurrence that was not edited on its own, and one that starts on that day is resolved as before.", in: tool.declared, name)
+            once("reaches only an occurrence that is still addressed by the series' identifier (on iCloud and, through EventKit, Google, one that was not edited on its own), and one that starts on that day is resolved as before.", in: tool.declared, name)
             once("When none does and an occurrence of the series that was edited on its own starts on that day,", in: tool.declared, name)
             // PR #545 narrowing round: an occurrence moved off the day is not found through it.
-            once("An occurrence edited on its own and moved to another day is not found through the series' identifier and the day it was moved off:", in: tool.declared, name)
-            once("list_events shows the occurrence under its own identifier.", in: tool.declared, name)
+            // #574: it is not selected by that day; the call answers for what starts on it.
+            once("An occurrence edited on its own and moved to another day is not selected through the series' identifier and the day it was moved off:", in: tool.declared, name)
+            once(name == "move_events_batch" ? "the row answers for what starts on that day" : "the call answers for what starts on that day", in: tool.declared, name)
+            for gone in ["reaches only an occurrence that was not edited on its own", "is not found through the series' identifier and the day it was moved off"] {
+                XCTAssertFalse(tool.declared.contains(gone), "#574: \(name): \(gone)")
+            }
+            once("list_events shows the moved occurrence under its own identifier.", in: tool.declared, name)
             for gone in ["belongs to that day", "belongs to it", "no more than about a year away", "recorded slot", "original date is read", "was on that day"] {
                 XCTAssertFalse(tool.declared.contains(gone), "\(name): \(gone)")
                 XCTAssertFalse(tool.summary.contains(gone), "\(name) summary: \(gone)")
@@ -905,8 +910,11 @@ final class ManifestParityTests: XCTestCase {
             // PR #545 verify round 2: the refusal needs an edited occurrence that starts on the day; a day
             // with no occurrence is not refused. #555: it is found only in the identifier shape read on
             // iCloud and Google, and the identifier is given only when it passes the echo check.
-            once("does not reach an occurrence edited on its own: when no occurrence that was not edited on its own starts on that day and one edited on its own starts on it,", in: tool.summary, name)
-            once(name == "move_events_batch" ? "(for a day with no occurrence, or one an edited occurrence was moved off, the row's error says so)" : "(a day with no occurrence, or one an edited occurrence was moved off, answers not found)", in: tool.summary, name)
+            once("does not reach an occurrence edited on its own where that occurrence has an identifier of its own (iCloud, Google): when no occurrence still under the series' id starts on that day and one edited on its own starts on it,", in: tool.summary, name)
+            once(name == "move_events_batch" ? "(for a day on which nothing of the series starts the row's error says so; an edited occurrence is not selected by a day it was moved off)" : "(a day on which nothing of the series starts answers not found; an edited occurrence is not selected by a day it was moved off)", in: tool.summary, name)
+            for gone in ["or one an edited occurrence was moved off", "when no occurrence that was not edited on its own starts"] {
+                XCTAssertFalse(tool.summary.contains(gone), "#574: \(name) summary: \(gone)")
+            }
             once("found by an identifier of the series' id followed by /RID= (the shape on iCloud and Google),", in: tool.summary, name)
             once("gives its identifier, or points to list_events when it does not echo it", in: tool.summary, name)
         }
@@ -1097,7 +1105,10 @@ final class ManifestParityTests: XCTestCase {
         assertOnce("They do not follow a series whose occurrences edited on their own came back as separate events", in: undo.declared, "undo")
         assertOnce("The undo of one occurrence's delete, of a split move or of a move by copy moves no entry, and the undo of a delete moves no entry of a whole-series update that undo could restore (#263)", in: undo.declared, "undo")
         // #538 fix 1 (F22): which undos follow, in both texts, and the exceptions and the measurement in the summary.
-        assertOnce("The undo of a delete_event of a one-off event or of a whole series, of a delete_reminder, or of one member of a batch delete writes the item again under a new identifier", in: undo.declared, "undo")
+        assertOnce("The undo of a delete_event of a one-off event or of a whole series, of a delete_reminder, or of one member of a batch delete writes the item again; where the store gives it a new identifier, as iCloud did", in: undo.declared, "undo")
+        // #574: the new identifier is what the store gave on iCloud, not something the undo does.
+        XCTAssertFalse(undo.declared.contains("writes the item again under a new identifier"), "#574: \(undo.declared)")
+        XCTAssertFalse(undo.summary.contains("recreates the item under a new identifier"), "#574: \(undo.summary)")
         assertOnce("the undo of such an entry that is not found answers that the series it names was recreated as a new one", in: undo.declared, "undo")
         assertOnce("when one of them is an entry whose undo looks the series up", in: undo.declared, "undo")
         assertOnce("no entry follows a series whose edited occurrences came back as separate events; when entries of it whose undo looks it up remain (not when it reads back under its old identifier), the delete's undo says so", in: undo.summary, "manifest undo")
@@ -1108,15 +1119,18 @@ final class ManifestParityTests: XCTestCase {
         assertOnce("Entries that name the series by the own identifier of one of its occurrences (a whole-series move made through it, #426) are neither moved nor flagged, and their undo, once the calendar it moves the series back to is found (a missing one is refused first), answers the generic not-found while the removed identifier no longer resolves (as on iCloud).", in: undo.declared, "undo")
         // PR #562 verify r2 (M24, D8): the entry of a move by copy is not among the flagged ones, in both texts.
         // PR #562 verify r3 (N2, E5): with the exception of a split whose original slot is held (`keptSlotHeld`).
-        assertOnce("(its create, an update of it while it was one-off, an in-place move of the whole event, a whole-series update that undo could restore, #263; not the entry of a move by copy, whose undo restores the original first and reports a copy it does not find as not found, or, where the original's slot is already held, writes nothing and does not look the copy up)", in: undo.declared, "undo")
-        assertOnce("a move by copy's entry is not flagged: its undo restores the original first and reports a copy it does not find as not found, or, where the original's slot is already held, writes nothing and does not look the copy up;", in: undo.summary, "manifest undo")
+        assertOnce("(its create, an update of it while it was one-off, an in-place move of the whole event, a whole-series update that undo could restore, #263; not the entry of a move by copy, whose undo restores the original first and looks the copy up only after that restore succeeded, reporting a copy it does not find as not found, or, for a split move whose occurrence's slot its series already holds, writes nothing and does not look the copy up)", in: undo.declared, "undo")
+        assertOnce("a move by copy's entry is not flagged: its undo restores the original first and looks the copy up only after that restore succeeded, reporting a copy it does not find as not found, or, for a split move whose occurrence's slot its series already holds, writes nothing and does not look the copy up;", in: undo.summary, "manifest undo")
+        // #574: the slot-held case is a split move's, and the copy is looked up only after a restore that succeeded.
+        XCTAssertFalse(undo.declared.contains("where the original's slot is already held"), "#574: \(undo.declared)")
+        XCTAssertFalse(undo.summary.contains("where the original's slot is already held"), "#574: \(undo.summary)")
         XCTAssertFalse(undo.declared.contains("reports a copy it does not find as not found)"), "r3 N2: the clause without the slot-held case: \(undo.declared)")
         XCTAssertFalse(undo.summary.contains("reports a copy it does not find as not found;"), "r3 N2: the clause without the slot-held case: \(undo.summary)")
         assertOnce("the answer of the delete's undo (a batch undo's too) says so", in: undo.declared, "undo")
         assertOnce("when the recreated series reads back under the removed identifier, no entry is flagged and nothing is said.", in: undo.declared, "undo")
         XCTAssertFalse(undo.declared.contains("a whole-series move or an update made through it"), "#559 G15: such an update is a marker")
         XCTAssertFalse(undo.summary.contains("a whole-series move or an update made through it"), "#559 G15: such an update is a marker")
-        assertOnce("the undo of a delete_event of a one-off event or a whole series, of a delete_reminder or of a batch member recreates the item under a new identifier (measured on iCloud) and older entries of it follow", in: undo.summary, "manifest undo")
+        assertOnce("the undo of a delete_event of a one-off event or a whole series, of a delete_reminder or of a batch member recreates the item, and where the store gives it a new identifier (as iCloud did) older entries of it follow", in: undo.summary, "manifest undo")
         assertOnce("an entry of a whole-series update that undo could restore (#263) is not moved;", in: undo.summary, "manifest undo")
         assertOnce("and the undo of one occurrence's delete, a split move or a move by copy moves no entry (#538)", in: undo.summary, "manifest undo")
         for character in ["<", ">", "&"] {
