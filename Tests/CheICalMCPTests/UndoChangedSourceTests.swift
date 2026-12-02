@@ -30,7 +30,7 @@ final class UndoChangedSourceTests: XCTestCase {
     func testTheRedoTextIsWhole() throws {
         for kind in [UndoPostState.Kind.event, .reminder] {
             XCTAssertEqual(try text(.redo, kind),
-                           "Cannot redo: the \(kind.rawValue) 't' was changed after the undo (title). Redoing now would overwrite that change, so nothing was written and this redo entry was kept; ask the user whether to change it back in another app and run redo again. A change recorded through this server, complete_reminder included, clears the redo history and this entry with it; to set the completion through this server, call complete_reminder instead of redo.")
+                           "Cannot redo: the \(kind.rawValue) 't' was changed after the undo (title). Redoing now would overwrite that change, so nothing was written and this redo entry was kept; ask the user whether to change it back in another app and run redo again, or to set the completion through this server with complete_reminder instead of redo. A change recorded through this server, complete_reminder included, clears the redo history and this entry with it.")
         }
     }
 
@@ -46,5 +46,31 @@ final class UndoChangedSourceTests: XCTestCase {
     /// The #265 note still follows the undo text.
     func testTheUpdateNoteStillFollowsTheUndoText() throws {
         XCTAssertTrue(try text(.undo, .event, note: "NOTE.").hasSuffix(Self.undoTail + " NOTE."))
+    }
+
+    /// The two stack facts of "Change-back through this server before the undo": an entry recorded
+    /// after a refused undo sits above it, so the next undo starts that entry; and `discard_id`
+    /// takes only the top entry, so the refused one is removed only after the newer one is gone.
+    func testAChangeBackRecordedAfterARefusalSitsAboveItAndIsDiscardedFirst() async throws {
+        let manager = CalendarUndoManager()
+        await manager.record(.createEvent(id: "e", title: "Create", created: UndoSnapshotFixtures.event(title: "Create")))
+        let begun = try await manager.beginUndo()
+        let refused = try XCTUnwrap(begun)
+        await manager.restoreFailedUndo(refused)
+        await manager.record(.createEvent(id: "m", title: "Move back", created: UndoSnapshotFixtures.event(title: "Move back")))
+        let entries = await manager.historySnapshot().entries
+        XCTAssertEqual(entries.count, 2)
+        XCTAssertEqual(entries.last?.id, refused.id.uuidString, "the refused entry stays below")
+        let newer = try XCTUnwrap(UUID(uuidString: try XCTUnwrap(entries.first?.id)))
+        XCTAssertNotEqual(newer, refused.id)
+        do { _ = try await manager.discardUndo(expectedID: refused.id); XCTFail("discard_id takes only the top entry") } catch {}
+        let started = try await manager.beginUndo()
+        let next = try XCTUnwrap(started)
+        XCTAssertEqual(next.id, newer, "the next undo takes the newer entry first")
+        await manager.restoreFailedUndo(next)
+        _ = try await manager.discardUndo(expectedID: newer)
+        _ = try await manager.discardUndo(expectedID: refused.id)
+        let left = await manager.undoCount
+        XCTAssertEqual(left, 0)
     }
 }

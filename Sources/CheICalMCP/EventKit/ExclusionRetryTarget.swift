@@ -74,7 +74,7 @@ enum ExclusionRetryTarget {
         if DetachedOccurrenceSpan.addressesOneOccurrence(identifier: match.identifier, isDetached: match.isDetached) {
             guard let seriesID = DetachedOccurrenceSpan.seriesIdentifier(of: match.identifier),
                   let facts = try series(seriesID), facts.hasRecurrenceRules, facts.title == request.title,
-                  facts.firstStart != nil, UndoPostState.sameInstant(facts.firstStart, request.start),
+                  UndoPostState.sameInstant(facts.firstStart, request.start),   // false for a nil firstStart (#591)
                   firstEditedInPlace(match: match, request: request, seriesIsAllDay: facts.isAllDay) else {
                 return .notChecked(occurrenceID: match.identifier)
             }

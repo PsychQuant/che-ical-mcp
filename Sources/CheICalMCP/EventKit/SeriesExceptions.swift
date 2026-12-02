@@ -282,7 +282,7 @@ enum SeriesExceptionsPlanner {
               rule.frequency == .daily || (rule.frequency == .weekly && Set(rule.daysOfWeek).count <= 1) else { return nil }
         guard case .slots(let slots) = DeletedOccurrenceCheck.expansion(of: rule, firstStart: firstSlot,
                                                                          until: end.addingTimeInterval(1), calendar: calendar),
-              slots.count <= DeletedOccurrenceCheck.maxSlots, let last = slots.last else { return nil }
+              let last = slots.last else { return nil }   // `.slots` holds at most `maxSlots` (#591)
         let zone = calendar.timeZone
         // Include the last occurrence's local day and duration. Ambiguous or skipped wall times
         // can change even slots for which the capture has no plain occurrence to compare.

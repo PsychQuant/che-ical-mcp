@@ -1,3 +1,4 @@
+import Darwin
 import XCTest
 @testable import CheICalMCP
 
@@ -12,6 +13,8 @@ import XCTest
 /// lifts only inside `allowingLiveStore`, and pin where it is called. Every other test shows the
 /// rest: a server built with any source or the undo history left at its default stops the suite.
 final class LiveStoreGuardTests: XCTestCase {
+    private static let tests = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+
     func testTheGuardIsOnUnderXCTest() {
         XCTAssertTrue(LiveStoreGuard.isUnderXCTest)
         XCTAssertFalse(LiveStoreGuard.liveStoreAllowed)
@@ -73,34 +76,70 @@ final class LiveStoreGuardTests: XCTestCase {
         XCTAssertLessThan(check.lowerBound, store.lowerBound, "checked before its EKEventStore is made")
     }
 
-    /// PR #603 Codex seat M2: in a binary a test launched, both access checks answer denied before the
-    /// gate reads the status, so a tool call there neither prompts nor reads.
+    /// PR #603 verify r4, #591: a release build compiles the deny variable out, so a launched release
+    /// child would reach the live gate and store. `LaunchedBinary` locates the debug build only, and
+    /// reads every image it is about to launch for the variable's name, so a release image is refused
+    /// however its path is spelled; an image without it is refused here, before anything runs.
     func testNoTestLaunchesAReleaseBinary() throws {
-        // PR #603 verify r4: a release build compiles the deny variable out, so a launched release
-        // child would reach the live gate and store; every launcher takes the debug binary only.
-        let tests = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-        let release = ".build/" + "release/CheICalMCP"
-        // Only files that launch a program count: a release path elsewhere is test data (e.g. an
-        // install path a sanitizer is given), not a launch.
-        let found = try SourceScan.swiftFiles(under: tests).filter {
-            let text = try String(contentsOf: $0, encoding: .utf8)
-            let launches = SourcePins.ranges(ofPattern: #"\bProcess\(\)|\bposix_spawn\("#, in: SourcePins.code(text)).count
-            return launches > 0 && text.contains(release)
-        }.map(\.lastPathComponent)
-        XCTAssertEqual(found, [])
+        let helper = SourcePins.code(try String(contentsOf: Self.tests.appendingPathComponent("Helpers/LaunchedBinary.swift"), encoding: .utf8))
+        let locator = try XCTUnwrap(SourcePins.body(of: "static func debugBuild() throws -> URL {", in: helper))
+        XCTAssertEqual(SourcePins.ranges(of: "FileManager.default.currentDirectoryPath +", in: locator).count, 1)
+        let raw = try String(contentsOf: Self.tests.appendingPathComponent("Helpers/LaunchedBinary.swift"), encoding: .utf8)
+        let buildDirectory = "." + "build/"   // spelled apart, so this file names no build path itself
+        XCTAssertEqual(raw.components(separatedBy: "\"/" + buildDirectory + "debug/CheICalMCP\"").count - 1, 1, "the debug build, the one path")
+        XCTAssertEqual(raw.components(separatedBy: buildDirectory).count - 1, 1, "no other build path in the helper")
+        // A system program the helper does not read (`/bin/sh -c`, `/usr/bin/env`) could still be handed
+        // another build's path, so no file that launches through the helper spells a build path or asks
+        // SwiftPM for one, in code or in a string.
+        for file in try SourceScan.swiftFiles(under: Self.tests) where file.lastPathComponent != "LaunchedBinary.swift" {
+            let text = try String(contentsOf: file, encoding: .utf8)
+            guard !SourcePins.ranges(ofPattern: #"\bLaunchedBinary\.(process|spawn)\("#, in: SourceScan.codeOnly(text)).isEmpty else { continue }
+            let codeAndStrings = SourceScan.strippingComments(text)
+            XCTAssertNil(codeAndStrings.range(of: buildDirectory), file.lastPathComponent)
+            XCTAssertNil(codeAndStrings.range(of: "show-" + "bin-path"), file.lastPathComponent)
+        }
+
+        let notDebug = FileManager.default.temporaryDirectory.appendingPathComponent("not-a-debug-build-\(UUID().uuidString)")
+        try Data("a binary without the variable".utf8).write(to: notDebug)
+        defer { try? FileManager.default.removeItem(at: notDebug) }
+        XCTAssertThrowsError(try LaunchedBinary.process(notDebug), "an image without the variable is not launched")
+        XCTAssertThrowsError(try LaunchedBinary.process(URL(fileURLWithPath: "/bin/sh"), arguments: ["-c", "exit 0"], running: notDebug),
+                             "nor run through a system program")
+        var actions: posix_spawn_file_actions_t?
+        posix_spawn_file_actions_init(&actions)
+        defer { posix_spawn_file_actions_destroy(&actions) }
+        XCTAssertThrowsError(try LaunchedBinary.spawn(notDebug, arguments: [], environment: [:], fileActions: &actions))
+        XCTAssertNoThrow(try LaunchedBinary.process(URL(fileURLWithPath: "/bin/sleep"), arguments: ["0"]), "a system program is not an image of the server")
+        let debug = try LaunchedBinary.debugBuild()
+        XCTAssertNoThrow(try LaunchedBinary.process(debug), "the debug build carries it")
+        // An entry appended after the helper's own could unset the variable (a later duplicate wins, #361).
+        for entry in [LiveStoreGuard.childDenyVariable + "=", LiveStoreGuard.childDenyVariable + "=0"] {
+            XCTAssertThrowsError(try LaunchedBinary.spawn(debug, arguments: [], environment: [:], extraEntries: [entry], fileActions: &actions), entry)
+        }
     }
 
+    /// PR #603 Codex seat M2: in a binary a test launched, both access checks answer denied before the
+    /// gate reads the status, so a tool call there neither prompts nor reads. #591: each entity type is
+    /// read from the raw text of its own function, so swapping the two labels is seen.
     func testALaunchedChildDeniesAccessBeforeTheGate() throws {
         let raw = try SourcePins.source("EventKit/EventKitManager.swift")
         let manager = SourcePins.code(raw)
+        let rawCharacters = Array(raw)
+        let types = ["Calendar", "Reminders"]
         for (entry, type) in [("func ensureCalendarAccess() async throws {", "Calendar"), ("func ensureReminderAccess() async throws {", "Reminders")] {
             let body = try XCTUnwrap(SourcePins.body(of: entry, in: manager), entry)
             let deny = try XCTUnwrap(body.range(of: "if LiveStoreGuard.isDeniedChild { throw EventKitError.accessDenied(type:"), entry)
             let gate = try XCTUnwrap(body.range(of: "try await AuthorizationGate.ensureAccess("), entry)
             XCTAssertLessThan(deny.lowerBound, gate.lowerBound, entry)
             XCTAssertEqual(SourcePins.ranges(of: "#if DEBUG", in: body).count, 1, entry)
-            // `SourcePins.code` blanks string literals, so the entity type is read from the raw source.
-            XCTAssertEqual(raw.components(separatedBy: "if LiveStoreGuard.isDeniedChild { throw EventKitError.accessDenied(type: \"\(type)\"").count - 1, 1, entry)
+            // `SourcePins.code` blanks string literals and keeps positions, so the body's raw text is
+            // the same character range of the raw source.
+            let offset = manager.distance(from: manager.startIndex, to: try XCTUnwrap(manager.range(of: entry)).lowerBound)
+            let rawBody = String(rawCharacters[offset..<(offset + body.count)])
+            for label in types {
+                XCTAssertEqual(rawBody.components(separatedBy: "if LiveStoreGuard.isDeniedChild { throw EventKitError.accessDenied(type: \"\(label)\"").count - 1,
+                               label == type ? 1 : 0, "\(entry): \(label)")
+            }
         }
     }
 
@@ -130,37 +169,48 @@ final class LiveStoreGuardTests: XCTestCase {
         XCTAssertFalse(entry.contains("isDeniedChild"), entry)
     }
 
-    /// PR #603 Codex seat M2: every launch of the binary in the tests sets `CHE_ICAL_DENY_LIVE_STORE=1`
-    /// through `LaunchedBinary.environment`: each `Process` or `posix_spawn` environment in a file that
-    /// launches the binary is built there. Two files launch other programs only and are left:
+    /// PR #603 Codex seat M2, #591: every launch in the tests goes through `LaunchedBinary`, which makes
+    /// the `Process` (or calls `posix_spawn`) and sets its environment with `CHE_ICAL_DENY_LIVE_STORE=1`
+    /// in the same body, unconditionally. No other test file makes a process, spawns, forks, or sets a
+    /// process's executable or environment, except the two that launch other programs only:
     /// `LiveTCCDatabaseSourceTests` (`/usr/bin/sqlite3`) and `Helpers/ChildAttribution` (`/bin/sleep`).
     func testEveryLaunchOfTheBinarySetsTheDenyVariable() throws {
-        let tests = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-        var launchers: [String: Int] = [:]
-        var others: [String] = []
-        for file in try SourceScan.swiftFiles(under: tests) where !["LaunchedBinary.swift", "LiveStoreGuardTests.swift"].contains(file.lastPathComponent) {
-            let code = SourcePins.code(try String(contentsOf: file, encoding: .utf8))
-            let launches = SourcePins.ranges(ofPattern: #"\bProcess\(\)|\bposix_spawn\("#, in: code).count
-            guard launches > 0 else { continue }
-            let environments = SourcePins.ranges(ofPattern: #"\.environment\s*=|posix_spawn\([^)]*envp"#, in: code).count
-            let throughHelper = SourcePins.ranges(ofPattern: #"\.environment\s*=\s*LaunchedBinary\.environment\(|=\s*LaunchedBinary\.environment\("#, in: code).count
-            if throughHelper == 0 { others.append(file.lastPathComponent); continue }
-            // PR #603 verify r4: every launch in a launcher file sets an environment (a second
-            // `Process()` that inherits the test runner's would carry no deny variable).
-            XCTAssertEqual(launches, environments, file.lastPathComponent)
-            XCTAssertEqual(SourcePins.ranges(ofPattern: #"\.environment\s*="#, in: code).count,
-                           SourcePins.ranges(ofPattern: #"\.environment\s*=\s*LaunchedBinary\.environment\("#, in: code).count,
-                           "\(file.lastPathComponent): every Process environment through LaunchedBinary")
-            launchers[file.lastPathComponent] = environments
+        let launch = #"\bProcess\s*\(\s*\)|\bProcess\.run\(|\bposix_spawnp?\(|\bfork\(|\bexecv[pe]*\(|\bsystem\(|\.(environment|executableURL|launchPath)\s*="#
+        var others: [String: Int] = [:]
+        var throughHelper: [String] = []
+        for file in try SourceScan.swiftFiles(under: Self.tests) where file.lastPathComponent != "LaunchedBinary.swift" {
+            // `SourceScan.codeOnly` reads raw strings (`SourcePins.code` does not), so the patterns in
+            // this file's own raw string literals are blanked, not read as code.
+            let code = SourceScan.codeOnly(try String(contentsOf: file, encoding: .utf8))
+            let count = SourcePins.ranges(ofPattern: launch, in: code).count
+            if count > 0 { others[file.lastPathComponent] = count }
+            if !SourcePins.ranges(ofPattern: #"\bLaunchedBinary\.(process|spawn)\("#, in: code).isEmpty { throughHelper.append(file.lastPathComponent) }
         }
-        XCTAssertEqual(Set(launchers.keys), ["StdioEOFDrainTests.swift", "TCCDriftDetectorBannerTests.swift",
-                                             "PrintTCCPathBinaryTests.swift", "SelfDisclaimBinaryTests.swift"])
-        XCTAssertEqual(others.sorted(), ["ChildAttribution.swift", "LiveTCCDatabaseSourceTests.swift"])
-        let selfDisclaim = SourcePins.code(try String(contentsOf: tests.appendingPathComponent("SelfDisclaimBinaryTests.swift"), encoding: .utf8))
-        XCTAssertEqual(SourcePins.ranges(of: "let entries = LaunchedBinary.environment(", in: selfDisclaim).count, 1, "the posix_spawn environment too")
-        XCTAssertEqual(SourcePins.ranges(of: "posix_spawn(&pid", in: selfDisclaim).count, 1)
-        let helper = SourcePins.code(try String(contentsOf: tests.appendingPathComponent("Helpers/LaunchedBinary.swift"), encoding: .utf8))
-        XCTAssertTrue(helper.contains("environment[LiveStoreGuard.childDenyVariable] ="))
+        // One `Process()` and its executable each; neither sets an environment.
+        XCTAssertEqual(others, ["ChildAttribution.swift": 2, "LiveTCCDatabaseSourceTests.swift": 2])
+        let sleep = try String(contentsOf: Self.tests.appendingPathComponent("Helpers/ChildAttribution.swift"), encoding: .utf8)
+        XCTAssertEqual(sleep.components(separatedBy: #"executableURL = URL(fileURLWithPath: "/bin/sleep")"#).count - 1, 1)
+        let sqlite = try String(contentsOf: Self.tests.appendingPathComponent("LiveTCCDatabaseSourceTests.swift"), encoding: .utf8)
+        XCTAssertEqual(sqlite.components(separatedBy: #"executableURL = URL(fileURLWithPath: "/usr/bin/sqlite3")"#).count - 1, 1)
+        XCTAssertEqual(throughHelper.sorted(), ["LiveStoreGuardTests.swift", "PrintTCCPathBinaryTests.swift", "SelfDisclaimBinaryTests.swift",
+                                                "StdioEOFDrainTests.swift", "TCCDriftDetectorBannerTests.swift"])
+
+        let raw = try String(contentsOf: Self.tests.appendingPathComponent("Helpers/LaunchedBinary.swift"), encoding: .utf8)
+        let helper = SourcePins.code(raw)
+        XCTAssertEqual(SourcePins.ranges(ofPattern: launch, in: SourceScan.codeOnly(raw)).count, 4, "one Process, its executable, its environment, one posix_spawn")
+        let process = SourceScan.collapsingWhitespace(try XCTUnwrap(SourcePins.body(of: "static func process(", in: helper)))
+        XCTAssertTrue(process.hasSuffix("{ try requireDebugImages(executable: executable, binary: binary) let process = Process() process.executableURL = executable process.arguments = arguments process.environment = Self.environment(environment) return process }"), process)
+        let spawn = SourceScan.collapsingWhitespace(try XCTUnwrap(SourcePins.body(of: "static func spawn(", in: helper)))
+        for line in ["{ guard !extraEntries.contains(where: { $0.hasPrefix(LiveStoreGuard.childDenyVariable +",
+                     "try requireDebugImages(executable: binary, binary: nil) let entries = Self.environment(environment).map { } + extraEntries",
+                     "let result = posix_spawn(&pid, binary.path, &fileActions, nil, argv, envp)"] {
+            XCTAssertEqual(SourcePins.ranges(of: line, in: spawn).count, 1, line)
+        }
+        XCTAssertEqual(SourcePins.ranges(of: "envp", in: spawn).count, 3, "envp is built from the entries and passed as it is")
+        // The value is a literal, blanked in the code, so it is read from the raw text.
+        let environment = SourceScan.collapsingWhitespace(try XCTUnwrap(SourcePins.body(of: "private static func environment(", in: raw)))
+        XCTAssertTrue(environment.hasSuffix("{ var environment = base ?? ProcessInfo.processInfo.environment environment[LiveStoreGuard.childDenyVariable] = return environment }"), environment)
+        XCTAssertEqual(raw.components(separatedBy: #"environment[LiveStoreGuard.childDenyVariable] = "1""#).count - 1, 1)
     }
 
     /// PR #603 verify r2 and r3, Codex seat M1: the stores tests build on are guarded. `SharedTestStore.store`

@@ -434,6 +434,28 @@ final class DeletedOccurrenceHorizonTests: XCTestCase {
                        .none)
     }
 
+    /// #591 (PR #586 verify): an end-dated rule meets the cap the way a count does. An end date on the
+    /// 20,000th slot expands all 20,000; an end date on the 20,001st is too many, with `until` past
+    /// both, so only the end date decides. Every `.slots` answer holds at most `maxSlots` slots, which
+    /// `SeriesExceptions.projectedSlots` relies on.
+    func testAnEndDateAtTheCapExpandsAndOnePastItIsTooMany() throws {
+        let first = at("1970-01-05T10:00:00")
+        func daily(endingOn offset: Int) throws -> DeletedOccurrenceCheck.Rule {
+            DeletedOccurrenceCheck.Rule(frequency: .daily, interval: 1, daysOfWeek: [], daysOfMonth: [],
+                                        endDate: try XCTUnwrap(calendar.date(byAdding: .day, value: offset, to: first)),
+                                        occurrenceCount: 0, hasOtherParts: false)
+        }
+        let pastEverySlot = try XCTUnwrap(calendar.date(byAdding: .day, value: DeletedOccurrenceCheck.maxSlots + 10, to: first))
+        guard case .slots(let slots) = DeletedOccurrenceCheck.expansion(of: try daily(endingOn: DeletedOccurrenceCheck.maxSlots - 1),
+                                                                        firstStart: first, until: pastEverySlot, calendar: calendar) else {
+            return XCTFail("an end date on the 20,000th slot must expand")
+        }
+        XCTAssertEqual(slots.count, DeletedOccurrenceCheck.maxSlots)
+        XCTAssertEqual(DeletedOccurrenceCheck.expansion(of: try daily(endingOn: DeletedOccurrenceCheck.maxSlots), firstStart: first,
+                                                        until: pastEverySlot, calendar: calendar),
+                       .tooMany)
+    }
+
     /// A daily series old enough to pass 20,000 slots before the end of the listing is unknown with a
     /// cause of its own, never `noneThrough` over occurrences it did not expand.
     func testASeriesPastTheExpansionCapIsUnknown() {
