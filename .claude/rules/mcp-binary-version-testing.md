@@ -1448,6 +1448,7 @@ G6 的批次建立在 #590 之前的 binary 上會跨行事曆搜尋相似事件
    - 讀回的 `/RID=` 是 2026-12-27 23:00 UTC，是瞬間，不是浮動日期。
    - 主機時區下 12-28 `updated`，12-27 被拒絕。
    - 那一場落在 12-29 到 12-30 兩天，不是要求的 12-30 一天。這另開了 #564，不在這裡處理，所以這一列的 12-30 被拒絕。
+   - #564 之後，這一步的 setup（對有時間的場次用 span `this` 寫 `all_day: true`）會被拒絕、什麼都不寫，所以用含 #564 的 binary 做不出這個形狀；只能由其他 client（例如 Calendar.app）把那一場改成全天，或用 `37f94bd6` 之後、#564 之前的 binary 做 setup（更早的 binary 經 `occurrence_date` 會讀所有日曆，#573）。
 4. 全天每週 ×3 的系列，setup 用 `update_event` span `this`、`occurrence_date` 2026-12-28、`all_day: false`、`start_time` 2026-12-30T10:00:00-08:00、`end_time` 11:00、`timezone` `America/Los_Angeles`，把那一場單獨改成計時，並用 `list_events` 讀回它的 `timezone`。之後經它自己的識別碼、span `this`、帶 `notes`：
    - 讀回的時區須為 America/Los_Angeles。若讀到其他時區或 setup 被拒絕，記下值及回應，這一步不算數。
    - 各程序時區分別呼叫三次，前兩次預期以原日無法確定為由拒絕，並列出實際讀回的開始日期，第三次預期 `updated`。比對使用場次的時區，因此預期結果相同。
@@ -1468,7 +1469,7 @@ G6 的批次建立在 #590 之前的 binary 上會跨行事曆搜尋相似事件
 **出版前**：用出版的 binary 重做下列各列（對照組不必重做）：
 - 第 1 步的六列：`TZ=America/Los_Angeles` 四列，主機時區兩列；
 - 第 2 步的三列；
-- 第 3 步的兩列：主機時區下 12-28 `updated`、12-27 被拒絕；
+- 第 3 步的兩列：主機時區下 12-28 `updated`、12-27 被拒絕（setup 要照第 3 步說的方式做，#564 的 binary 會拒絕它）；
 - 第 4 步。
 
 **沒有做過、也不擋 tag 的**：
@@ -1651,3 +1652,28 @@ create-undo 有狀態（undo stack 在長駐 process 裡），`--cli` 走不到�
 5. 版面：視窗固定 480×460、不能縮放。有一列顯示 Grant 與「Open System Settings」兩個按鈕時（例如那一列是 denied），記下兩個按鈕、狀態文字與底部的 binary 路徑是否完整可見，沒有被裁切；`.mcpb` 安裝的路徑較長，有的話也看一次。有裁切就回報到 #622，不算這一步通過。
 
 結果記在 #622；第 3 步沒驗到，就在 release note 照 CHANGELOG 的寫法說明。
+
+## Release gate：有時間的場次單獨改成全天（#564）
+
+#564 在 `updateEvent` 拒絕「span `this`（經系列 ID 加 `occurrence_date`，或經場次自己的 ID）對有時間的場次寫 `all_day: true`」，在寫入任何欄位之前，什麼都不寫。拒絕只有純函式與原始碼釘選的測試（`TimedOccurrenceAllDayTests`、`TimedOccurrenceAllDayWiringTests`）；寫入本身沒有改，所以原因（場次自己的時區、場次而非一次性事件、主機在 UTC 以東）也還沒分開。lane 的 session 沒有日曆授權（簽章的 binary 回 `Calendar access denied`），下列各格都沒有做過。
+
+**拒絕（不擋 tag）**：用剛 build 的 binary 的 `--cli`，只在名稱含 `#564` 的拋棄式日曆上做，`list_events` 一律帶該日曆名：
+
+1. 計時每週 ×3 的系列（2026-12-21 起 07:00–08:00、`timezone` Asia/Taipei）→ `update_event` 系列 ID、span `this`、`occurrence_date` 2026-12-28、`all_day: true`、`start_time`／`end_time` 2026-12-30：回 #564 的拒絕，讀回三場都還是 07:00–08:00、沒有全天場次。
+2. 同一個系列、同一個呼叫不帶日期（只有 `all_day: true`）：同樣拒絕。
+3. 對照：全天每週 ×3 的系列，同樣的呼叫要 `updated`，讀回那一場是 2026-12-30 一天（#543 第 1 步的 setup）。
+4. 對照：一次性計時事件（不帶 `timezone`）`all_day: true`、`start_time`／`end_time` 2026-12-30：`updated`，讀回一天（#364 T1/T2）。
+
+**分開原因（要修寫入時才需要，用 `37f94bd6`（#573，場次查詢只讀系列的日曆）之後、#564 之前的 binary，或拿掉拒絕的本機 build；只在拋棄式日曆）**：主機時區 Asia/Taipei，每格讀回主機時區與 `TZ=America/Los_Angeles` 各一次，記下 `start_date`、`end_date`、`*_local` 與 `item_timezone`：
+
+| 格 | 系列或事件 | 呼叫 | 分開什麼 |
+|---|---|---|---|
+| C1 | 計時每週 ×3、`timezone` Asia/Taipei | 上面第 1 步 | 基準 |
+| C2 | 一次性計時 2026-12-28 07:00–08:00、`timezone` Asia/Taipei | `all_day: true`、2026-12-30 | 場次或時區 |
+| C3 | 一次性計時、不帶 `timezone`（先讀回 `item_timezone`） | 同上 | 對照（#364 T1/T2） |
+| C4 | 計時系列、不帶 `timezone`（先讀回 `item_timezone`） | 同 C1 | 場次上的時區 |
+| C5 | 計時系列、`timezone` Asia/Tokyo | 同 C1 | UTC 日（12-29–12-30）、主機日（12-30）、事件時區日（12-30–12-31） |
+| C6 | 同 C1 | 同 C1，加 `clear_timezone: true` | 拿掉時區有沒有用 |
+| C7 | 同 C1 | 同 C1，呼叫時 `TZ=America/Los_Angeles`（setup 在主機時區） | 只移動 process 時區，不等於系統時區在 UTC 以西的 Mac |
+
+結果記在 #564。結束後刪掉拋棄式日曆，隔一分鐘以上 `list_calendars` 兩次，名稱含 `#564` 的都是 0。系統時區在 UTC 以西的 Mac、iCloud 以外的來源都沒有量過。

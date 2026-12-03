@@ -444,6 +444,20 @@ final class ManifestParityTests: XCTestCase {
         XCTAssertTrue(summary.contains("occurrence_start for the occurrence occurrence_date matched"), summary)
     }
 
+    /// #564: all_day true on one timed occurrence is refused; the parameter and the manifest say so.
+    func testUpdateEventSaysOneTimedOccurrenceIsNotMadeAllDay() throws {
+        let tool = CheICalMCPServer.defineTools().first { $0.name == "update_event" }
+        let schema = "\(String(describing: tool?.inputSchema))"
+        let phrase = "true on one occurrence that is timed (span 'this', through occurrence_date or the occurrence's own identifier) is refused and writes nothing (#564)"
+        XCTAssertEqual(SourcePins.ranges(of: phrase, in: schema).count, 1, schema)
+        XCTAssertTrue(schema.contains("an occurrence asked to be all-day on one day was stored over two days, from the day before, and answered updated; the cause is not known yet."), schema)
+        let data = try Data(contentsOf: try locateManifest())
+        let manifest = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+        let entries = manifest?["tools"] as? [[String: Any]] ?? []
+        let summary = entries.first { $0["name"] as? String == "update_event" }?["description"] as? String ?? ""
+        XCTAssertEqual(SourcePins.ranges(of: "all_day true on one timed occurrence (span this; stored a day early over two days on iCloud, #564)", in: summary).count, 1, summary)
+    }
+
     /// #416: the writes refused through the identifier of an occurrence edited on its own say when,
     /// in both places a client reads about them, and update_event lists the cases that change the
     /// id as they were measured.
