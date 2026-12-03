@@ -38,7 +38,10 @@ final class LinearListingWiringTests: XCTestCase {
         XCTAssertEqual(SourcePins.ranges(of: "InstantSet(expected, counter: comparisons)", in: body).count, 1)
         XCTAssertEqual(SourcePins.ranges(of: "InstantSet(observedSlots, counter: comparisons)", in: body).count, 1)
         XCTAssertEqual(SourcePins.ranges(of: "InstantSet(uneditedSlots, counter: comparisons)", in: body).count, 1)
-        XCTAssertEqual(SourcePins.ranges(of: "InstantSet(", in: body).count, 3)
+        // #553: two more, uncounted, only inside the off-rule refusal, to name its cause.
+        XCTAssertEqual(SourcePins.ranges(of: "InstantSet(twoReadings)", in: body).count, 1)
+        XCTAssertEqual(SourcePins.ranges(of: "InstantSet(expected)", in: body).count, 1)
+        XCTAssertEqual(SourcePins.ranges(of: "InstantSet(", in: body).count, 5)
         // The lists themselves are scanned only once each, never per slot of another list.
         XCTAssertFalse(body.contains("observedSlots.contains {"))
         XCTAssertFalse(body.contains("uneditedSlots.contains"))

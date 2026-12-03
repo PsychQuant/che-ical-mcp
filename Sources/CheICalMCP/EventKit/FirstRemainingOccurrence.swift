@@ -312,13 +312,18 @@ extension EventKitManager {
         let covers = firstStart.map {
             DeletedOccurrenceCheck.coversWholeSeries(rules: extents, firstStart: $0, ranges: ranges, calendar: calendar)
         } ?? false
+        // #553: an occurrence edited on its own of a timed series with no zone may carry its slot's wall-clock
+        // time written as UTC (#539); where its two readings differ in this Mac's zone (PR #641's helper),
+        // an off-rule refusal names that cause. The decision is unchanged.
+        let twoReadings = series.isAllDay || series.timeZone != nil ? [] : candidates.filter { $0.isDetached && $0.slotFromRID }
+            .map(ruleSlot).filter { UndoPostState.wallClockReading(ofRID: $0, isAllDay: false, zone: .current) != nil }
         return DeletedOccurrenceCheck.verdict(
             rules: (series.recurrenceRules ?? []).map(DeletedOccurrenceCheck.Rule.init),
             firstStart: firstStart,
             observedSlots: candidates.map(ruleSlot), uneditedSlots: candidates.filter { !$0.isDetached }.map(ruleSlot),
             slotsTrusted: !candidates.contains { $0.isDetached && !$0.slotFromRID },
             changesAllDay: changesAllDay, reachedFrom: reachedFrom, scannedTo: listedTo, coversWholeSeries: covers, calendar: calendar,
-            isAllDay: series.isAllDay, firstSlotCause: firstSlotCause, listed: ranges, horizon: horizon)
+            isAllDay: series.isAllDay, firstSlotCause: firstSlotCause, listed: ranges, horizon: horizon, twoReadings: twoReadings)
     }
 
     /// PR #505 round 5 (MEDIUM): whether a whole-series write's planned dates can be compared with the
