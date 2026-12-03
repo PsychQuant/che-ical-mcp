@@ -1724,7 +1724,7 @@ create-undo 有狀態（undo stack 在長駐 process 裡），`--cli` 走不到�
 #549 的拒絕（`DetachedOccurrenceSpan.floatingFollowingDeleteRefusal`）只有純函式測試，接到 `delete_event`、#428 與 #436 那三處只用
 原始碼釘住，沒有在 `EKEvent` 上跑過。拒絕在讀紀錄與刪除之前，不寫入、也不進 undo，是 stateless 的：用剛 build、Developer ID 簽章的
 release binary 的 `--cli`，只在名稱含 `#549` 的拋棄式日曆上做，在時差不是 0 的 Mac 上（例如 `+08:00`）。`update_event`、`delete_event`
-帶 `occurrence_date` 只讀系列所在的日曆（37f94bd6 之後）；`list_events` 一律只列這個日曆。這一格**沒有跑過，不擋 tag**。
+帶 `occurrence_date` 只讀系列所在的日曆（37f94bd6 之後）；`list_events` 一律只列這個日曆。**這一節還沒有在裝置上跑過，不擋 tag**。
 
 1. 照第 8 格（F）的做法建沒有時區的每週系列（6 場、還沒開始、有 `end_date`），讀回 `item_timezone` 是 null；span `this` 原地改第 3 場的
    標題，讀回它的 id（`/RID=` 是牆上時間讀成 UTC，#539）。
@@ -1759,7 +1759,7 @@ release binary 的 `--cli`，只在名稱含 `#549` 的拋棄式日曆上做，�
 #550 的拒絕（`DetachedOccurrenceSpan.floatingFollowingUpdateRefusal`，條件與 #549 共用 `readsTwoWays`）只有純函式測試，接到
 `updateEvent` 只用原始碼釘住，沒有在 `EKEvent` 上跑過。拒絕在讀紀錄與寫入之前，不寫入、也不進 undo，是 stateless 的：用剛 build、
 Developer ID 簽章的 release binary 的 `--cli`，只在名稱含 `#550` 的拋棄式日曆上做，在時差不是 0 的 Mac 上。`list_events` 一律只列這個日曆。
-這一格**沒有跑過，不擋 tag**。
+**這一節還沒有在裝置上跑過，不擋 tag**。
 
 1. 照 #549 那一節第 1 步建沒有時區的系列並原地改第 3 場的標題，讀回它的 id。
 2. `update_event` 經那個 id、span `future`、只帶 `title`：拒絕，訊息含 `(#550, measured on iCloud)` 與 `Nothing was written.`；另一次 `--cli`
