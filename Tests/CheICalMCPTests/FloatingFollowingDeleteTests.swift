@@ -45,7 +45,7 @@ final class FloatingFollowingDeleteTests: XCTestCase {
 
     func testTheResolvedEventsIdentifiersAreRead() {
         XCTAssertEqual(refusal(series, eventIdentifier: december, host: taipei), DetachedOccurrenceSpan.floatingFollowingDeleteReason,
-                       "a stand-in resolved from the series' id is the object removed")
+                       "the digits are read from the object removed, not from the identifier the caller passed")
         XCTAssertEqual(refusal(series, eventIdentifier: series, external: december, host: taipei),
                        DetachedOccurrenceSpan.floatingFollowingDeleteReason, "the external identifier, as originalSlot reads it")
     }

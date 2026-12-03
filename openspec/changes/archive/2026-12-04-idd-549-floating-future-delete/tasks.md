@@ -12,4 +12,4 @@
 ## 3. Checks
 
 - [x] 3.1 Full suite in the host zone, `TZ=UTC`, `TZ=America/Los_Angeles`; removed-test check by (file, name).
-- [x] 3.2 Mutants, one per new branch and text, each seen red: 22 (11 code, 11 text), none survived.
+- [x] 3.2 Mutants, one per new branch and text, each seen red: 22 (12 code, 10 text), none survived.

@@ -433,8 +433,10 @@ enum DetachedOccurrenceSpan {
     /// of #557 (PR #641) the delete is refused where the two readings are two instants: a timed
     /// occurrence with no time zone of its own, on a Mac whose offset at that time is not 0. With a
     /// zone of its own, all-day, at offset 0 or with no `/RID=` digits, it goes ahead as before.
-    /// `eventIdentifier` and `externalIdentifier` are the resolved object's, the one removed (a
-    /// stand-in resolved from a series' identifier included); `identifier` is the caller's.
+    /// `eventIdentifier` and `externalIdentifier` are the resolved object's, the one removed, whose
+    /// digits the store holds; `identifier` is the caller's. A series' identifier resolves to the
+    /// series or to a stand-in, neither detached (`FirstRemainingOccurrence.pick` takes only an
+    /// occurrence not edited on its own), so a call through it does not get here.
     static func floatingFollowingDeleteRefusal(identifier: String, isDetached: Bool, isAllDay: Bool, ownZone: TimeZone?,
                                                eventIdentifier: String?, externalIdentifier: String?,
                                                zone: TimeZone = .current) -> String? {
