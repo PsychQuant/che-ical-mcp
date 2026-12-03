@@ -26,7 +26,7 @@ The start and end dates of an all-day create, batch create, or update, and date-
 ---
 ### Requirement: An all-day event is read as the days it stands for
 
-The date fields of `list_events`, `list_events_quick`, `search_events`, `check_conflicts`, and `delete_events_batch` dry-run rows, and `update_event` planning when both the stored and resulting event are all-day, SHALL apply the correction in the server process zone (including `TZ=`). Correction applies only when the event has no time zone of its own or its zone matches the process zone, including an equivalent alias. The two shapes are recognized at second precision. In the iCloud shape the start equals a civil day's first instant one minute to three hours after midnight. Its raw end is one second before a later civil day's first instant shifted forward by that gap. In the Google shape the day begins at 01:00, the raw start is at 23:00 the evening before, and shifting both raw endpoints forward by one hour places them at the first instant of the first day and the last second of the last day. The correction SHALL return the first and last instants of the inferred range at second precision and keep other pairs as returned. The local output fields still use `display_timezone`, the event's zone, or the process zone according to the tool's formatting rules. Matching and membership use the stored values. The duplicate and similar-event outputs, `occurrence_start` and undo item text also keep those values. Timed dates and inherited endpoints when converting to timed SHALL use the original pair.
+The date fields of `list_events`, `list_events_quick`, `search_events`, `check_conflicts`, and `delete_events_batch` dry-run rows, and `update_event` planning when both the stored and resulting event are all-day, SHALL apply the correction in the server process zone (including `TZ=`). Correction applies only when the event has no time zone of its own or its zone matches the process zone, including an equivalent alias. The two shapes are recognized at second precision. In the iCloud shape the start equals a civil day's first instant one second to three hours after midnight; a day whose first instant is 00:00:00 has no gap and its pairs are kept as returned. Its raw end is one second before a later civil day's first instant shifted forward by that gap. In the Google shape the day begins at 01:00, the raw start is at 23:00 the evening before, and shifting both raw endpoints forward by one hour places them at the first instant of the first day and the last second of the last day. The correction SHALL return the first and last instants of the inferred range at second precision and keep other pairs as returned. The local output fields still use `display_timezone`, the event's zone, or the process zone according to the tool's formatting rules. Matching and membership use the stored values. The duplicate and similar-event outputs, `occurrence_start` and undo item text also keep those values. Timed dates and inherited endpoints when converting to timed SHALL use the original pair.
 
 #### Scenario: A one-day event on the skipped-midnight day
 
@@ -64,6 +64,18 @@ The date fields of `list_events`, `list_events_quick`, `search_events`, `check_c
 |---|---|---|
 | Canonical | `2010-09-26T11:00:00Z` to `2012-04-10T10:59:59Z` | unchanged |
 | Google shape | `2010-09-26T10:00:00Z` to `2012-04-10T09:59:59Z` | `2010-09-26T11:00:00Z` to `2012-04-10T10:59:59Z` |
+
+#### Scenario: A day whose first instant is seconds after midnight
+
+- **WHEN** a zone's local mean time moves the clock from 23:59:59 to 00:00:12, so the day's first instant is 00:00:12, and EventKit returns a one-day all-day event on that day as 00:00:12 to 00:00:11 of the next day
+- **THEN** it is read as 00:00:12 to 23:59:59 of that day, while the days before and after, which begin at 00:00:00, keep their pairs as returned
+
+##### Example: America/Whitehorse 1900-08-20
+
+| Returned start (UTC) | Returned end (UTC) | Read end (UTC) |
+|---|---|---|
+| `1900-08-20T09:00:12Z` | `1900-08-21T09:00:11Z` | `1900-08-21T08:59:59Z` |
+| `1900-08-21T09:00:00Z` | `1900-08-22T08:59:59Z` | unchanged |
 
 ---
 ### Requirement: An occurrence day ends at the start of the following day
