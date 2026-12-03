@@ -18,9 +18,9 @@ The `/RID=` digits of a timed occurrence edited on its own SHALL be read two way
 | 2026-12-28 20:00 | UTC | none (one reading) |
 | 2027-01-11 00:00, all-day | Asia/Taipei | none (the all-day date reading) |
 
-### Requirement: Readers of a recurrence ID accept only what both readings accept
+### Requirement: Readers of a recurrence ID refuse where the readings could disagree
 
-Where the two readings differ, the create-undo check, the `days_of_week` and `days_of_month` check through an occurrence's own identifier, and the #509 rule-end check SHALL accept only what they accept on both readings, so that nothing they accept was refused before. The create-undo check of a series SHALL count a timed occurrence edited on its own whose slot came from `/RID=` digits as moved unless it also starts at the series' time of day in the series' zone (this Mac's when it has none). The day check SHALL be made on both readings' days for a timed occurrence with no time zone of its own, and refuse when either fails. The rule-end check SHALL place both readings of each listed occurrence edited on its own that is timed and has no time zone of its own or belongs to a series with none, and refuse when either is moved past the end.
+The create-undo check, the `days_of_week` and `days_of_month` check through an occurrence's own identifier, and the #509 rule-end check SHALL accept nothing they refused before this change: the day check and the rule-end check SHALL accept only what they accept on both readings, and the create-undo check SHALL add the series' time of day to the instant comparison. The create-undo check of a series SHALL count a timed occurrence edited on its own whose slot came from `/RID=` digits as moved unless it also starts at the series' time of day in the series' zone (this Mac's when it has none). The day check SHALL be made on both readings' days for a timed occurrence with no time zone of its own, and refuse when either fails. The rule-end check SHALL place both readings of each listed occurrence edited on its own that is timed and has no time zone of its own or belongs to a series with none, and refuse when either is moved past the end.
 
 #### Scenario: An occurrence moved by the host's offset
 

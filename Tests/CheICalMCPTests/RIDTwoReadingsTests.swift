@@ -5,7 +5,9 @@ import XCTest
 /// #557, #569: the `/RID=` digits of a timed occurrence edited on its own are an instant when it was first
 /// edited while its series had a time zone, and the slot's wall-clock time written as UTC when it had none
 /// (#539, iCloud); one series can hold both (#539 R2), so the reading cannot be chosen. Each reader that
-/// took the instant reading only now accepts only what both readings accept. Every zone is a parameter or
+/// took the instant reading only now refuses where the readings could disagree: the day, rule-end and
+/// `occurrence_date` checks accept only what both readings accept, and the create-undo check adds the
+/// series' time of day to the instant comparison. Every zone is a parameter or
 /// set on the event, so these answer the same in every process zone (`TZ`).
 ///
 /// Each reader is also compared with a copy of `main`'s decision on a grid of hosts, digit kinds and
@@ -195,6 +197,35 @@ final class RIDTwoReadingsTests: XCTestCase {
         XCTAssertEqual(RuleEndShift.place([both]), [rid, wall])
         XCTAssertNil(RuleEndShift.firstLost(slots: RuleEndShift.place([onlyInstant])!, ruleEnd: end, plan: plan), "main's reading passes")
         XCTAssertEqual(RuleEndShift.firstLost(slots: RuleEndShift.place([both])!, ruleEnd: end, plan: plan), wall)
+    }
+
+    /// On a grid of hosts, digit kinds, moves and rule ends: every end `main`'s slots lose is lost with both
+    /// readings too (`refusal` refuses on any lost slot, and a start past the end is refused whatever the slots).
+    func testEveryEndMainRefusedIsStillRefused() {
+        var newlyRefused = 0
+        for host in hosts {
+            let first = at(2026, 12, 7, 18, host), last = at(2027, 1, 4, 18, host)
+            for wallDigits in [false, true] {
+                let rid = digits(slot: last, wallClockIn: wallDigits ? host : nil)
+                var listed = RuleEndShift.Listed(isDetached: true, ridSlot: rid, occurrenceDate: nil, start: last)
+                listed.wallSlot = UndoPostState.wallClockReading(ofRID: rid, isAllDay: false, zone: host)
+                let plain = (0..<4).map { RuleEndShift.Listed(isDetached: false, ridSlot: nil, occurrenceDate: nil, start: first.addingTimeInterval(Double($0) * 7 * 86_400)) }
+                let onMain = plain + [RuleEndShift.Listed(isDetached: true, ridSlot: rid, occurrenceDate: nil, start: last)]
+                for shiftMinutes in [-120, 20, 60, 600] {
+                    let plan = RuleEndShift.Plan(storedStarts: [first], plannedStart: first.addingTimeInterval(Double(shiftMinutes) * 60),
+                                                 storedZone: host, newZone: host, unit: .day, keepsDays: false, dayFromStart: true, expandable: true)
+                    for endMinutes in [-600, 0, 30, 90, 720] {
+                        let end = last.addingTimeInterval(Double(endMinutes) * 60)
+                        let mainLost = RuleEndShift.firstLost(slots: RuleEndShift.place(onMain)!, ruleEnd: end, plan: plan)
+                        let nowLost = RuleEndShift.firstLost(slots: RuleEndShift.place(plain + [listed])!, ruleEnd: end, plan: plan)
+                        let label = "\(host.identifier) wall \(wallDigits) shift \(shiftMinutes) end \(endMinutes)"
+                        if mainLost != nil { XCTAssertNotNil(nowLost, label) }
+                        if mainLost == nil && nowLost != nil { newlyRefused += 1 }
+                    }
+                }
+            }
+        }
+        XCTAssertGreaterThan(newlyRefused, 0, "the grid reaches the shape this change refuses")
     }
 
     /// Adding the second reading only adds slots, so what `main` refused stays refused.

@@ -8,7 +8,7 @@ Each reader turns the digits into one instant, while they stand for one of two, 
 
 ## Proposed Solution
 
-Accept only what both readings accept (Choice Default Record on #557's Diagnosis): the create-undo check also needs the series' time of day; the day check and the rule-end check use both readings for a timed occurrence with no zone of its own (the rule-end check also for a series with none); `occurrence_date` compares both readings' days for a timed occurrence with no zone of its own, as #565 does for midnight digits.
+Accept nothing that was refused before (Choice Default Record on #557's Diagnosis): the create-undo check keeps the instant comparison and also needs the series' time of day; the day check and the rule-end check use both readings for a timed occurrence with no zone of its own (the rule-end check also for a series with none); `occurrence_date` compares both readings' days for a timed occurrence with no zone of its own, as #565 does for midnight digits.
 
 ## Non-Goals
 
@@ -19,7 +19,7 @@ Accept only what both readings accept (Choice Default Record on #557's Diagnosis
 
 ### New Capabilities
 
-- `rid-two-readings`: the two readings of a timed recurrence ID, and readers that accept only what both accept.
+- `rid-two-readings`: the two readings of a timed recurrence ID, and readers that refuse where they could disagree.
 
 ### Modified Capabilities
 
