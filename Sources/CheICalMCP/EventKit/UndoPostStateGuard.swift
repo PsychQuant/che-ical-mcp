@@ -243,7 +243,9 @@ enum UndoPostState {
         let (one, all) = (occurrence.event, series.event)
         guard let slot = occurrence.slot,
               onItsSlot(start: one.startDate, slot: slot, slotFromRID: occurrence.slotFromRID,
-                        allDay: one.isAllDay && all.isAllDay, zone: zone) else { return true }
+                        allDay: one.isAllDay && all.isAllDay, zone: zone),
+              keepsSeriesTimeOfDay(start: one.startDate, seriesStart: all.startDate, slotFromRID: occurrence.slotFromRID,
+                                   timed: !one.isAllDay && !all.isAllDay, zone: all.timeZone ?? zone) else { return true }
         func text(_ value: String?) -> String { value ?? "" }
         func duration(_ event: EventSnapshot) -> TimeInterval { event.endDate.timeIntervalSince(event.startDate) }
 
@@ -278,6 +280,39 @@ enum UndoPostState {
         let day: Set<Calendar.Component> = [.year, .month, .day]
         guard host.dateComponents(day, from: slot) == utcCalendar.dateComponents(day, from: slot) else { return false }
         return sameInstant(start, host.startOfDay(for: slot))
+    }
+
+    /// #557: a timed occurrence whose slot came from `/RID=` is on its slot only at the series' time of
+    /// day too. The digits are an instant when the occurrence was first edited while its series had a
+    /// time zone, and the slot's wall-clock time written as UTC when it had none (#539, iCloud); which
+    /// one cannot be read later, as one series can hold both (#539 R2). Read as an instant, wall-clock
+    /// digits put the slot the host's UTC offset away, so an occurrence moved by exactly that offset
+    /// matched it and the create-undo deleted it with the series. A rule's slots all start at the
+    /// series' time of day in its zone (EventKit rules carry no time of day), and an occurrence moved by
+    /// an offset that is not a whole number of days does not, so this condition only adds refusals: an
+    /// occurrence on a day whose wall-clock time the zone skips is counted as moved too. All-day
+    /// occurrences, and slots from `occurrenceDate`, are compared as before.
+    static func keepsSeriesTimeOfDay(start: Date, seriesStart: Date, slotFromRID: Bool, timed: Bool, zone: TimeZone) -> Bool {
+        guard slotFromRID, timed else { return true }
+        let calendar = Calendar.gregorian(in: zone)
+        let clock: Set<Calendar.Component> = [.hour, .minute, .second]
+        return calendar.dateComponents(clock, from: start) == calendar.dateComponents(clock, from: seriesStart)
+    }
+
+    /// #557, #569: the other reading of a timed occurrence's `/RID=` digits: the digits' civil time in
+    /// UTC taken as wall-clock time in `zone`, which is the slot when the occurrence was first edited
+    /// while its series had no time zone (#539: F1-F3, L1, R2's fourth occurrence). nil for an all-day
+    /// occurrence (its date reading is `ruleSlot`'s), and where the two readings are the same instant
+    /// (a zone at UTC offset 0 then). A wall-clock time the zone skips gives Foundation's instant, or
+    /// the digits moved by the zone's offset at them; either is only one more value the caller must
+    /// also accept, so it can only refuse more.
+    static func wallClockReading(ofRID rid: Date, isAllDay: Bool, zone: TimeZone) -> Date? {
+        guard !isAllDay else { return nil }
+        let utc = Calendar.gregorian(in: TimeZone(identifier: "UTC") ?? zone)
+        let parts = utc.dateComponents([.era, .year, .month, .day, .hour, .minute, .second, .nanosecond], from: rid)
+        let wall = Calendar.gregorian(in: zone).date(from: parts)
+            ?? rid.addingTimeInterval(-TimeInterval(zone.secondsFromGMT(for: rid)))
+        return sameInstant(wall, rid) ? nil : wall
     }
 
     /// #416: what `occurrence` holds of its own that a new series started from it would carry.

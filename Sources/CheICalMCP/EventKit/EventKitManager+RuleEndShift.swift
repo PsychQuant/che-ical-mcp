@@ -53,7 +53,14 @@ extension EventKitManager {
                     UndoPostState.ruleSlot(eventIdentifier: event.eventIdentifier, externalIdentifier: event.calendarItemExternalIdentifier,
                                            occurrenceDate: event.occurrenceDate, isAllDay: series.isAllDay) ?? $0
                 }
-                return RuleEndShift.Listed(isDetached: event.isDetached, ridSlot: slot, occurrenceDate: event.occurrenceDate, start: event.startDate)
+                // #557: a timed occurrence of a series with no zone (or with none of its own) may carry the
+                // wall-clock reading of its slot; both readings are checked.
+                let wall = rid.flatMap { rid in
+                    event.timeZone == nil || series.timeZone == nil
+                        ? UndoPostState.wallClockReading(ofRID: rid, isAllDay: series.isAllDay || event.isAllDay, zone: .current) : nil
+                }
+                return RuleEndShift.Listed(isDetached: event.isDetached, ridSlot: slot, occurrenceDate: event.occurrenceDate, start: event.startDate,
+                                           wallSlot: wall)
             }
         }
     }

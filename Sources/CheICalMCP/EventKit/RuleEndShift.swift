@@ -69,6 +69,11 @@ enum RuleEndShift {
         let ridSlot: Date?
         let occurrenceDate: Date?
         let start: Date
+        /// #557: the other reading of `ridSlot`'s digits (`UndoPostState.wallClockReading`), set for a timed
+        /// occurrence of a series with no time zone, or with none of its own, where the two differ. Which
+        /// one is the slot cannot be told (#539), so `place` keeps both and a reading of either that the
+        /// write moves past the end refuses.
+        var wallSlot: Date? = nil
     }
 
     /// The rule a call passes, as far as its end goes.
@@ -253,7 +258,7 @@ enum RuleEndShift {
     }
 
     /// The original slots of the listed occurrences: an occurrence edited on its own counts by its
-    /// `/RID=` slot, wherever it shows. nil when one cannot be placed (edited, without that slot) or
+    /// `/RID=` slot (both readings where `wallSlot` is set, #557), wherever it shows. nil when one cannot be placed (edited, without that slot) or
     /// nothing is listed: an empty listing is never safe (PR #510 round 1, HIGH 1).
     static func place(_ listed: [Listed]) -> [Date]? {
         guard !listed.isEmpty else { return nil }
@@ -261,6 +266,7 @@ enum RuleEndShift {
         for occurrence in listed {
             if let rid = occurrence.ridSlot {
                 slots.append(rid)
+                if let wall = occurrence.wallSlot { slots.append(wall) }
             } else if occurrence.isDetached {
                 return nil
             } else {
