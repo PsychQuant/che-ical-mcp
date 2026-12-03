@@ -70,6 +70,31 @@ final class EventCreateHandlerTests: XCTestCase {
         XCTAssertTrue(creates.isEmpty)
     }
 
+    /// #567: a timed start inside the zone's skipped interval is refused as a time that does not
+    /// exist in the `timezone` the call names, and nothing is written; a batch row says the same.
+    func testATimedStartInsideAGapIsRefusedAsNotExistingInTheCallsZone() async throws {
+        let gap = try XCTUnwrap(SkippedWallTimeTests.transition("America/Los_Angeles", forward: true))
+        let fake = FakeEventWriteSource()
+        let server = try await TestServer.make(eventWriteSource: fake)
+        let row: [String: Value] = [
+            "title": .string("Gap"), "calendar_name": .string("Work"), "timezone": .string("America/Los_Angeles"),
+            "start_time": .string(gap.middle), "end_time": .string(gap.firstAfter)]
+        let expected = FlexibleDate.skippedWallTime(gap.middle, zone: gap.zone).localizedDescription
+        do {
+            _ = try await server.executeToolCall(name: "create_event", arguments: row)
+            XCTFail("Expected a start inside the gap to be refused")
+        } catch {
+            XCTAssertEqual(error.localizedDescription, expected)
+        }
+        let batch = try object(await server.executeToolCall(name: "create_events_batch",
+                                                           arguments: ["events": .array([.object(row)])]))
+        let rows = try XCTUnwrap(batch["results"] as? [[String: Any]])
+        XCTAssertEqual(rows.first?["success"] as? Bool, false)
+        XCTAssertEqual(rows.first?["error"] as? String, expected)
+        let creates = await fake.creates
+        XCTAssertTrue(creates.isEmpty)
+    }
+
     func testBatchCreateAcceptsTheGapInAllDayRowsAndRefusesTimedRows() async throws {
         let fake = FakeEventWriteSource()
         let server = try await TestServer.make(eventWriteSource: fake)

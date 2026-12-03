@@ -88,4 +88,16 @@ final class OccurrenceDateInputTests: XCTestCase {
         let date = try await OccurrenceDateInput.resolve("2026-12-06", iso: iso, span: "this") { nil }
         XCTAssertEqual(date, try FlexibleDate.parse("2026-12-06", iso: iso))
     }
+
+    /// #567: an occurrence_date inside the event zone's skipped interval is refused with that zone
+    /// named, not the host's.
+    func testAnOccurrenceDateInsideAGapNamesTheEventsZone() async throws {
+        let gap = try XCTUnwrap(SkippedWallTimeTests.transition("Australia/Lord_Howe", forward: true))
+        do {
+            _ = try await OccurrenceDateInput.resolve(gap.middle, iso: iso, span: "this") { gap.zone }
+            XCTFail("Expected an occurrence date inside the gap to be refused")
+        } catch {
+            XCTAssertEqual(error.localizedDescription, FlexibleDate.skippedWallTime(gap.middle, zone: gap.zone).localizedDescription)
+        }
+    }
 }
