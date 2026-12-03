@@ -33,12 +33,15 @@ enum OccurrenceDateMatch {
         let rid = UndoPostState.originalSlot(eventIdentifier: eventIdentifier, externalIdentifier: externalIdentifier,
                                              occurrenceDate: nil)
         let asInstant = onRequestedDay(rid ?? occurrenceDate)
-        guard let rid, isWholeUTCDay(rid) else { return asInstant ? .matches : .differs }
+        // #569: the digits of a timed occurrence with no time zone may be its slot's wall-clock time
+        // written as UTC (#539), so their UTC civil date is a second reading of its original day, as for
+        // midnight digits. A zoned or all-day occurrence away from midnight keeps the instant reading.
+        let wallClockDigits = !startIsAllDay && zone == nil
+        guard let rid, isWholeUTCDay(rid) || wallClockDigits else { return asInstant ? .matches : .differs }
 
         // What these digits encode depends on the series at the first edit (#539 cell R2).
         // A floating date and an instant can both be midnight UTC. The series and occurrence
         // can both have changed since the edit, so their current flags cannot settle the reading.
-        // A floating timed slot's wall-clock digits otherwise keep the old comparison (#569).
         // X3: the floating date against the requested civil date directly, not through a host
         // instant, which a host that skipped the day (Pacific/Apia, 2011-12-30) cannot give.
         let asDate = civilDay(of: rid, in: TimeZone(identifier: "UTC")!) == civilDay(of: requested, in: zone ?? host)
