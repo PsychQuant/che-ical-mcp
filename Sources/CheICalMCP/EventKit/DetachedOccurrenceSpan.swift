@@ -445,8 +445,8 @@ enum DetachedOccurrenceSpan {
     /// occurrence keeps the series' identifier. iCloud and Google cannot get here: `findOccurrence`
     /// needs the identifier, and there an edited occurrence has its own (Google measured through
     /// EventKit, #320), so that call is refused earlier with the occurrence's identifier when the
-    /// occurrence starts on that day, and answers not found when it was moved off it (#532,
-    /// `EditedOccurrenceAddress`). No source that keeps the series' identifier was measured:
+    /// occurrence starts on that day; asked for by a day it was moved off, it is not selected and
+    /// the call answers for what starts on that day (#532, `EditedOccurrenceAddress`). No source that keeps the series' identifier was measured:
     /// Exchange may be one. The save would be the same as through the occurrence's own id, so the
     /// same checks run. Whether it starts a new series is not known there, so it counts as doing
     /// so; `own` nil, nothing to compare with, counts as holding values of its own.

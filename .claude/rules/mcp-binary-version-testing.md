@@ -1166,8 +1166,8 @@ process，不進 session 的 undo stack）；session 上只做 `update_event`、
 #532 讓 `update_event`、`delete_event`（span `this`／`future` 帶 `occurrence_date`）與 `move_events_batch`（span `this` 帶日期）
 在查找落空時，改在那一天的事件裡找這個系列被單獨修改過、在那一天開始的場次，找到就拒絕並給出它的 id；#534 讓 `create_event`
 的排除檢查把在排除日開始的這種場次算作仍然存在；#535 讓找不到的訊息印當地日期。PR #545 的縮小那一輪（idd-532-fix4）之後，
-搜尋只看場次開始的那一天，不讀 `/RID=` 後面的數字、不列出系列：被移到別天的場次，用它被移走的那一天來指，回找不到，與
-`main` 相同。判定與訊息（`EditedOccurrenceAddress`）有純函式測試，呼叫點只有原始碼釘選：當天的列舉與 EventKit 讀到的 id
+搜尋只看場次開始的那一天，不讀 `/RID=` 後面的數字、不列出系列：被移到別天的場次，用它被移走的那一天來指是指不到的，回應的是那一天開始的
+東西（系列沒有場次在那一天開始時回找不到），與 `main` 相同（#574）。判定與訊息（`EditedOccurrenceAddress`）有純函式測試，呼叫點只有原始碼釘選：當天的列舉與 EventKit 讀到的 id
 合起來對不對，只能在裝置上看。拒絕不寫入、也不進 undo，是 stateless 的，所以**出 #532 的那個版本打 tag 之前**，用剛 build
 的 binary 的 `--cli`（見上表；不用 AppleScript），只在名稱含 `#532` 的拋棄式日曆上做。session MCP 只用在第 12 格：那一格量的
 就是常駐 process，`--cli` 驗不了。每一格用新的系列（每週、有 `end_date`；下面紀錄的執行每個系列是 6 場，2026-12-07 到
@@ -1213,7 +1213,7 @@ process，不進 session 的 undo stack）；session 上只做 `update_event`、
    - `update_event` span `this` 加原本那一天：找不到（被移走的場次，與有時區的系列相同）；
    - `update_event` span `this` 加它現在開始的那一天：拒絕，給它的 id，訊息裡沒有日期，只有要求的那一天；
    - 同一天的 `delete_event` span `future`：訊息說刪掉的是那個場次原本的日期之後的場次、這個 server 讀不到那個日期，寫出兩個
-     方向，並點出已知缺陷 #549：那個呼叫回 `deleted`，那個場次本身卻留著。
+     方向，並點出已知缺陷 #549：在量過的兩種形狀（原地修改、往後移）上那個呼叫回了 `deleted`，那個場次本身卻留著，往前移的沒有跑（#574 改成過去式）。
    - 照訊息做一次（另一個同樣的系列，場次移到下一場之後）：經它的 id 帶 span `future` 刪除，記下剩下哪些場次。`d4bdfebf` 與
      `fc079df7` 的 build 上量到：原本日期之後的場次都刪了（它現在那一天之前的那一場也是），被移動的場次本身還在，回應是
      `deleted`（#549）。**#549 修好時，這一步的預期、拒絕訊息裡的那一句與工具說明都要跟著改。**
@@ -1309,7 +1309,7 @@ process，不進 session 的 undo stack）；session 上只做 `update_event`、
 - #534 的排除檢查在沒有時區的系列上：沒有裝置格，只有純函式測試。
 - 第 13 格那種系列裡，規則的場次沒有回來的來源（原地修改那一場自己的那一天查找落空時）的訊息：沒有量過，只有純函式測試。
 - id 不是 `<系列 id>/RID=<數字>` 形狀的被修改場次（沒有量到過這種來源）：#532 的搜尋找不到它，#534 的排除檢查也偵測不到它。
-- 被移到別天的場次：用它被移走的那一天來指回找不到，這是限制，不是量到的缺陷；讀它原本的時段是 #539 的範圍。
+- 被移到別天的場次：用它被移走的那一天來指是指不到的，回應的是那一天開始的東西（系列沒有場次在那一天開始時回找不到，#574），這是限制，不是量到的缺陷；讀它原本的時段是 #539 的範圍。
 
 結果記在 #532。結束後依 id 刪掉拋棄式日曆，隔一分鐘以上 `list_calendars` 兩次，名稱含 `#532` 的都是 0；**至少一小時後再查
 一次**：iCloud 曾把刪掉的拋棄式日曆空著帶回來（#416 一節記過 2026-11-05 的一次，新的 id、空的；2026-11-16 又出現一個空的 `#532 L`），
@@ -1359,11 +1359,13 @@ session MCP 上（行為探測確認是新 binary 之後：`delete_reminder` 的
    的訊息丟棄完成紀錄、第三次 create 紀錄（已跟上）以 `due_date` 等欄位拒絕並保留。
 6. 提醒事項的 batch（#538 fix 1，R2：識別碼在移除之前讀）：`create_reminder` 兩筆 → `delete_reminders_batch` 刪這兩筆 → `undo`：
    `Undone batch (2 operations)` → `undo` → `undo`：各刪掉一筆重建的提醒事項，較新的先，`--cli` 讀回清單是空的。
+   這一步在 R2 修正之前的程式上也會通過（#559 的 G38，#574），所以是回歸檢查，不是讀取順序的證據；識別碼在移除之前讀這件事只由 source pin
+   固定（`DeleteUndoFollowWiringTests.testTheRecordSitesReadTheRemovedIdentifierBeforeTheRemoval`）。
 7. 第 3 步的形狀換成 batch（R1）：系列在 session 上建立，`--cli` 改較後場次的標題，session 的 `list_events` 確認看得到 → session：
    `delete_events_batch`（`event_ids` 帶系列 ID，span `all`）→ `undo`：`Undone batch (1 operation)`，結尾是 `Older undo entries of a
    recurring event this batch recreated were not moved to its recreated series, because 1 of its occurrences …` → `undo`：第 3 步的
    flagged 文字，什麼都沒寫 → `discard_id` 移除。
-8. undo 能還原的整串修改（#263，R4）：在 session 上建每週、`occurrence_count` 4 次的系列（2026-11-17 用這個形狀做過） → `update_event` 用系列 ID、span `all` 只改 `title`
+8. undo 能還原的整串修改（#263，R4）：在 session 上建每週、`occurrence_count` 4 次的系列（2026-11-17 做過 #263 的形狀，#538 的裝置紀錄沒有寫出那次的規則，#559 的 G23、#574） → `update_event` 用系列 ID、span `all` 只改 `title`
    （`undo_history` 標成 `whole series; undo restores its title`）→ `delete_event` span `all` → `undo`（重建，沒有獨立事件）→ `undo`：
    #263 的紀錄沒有跟上，回答 not found、紀錄保留 → `discard_id` 移除 → `undo`：create 紀錄（已跟上）以 `title` 拒絕並保留（重建的系列
    是修改後的標題）→ `discard_id` 移除，系列用 `--cli` 刪掉。
