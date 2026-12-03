@@ -399,6 +399,15 @@ extension EventKitManager {
                                                            neighbours: try occurrenceNeighbours(of: event, id: id))
     }
 
+    /// The refusal of a span 'future' delete of `event`, resolved from `id`: verify r6's, then
+    /// #549's, which reads the object removed (`DetachedOccurrenceSpan.floatingFollowingDeleteRefusal`).
+    func followingDeleteRefusal(_ event: EKEvent, id: String) throws -> String? {
+        if let movedFirst = try movedFirstDeleteRefusal(event, id: id) { return movedFirst }
+        return DetachedOccurrenceSpan.floatingFollowingDeleteRefusal(
+            identifier: id, isDetached: event.isDetached, isAllDay: event.isAllDay, ownZone: event.timeZone,
+            eventIdentifier: event.eventIdentifier, externalIdentifier: event.calendarItemExternalIdentifier)
+    }
+
     func seriesDeleteRefusal(_ event: EKEvent, id: String, namedInTheCall: Set<String> = [], batch: Bool = false) throws -> String? {
         try DetachedOccurrenceSpan.seriesDeleteRefusal(identifier: id, isDetached: event.isDetached, batch: batch,
                                                        neighbours: try occurrenceNeighbours(of: event, id: id, namedInTheCall: namedInTheCall))

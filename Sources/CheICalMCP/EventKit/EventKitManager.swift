@@ -2140,8 +2140,9 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
             matches: occurrenceDateMatches(occurrenceDate, occurrence: masterEvent, id: identifier)) {
             throw EventKitError.occurrenceAddressRefused(reason: occurrenceDateRefusal(occurrenceDate, occurrence: masterEvent, id: identifier))
         }
-        // verify r6: from the first occurrence by slot, moved to start after another, not measured.
-        if span == .futureEvents, let refusal = try movedFirstDeleteRefusal(masterEvent, id: identifier) {
+        // verify r6: from the first occurrence by slot, moved to start after another, not measured;
+        // #549: through an edited occurrence whose /RID= reads two ways, which left that occurrence.
+        if span == .futureEvents, let refusal = try followingDeleteRefusal(masterEvent, id: identifier) {
             throw EventKitError.occurrenceAddressRefused(reason: refusal)
         }
         let hadRules = masterEvent.hasRecurrenceRules
@@ -2223,11 +2224,12 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
     }
 
     /// #436 (PR #465 verify r1): what the batch's route through the first occurrence refuses, as
-    /// `delete_event` would through that id with span future: the moved-first refusal, and an
-    /// occurrence that reports rules of its own, which delete_event refuses without occurrence_date
-    /// (on iCloud an edited occurrence has none; Google and Exchange are not measured).
-    static func throughFirstOccurrenceRefusal(_ occurrence: EKEvent, movedFirst: String?) -> String? {
-        if let movedFirst { return movedFirst }
+    /// `delete_event` would through that id with span future: its span future refusals
+    /// (`followingDeleteRefusal`: the moved-first one, and #549's), and an occurrence that reports
+    /// rules of its own, which delete_event refuses without occurrence_date (on iCloud an edited
+    /// occurrence has none; Google and Exchange are not measured).
+    static func throughFirstOccurrenceRefusal(_ occurrence: EKEvent, following: String?) -> String? {
+        if let following { return following }
         return occurrence.hasRecurrenceRules ? throughFirstOccurrenceHasRulesReason : nil
     }
 
@@ -2262,7 +2264,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
                     // occurrence that comes first, with span future, which reaches every occurrence left.
                     if let first = try firstEditedOccurrenceID(of: id),
                        let occurrence = try freshEvent(id: first.id) {
-                        if let refusal = try Self.throughFirstOccurrenceRefusal(occurrence, movedFirst: try movedFirstDeleteRefusal(occurrence, id: first.id)) {
+                        if let refusal = try Self.throughFirstOccurrenceRefusal(occurrence, following: try followingDeleteRefusal(occurrence, id: first.id)) {
                             failures.append((id, refusal))
                             continue
                         }

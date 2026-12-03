@@ -425,6 +425,30 @@ enum DetachedOccurrenceSpan {
         return !known.earlierRemain && known.movedPastOthers ? movedFirstDeleteReason : nil
     }
 
+    /// #549: in a timed series with no time zone, `delete_event` with span 'future' through an
+    /// occurrence edited on its own answered deleted, removed the later occurrences and left that
+    /// occurrence (iCloud, 2026-11-13 and 14, edited in place and moved later). The server makes one
+    /// remove there; what the store keeps is its own. Such an occurrence's `/RID=` holds an instant
+    /// or its slot's wall-clock time written as UTC (#539), which cannot be told apart, so by the rule
+    /// of #557 (PR #641) the delete is refused where the two readings are two instants: a timed
+    /// occurrence with no time zone of its own, on a Mac whose offset at that time is not 0. With a
+    /// zone of its own, all-day, at offset 0 or with no `/RID=` digits, it goes ahead as before.
+    /// `eventIdentifier` and `externalIdentifier` are the resolved object's, the one removed (a
+    /// stand-in resolved from a series' identifier included); `identifier` is the caller's.
+    static func floatingFollowingDeleteRefusal(identifier: String, isDetached: Bool, isAllDay: Bool, ownZone: TimeZone?,
+                                               eventIdentifier: String?, externalIdentifier: String?,
+                                               zone: TimeZone = .current) -> String? {
+        guard addressesOneOccurrence(identifier: identifier, isDetached: isDetached), !isAllDay, ownZone == nil,
+              let rid = UndoPostState.originalSlot(eventIdentifier: eventIdentifier, externalIdentifier: externalIdentifier, occurrenceDate: nil),
+              UndoPostState.wallClockReading(ofRID: rid, isAllDay: false, zone: zone) != nil else { return nil }
+        return floatingFollowingDeleteReason
+    }
+
+    /// The other way is span 'this' and the route the update refusals use, which goes through the
+    /// series' identifier and an occurrence not edited on its own, so it does not come back here
+    /// (#549 row 3 measured it in a series with no time zone and no edited occurrence).
+    static let floatingFollowingDeleteReason = "This delete goes with span 'future' through an occurrence of a recurring series that was edited on its own, is timed and has no time zone of its own, and whose /RID= reads as two different times on this Mac (as an instant, or as its original wall-clock time written as UTC, #539). In that shape such a delete answered deleted while that occurrence itself stayed (#549, measured on iCloud for an occurrence edited in place and for one moved later), so it is refused. Use span 'this' on that occurrence (the id list_events shows for it), and \(laterOccurrencesRoute). \(ifThatIdIsRefused) Nothing was deleted."
+
     /// verify r4 (#454 merge): a new days_of_week through an occurrence's own id is read against
     /// its original day, before the exemptions that read the series' stored rule.
     static func refusesRecurrenceDay(originalWeekday: Int?, requestedDays: [Int]?) -> Bool {
