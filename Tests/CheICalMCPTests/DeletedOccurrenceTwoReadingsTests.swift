@@ -100,6 +100,10 @@ final class DeletedOccurrenceTwoReadingsTests: XCTestCase {
                           scannedTo: shape.scannedTo, calendar: shape.calendar)
         XCTAssertEqual(verdict(mixed), .unknown(.listedOffRule))
         XCTAssertEqual(verdict(shape, twoReadings: []), .unknown(.listedOffRule), "without the readings, main's cause")
+        // A listed slot the off-rule test does not compare (before the first start) is no other cause.
+        let early = Shape(firstStart: shape.firstStart, observed: shape.observed + [shape.firstStart.addingTimeInterval(-86_400)],
+                          twoReadings: shape.twoReadings, scannedTo: shape.scannedTo, calendar: shape.calendar)
+        XCTAssertEqual(verdict(early), .unknown(.editedSlotTwoReadings))
     }
 
     /// A reading that is on the rule changes nothing: the cause is chosen only where main already refuses.
