@@ -12,7 +12,7 @@ When `update_event` or `delete_event` addresses one occurrence through its own i
 
 For an all-day occurrence, the shown-start check SHALL compare the start's day in the host zone with the requested day in the request zone. A request exactly equal to the all-day start instant also SHALL match. For a timed occurrence the start SHALL fall within the requested day in the request zone. The request zone is the occurrence's zone, or the host zone when the occurrence has none.
 
-The server SHALL read the original slot from the event identifier's `/RID=`, then the external identifier's `/RID=`, then `occurrenceDate`. Without a recurrence ID at 00:00 UTC it SHALL compare the slot as an instant using the existing shown-start comparison, with the occurrence's own all-day flag and zone. At 00:00 UTC it SHALL also compare the UTC civil date of the digits with the requested civil date in the request zone. If both readings match, the date SHALL pass. If neither matches, the date SHALL be refused as unrelated. If just one matches, the date SHALL be refused as undetermined unless it already passed the shown-start check. The reason SHALL say that the recurrence ID does not establish the original day here, give the date used by the shown-start comparison when available, and offer omitting `occurrence_date`.
+The server SHALL read the original slot from the event identifier's `/RID=`, then the external identifier's `/RID=`, then `occurrenceDate`. Without a recurrence ID at 00:00 UTC, and for an occurrence that is all-day or has a time zone of its own, it SHALL compare the slot as an instant using the existing shown-start comparison, with the occurrence's own all-day flag and zone. At 00:00 UTC, and for a timed occurrence with no time zone of its own whatever the time of the digits (#569: they may be its slot's wall-clock time written as UTC), it SHALL also compare the UTC civil date of the digits with the requested civil date in the request zone. If both readings match, the date SHALL pass. If neither matches, the date SHALL be refused as unrelated. If just one matches, the date SHALL be refused as undetermined unless it already passed the shown-start check. The reason SHALL say that the recurrence ID does not establish the original day here, give the date used by the shown-start comparison when available, and offer omitting `occurrence_date`.
 
 The comparison SHALL take the host zone as a parameter. The server SHALL NOT look up the series to infer the recurrence ID's encoding from current flags.
 
@@ -23,7 +23,7 @@ The comparison SHALL take the host zone as a parameter. The server SHALL NOT loo
 - A zoned all-day occurrence can still pass both midnight checks on the host day after conversion from timed, even if its original timed slot was on a different day in the occurrence's zone.
 - The inherited exact-instant shown-start shortcut can accept a request naming another civil day when the request and shown start are in different zones.
 
-Timed slots can also carry wall-clock digits. The general wall-clock issue remains tracked in #569. Whether the store rewrites the digits when a series is converted remains unmeasured.
+Timed slots can also carry wall-clock digits. For a timed occurrence with no time zone of its own the two readings are compared as for 00:00 UTC (#569); an occurrence edited while its series had no zone that reads back with a zone of its own (not measured) keeps the instant comparison, and taking a right original day where the readings disagree stays open on #569. Whether the store rewrites the digits when a series is converted remains unmeasured.
 
 #### Scenario: All-day original day on a host west of UTC
 
@@ -68,15 +68,14 @@ Timed slots can also carry wall-clock digits. The general wall-clock issue remai
 #### Scenario: Every cell against main
 
 - **WHEN** the cell tests compare main with the current matcher across host zones, series encodings and occurrence states
-- **THEN** the current matcher accepts no additional dates. Previously accepted dates are refused only for midnight UTC recurrence IDs where the readings disagree and the shown-start check fails.
+- **THEN** the current matcher accepts no additional dates. Previously accepted dates are refused only for midnight UTC recurrence IDs, and for timed occurrences with no time zone of their own (#569), where the readings disagree and the shown-start check fails.
 
-<!-- @trace
-source: idd-543-fix2
-updated: 2026-11-22
-code:
-  - Sources/CheICalMCP/EventKit/DetachedOccurrenceSpan.swift
-  - Sources/CheICalMCP/EventKit/FirstRemainingOccurrence.swift
-  - Tests/CheICalMCPTests/OccurrenceDateMatchTests.swift
-  - Tests/CheICalMCPTests/OccurrenceDateMatchWiringTests.swift
-  - CHANGELOG.md
--->
+##### Example: #569's example
+
+| `occurrence_date` (host Asia/Taipei; 20:00 wall clock on 2026-12-28, digits 20:00Z, moved to 2026-12-30, no zone) | Answer |
+|---|---|
+| 2026-12-27 | differs |
+| 2026-12-28 | undetermined |
+| 2026-12-29 | undetermined |
+| 2026-12-30 | matches (the day it shows) |
+| 2026-12-29, the occurrence with zone Asia/Taipei | matches (instant reading, as before) |

@@ -8,10 +8,12 @@
 
 ## 2. Texts
 
-- [x] 2.1 `CHANGELOG.md` `[Unreleased]` (Changed, BREAKING behaviour) and both READMEs. No tool description states the old behaviour (`undo` already names occurrences edited on their own; the `.undetermined` text is #543's), so `Server.swift` and `mcpb/manifest.json` are unchanged.
+- [x] 2.1 `CHANGELOG.md` `[Unreleased]` (Changed, BREAKING behaviour; the #543 entry's sentence on non-midnight digits amended) and both READMEs, pinned in `RIDTwoReadingsDocsTests` (each phrase once). No tool description states the old behaviour (`undo` already names occurrences edited on their own; the `.undetermined` text is #543's), so `Server.swift` and `mcpb/manifest.json` are unchanged.
 
 ## 3. Checks
 
 - [x] 3.1 Rewritten source pins for the new wiring: `AllDayOccurrenceSlotWiringTests.testTheScanPassesTheFacesItBuilds`, `DetachedOccurrenceSpanTests.testTheWeekdayCheckReadsTheEventsOwnRulesAndTheOriginalDay`, `MonthDayCheckTests.testCreateAndUpdateGoThroughTheCheck`, `UpdateEventRefusalOrderTests.testTheWeekdayCheckUsesThePlannedAllDayState`.
-- [x] 3.2 14 mutants, each seen red (`b557-mut.py`, coordinator directory).
-- [ ] 3.3 Full suite in the host zone, `TZ=UTC`, `TZ=America/Los_Angeles`; removed-test check by (file, name).
+- [x] 2.2 `.claude/rules/mcp-binary-version-testing.md`: a #557/#569 release-gate section (the occurrence's zone after an edit while the series has none, #569's example, a create-undo control), not blocking a tag.
+- [x] 3.2 22 mutants (15 code, 7 text), each seen red.
+- [x] 3.4 A grid for the rule-end check: every end `main`'s slots lose is still lost (`testEveryEndMainRefusedIsStillRefused`).
+- [x] 3.3 Full suite in the host zone, `TZ=UTC`, `TZ=America/Los_Angeles`; removed-test check by (file, name): none removed, 17 added, 4 source pins rewritten (1.x and 3.1).
