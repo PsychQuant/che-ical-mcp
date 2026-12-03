@@ -1714,3 +1714,17 @@ create-undo 有狀態（undo stack 在長駐 process 裡），`--cli` 走不到�
 4. iCloud 收不下 1900 年的事件（建立失敗或日期被改）時，記下回應，這一格記成無法在裝置上量。
 
 結果記在 #572。結束後依 id 刪掉拋棄式日曆，隔一分鐘以上 `list_calendars` 兩次，名稱含 `#572` 的都是 0。
+
+## Release gate：浮動系列的修改場次讓 #503 拒絕時寫明原因（#553）
+
+#553 只改拒絕訊息的原因，哪些呼叫被拒絕沒有改變（`DeletedOccurrenceVerdictEquivalenceTests` 的 4,000 組產生輸入）。純判定有單元測試，
+哪些場次算「兩種讀法」（`deletedOccurrenceVerdict` 裡的條件）只用原始碼釘住，沒有在 `EKEvent` 上跑過。這一格**沒有跑過，不擋 tag**；
+拒絕不寫入，是 stateless 的，用剛 build 的 binary 的 `--cli`，只在名稱含 `#553` 的拋棄式日曆上做，在時差不是 0 的 Mac 上（例如 `+08:00`）：
+
+1. 照 #532 那一節第 13 格（G）的做法建沒有時區、晚上 20:00、每週、還沒開始的系列（它引用第 8 格的做法），讀回 `item_timezone` 是 null；
+2. span `this` 原地改第 3 場的標題，讀回它的 id（`/RID=` 是牆上時間讀成 UTC）；
+3. `update_event` 用系列 id、span `all`，只帶 `timezone: "Asia/Taipei"`：要被拒絕，訊息含 `carries its original time either as an instant`
+   與 `(#539, #553)`，不含 `a listed occurrence falls where the rule gives none`，什麼都沒寫（另一次 `--cli` 的 `list_events` 只列這個日曆，6 場不變）。
+
+在時差為 0 的 Mac 上同樣的寫入不會被這個檢查拒絕（#645），不要在那裡做第 3 步。結果記在 #553。結束後依 id 刪掉拋棄式日曆，隔一分鐘以上
+`list_calendars` 兩次，名稱含 `#553` 的都是 0。
