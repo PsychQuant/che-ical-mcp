@@ -469,6 +469,23 @@ enum DetachedOccurrenceSpan {
                                       occurrenceDate: occurrenceDate, isAllDay: isAllDay, zone: zone)
     }
 
+    /// #557: the days `originalDay` is checked on. An occurrence that has no time zone of its own may
+    /// carry the wall-clock reading of its slot in its `/RID=` (edited while its series had none, #539),
+    /// and which reading is the slot cannot be told, so for such a timed occurrence both readings are
+    /// returned when they differ, and a check passes only if it passes on each. Otherwise
+    /// `originalDay` alone, or nothing where it is nil.
+    static func originalDays(identifier: String, isDetached: Bool, wholeSeries: Bool, futureSpan: Bool,
+                             externalIdentifier: String?, occurrenceDate: Date?, isAllDay: Bool, ownZone: TimeZone?,
+                             zone: TimeZone = .current) -> [Date] {
+        guard let first = originalDay(identifier: identifier, isDetached: isDetached, wholeSeries: wholeSeries, futureSpan: futureSpan,
+                                      externalIdentifier: externalIdentifier, occurrenceDate: occurrenceDate, isAllDay: isAllDay,
+                                      zone: zone) else { return [] }
+        guard ownZone == nil,
+              let rid = UndoPostState.originalSlot(eventIdentifier: identifier, externalIdentifier: externalIdentifier, occurrenceDate: nil),
+              let wall = UndoPostState.wallClockReading(ofRID: rid, isAllDay: isAllDay, zone: zone) else { return [first] }
+        return [first, wall]
+    }
+
     /// The refusal of `delete_event` / `delete_events_batch` with span `all` through one occurrence:
     /// with another one left, or with nothing known about the rest of the series.
     static func seriesDeleteRefusal(identifier: String, isDetached: Bool, batch: Bool,

@@ -1680,6 +1680,28 @@ create-undo 有狀態（undo stack 在長駐 process 裡），`--cli` 走不到�
 
 結果記在 #564。結束後刪掉拋棄式日曆，隔一分鐘以上 `list_calendars` 兩次，名稱含 `#564` 的都是 0。系統時區在 UTC 以西的 Mac、iCloud 以外的來源都沒有量過。
 
+## Release gate：`/RID=` 兩種讀法可能不一致時拒絕（#557、#569）
+
+#557、#569 讓四個讀 `/RID=` 的檢查在兩種讀法（時刻，以及牆上時間）可能不一致時拒絕：create-undo 的 `modified_occurrences` 檢查（`UndoPostState.keepsSeriesTimeOfDay`）、
+經場次自己識別碼的 `days_of_week` / `days_of_month` 檢查（`DetachedOccurrenceSpan.originalDays`）、#509 的規則結束檢查（`RuleEndShift.Listed.wallSlot`），
+以及經場次自己識別碼的 `occurrence_date`（`OccurrenceDateMatch.answer`）。只有純函式測試（`RIDTwoReadingsTests`，四個讀者各有對照 `main` 的格點）與原始碼釘選
+（`RIDTwoReadingsWiringTests`）；裝置上沒有量過（實作的 session 沒有行事曆權限）。後三者只在場次讀回來**自己沒有時區**時採用第二種讀法；
+系列沒有時區時單獨修改的場次讀回來有沒有時區，是從程式讀出的（span `this` 不指定時區），沒有量過。這一步不擋 tag，結果記在 #557、#569。
+只用名稱含 `#557` 的拋棄式日曆，主機時區照實記下（要不在 UTC offset 0）。系列的建立、`clear_timezone` 與場次的單獨修改都用 `--cli`：
+
+1. **場次的時區**（`--cli`）：建每週 ×5、有 `end_date`、第一場在下週的計時系列 → `update_event` 系列 ID、span `all`、`clear_timezone: true` →
+   `update_event` 系列 ID、span `this`、第 3 場的 `occurrence_date`，只改 `title` → 只列這個拋棄式日曆的 `list_events` 讀回第 3 場：記下 `item_timezone`
+   與 id 的 `/RID=` 數字。`item_timezone` 不是 null，就是讀者 2 到 4 在這個來源上不會採用第二種讀法，回報到 #557。
+2. **#569 的例子**（`--cli`）：第 1 步的第 3 場用它自己的 id、span `this` 把開始時間移到兩天後 → 用它自己的 id、span `this`，`occurrence_date` 分別為原日、
+   原日前一天（主機在 UTC 以東；以西則為後一天）、顯示的開始日，只改 `notes`：顯示的開始日要成功；兩種讀法的日子不同時，原日與另一天都要以
+   「The recurrence ID does not establish its original day here」拒絕，什麼都沒寫。
+3. **create-undo**（重啟後的 session MCP，行為探測確認是新 binary 之後；只由維護者本人做）：這個形狀要系列有了與 create 紀錄相同的時區、
+   而場次的數字是牆上時間，本機做不出來（`clear_timezone` 之後 #236 的 `timezone` 比對會先拒絕）。可做的對照：session 上 `create_event` 建每週 ×5 的
+   計時系列 → `--cli` 把第 3 場的標題改掉再改回 → session `undo`（create-undo）：數字是時刻、場次在系列的時刻上，要刪掉整個系列，和這次改動之前一樣；
+   以 `modified_occurrences` 拒絕就是時刻的比對在這個來源上不成立，回報到 #557。
+
+任何一步與預期不同就回報。結束後刪掉拋棄式日曆，隔一分鐘以上 `list_calendars` 兩次，名稱含 `#557` 的都是 0。
+
 ## Release gate：第一個時刻在午夜後幾秒的那一天（#572）
 
 #572 把 `AllDayRange.storedDays` 辨識 iCloud 形狀的午夜缺口下限由 60 秒改成 1 秒。秒級缺口只出現在 1946 年以前的地方平時（本機 2026f 時區資料掃到 13 天，4 到 56 秒，例如 America/Whitehorse 1900-08-20 從 23:59:59 跳到 00:00:12）。這一天全天事件的儲存形狀（從 00:00:12 起、到下一天 00:00:11）是由 #546 量過的一小時形狀推得，只有純函式測試（`AllDayStoredDaysTests`）；lane 的 session 沒有日曆授權，下列各格都沒有做過，**不擋 tag**。
