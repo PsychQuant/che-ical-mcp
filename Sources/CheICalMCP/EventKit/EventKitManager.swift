@@ -1281,6 +1281,21 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
 
     static let occurrenceCalendarReason = "A new calendar on one occurrence moves the whole series, so it cannot be combined with an edit of one occurrence. To move the series, use move_events_batch with span 'all'. To move this occurrence alone, use move_events_batch with its occurrence_dates and span 'this', which copies it out of the series as a single event. To edit the occurrence, leave calendar_name out. Nothing was written."
 
+    /// #564: one timed occurrence of a series made all-day on its own (span this) was stored on other
+    /// days than the ones asked for (iCloud, host Asia/Taipei: a timed weekly series with a zone of its
+    /// own, asked for 2026-12-30, stored 2026-12-29 to 2026-12-30 and answered updated; the same call on
+    /// an occurrence of an all-day series stored 2026-12-30). The cause is not separated (the
+    /// occurrence's own zone, an occurrence rather than a one-off, a host east of UTC), so the shape is
+    /// refused, also where it was not measured (no zone of its own, a host west of UTC, other sources,
+    /// an occurrence already edited on its own). Not refused: a one-off event (#364 T1/T2, #374), span
+    /// all (#428 (h)), an occurrence all-day before the call, one that stays timed.
+    static func refusesAllDayOnTimedOccurrence(onOccurrence: Bool, span: EKSpan, applyToAll: Bool,
+                                               storedAllDay: Bool, resultAllDay: Bool) -> Bool {
+        onOccurrence && span == .thisEvent && !applyToAll && !storedAllDay && resultAllDay
+    }
+
+    static let timedOccurrenceAllDayReason = "Making one occurrence of a recurring event all-day on its own, while it is timed, stored it on other days than the ones asked for (#564, measured on iCloud: a timed occurrence asked to be all-day on 2026-12-30 was saved over 2026-12-29 and 2026-12-30, and the answer was updated). The cause is not known yet, so this call is refused. Nothing was written."
+
     func updateEvent(
         identifier: String,
         fields: Set<String>,
@@ -1509,6 +1524,14 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         // The plan's flag is the one the event ends with (requested, else stored).
         if datePlan.isAllDay, timezone != nil, !clearTimezone {
             throw EventKitError.allDayTimezoneConflict
+        }
+
+        // #564: one timed occurrence made all-day on its own landed on other days. `event.isAllDay` is
+        // still the stored flag here (no field is assigned yet); the plan's flag is the result.
+        if Self.refusesAllDayOnTimedOccurrence(
+            onOccurrence: event !== masterEvent || masterEvent.isDetached, span: span, applyToAll: applyToAll,
+            storedAllDay: event.isAllDay, resultAllDay: datePlan.isAllDay) {
+            throw EventKitError.occurrenceAddressRefused(reason: Self.timedOccurrenceAllDayReason)
         }
 
         // #451: what the write covers, from the original slots (an edited occurrence shows another
