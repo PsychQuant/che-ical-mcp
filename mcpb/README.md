@@ -67,17 +67,18 @@ BINARY=$(find ~/Library/Application\ Support/Claude -name CheICalMCP 2>/dev/null
 "$BINARY" --setup
 ```
 
-Expected output:
+Terminal prints these two lines, then a line naming the process macOS records the grant for: `Authorization target: …`, or a `WARNING:` line when the grant will be recorded for another app:
 
 ```
-CheICalMCP Setup — Requesting Calendar & Reminders permissions...
-(This triggers macOS TCC permission dialogs for this binary)
-
-Calendar access: ✓ granted
-Reminders access: ✓ granted
+CheICalMCP Setup — opening the setup window...
+(Nothing is requested until you click a Grant button there; macOS then shows its permission dialog for this binary. Close the window to finish.)
 ```
 
-macOS will pop up two dialogs (one for Calendar, one for Reminders). Click **Allow** on both.
+A window titled **CheICalMCP — Calendar & Reminders Setup** opens. It lists Calendar and Reminders with their current status and shows the path of the binary being authorized ([#164](https://github.com/PsychQuant/che-ical-mcp/issues/164)).
+
+1. Click **Grant Calendar access**. macOS shows its permission dialog; click **Allow**. Do the same with **Grant Reminders access**. A row that is already granted has no Grant button.
+2. A row that shows denied, write-only or an error has its own **Open System Settings** button, which opens that entity's pane in System Settings → Privacy & Security; switch CheICalMCP on there ([#622](https://github.com/PsychQuant/che-ical-mcp/issues/622)). macOS does not show the dialog again after a denial.
+3. When both rows are granted, the window says **Both granted — Calendar & Reminders ready.** Close the window; that ends `--setup`.
 
 ### Step 4 — restart Claude Desktop
 

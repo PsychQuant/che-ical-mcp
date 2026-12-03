@@ -29,23 +29,44 @@ enum SetupEntityState: Equatable {
 
     var isGranted: Bool { self == .granted }
 
+    /// Whether this entity's row offers a control that opens its System Settings privacy pane (#622):
+    /// denied, write-only and error, the states a request from the window cannot fix. A granted row
+    /// needs none, and Grant presents the system dialog for a row that is not yet determined.
+    var offersSettingsPane: Bool {
+        switch self {
+        case .denied, .writeOnly, .error: return true
+        case .granted, .notDetermined: return false
+        }
+    }
+
     /// Short human-readable summary shown under the entity name.
     var summary: String {
         switch self {
         case .granted: return "full access granted"
         case .writeOnly: return "write-only (partial — upgrade to full access in System Settings)"
-        case .denied: return "denied — use Open System Settings below to grant"
+        case .denied: return "denied — use this row's Open System Settings button to grant"
         case .notDetermined: return "not yet determined — click Grant"
         case .error(let m): return "error — \(m)"
         }
     }
 }
 
+/// The System Settings privacy pane of each entity (#622). A pure value so the mapping is testable
+/// without opening System Settings.
+enum SetupSettingsPane {
+    static func urlString(for entity: EKEntityType) -> String {
+        entity == .reminder
+            ? "x-apple.systempreferences:com.apple.preference.security?Privacy_Reminders"
+            : "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars"
+    }
+}
+
 #if canImport(AppKit) && canImport(SwiftUI)
 /// The `--setup` GUI: a launch-on-demand window showing live Calendar / Reminders
 /// status, per-entity Grant buttons that fire EventKit's `requestFullAccess*` (the
-/// system dialog), the resolved binary path being authorized, and Copy / Open-Settings
-/// fallbacks. Re-checks on a timer so it flips to Ready the instant access is granted.
+/// system dialog), the resolved binary path being authorized, a Copy button for it, and, in a
+/// row that is denied, write-only or in an error state, a button that opens that entity's
+/// System Settings pane (#622). Re-checks on a timer so it flips to Ready the instant access is granted.
 ///
 /// Mirrors che-apple-mail-mcp's `SetupWindow` (che-apple-mail-mcp#213), but richer:
 /// EventKit has a request API (FDA does not), so this can grant directly rather than
@@ -127,12 +148,10 @@ final class SetupModel: ObservableObject {
         }
     }
 
-    /// Deep-link to the System Settings privacy pane for an entity (denial fallback).
+    /// Deep-link to the System Settings privacy pane for an entity (denial fallback). Called from
+    /// that entity's row (#622).
     func openSettings(_ entity: EKEntityType) {
-        let pane = entity == .reminder
-            ? "x-apple.systempreferences:com.apple.preference.security?Privacy_Reminders"
-            : "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars"
-        if let url = URL(string: pane) {
+        if let url = URL(string: SetupSettingsPane.urlString(for: entity)) {
             NSWorkspace.shared.open(url)
         }
     }
@@ -181,10 +200,7 @@ struct SetupView: View {
                 .textSelection(.enabled)
                 .foregroundColor(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            HStack {
-                Button("Open System Settings") { model.openSettings(.event) }
-                Button("Copy binary path") { model.copyBinaryPath() }
-            }
+            Button("Copy binary path") { model.copyBinaryPath() }
 
             Spacer()
 
@@ -212,9 +228,15 @@ struct SetupView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer()
-            if !state.isGranted {
-                Button("Grant \(name) access") {
-                    Task { await model.grant(entity) }
+            VStack(alignment: .trailing, spacing: 6) {
+                if !state.isGranted {
+                    Button("Grant \(name) access") {
+                        Task { await model.grant(entity) }
+                    }
+                }
+                // #622: this row's own pane; before, one button always opened Calendars.
+                if state.offersSettingsPane {
+                    Button("Open System Settings") { model.openSettings(entity) }
                 }
             }
         }
@@ -222,9 +244,11 @@ struct SetupView: View {
 }
 #endif
 
-/// Entry point for the interactive `--setup` window. On AppKit+SwiftUI platforms this
-/// runs a foreground `NSApplication` hosting `SetupView`; elsewhere it degrades to the
-/// headless `SetupRunner.requestBoth` flow. Never returns.
+/// Entry point for the interactive `--setup` window: a foreground `NSApplication` hosting
+/// `SetupView`. Never returns. A build without AppKit or SwiftUI stops at a compile-time error
+/// (#621): the headless fallback that stood there blocked the main actor on a semaphore while the
+/// task that would signal it waited for the main actor, and the package targets macOS only, so a
+/// corrected fallback could never be built or run.
 enum SetupWindow {
     @MainActor
     static func run() -> Never {
@@ -236,12 +260,7 @@ enum SetupWindow {
         app.run()                                    // window-driven; exits when the window closes
         exit(0)                                      // unreachable — satisfies Never
         #else
-        let sema = DispatchSemaphore(value: 0)
-        var bad = false
-        Task { @MainActor in bad = await SetupRunner.requestBoth(nonInteractive: false); sema.signal() }
-        sema.wait()
-        SetupRunner.printGuidanceIfNeeded(bad)
-        exit(bad ? 1 : 0)
+        #error("The interactive --setup window needs AppKit and SwiftUI; this package targets macOS only (#621).")
         #endif
     }
 }
