@@ -251,16 +251,106 @@ final class AllDayStoredDaysTests: XCTestCase {
         XCTAssertEqual(read.end, end)
     }
 
-    func testASecondsOnlyMidnightGapKeepsTheRawPair() throws {
+    /// #572: a day whose first instant is seconds after midnight. America/Whitehorse leaves local
+    /// mean time on 1900-08-20: the clock goes from 23:59:59 to 00:00:12, so the day starts at
+    /// 00:00:12 (`1900-08-20T09:00:12Z`) and the next day at `1900-08-21T09:00:00Z`. The stored pair
+    /// is the measured one-hour iCloud shape carried over (start + 86 399 s), not measured here.
+    private func whitehorse() throws -> (zone: TimeZone, start: Date, next: Date, afterNext: Date) {
         let zone = try XCTUnwrap(TimeZone(identifier: "America/Whitehorse"))
-        let start = try XCTUnwrap(ISO8601DateFormatter().date(from: "1900-08-20T09:00:12Z"))
+        let iso = ISO8601DateFormatter()
+        let start = try XCTUnwrap(iso.date(from: "1900-08-20T09:00:12Z"))
         let calendar = Calendar.gregorian(in: zone)
         XCTAssertEqual(calendar.startOfDay(for: start), start)
         XCTAssertEqual(calendar.component(.second, from: start), 12)
-        let end = start.addingTimeInterval(86_399)
-        let read = stored(start, end, zone)
+        return (zone, start, try XCTUnwrap(iso.date(from: "1900-08-21T09:00:00Z")),
+                try XCTUnwrap(iso.date(from: "1900-08-22T09:00:00Z")))
+    }
+
+    // spec-example: all-day-skipped-midnight / America/Whitehorse 1900-08-20
+    func testASecondsOnlyMidnightGapReadsAsThatDay() throws {
+        let (zone, start, next, _) = try whitehorse()
+        let read = stored(start, start.addingTimeInterval(86_399), zone)
         XCTAssertEqual(read.start, start)
-        XCTAssertEqual(read.end, end)
+        XCTAssertEqual(read.end, next.addingTimeInterval(-1), "23:59:59 of 1900-08-20, not 00:00:11 of the next day")
+    }
+
+    func testASecondsOnlyMidnightGapOverTwoDaysReadsAsTwoDays() throws {
+        let (zone, start, _, afterNext) = try whitehorse()
+        let read = stored(start, start.addingTimeInterval(2 * 86_400 - 1), zone)
+        XCTAssertEqual(read.start, start)
+        XCTAssertEqual(read.end, afterNext.addingTimeInterval(-1))
+    }
+
+    /// The smallest and the largest sub-minute gaps in this host's zone data (2026f): 4 s in
+    /// Caracas on 1890-01-01 and 56 s in Dawson Creek on 1884-01-01.
+    func testTheSmallestAndLargestSecondsOnlyGapsReadAsThatDay() throws {
+        let iso = ISO8601DateFormatter()
+        for (id, first, gap) in [("America/Caracas", "1890-01-01T04:27:44Z", 4),
+                                 ("America/Dawson_Creek", "1884-01-01T08:00:56Z", 56)] {
+            let zone = try XCTUnwrap(TimeZone(identifier: id))
+            let calendar = Calendar.gregorian(in: zone)
+            let start = try XCTUnwrap(iso.date(from: first))
+            XCTAssertEqual(calendar.startOfDay(for: start), start, id)
+            XCTAssertEqual(calendar.dateComponents([.hour, .minute, .second], from: start),
+                           DateComponents(hour: 0, minute: 0, second: gap), id)
+            let next = calendar.startOfDay(for: start.addingTimeInterval(36 * 3600))
+            let read = stored(start, start.addingTimeInterval(86_399), zone)
+            XCTAssertEqual(read.start, start, id)
+            XCTAssertEqual(read.end, next.addingTimeInterval(-1), id)
+        }
+    }
+
+    /// The days around 1900-08-20 begin at 00:00:00 and keep their pairs: the day before (in local
+    /// mean time) as the shape a sub-minute day would have, the day after as the canonical pair.
+    // spec-example: all-day-skipped-midnight / America/Whitehorse 1900-08-20
+    func testTheDaysAroundASecondsOnlyGapKeepTheirPairs() throws {
+        let (zone, start, next, afterNext) = try whitehorse()
+        let dayBefore = start.addingTimeInterval(-86_400)
+        XCTAssertEqual(Calendar.gregorian(in: zone).startOfDay(for: dayBefore), dayBefore)
+        for (rawStart, rawEnd) in [(dayBefore, dayBefore.addingTimeInterval(86_399)),
+                                   (next, afterNext.addingTimeInterval(-1)),
+                                   (start, next.addingTimeInterval(-1))] {
+            let read = stored(rawStart, rawEnd, zone)
+            XCTAssertEqual(read.start, rawStart)
+            XCTAssertEqual(read.end, rawEnd)
+        }
+    }
+
+    /// A pair starting twelve seconds into a day that begins at 00:00:00 is not a first instant.
+    func testAPairTwelveSecondsIntoAnOrdinaryDayIsReturnedAsItIs() throws {
+        for id in ["UTC", "Asia/Taipei", "America/Whitehorse"] {
+            let zone = try XCTUnwrap(TimeZone(identifier: id))
+            let day = Calendar.gregorian(in: zone).startOfDay(for: Date(timeIntervalSince1970: 1_780_000_000))
+            let rawStart = day.addingTimeInterval(12)
+            let read = stored(rawStart, rawStart.addingTimeInterval(86_399), zone)
+            XCTAssertEqual(read.start, rawStart, id)
+            XCTAssertEqual(read.end, rawStart.addingTimeInterval(86_399), id)
+        }
+    }
+
+    /// The copy paths refuse the recognized sub-minute pair (#568) and keep copying its canonical one.
+    func testCopyRefusesASecondsOnlyGapPair() throws {
+        let (zone, start, next, _) = try whitehorse()
+        let calendar = Calendar.gregorian(in: zone)
+        XCTAssertThrowsError(try AllDayRange.validateCopy(start: start, end: start.addingTimeInterval(86_399), isAllDay: true,
+                                                          eventZone: nil, calendar: calendar)) { error in
+            XCTAssertTrue(error.localizedDescription.contains("#568"))
+        }
+        XCTAssertNoThrow(try AllDayRange.validateCopy(start: start, end: next.addingTimeInterval(-1), isAllDay: true,
+                                                      eventZone: nil, calendar: calendar))
+    }
+
+    /// Moved by `start_time` alone, a one-day event on the sub-minute day stays one day.
+    func testMovingASecondsOnlyGapPairByItsStartKeepsOneDay() throws {
+        let (zone, start, _, _) = try whitehorse()
+        let calendar = Calendar.gregorian(in: zone)
+        let later = calendar.startOfDay(for: start.addingTimeInterval(14 * 86_400 + 43_200))
+        let plan = try AllDayRange.planUpdate(
+            storedStart: start, storedEnd: start.addingTimeInterval(86_399), storedAllDay: true,
+            newStart: later, newEnd: nil, requestedAllDay: nil, calendar: calendar)
+        let written = try XCTUnwrap(plan.datesToWrite)
+        XCTAssertEqual(written.start, later)
+        XCTAssertEqual(written.end, later.addingTimeInterval(86_399), "one day, not two")
     }
 
     func testAnEveningPairNearAGapIsReturnedUnchanged() throws {

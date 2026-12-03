@@ -39,6 +39,9 @@ enum AllDayRange {
     /// #546: recognize the measured iCloud and Google all-day shapes in the process zone.
     /// iCloud starts at the first instant of the gap day and ends one second before a later
     /// day's first instant plus the gap. Google's pair has both boundaries an hour early.
+    /// The gap is counted in seconds, from 1 s (#572: a day whose local mean time ends at
+    /// 23:59:59 and resumes at 00:00:12, America/Whitehorse 1900-08-20) to three hours; a day that
+    /// begins at 00:00:00 has no gap. Only the one-hour shape was measured; the others carry it over.
     static func storedDays(start: Date, end: Date, eventZone: TimeZone? = nil,
                            calendar: Calendar) -> (start: Date, end: Date) {
         let raw = (start: start, end: end)
@@ -51,7 +54,7 @@ enum AllDayRange {
 
         let day = calendar.startOfDay(for: start)
         let gap = secondsAfterMidnight(day, calendar: calendar)
-        if start == day, (60...10_800).contains(gap) {
+        if start == day, (1...10_800).contains(gap) {
             let boundary = end.addingTimeInterval(1 - TimeInterval(gap))
             if boundary > day, boundary == calendar.startOfDay(for: boundary) {
                 return (day, boundary.addingTimeInterval(-1))
