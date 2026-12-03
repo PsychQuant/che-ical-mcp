@@ -58,7 +58,7 @@ final class EditedOccurrenceAddressTests: XCTestCase {
     private let measuredDelete = "Measured on iCloud, through an occurrence moved later and one moved earlier."
     private let offTimeUpdate = "Where the store recorded that occurrence at another time of day than the series, a span 'future' update through its identifier moved the later occurrences of the series to another day (#550); span 'this' on that occurrence is the tested way."
     private let offTimeDelete = "Where the store recorded that occurrence at another time of day than the series, a span 'future' delete through its identifier removed that occurrence and the later ones, and an occurrence the rule shows on its day stayed (#550)."
-    private let leftBehind = "Known defect #549, measured on iCloud for an occurrence edited in place and one moved later: in a series with no time zone that call answers deleted while that occurrence itself stays."
+    private let leftBehind = "Known defect #549, measured on iCloud in a timed series with no time zone, for an occurrence edited in place and for one moved later: that call answered deleted while that occurrence itself stayed. For this defect, one moved earlier was not run."
     private func futureUpdate(_ day: String, through: String = "that identifier") -> String {
         "With span 'future' through \(through) a call takes only some fields, and that call answers which. Such a call starts at that occurrence's original date. \(directions(day, "written")) \(measuredUpdate) \(offTimeUpdate) \(otherWay)"
     }
@@ -526,8 +526,8 @@ final class EditedOccurrenceAddressTests: XCTestCase {
         XCTAssertEqual(Address.reason(for: .moveRow, matches: [shown], request: asked),
                        "\(opening("2026-12-26")) Its identifier is \(id): pass it in event_ids, with its occurrence_dates entry set to 2026-12-26, the day it starts. Nothing was moved.")
         // spec-example: edited-occurrence-addressing / Delete in a series with no time zone
-        // The span future delete names the known defect of such a series (#549: the call answers
-        // deleted, the edited occurrence stays), only there.
+        // The span future delete names the known defect of such a series (#549: the call answered
+        // deleted and the edited occurrence stayed, in the two shapes measured), only there.
         XCTAssertEqual(Address.reason(for: .delete(futureSpan: true), matches: [shown], request: asked),
                        "\(opening("2026-12-26")) Its identifier is \(id). \(futureDelete("2026-12-26", floating: true)) Nothing was deleted.")
         XCTAssertFalse(text(.delete(futureSpan: true), [inPlace]).contains("#549"))
