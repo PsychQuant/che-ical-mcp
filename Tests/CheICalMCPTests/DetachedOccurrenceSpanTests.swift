@@ -1491,8 +1491,10 @@ final class DetachedOccurrenceSpanTests: XCTestCase {
     func testTheWeekdayCheckReadsTheEventsOwnRulesAndTheOriginalDay() throws {
         let body = try updateBody()
         XCTAssertTrue(body.contains("let storedRule = clearRecurrence ? nil : (detachedWrite ? try seriesObject(ofOccurrence: identifier)?.recurrenceRules : event.recurrenceRules)?.first"), body)
-        XCTAssertTrue(body.contains("let originalDay = startDate != nil ? nil : DetachedOccurrenceSpan.originalDay( identifier: identifier, isDetached: event.isDetached, wholeSeries: applyToAll, futureSpan: span == .futureEvents, externalIdentifier: event.calendarItemExternalIdentifier, occurrenceDate: event.occurrenceDate, isAllDay: event.isAllDay)"), body)
-        XCTAssertTrue(body.contains("of: originalDay ?? datePlan.datesToWrite?.start ?? event.startDate"), body)
+        // #557: the original day is every day `originalDays` gives (two for a timed occurrence with no zone of
+        // its own whose readings differ), the first being `originalDay`'s.
+        XCTAssertTrue(body.contains("let originalDays = startDate != nil ? [] : DetachedOccurrenceSpan.originalDays( identifier: identifier, isDetached: event.isDetached, wholeSeries: applyToAll, futureSpan: span == .futureEvents, externalIdentifier: event.calendarItemExternalIdentifier, occurrenceDate: event.occurrenceDate, isAllDay: event.isAllDay, ownZone: event.timeZone)"), body)
+        XCTAssertTrue(body.contains("for day in originalDays.isEmpty ? [datePlan.datesToWrite?.start ?? event.startDate] : originalDays {"), body)
         XCTAssertTrue(body.contains("if originalDay != nil, effectiveRule != nil { throw EventKitError.occurrenceAddressRefused(reason: DetachedOccurrenceSpan.recurrenceDayReason) }"), body)
         XCTAssertTrue(DetachedOccurrenceSpan.recurrenceDayReason.contains("Add that day, or leave days_of_week out."))
     }

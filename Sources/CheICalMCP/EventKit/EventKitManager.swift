@@ -1747,29 +1747,34 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
                 ruleKeepsStoredPattern: ruleKeepsStoredPattern, startDayMoves: startDayMoves)
             // #416: through an occurrence's own id the rule runs from its original day, not the day it
             // shows. A new start moves that day, and `recurrence` is not written with one here.
-            let originalDay = startDate != nil ? nil : DetachedOccurrenceSpan.originalDay(
+            // #557: both readings of the occurrence's /RID= where it has no zone of its own and they differ.
+            let originalDays = startDate != nil ? [] : DetachedOccurrenceSpan.originalDays(
                 identifier: identifier, isDetached: event.isDetached, wholeSeries: applyToAll, futureSpan: span == .futureEvents,
-                externalIdentifier: event.calendarItemExternalIdentifier, occurrenceDate: event.occurrenceDate, isAllDay: event.isAllDay)
+                externalIdentifier: event.calendarItemExternalIdentifier, occurrenceDate: event.occurrenceDate, isAllDay: event.isAllDay,
+                ownZone: event.timeZone)
+            let originalDay = originalDays.first
             // #428 verify r4: through an occurrence's own id a new weekly days_of_week is read against
             // the original day before #454's exemptions, which read the series' stored rule.
-            if let originalDay, let rule = effectiveRule, rule.frequency == .weekly,
+            if let rule = effectiveRule, rule.frequency == .weekly, originalDays.contains(where: { day in
                DetachedOccurrenceSpan.refusesRecurrenceDay(
-                   originalWeekday: WeekdayCheck.weekday(of: originalDay, resultIsAllDay: datePlan.isAllDay, requested: timezone,
+                   originalWeekday: WeekdayCheck.weekday(of: day, resultIsAllDay: datePlan.isAllDay, requested: timezone,
                                                          clearTimezone: clearTimezone, stored: event.timeZone, host: Calendar.current),
-                   requestedDays: rule.daysOfWeek) {
+                   requestedDays: rule.daysOfWeek) }) {
                 throw EventKitError.occurrenceAddressRefused(reason: DetachedOccurrenceSpan.recurrenceDayReason)
             }
             if let days = daysToValidate, !days.isEmpty {
-                let weekday = WeekdayCheck.weekday(
-                    of: originalDay ?? datePlan.datesToWrite?.start ?? event.startDate, resultIsAllDay: datePlan.isAllDay,
-                    requested: timezone, clearTimezone: clearTimezone, stored: event.timeZone, host: Calendar.current)
-                if !days.contains(weekday) {
-                    if originalDay != nil, effectiveRule != nil { throw EventKitError.occurrenceAddressRefused(reason: DetachedOccurrenceSpan.recurrenceDayReason) }
-                    let names = WeekdayCheck.names(weekday: weekday, days: days)
-                    if effectiveRule == nil, storedNumbered {
-                        throw EventKitError.weekdayOffNumberedRule(startDay: names.start)
+                for day in originalDays.isEmpty ? [datePlan.datesToWrite?.start ?? event.startDate] : originalDays {
+                    let weekday = WeekdayCheck.weekday(
+                        of: day, resultIsAllDay: datePlan.isAllDay,
+                        requested: timezone, clearTimezone: clearTimezone, stored: event.timeZone, host: Calendar.current)
+                    if !days.contains(weekday) {
+                        if originalDay != nil, effectiveRule != nil { throw EventKitError.occurrenceAddressRefused(reason: DetachedOccurrenceSpan.recurrenceDayReason) }
+                        let names = WeekdayCheck.names(weekday: weekday, days: days)
+                        if effectiveRule == nil, storedNumbered {
+                            throw EventKitError.weekdayOffNumberedRule(startDay: names.start)
+                        }
+                        throw EventKitError.weekdayMismatch(startDay: names.start, expectedDays: names.expected)
                     }
-                    throw EventKitError.weekdayMismatch(startDay: names.start, expectedDays: names.expected)
                 }
             }
 
@@ -1789,13 +1794,15 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
                 storedUsesMonthDays: storedUsesMonthDays,
                 span: span, ruleKeepsStoredPattern: ruleKeepsStoredPattern, startDayMoves: startDayMoves)
             if let days = monthDaysToValidate {
-                let start = MonthDayCheck.day(
-                    of: originalDay ?? plannedStart,
-                    zone: WeekdayCheck.zone(resultIsAllDay: datePlan.isAllDay, requested: timezone, clearTimezone: clearTimezone, stored: event.timeZone),
-                    host: Calendar.current)
-                if !MonthDayCheck.contains(day: start.day, daysInMonth: start.daysInMonth, list: days) {
-                    if originalDay != nil { throw EventKitError.occurrenceAddressRefused(reason: MonthDayCheck.occurrenceReason) }
-                    throw EventKitError.dayOfMonthMismatch(startDay: start.day, expectedDays: MonthDayCheck.names(days))
+                for day in originalDays.isEmpty ? [plannedStart] : originalDays {
+                    let start = MonthDayCheck.day(
+                        of: day,
+                        zone: WeekdayCheck.zone(resultIsAllDay: datePlan.isAllDay, requested: timezone, clearTimezone: clearTimezone, stored: event.timeZone),
+                        host: Calendar.current)
+                    if !MonthDayCheck.contains(day: start.day, daysInMonth: start.daysInMonth, list: days) {
+                        if originalDay != nil { throw EventKitError.occurrenceAddressRefused(reason: MonthDayCheck.occurrenceReason) }
+                        throw EventKitError.dayOfMonthMismatch(startDay: start.day, expectedDays: MonthDayCheck.names(days))
+                    }
                 }
             }
 

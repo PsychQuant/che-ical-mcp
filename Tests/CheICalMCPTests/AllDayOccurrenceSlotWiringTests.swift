@@ -22,7 +22,9 @@ final class AllDayOccurrenceSlotWiringTests: XCTestCase {
         let scan = try XCTUnwrap(SourcePins.body(of: "static func modifiedOccurrenceCount(of event: EKEvent", in: source))
         XCTAssertEqual(SourcePins.ranges(of: "differsFromSeries(OccurrenceFace(occurrence), series: seriesFace)", in: scan).count, 1)
         let differs = try XCTUnwrap(SourcePins.body(of: "static func differsFromSeries(", in: source))
-        XCTAssertEqual(SourcePins.ranges(of: "slotFromRID: occurrence.slotFromRID", in: differs).count, 1)
+        // #557: the time-of-day check reads the same flag.
+        XCTAssertEqual(SourcePins.ranges(of: "onItsSlot(start: one.startDate, slot: slot, slotFromRID: occurrence.slotFromRID", in: differs).count, 1)
+        XCTAssertEqual(SourcePins.ranges(of: "slotFromRID: occurrence.slotFromRID", in: differs).count, 2)
         XCTAssertEqual(SourcePins.ranges(of: "allDay: one.isAllDay && all.isAllDay, zone: zone)", in: differs).count, 1)
     }
 }
