@@ -1684,11 +1684,11 @@ create-undo 有狀態（undo stack 在長駐 process 裡），`--cli` 走不到�
 
 #572 把 `AllDayRange.storedDays` 辨識 iCloud 形狀的午夜缺口下限由 60 秒改成 1 秒。秒級缺口只出現在 1946 年以前的地方平時（本機 2026f 時區資料掃到 13 天，4 到 56 秒，例如 America/Whitehorse 1900-08-20 從 23:59:59 跳到 00:00:12）。這一天全天事件的儲存形狀（從 00:00:12 起、到下一天 00:00:11）是由 #546 量過的一小時形狀推得，只有純函式測試（`AllDayStoredDaysTests`）；lane 的 session 沒有日曆授權，下列各格都沒有做過，**不擋 tag**。
 
-用剛 build 的 binary 的 `--cli`，寫入時 server 程序設 `TZ=America/Whitehorse`，只在名稱含 `#572` 的拋棄式日曆上做，`list_events` 一律帶該日曆名：
+用 `--cli`，server 程序一律設 `TZ=America/Whitehorse`，只在名稱含 `#572` 的拋棄式日曆上做，`list_events` 一律帶該日曆名。EventKit 回的原始起訖只有不校正秒級缺口的 binary 看得到，所以每一格讀兩次：一次用 #572 之前的 `main`（例如 `af499214`，只用帶日曆名的 `list_events`），一次用剛 build 的 binary：
 
-1. `create_event` `all_day: true`、`start_time` 與 `end_time` 都是 `1900-08-20`：記下讀回的 `start_date`、`end_date`（UTC）。預期 `1900-08-20T09:00:12Z` 到 `1900-08-21T08:59:59Z`（校正後）；同一個事件用 `TZ=Asia/Taipei` 的程序讀回一次，記下 EventKit 回的原始起訖。
-2. 同樣建 `1900-08-19` 與 `1900-08-21` 各一天：讀回都不受校正影響。
-3. 原始起訖不是「00:00:12 到下一天 00:00:11」時，記在 #572：那是另一種形狀，這一天照 `main` 原樣顯示，校正沒有作用。
+1. 用剛 build 的 binary `create_event` `all_day: true`、`start_time` 與 `end_time` 都是 `1900-08-20`。舊 binary 讀到的是原始起訖：預期 `1900-08-20T09:00:12Z` 到 `1900-08-21T09:00:11Z`。新 binary 讀到的預期是 `1900-08-20T09:00:12Z` 到 `1900-08-21T08:59:59Z`。
+2. 同樣建 `1900-08-19` 與 `1900-08-21` 各一天：兩個 binary 讀到的相同。
+3. 舊 binary 讀到的原始起訖不是「00:00:12 到下一天 00:00:11」時，記在 #572：那是另一種形狀，新 binary 照原樣顯示，校正沒有作用。
 4. iCloud 收不下 1900 年的事件（建立失敗或日期被改）時，記下回應，這一格記成無法在裝置上量。
 
 結果記在 #572。結束後依 id 刪掉拋棄式日曆，隔一分鐘以上 `list_calendars` 兩次，名稱含 `#572` 的都是 0。

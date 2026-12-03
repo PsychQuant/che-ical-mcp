@@ -274,6 +274,15 @@ final class AllDayStoredDaysTests: XCTestCase {
         XCTAssertEqual(read.end, next.addingTimeInterval(-1), "23:59:59 of 1900-08-20, not 00:00:11 of the next day")
     }
 
+    /// The date-only parser names the same first instant for that day (it is what an all-day
+    /// write uses), and without the all-day opt-in the date is refused as before.
+    func testTheDateOnlyParserUsesTheSameFirstInstantOnASecondsOnlyGapDay() throws {
+        let (zone, start, _, _) = try whitehorse()
+        let iso = ISO8601DateFormatter()
+        XCTAssertEqual(try FlexibleDate.parse("1900-08-20", defaultTimezone: zone, iso: iso, allowSkippedMidnight: true), start)
+        XCTAssertThrowsError(try FlexibleDate.parse("1900-08-20", defaultTimezone: zone, iso: iso))
+    }
+
     func testASecondsOnlyMidnightGapOverTwoDaysReadsAsTwoDays() throws {
         let (zone, start, _, afterNext) = try whitehorse()
         let read = stored(start, start.addingTimeInterval(2 * 86_400 - 1), zone)
