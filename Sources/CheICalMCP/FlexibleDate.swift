@@ -27,6 +27,10 @@ enum FlexibleDate {
             if let date = formatter("yyyy-MM-dd'T'HH:mm:ss", zone: tz).date(from: string) {
                 return date
             }
+            // #567: UTC skips no time, so a value it reads names a wall time that `tz` skips.
+            if formatter("yyyy-MM-dd'T'HH:mm:ss", zone: TimeZone(identifier: "UTC")!).date(from: string) != nil {
+                throw skippedWallTime(string, zone: tz)
+            }
         }
 
         // 3. Date only (e.g., "2026-02-06")
@@ -74,6 +78,13 @@ enum FlexibleDate {
 
     static func invalidDate(_ string: String) -> ToolError {
         return ToolError.invalidParameter("'\(string)' is not a valid date. Supported formats: ISO8601 (2026-02-06T14:00:00+08:00), datetime (2026-02-06T14:00:00), date (2026-02-06), time (14:00)")
+    }
+
+    /// #567: a date-time without an offset whose wall time `zone` skips (its clock moves forward over
+    /// it). It has no instant there, so it is refused, not moved; the message names the zone the
+    /// value was read in, which the caller may not know (the event's zone, `timezone`, or the host's).
+    static func skippedWallTime(_ string: String, zone: TimeZone) -> ToolError {
+        return ToolError.invalidParameter("'\(string)' does not exist in \(zone.identifier): the clock skips that time there (a daylight-saving or other offset change). Send a time outside the skipped interval, or a value with an explicit offset (2026-02-06T14:00:00+08:00)")
     }
 
     /// #546: the first instant of the day `string` names, for a day the formatter above cannot read

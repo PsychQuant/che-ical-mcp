@@ -385,7 +385,7 @@ All date parameters now accept 4 formats:
 | Format | Example | Interpretation |
 |--------|---------|----------------|
 | Full ISO8601 | `"2026-02-06T14:00:00+08:00"` | Exact date and time (offset preserved) |
-| Without timezone | `"2026-02-06T14:00:00"` | Uses event `timezone` if provided, otherwise system timezone |
+| Without timezone | `"2026-02-06T14:00:00"` | Uses event `timezone` if provided, otherwise system timezone. A time that zone skips (its clock moves forward over it) is refused as not existing there, not moved (#567). |
 | Date only | `"2026-02-06"` | Midnight in the zone used to parse the value. All-day endpoints and occurrence selectors use the first instant on days whose midnight is skipped (#546). A reminder `due_date` stores a date with no time (#267). |
 | Time only | `"14:00"` | Today at that time |
 
