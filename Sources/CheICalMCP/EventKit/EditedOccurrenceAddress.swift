@@ -13,8 +13,9 @@ import Foundation
 /// series that were edited on their own start on the requested day, and answer a refusal that gives
 /// each one's identifier, writing nothing. Only the day an occurrence starts on is read: nothing
 /// here reads the slot the rule gave an occurrence (its `/RID=` digits or its `occurrenceDate`),
-/// so an occurrence moved off the requested day is not found, as on `main`, and no text prints or
-/// implies an original date. Reading that slot is #539's (PR #545 verify rounds 1 to 3: every
+/// so an occurrence moved off the requested day is not selected by that day, as on `main` (the call
+/// answers for what starts on that day: another occurrence of the series, the refusal for an edited
+/// one moved onto it, or not found), and no text prints or implies an original date. Reading that slot is #539's (PR #545 verify rounds 1 to 3: every
 /// reading of it named an occurrence of another day in some shape of series).
 ///
 /// Pure: events come in as `Reading` values and every zone is a parameter (`Request`).
@@ -88,12 +89,14 @@ enum EditedOccurrenceAddress {
     /// its identifier is the series' identifier followed by `/RID=` (the exact series part, so a
     /// longer identifier with the same first characters is not) and it starts on the day, in the
     /// series' zone (this Mac's for a series with none, and for an all-day occurrence). The digits
-    /// after `/RID=` are not read. On iCloud and Google (through EventKit, #320) every occurrence
-    /// edited on its own has that identifier, an edited occurrence of a series whose first occurrence
-    /// was deleted included (gate cell 7). An edited occurrence under an identifier of another shape,
-    /// one tied to its series by the external identifier only, is not found (no such source was
-    /// measured), and neither is one whose identifier is the series' own: the identifier would not
-    /// address it. The caller then answers not found.
+    /// after `/RID=` are not read, so a candidate is taken by that prefix alone, whatever follows it;
+    /// whether it may be printed is `echoed`'s question, not this one's. On iCloud and Google
+    /// (through EventKit, #320) every occurrence edited on its own that was read had that identifier,
+    /// an edited occurrence of a series whose first occurrence was deleted included (gate cell 7);
+    /// other sources were not read. An edited occurrence under an identifier without that exact
+    /// prefix, one tied to its series by the external identifier only, is not found (no such source
+    /// was measured), and neither is one whose identifier is the series' own: the identifier would
+    /// not address it. The caller then answers not found.
     static func matches(onDay day: [Reading], for request: Request) -> [Match] {
         var found: [Match] = []
         var seen: Set<String> = []
@@ -218,9 +221,10 @@ enum EditedOccurrenceAddress {
     /// a span `future` delete through the identifier of an edited occurrence deleted the later
     /// occurrences of the series, left that occurrence itself (edited in place or moved later)
     /// and answered `deleted`. Said for every such series, whatever the shape of the matched
-    /// occurrence; the text names the two shapes measured (one moved earlier was not run, #555).
-    /// This text and gate cell 8 change when #549 is fixed.
-    static let leftBehind = "Known defect #549, measured on iCloud for an occurrence edited in place and one moved later: in a series with no time zone that call answers deleted while that occurrence itself stays."
+    /// occurrence, so the text states what happened in the two shapes measured, in the past tense,
+    /// and says that one moved earlier was not run (#555, #574). This text and gate cell 8 change
+    /// when #549 is fixed.
+    static let leftBehind = "Known defect #549, measured on iCloud in a timed series with no time zone, for an occurrence edited in place and for one moved later: that call answered deleted while that occurrence itself stayed. For this defect, one moved earlier was not run."
 
     /// The refusal for `call`. `matches` holds at least one occurrence (`miss` asks only then). No
     /// title, calendar name or account is in the text, and no `<`, `>` or `&` (#166). No date in it
