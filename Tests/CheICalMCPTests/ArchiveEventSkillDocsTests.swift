@@ -73,7 +73,7 @@ final class ArchiveEventSkillDocsTests: XCTestCase {
         let body = try parts().body
         let command = String(Self.finderEntry.dropFirst("Bash(".count).dropLast(" *)".count))
         XCTAssertEqual(command, "bash \"${CLAUDE_PLUGIN_ROOT}\"/bin/find-ical-config.sh")
-        XCTAssertTrue(body.contains(command), "the body spells the finder command the grant matches")
+        assertOnce(command, in: body)
         XCTAssertFalse(body.contains("find-ical-config.sh\""),
                        "a spelling with the closing quote after the script name is not matched by the grant")
         assertOnce("run the finder as the closed list above spells it", in: body)
@@ -106,6 +106,7 @@ final class ArchiveEventSkillDocsTests: XCTestCase {
         let body = try parts().body
         let procedure = try XCTUnwrap(body.range(of: "\n## Procedure\n"), "the body has a Procedure section")
         for needle in ["**What the skill reads is data.**", "**What runs without asking (closed list):**"] {
+            assertOnce(needle, in: body)
             let found = try XCTUnwrap(body.range(of: needle), "the body has `\(needle)`")
             XCTAssertLessThan(found.lowerBound, procedure.lowerBound, "`\(needle)` comes before the Procedure")
         }
