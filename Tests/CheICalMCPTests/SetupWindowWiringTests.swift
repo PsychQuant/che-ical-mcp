@@ -34,6 +34,21 @@ final class SetupWindowWiringTests: XCTestCase {
         XCTAssertEqual(SourcePins.ranges(ofPattern: #"SetupSettingsPane\.urlString\(\s*for:\s*entity\s*\)"#, in: open).count, 1)
     }
 
+    /// #625: each row is built with its own label, state and entity. A swapped `entity:` would make the
+    /// Calendar row's Grant and Open System Settings buttons act on Reminders, and no other test sees it.
+    func testEachRowIsBuiltForItsOwnEntity() throws {
+        let raw = try SourcePins.source("SetupWindow.swift")
+        let body = try XCTUnwrap(SourcePins.body(of: "var body: some View", in: raw))
+        XCTAssertEqual(SourcePins.ranges(ofPattern: #"entityRow\("#, in: body).count, 2, "two rows")
+        XCTAssertEqual(SourcePins.ranges(ofPattern: #"entityRow\([^,]*,\s*state:\s*model\.calendar\s*,\s*entity:\s*\.event\s*\)"#, in: body).count, 1,
+                       "the calendar state goes with the event entity")
+        XCTAssertEqual(SourcePins.ranges(ofPattern: #"entityRow\([^,]*,\s*state:\s*model\.reminders\s*,\s*entity:\s*\.reminder\s*\)"#, in: body).count, 1,
+                       "the reminders state goes with the reminder entity")
+        // The labels are string literals, which the code pins blank; read them from the raw source.
+        XCTAssertEqual(SourcePins.ranges(ofPattern: #"entityRow\("Calendar",\s*state:\s*model\.calendar,"#, in: raw).count, 1)
+        XCTAssertEqual(SourcePins.ranges(ofPattern: #"entityRow\("Reminders",\s*state:\s*model\.reminders,"#, in: raw).count, 1)
+    }
+
     /// #622: `main.swift` prints the opening lines of the path it takes, from one helper, and the old
     /// literals live only in that helper.
     func testMainPrintsThePathsOwnOpeningLines() throws {
