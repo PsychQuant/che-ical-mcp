@@ -6,4 +6,4 @@
 
 ## 2. 驗證
 
-- [ ] 2.1 完整 `swift test` 在主機時區、`TZ=UTC`、`TZ=America/Los_Angeles` 都 0 失敗；`spectra validate` 沒有錯誤；驗證：三個 log 與指令輸出
+- [x] 2.1 完整 `swift test` 在主機時區、`TZ=UTC`、`TZ=America/Los_Angeles` 都 0 失敗；`spectra validate` 沒有錯誤；驗證：三個 log 與指令輸出（結果：三個時區各 3711 tests、1 skipped、0 failures，`spectra validate` 通過；數字寫在 #597 的 Implementation Complete 與 PR #635；log 是 lane 在 repo 外的工作目錄裡的 `b597-t-<zone>.log`，不進 repo）
