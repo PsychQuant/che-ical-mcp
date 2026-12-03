@@ -38,6 +38,8 @@ final class FloatingFollowingDeleteTests: XCTestCase {
         XCTAssertEqual(refusal(july, host: london), DetachedOccurrenceSpan.floatingFollowingDeleteReason, "London in July is not")
         XCTAssertNil(refusal(series, isDetached: false, host: taipei), "the series' own identifier")
         XCTAssertNil(refusal(series, isDetached: true, host: taipei), "detached with no /RID= anywhere: nothing to read")
+        XCTAssertNil(refusal(series, isDetached: false, eventIdentifier: december, host: taipei),
+                     "neither detached nor addressed by a /RID= identifier: not one occurrence")
         XCTAssertNil(refusal("\(series)/RID=", host: taipei), "no digits")
     }
 
