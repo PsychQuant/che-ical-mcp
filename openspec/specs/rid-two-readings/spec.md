@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change 'idd-557-rid-both-readings'. Update Purpose after archive.
+How a timed occurrence's `/RID=` digits are read where the reader cannot tell whether they are an instant or its slot's wall-clock time written as UTC, and how the readers of them refuse where the readings could disagree (#557, #569).
 
 ## Requirements
 
