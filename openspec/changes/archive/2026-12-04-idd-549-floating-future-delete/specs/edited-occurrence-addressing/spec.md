@@ -82,7 +82,7 @@ The refusal SHALL name #549 and what it measured, SHALL give span `this` on that
 
 - **GIVEN** `S/RID=819223200` (18:00 on 2026-12-17 written as UTC), timed, with no time zone of its own
 - **WHEN** the refusal is read on a Mac in `Asia/Taipei`, in `UTC`, and in `Europe/London`; and with the zone `Asia/Taipei` of its own; and all-day
-- **THEN** it is refused in `Asia/Taipei` only; in `Europe/London` a `/RID=` in July (offset +01:00) is refused
+- **THEN** it is refused in `Asia/Taipei`, and not in `UTC` or in `Europe/London` (offset 0 in December), nor with a zone of its own, nor all-day; in `Europe/London` a `/RID=` in July (offset +01:00) is refused
 
 #### Scenario: Row 4 of the measurement goes ahead
 
