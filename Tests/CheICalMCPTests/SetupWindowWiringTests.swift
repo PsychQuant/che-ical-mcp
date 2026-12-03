@@ -56,7 +56,7 @@ final class SetupWindowWiringTests: XCTestCase {
         var trueCalls = 0
         for url in try SourceScan.swiftFiles() {
             let code = SourcePins.code(try String(contentsOf: url, encoding: .utf8))
-            calls += SourcePins.ranges(ofPattern: #"\brequestBoth\(\s*nonInteractive:\s*(?!Bool\b)"#, in: code).count
+            calls += SourcePins.ranges(ofPattern: #"\brequestBoth\(\s*nonInteractive:(?!\s*Bool\b)"#, in: code).count
             trueCalls += SourcePins.ranges(ofPattern: #"\bSetupRunner\.requestBoth\(\s*nonInteractive:\s*true\s*\)"#, in: code).count
         }
         XCTAssertEqual(calls, 1, "one call of requestBoth")
