@@ -90,12 +90,14 @@ enum SetupRunner {
         }
     }
 
-    /// Request Calendar then Reminders full access, reusing the pure
+    /// Report Calendar then Reminders status for the non-interactive path, through the pure
     /// `setupAccessDecision` switch via ``evaluateEntity(status:nonInteractive:request:)``.
-    /// Returns `true` if any entity was denied / blocked / write-only / errored
-    /// (caller exits non-zero + prints guidance). Must run on the main actor. Only the
-    /// non-interactive path calls it (#621); interactive requests come from the setup
-    /// window's Grant buttons (see ``runInteractive()``).
+    /// Only the non-interactive path calls it (#621), with `nonInteractive: true`, for which
+    /// `setupAccessDecision` never returns `.requestAccess` (#143):
+    /// so the request closures below are never called there, and the run requests nothing (#625).
+    /// Returns `true` if any entity was denied / skipped / write-only / errored
+    /// (caller exits non-zero + prints guidance). Must run on the main actor. Interactive requests
+    /// come from the setup window's Grant buttons (see ``runInteractive()``).
     @MainActor
     static func requestBoth(nonInteractive: Bool) async -> Bool {
         LiveStoreGuard.checkStore("SetupRunner.requestBoth")   // #600
@@ -115,15 +117,17 @@ enum SetupRunner {
         return anyBad
     }
 
-    /// The lines `--setup` prints before it branches (#622). The non-interactive path requests both
-    /// permissions itself and keeps the lines it has printed since #13. The interactive path opens the
-    /// setup window, which requests nothing until a Grant button is clicked and ends when it is closed.
+    /// The lines `--setup` prints before it branches (#622). The non-interactive path requests nothing (#143):
+    /// it reports each entity's status. Its two lines, printed since #13, still say it requests and that dialogs
+    /// appear; they are kept as printed (#625). The interactive path opens the setup window, which requests
+    /// nothing until a Grant button is clicked and ends when it is closed; the system dialog follows a click
+    /// only on a row that is not yet determined.
     static func openingLines(nonInteractive: Bool) -> [String] {
         nonInteractive
             ? ["CheICalMCP Setup — Requesting Calendar & Reminders permissions...",
                "(This triggers macOS TCC permission dialogs for this binary)"]
             : ["CheICalMCP Setup — opening the setup window...",
-               "(Nothing is requested until you click a Grant button there; macOS then shows its permission dialog for this binary. Close the window to finish.)"]
+               "(Nothing is requested until you click a Grant button there; macOS shows its permission dialog only for a row that is not yet determined, and a denied row has its own Open System Settings button. Close the window to finish.)"]
     }
 
     /// Print the manual-grant guidance when any request was denied or skipped.

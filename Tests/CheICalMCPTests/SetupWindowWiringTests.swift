@@ -49,6 +49,20 @@ final class SetupWindowWiringTests: XCTestCase {
         XCTAssertEqual(SourcePins.ranges(ofPattern: #"entityRow\("Reminders",\s*state:\s*model\.reminders,"#, in: raw).count, 1)
     }
 
+    /// #625: `requestBoth`'s doc says its only caller passes `nonInteractive: true`, so its request
+    /// closures never run. One call in all of `Sources/`, with `true`.
+    func testRequestBothHasOneCallerAndItPassesTrue() throws {
+        var calls = 0
+        var trueCalls = 0
+        for url in try SourceScan.swiftFiles() {
+            let code = SourcePins.code(try String(contentsOf: url, encoding: .utf8))
+            calls += SourcePins.ranges(ofPattern: #"\brequestBoth\(\s*nonInteractive:\s*(?!Bool\b)"#, in: code).count
+            trueCalls += SourcePins.ranges(ofPattern: #"\bSetupRunner\.requestBoth\(\s*nonInteractive:\s*true\s*\)"#, in: code).count
+        }
+        XCTAssertEqual(calls, 1, "one call of requestBoth")
+        XCTAssertEqual(trueCalls, 1, "and it passes nonInteractive: true")
+    }
+
     /// #622: `main.swift` prints the opening lines of the path it takes, from one helper, and the old
     /// literals live only in that helper.
     func testMainPrintsThePathsOwnOpeningLines() throws {

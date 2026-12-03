@@ -188,6 +188,19 @@ final class SetupCommandTests: XCTestCase {
         XCTAssertTrue(outcome.isBad)
     }
 
+    /// #625: the non-interactive path requests nothing, whatever the status, so `requestBoth`'s request
+    /// closures are never called on its one call site (`nonInteractive: true`).
+    func testEvaluateEntity_nonInteractive_neverRequests_forAnyStatus() async {
+        let statuses: [EKAuthorizationStatus] = [.notDetermined, .restricted, .denied, .fullAccess, .writeOnly]
+        for status in statuses {
+            var requested = false
+            _ = await SetupRunner.evaluateEntity(status: status, nonInteractive: true) {
+                requested = true; return true
+            }
+            XCTAssertFalse(requested, "status \(status.rawValue): the non-interactive path requested")
+        }
+    }
+
     func testEvaluateEntity_notDetermined_nonInteractive_skipsWouldBlock() async {
         let outcome = await SetupRunner.evaluateEntity(status: .notDetermined, nonInteractive: true) {
             XCTFail("request must NOT be called in non-interactive skip path"); return false

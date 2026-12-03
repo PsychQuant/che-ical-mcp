@@ -1,10 +1,11 @@
 import XCTest
 
-/// #580: the eight changes archived on 2026-12-02. For each one, every requirement of its archived delta
-/// stands in the canonical spec with the same text (ADDED and MODIFIED alike), the change directory is
-/// gone, the archived metadata carries no e-mail, and a task that was open stays open in the archived
-/// `tasks.md` (the maintainer's decision: nothing is marked done by archiving). #621 / #622 add the change
-/// that later modifies two `setup-window-gui` requirements; those two are compared with its delta.
+/// #580: the changes listed in `changes`, each found by its name under `openspec/changes/archive` (the
+/// archive date is not fixed). For each one, every requirement of its archived delta stands in the
+/// canonical spec with the same text (ADDED and MODIFIED alike), the change directory is gone, the
+/// archived metadata carries no e-mail, and a task that was open stays open in the archived `tasks.md`
+/// (the maintainer's decision: nothing is marked done by archiving). #621 / #622 add the change that later
+/// modifies two `setup-window-gui` requirements; those two are compared with its delta.
 final class ArchivedChangesDocsTests: XCTestCase {
 
     private func repoRoot() throws -> URL {

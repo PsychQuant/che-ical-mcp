@@ -71,7 +71,7 @@ Terminal prints these two lines, then a line naming the process macOS records th
 
 ```
 CheICalMCP Setup — opening the setup window...
-(Nothing is requested until you click a Grant button there; macOS then shows its permission dialog for this binary. Close the window to finish.)
+(Nothing is requested until you click a Grant button there; macOS shows its permission dialog only for a row that is not yet determined, and a denied row has its own Open System Settings button. Close the window to finish.)
 ```
 
 A window titled **CheICalMCP — Calendar & Reminders Setup** opens. It lists Calendar and Reminders with their current status and shows the path of the binary being authorized ([#164](https://github.com/PsychQuant/che-ical-mcp/issues/164)).
@@ -99,7 +99,7 @@ TCC may have a stale `denied` record blocking the new prompt. Switch CheICalMCP 
 If `--setup` keeps failing, you can grant access manually:
 
 1. Open **System Settings → Privacy & Security → Calendar**
-2. Look for **CheICalMCP** in the list; toggle it on. If it's not listed, run `"$BINARY" --setup` (Step 3): the access request adds it, since an app appears in this pane only after it requests access.
+2. Look for **CheICalMCP** in the list; toggle it on. If it's not listed, run `"$BINARY" --setup` (Step 3) and click that entity's Grant button in the setup window (**Grant Calendar access** here, **Grant Reminders access** in the Reminders pane): the request that button issues adds the entry, since an app appears in this pane only after it requests access; opening the window alone adds nothing.
 3. Repeat for **Privacy & Security → Reminders**.
 4. Restart Claude Desktop.
 

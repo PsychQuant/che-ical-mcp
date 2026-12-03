@@ -505,7 +505,7 @@ final class TCCDriftDetectorBannerTests: XCTestCase {
         let block = code[setupStart...setupEnd].joined(separator: "\n")
         XCTAssertFalse(block.contains("emitStartupBanner"), "(a) the --setup block must not emit the banner itself")
         let headless = try XCTUnwrap(block.range(of: "SetupRunner.requestBoth(nonInteractive: true)"),
-                                     "(b) the non-interactive branch must request headlessly")
+                                     "(b) the non-interactive branch must report headlessly")
         let elseBranch = try XCTUnwrap(block.range(of: #"\}\s*else\s*\{"#, options: .regularExpression,
                                                    range: headless.upperBound..<block.endIndex),
                                        "(b) the --setup block must have an interactive branch")
