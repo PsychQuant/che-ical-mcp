@@ -753,7 +753,7 @@ Starting v1.7.1, release binaries are signed with a Developer ID Application cer
 2. Build in a fresh clone, detached at the commit the release pull request landed as: `make release-signed` reads the version from the files and builds the working tree, so a build of a later `main`, or of a working tree with local changes or files an earlier build left, would hold code the release does not name. The block below checks that `HEAD` is that full SHA and that `git status --porcelain` prints nothing.
 3. Tag that same commit with git, push the tag without forcing, read it back from the remote, and only then publish. `git tag` stops when the tag already exists in the clone, which fetched the remote's tags, and a plain push is refused when the remote got a tag of that name in the meantime; either way, stop and find out where the existing tag points. `git ls-remote <url> refs/tags/vX.Y.Z 'refs/tags/vX.Y.Z^{}'` reads the tag: a lightweight tag prints one line, whose SHA is the commit; an annotated tag prints two, where the `^{}` line is the commit and the other is the tag object. It matches its patterns against the end of every ref name, so a branch named `x/refs/tags/vX.Y.Z` is printed too; the block keeps only the lines whose names are exactly the tag's. When the tag is not on the remote it prints nothing and still exits 0. The block names the repository in the URL and in `gh`'s `--repo`, so a fork set as `origin` or a `GH_REPO` in the environment does not change where it reads or publishes. `--verify-tag` makes `gh release create` abort when the tag is not on the remote, so it never creates a tag from the default branch; it does not check which commit the tag names, which is why the block reads the tag before publishing and again after. Nothing stops someone with write access from moving the tag between that read and the publication; the read after it shows that.
 
-Every step runs in one subshell with `set -eu` and `pipefail`, so the first command or check that fails stops the rest, and it holds no comments, so it pastes the same into an interactive zsh without `interactivecomments`. Replace the values of `SHA` and `V`, and run it from the directory that should hold the clone (use the SSH form of the URL if that is how you push):
+Every step runs in one subshell with `set -eu` and `pipefail`, so the first command or check that fails stops the rest (a check prints a line starting `stop:` first), and it holds no comments, so it pastes the same into an interactive zsh without `interactivecomments`. Before it tags anything, it checks that `Version.swift` at that commit says `V`; before it pushes the tag, it checks that the build left every file it uploads, since `make release-signed` ends with exit 0 and no `.mcpb` when the `mcpb` CLI is not installed. Replace the values of `SHA`, `V` and `NOTES` (the release notes, published as written), and run it from the directory that should hold the clone (use the SSH form of the URL if that is how you push):
 
 ```bash
 (
@@ -761,24 +761,31 @@ set -eu
 set -o pipefail
 SHA='<full SHA of the commit the release pull request landed as>'
 V='X.Y.Z'
+NOTES='<release notes>'
 URL=https://github.com/PsychQuant/che-ical-mcp.git
+FILES=(mcpb/server/CheICalMCP mcpb/server/CheICalMCP.sha256 "mcpb/che-ical-mcp-$V.mcpb" "mcpb/che-ical-mcp-$V.mcpb.sha256")
+stop() { echo "stop: $*"; exit 1; }
+tag_commit() { git ls-remote "$URL" "refs/tags/v$V" "refs/tags/v$V^{}" | awk -v t="refs/tags/v$V" '$2 == t { c = $1 } $2 == t "^{}" { p = $1 } END { print (p != "" ? p : c) }'; }
 git clone --quiet "$URL" "che-ical-mcp-release-$V"
 cd "che-ical-mcp-release-$V"
 git checkout --quiet --detach "$SHA"
-test "$(git rev-parse HEAD)" = "$SHA"
-test -z "$(git status --porcelain)"
-tag_commit() { git ls-remote "$URL" "refs/tags/v$V" "refs/tags/v$V^{}" | awk -v t="refs/tags/v$V" '$2 == t { c = $1 } $2 == t "^{}" { p = $1 } END { print (p != "" ? p : c) }'; }
+test "$(git rev-parse HEAD)" = "$SHA" || stop "HEAD is not $SHA"
+test -z "$(git status --porcelain)" || stop "the clone has changes"
+test "$(sed -n 's/^ *static let current = "\(.*\)"$/\1/p' Sources/CheICalMCP/Version.swift)" = "$V" || stop "Version.swift does not say $V"
 git tag "v$V" "$SHA"
 make release-signed
+for f in "${FILES[@]}"; do test -f "$f" || stop "$f was not built"; done
 git push --quiet "$URL" "refs/tags/v$V"
-test "$(tag_commit)" = "$SHA"
-gh release create "v$V" mcpb/server/CheICalMCP mcpb/server/CheICalMCP.sha256 "mcpb/che-ical-mcp-$V.mcpb" "mcpb/che-ical-mcp-$V.mcpb.sha256" --repo PsychQuant/che-ical-mcp --verify-tag --notes "..."
-test "$(tag_commit)" = "$SHA"
+test "$(tag_commit)" = "$SHA" || stop "the remote tag v$V does not name $SHA"
+gh release create "v$V" "${FILES[@]}" --repo PsychQuant/che-ical-mcp --verify-tag --notes "$NOTES"
+test "$(tag_commit)" = "$SHA" || stop "after publishing, the remote tag v$V does not name $SHA"
 echo "released v$V at $SHA"
 )
 ```
 
-The block was run (#574) against a local bare repository, with `make` and `gh` replaced by stand-ins, pasted into an interactive `zsh -f`: it published on a clean run, stopped at `git tag` when the tag existed, stopped at the push when a tag of that name reached the remote during the build, ignored a branch named `x/refs/tags/vX.Y.Z`, and stopped after publication when the tag had moved; a copy that made an annotated tag, run in bash, read the commit from the `^{}` line. It has not run against GitHub.
+The block was run (#574) against a local bare repository, with `make` and `gh` replaced by stand-ins, pasted into an interactive `zsh -f`: it published on a clean run; stopped before tagging when `Version.swift` said another version; stopped before the push, with no tag on the remote, when the build left no `.mcpb`; stopped at the push when a tag of that name reached the remote during the build; stopped after publication when the tag had moved; and, after a failed `gh release create`, the recovery below published. Run in bash, it published as well. An earlier form of the block, run the same way, stopped at `git tag` when the tag existed and ignored a branch named `x/refs/tags/vX.Y.Z`, and a copy of it that made an annotated tag read the commit from the `^{}` line. It has not run against GitHub.
+
+When a step after the push fails, the tag is on the remote and no release exists. Do not run the block again from the start: in a new clone `git tag` stops at the existing tag. Instead, `cd` into the clone it made, `che-ical-mcp-release-X.Y.Z`, and paste the block without its lines from `git clone` to `git push`: it reads the tag, publishes, and reads the tag again.
 
 `make release-signed` runs `scripts/build-mcpb.sh`, which after creating the universal binary calls `scripts/sign-and-notarize.sh`. The signing script does pre-flight checks (cert + notarytool profile) and fails fast with friendly messages if anything's missing. Notarization typically takes 1–15 minutes (`notarytool submit --wait` blocks until Apple finishes).
 

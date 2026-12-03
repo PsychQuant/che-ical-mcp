@@ -224,7 +224,7 @@ enum EditedOccurrenceAddress {
     /// occurrence, so the text states what happened in the two shapes measured, in the past tense,
     /// and says that one moved earlier was not run (#555, #574). This text and gate cell 8 change
     /// when #549 is fixed.
-    static let leftBehind = "Known defect #549, measured on iCloud in a timed series with no time zone, for an occurrence edited in place and for one moved later: that call answered deleted while that occurrence itself stayed. One moved earlier was not run."
+    static let leftBehind = "Known defect #549, measured on iCloud in a timed series with no time zone, for an occurrence edited in place and for one moved later: that call answered deleted while that occurrence itself stayed. For this defect, one moved earlier was not run."
 
     /// The refusal for `call`. `matches` holds at least one occurrence (`miss` asks only then). No
     /// title, calendar name or account is in the text, and no `<`, `>` or `&` (#166). No date in it

@@ -341,7 +341,10 @@ final class EditedOccurrenceAddressWiringTests: XCTestCase {
                                                              "13. **G（場次被修改之後才有時區的系列，PR #545 verify r2）**",
                                                              "session MCP 只用在第 12 格",
                                                              "**至少一小時後再查",
-                                                             "任何一則拒絕訊息都不可以有原本的日期"]),
+                                                             "任何一則拒絕訊息都不可以有原本的日期",
+                                                             // #574 (PR #630 r1): the moved-off day answers for what starts on it.
+                                                             "東西（系列沒有場次在那一天開始時回找不到），與 `main` 相同（#574）",
+                                                             "回找不到，#574），這是限制，不是量到的缺陷"]),
         ]
         for pin in pins {
             let text = try repoFile(pin.file)
@@ -355,6 +358,7 @@ final class EditedOccurrenceAddressWiringTests: XCTestCase {
             ("README.md", ["Two cases answer not found although the calendar has the occurrence", "answers `deleted`, and leaves the edited occurrence itself"]),
             ("README_zh-TW.md", ["有兩種情況行事曆上有場次、答案卻是找不到"]),
             ("CHANGELOG.md", ["Limits, in which the answer stays not found"]),
+            (".claude/rules/mcp-binary-version-testing.md", ["用它被移走的那一天來指，回找不到", "用它被移走的那一天來指回找不到"]),
         ]
         for pin in gone {
             let text = try repoFile(pin.file)

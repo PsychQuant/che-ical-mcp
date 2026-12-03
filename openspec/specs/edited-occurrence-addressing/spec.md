@@ -203,7 +203,7 @@ In a timed series with no time zone, the delete refusal SHALL say that the delet
 
 - **GIVEN** a series with no time zone, host `Asia/Taipei`, and `S/RID=819835200` that starts at 2026-12-26T20:00:00+08:00, requested by 2026-12-26
 - **WHEN** the span `future` delete text is built
-- **THEN** it holds `deletes the occurrences of the series after that occurrence's original date.`, the sentence of both directions, `Measured on iCloud, through an occurrence moved later and one moved earlier. Known defect #549, measured on iCloud in a timed series with no time zone, for an occurrence edited in place and for one moved later: that call answered deleted while that occurrence itself stayed. One moved earlier was not run.`, the sentence of #550 for a delete, and ends `That delete cannot be undone. Nothing was deleted.`; no text of an all-day series or of a series with a zone names #549
+- **THEN** it holds `deletes the occurrences of the series after that occurrence's original date.`, the sentence of both directions, `Measured on iCloud, through an occurrence moved later and one moved earlier. Known defect #549, measured on iCloud in a timed series with no time zone, for an occurrence edited in place and for one moved later: that call answered deleted while that occurrence itself stayed. For this defect, one moved earlier was not run.`, the sentence of #550 for a delete, and ends `That delete cannot be undone. Nothing was deleted.`; no text of an all-day series or of a series with a zone names #549
 
 ##### Example: Update in a series with no time zone
 
