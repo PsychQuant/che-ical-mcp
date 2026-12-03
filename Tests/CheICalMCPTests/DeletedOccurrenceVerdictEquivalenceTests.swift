@@ -25,6 +25,8 @@ final class DeletedOccurrenceVerdictEquivalenceTests: XCTestCase {
         var isAllDay = false
         var listed: [DateInterval]?
         var horizon: Date?
+        /// #553: slots that read two ways; `main` had no such input.
+        var twoReadings: [Date] = []
     }
 
     private func current(_ input: Input, comparisons: ComparisonCounter? = nil) -> DeletedOccurrenceCheck.Verdict {
@@ -32,7 +34,7 @@ final class DeletedOccurrenceVerdictEquivalenceTests: XCTestCase {
             rules: input.rules, firstStart: input.firstStart, observedSlots: input.observed, uneditedSlots: input.unedited,
             slotsTrusted: input.slotsTrusted, changesAllDay: input.changesAllDay, reachedFrom: input.reachedFrom,
             scannedTo: input.scannedTo, coversWholeSeries: input.covers, calendar: calendar, isAllDay: input.isAllDay,
-            listed: input.listed, horizon: input.horizon, comparisons: comparisons)
+            listed: input.listed, horizon: input.horizon, twoReadings: input.twoReadings, comparisons: comparisons)
     }
 
     private func onMain(_ input: Input) -> DeletedOccurrenceCheck.Verdict {
@@ -159,6 +161,31 @@ final class DeletedOccurrenceVerdictEquivalenceTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(kinds[name, default: 0], 5, "\(name) was hardly reached: \(kinds)")
         }
         XCTAssertEqual(Set(kinds.keys), Set(required), "a kind the list does not name: \(kinds)")
+    }
+
+    /// #553: with slots that read two ways, every call still refuses or passes as on `main`; only the cause
+    /// of main's off-rule refusal may become `editedSlotTwoReadings`, and only there. The readings are drawn
+    /// with their own generator, so the inputs are the 4,000 of the test above.
+    func testGeneratedCallsWithTwoReadingsDecideAsOnMain() {
+        var generator = SeededGenerator(seed: 0x520)
+        var draws = SeededGenerator(seed: 0x553)
+        var renamed = 0
+        for index in 0..<4_000 {
+            var input = generated(&generator)
+            switch Int.random(in: 0..<3, using: &draws) {
+            case 0: input.twoReadings = input.observed
+            case 1: input.twoReadings = input.observed.filter { _ in Bool.random(using: &draws) }
+            default: input.twoReadings = [input.scannedTo.addingTimeInterval(-3_600)]
+            }
+            let answer = current(input), main = onMain(input)
+            if answer == .unknown(.editedSlotTwoReadings) {
+                XCTAssertEqual(main, .unknown(.listedOffRule), "case \(index): only main's off-rule refusal is renamed")
+                renamed += 1
+            } else {
+                XCTAssertEqual(answer, main, "case \(index): \(input)")
+            }
+        }
+        XCTAssertGreaterThanOrEqual(renamed, 5, "the renamed cause was hardly reached")
     }
 
     /// A slot listed a fraction of a second off its rule slot is still that slot, in every one of the
