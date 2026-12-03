@@ -25,6 +25,8 @@ final class FloatingFollowingUpdateTests: XCTestCase {
     func testTheMeasuredIdentifiersAreRefusedWhereTheirOccurrenceHasNoZone() {
         XCTAssertEqual(refusal(edited, host: taipei), DetachedOccurrenceSpan.floatingFollowingUpdateReason)
         XCTAssertEqual(refusal(moved, host: taipei), DetachedOccurrenceSpan.floatingFollowingUpdateReason)
+        XCTAssertEqual(refusal(edited, isDetached: false, host: taipei), DetachedOccurrenceSpan.floatingFollowingUpdateReason,
+                       "the /RID= part alone names one occurrence")
     }
 
     /// Where the delete's condition does not hold, the update goes ahead as on main: the two refusals
@@ -34,7 +36,7 @@ final class FloatingFollowingUpdateTests: XCTestCase {
         for host in hosts {
             for zone in [nil, taipei] {
                 for allDay in [false, true] {
-                    for (id, detached) in [(edited, true), (series, false), (series, true)] {
+                    for (id, detached) in [(edited, true), (edited, false), (series, false), (series, true)] {
                         let update = refusal(id, isDetached: detached, isAllDay: allDay, ownZone: zone, host: host)
                         let delete = DetachedOccurrenceSpan.floatingFollowingDeleteRefusal(
                             identifier: id, isDetached: detached, isAllDay: allDay, ownZone: zone,
