@@ -16,4 +16,4 @@
 - [x] 2.2 `.claude/rules/mcp-binary-version-testing.md`: a #557/#569 release-gate section (the occurrence's zone after an edit while the series has none, #569's example, a create-undo control), not blocking a tag.
 - [x] 3.2 22 mutants (15 code, 7 text), each seen red.
 - [x] 3.4 A grid for the rule-end check: every end `main`'s slots lose is still lost (`testEveryEndMainRefusedIsStillRefused`).
-- [x] 3.3 Full suite in the host zone, `TZ=UTC`, `TZ=America/Los_Angeles`; removed-test check by (file, name): none removed, 17 added, 4 source pins rewritten (1.x and 3.1).
+- [x] 3.3 Full suite in the host zone, `TZ=UTC`, `TZ=America/Los_Angeles`; removed-test check by (file, name): none removed, 20 added, 4 source pins rewritten (1.x and 3.1).
