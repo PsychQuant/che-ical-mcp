@@ -62,8 +62,10 @@ final class EditedOccurrenceAddressTests: XCTestCase {
     private var floatingRefused: String {
         "In a timed series with no time zone, that call is refused for an occurrence with no time zone of its own wherever this Mac's offset from UTC is not 0 at that occurrence's original time, as its /RID= then reads as two different times (#549: measured on iCloud for an occurrence edited in place and for one moved later, that call answered deleted while that occurrence itself stayed); then use span 'this' on that occurrence, and \(route). At offset 0 that call goes ahead, which was not measured."
     }
-    private func futureUpdate(_ day: String, through: String = "that identifier") -> String {
-        "With span 'future' through \(through) a call takes only some fields, and that call answers which. Such a call starts at that occurrence's original date. \(directions(day, "written")) \(measuredUpdate) \(offTimeUpdate) \(otherWay)"
+    /// #550 fixed: in a series with no time zone, the update text says where that call is refused.
+    private let floatingUpdateRefused = "In a timed series with no time zone, that call is refused for an occurrence with no time zone of its own wherever this Mac's offset from UTC is not 0 at that occurrence's original time, as its /RID= then reads as two different times (#550); at offset 0 it goes ahead, which was not measured."
+    private func futureUpdate(_ day: String, through: String = "that identifier", floating: Bool = false) -> String {
+        "With span 'future' through \(through) a call takes only some fields, and that call answers which. Such a call starts at that occurrence's original date. \(directions(day, "written")) \(measuredUpdate)\(floating ? " \(floatingUpdateRefused)" : "") \(offTimeUpdate) \(otherWay)"
     }
     private func futureDelete(_ day: String, through: String = "that identifier", floating: Bool = false) -> String {
         "delete_event with span 'future' through \(through), where that call allows it, deletes the series from that occurrence's original date on. \(directions(day, "deleted")) \(measuredDelete)\(floating ? " \(floatingRefused)" : "") \(offTimeDelete) That delete cannot be undone."
@@ -176,6 +178,8 @@ final class EditedOccurrenceAddressTests: XCTestCase {
                        "\(several). \(futureDelete("2026-12-21", through: "one of those identifiers")) Nothing was deleted.")
         XCTAssertEqual(text(.delete(futureSpan: true), found, floating: true, host: taipei),
                        "\(several). \(futureDelete("2026-12-21", through: "one of those identifiers", floating: true)) Nothing was deleted.")
+        XCTAssertEqual(text(.update(futureSpan: true), found, floating: true, host: taipei),
+                       "\(several). \(futureUpdate("2026-12-21", through: "one of those identifiers", floating: true)) Nothing was written.")
     }
 
     /// An all-day occurrence is a day of this Mac's zone: it is matched by the day it starts in that
@@ -539,12 +543,15 @@ final class EditedOccurrenceAddressTests: XCTestCase {
         for call in [Address.Call.update(futureSpan: false), .update(futureSpan: true), .delete(futureSpan: false), .moveRow] {
             XCTAssertFalse(Address.reason(for: call, matches: [shown], request: asked).contains("#549"), "\(call)")
         }
+        XCTAssertFalse(Address.reason(for: .delete(futureSpan: true), matches: [shown], request: asked).contains(floatingUpdateRefused))
         // spec-example: edited-occurrence-addressing / Update in a series with no time zone
-        // The update says the same as in a series with a zone.
+        // The update says what a series with a zone says, and that the call is refused there (#550).
         XCTAssertEqual(Address.reason(for: .update(futureSpan: true), matches: [shown], request: asked),
+                       "\(opening("2026-12-26")) Its identifier is \(id). \(futureUpdate("2026-12-26", floating: true)) Nothing was written.")
+        XCTAssertEqual(Address.reason(for: .update(futureSpan: true), matches: [shown], request: request(saturday, host: taipei)),
                        "\(opening("2026-12-26")) Its identifier is \(id). \(futureUpdate("2026-12-26")) Nothing was written.")
-        XCTAssertEqual(Address.reason(for: .update(futureSpan: true), matches: [shown], request: asked),
-                       Address.reason(for: .update(futureSpan: true), matches: [shown], request: request(saturday, host: taipei)))
+        XCTAssertFalse(Address.reason(for: .update(futureSpan: true), matches: [shown], request: request(saturday, host: taipei, allDay: true))
+                        .contains(floatingUpdateRefused), "an all-day series")
     }
 
     // MARK: - Span future through the identifier
@@ -595,7 +602,8 @@ final class EditedOccurrenceAddressTests: XCTestCase {
                 XCTAssertEqual(delete.components(separatedBy: offTimeDelete).count - 1, 1, delete)
                 XCTAssertFalse(update.contains(offTimeDelete), update)
                 XCTAssertFalse(delete.contains(offTimeUpdate), delete)
-                XCTAssertTrue(update.contains("\(measuredUpdate) \(offTimeUpdate) For the rest:"), update)
+                XCTAssertTrue(update.contains(floating ? "\(measuredUpdate) \(floatingUpdateRefused) \(offTimeUpdate) For the rest:"
+                                                       : "\(measuredUpdate) \(offTimeUpdate) For the rest:"), update)
                 XCTAssertTrue(delete.hasSuffix("\(offTimeDelete) That delete cannot be undone. Nothing was deleted."), delete)
                 for call in [Address.Call.update(futureSpan: false), .delete(futureSpan: false), .moveRow] {
                     XCTAssertFalse(text(call, found, floating: floating, host: taipei).contains("#550"), "\(call)")

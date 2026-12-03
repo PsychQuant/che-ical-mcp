@@ -440,11 +440,35 @@ enum DetachedOccurrenceSpan {
     static func floatingFollowingDeleteRefusal(identifier: String, isDetached: Bool, isAllDay: Bool, ownZone: TimeZone?,
                                                eventIdentifier: String?, externalIdentifier: String?,
                                                zone: TimeZone = .current) -> String? {
-        guard addressesOneOccurrence(identifier: identifier, isDetached: isDetached), !isAllDay, ownZone == nil,
-              let rid = UndoPostState.originalSlot(eventIdentifier: eventIdentifier, externalIdentifier: externalIdentifier, occurrenceDate: nil),
-              UndoPostState.wallClockReading(ofRID: rid, isAllDay: false, zone: zone) != nil else { return nil }
-        return floatingFollowingDeleteReason
+        readsTwoWays(identifier: identifier, isDetached: isDetached, isAllDay: isAllDay, ownZone: ownZone, eventIdentifier: eventIdentifier, externalIdentifier: externalIdentifier, zone: zone)
+            ? floatingFollowingDeleteReason : nil
     }
+
+    /// #550: `update_event` with span 'future' through such an occurrence. Its `/RID=` digits were
+    /// the slot's wall-clock time written as UTC, and the later occurrences of the series moved to
+    /// another day (iCloud, 2026-11-14, a Mac in Asia/Taipei, a title). The maintainer chose a refusal
+    /// where the two readings disagree (Decision on #550), the condition of the delete. An occurrence
+    /// that reads back with a time zone of its own is not refused: telling its digits apart needs
+    /// placement on the rule's slots, left for a device run (#557).
+    static func floatingFollowingUpdateRefusal(identifier: String, isDetached: Bool, isAllDay: Bool, ownZone: TimeZone?,
+                                               eventIdentifier: String?, externalIdentifier: String?,
+                                               zone: TimeZone = .current) -> String? {
+        readsTwoWays(identifier: identifier, isDetached: isDetached, isAllDay: isAllDay, ownZone: ownZone, eventIdentifier: eventIdentifier, externalIdentifier: externalIdentifier, zone: zone)
+            ? floatingFollowingUpdateReason : nil
+    }
+
+    /// The condition of #549 and #550: one occurrence, timed, with no time zone of its own, whose
+    /// `/RID=` digits read as two different instants in `zone`.
+    static func readsTwoWays(identifier: String, isDetached: Bool, isAllDay: Bool, ownZone: TimeZone?,
+                             eventIdentifier: String?, externalIdentifier: String?, zone: TimeZone) -> Bool {
+        guard addressesOneOccurrence(identifier: identifier, isDetached: isDetached), !isAllDay, ownZone == nil,
+              let rid = UndoPostState.originalSlot(eventIdentifier: eventIdentifier, externalIdentifier: externalIdentifier, occurrenceDate: nil)
+        else { return false }
+        return UndoPostState.wallClockReading(ofRID: rid, isAllDay: false, zone: zone) != nil
+    }
+
+    /// The other way is the one the #416 update refusals give, with their ending and limits.
+    static let floatingFollowingUpdateReason = "This update goes with span 'future' through an occurrence of a recurring series that was edited on its own, is timed and has no time zone of its own, and whose /RID= reads as two different times on this Mac (as an instant, or as its original wall-clock time written as UTC, #539). Through such an identifier, whose digits were the wall-clock time written as UTC, a span 'future' update moved the later occurrences of the series to another day (#550, measured on iCloud), so it is refused. Use span 'this' on that occurrence (the id list_events shows for it), and \(laterOccurrencesRoute). \(ifThatIdIsRefused) \(laterOccurrencesLimits) Nothing was written."
 
     /// The other way is span 'this' and the route the update refusals use, which goes through the
     /// series' identifier and an occurrence not edited on its own, so it does not come back here

@@ -1218,9 +1218,10 @@ process，不進 session 的 undo stack）；session 上只做 `update_event`、
    - 照訊息做一次（另一個同樣的系列，場次移到下一場之後）：經它的 id 帶 span `future` 刪除。#549 修正之後：拒絕，什麼都沒刪（另一次
      `--cli` 的 `list_events` 只列這個日曆，場次數不變）。修正之前，`d4bdfebf` 與 `fc079df7` 的 build 上量到：原本日期之後的場次都刪了
      （它現在那一天之前的那一場也是），被移動的場次本身還在，回應是 `deleted`（#549）。之後照拒絕訊息走的兩步記在 #549 那一節。
-   - 同一天的 `update_event` span `future` 改 `title`：拒絕，訊息與有時區的系列相同（兩個方向、#550 那一句）。照訊息做一次
-     （場次移到下一場之後的那個形狀）：經它的 id 帶 span `future` 改 `title`，記下哪些場次改了。`d4bdfebf` 的 build 上量到
-     （A2）：原本日期之後的場次都改了（它現在那一天之前的那一場也是），被移動的場次本身也改了；原本日期之前的兩場沒改。
+   - 同一天的 `update_event` span `future` 改 `title`：拒絕，訊息是有時區的系列那一則（兩個方向、#550 那一句），再加一句：場次本身
+     沒有時區、時差不是 0 時，那個呼叫會被拒絕（#550 修正後）。照訊息做一次（場次移到下一場之後的那個形狀）：經它的 id 帶 span `future`
+     改 `title`。#550 修正之後：拒絕，什麼都沒寫。修正之前，`d4bdfebf` 的 build 上量到（A2）：原本日期之後的場次都改了（它現在那一天之前
+     的那一場也是），被移動的場次本身也改了；原本日期之前的兩場沒改。
 9. **L（開始很久的系列，PR #545 verify r1）**：開始於六年多前、沒有結束的每週系列，把今年的一場移到兩天後 → 用系列 id 加
    它現在開始的那一天，`update_event` 與 `delete_event` 的 span `this`：都拒絕並給它的 id（當天的列舉與系列多久以前開始無關）。
    加它被移走的那一天：找不到（與第 4 格相同）。
@@ -1718,6 +1719,8 @@ create-undo 有狀態（undo stack 在長駐 process 裡），`--cli` 走不到�
 
 ## Release gate：沒有時區的系列經修改場次的 id 做 span `future` 刪除被拒絕（#549）
 
+（span `future` 的更新見下一節 #550。）
+
 #549 的拒絕（`DetachedOccurrenceSpan.floatingFollowingDeleteRefusal`）只有純函式測試，接到 `delete_event`、#428 與 #436 那三處只用
 原始碼釘住，沒有在 `EKEvent` 上跑過。拒絕在讀紀錄與刪除之前，不寫入、也不進 undo，是 stateless 的：用剛 build、Developer ID 簽章的
 release binary 的 `--cli`，只在名稱含 `#549` 的拋棄式日曆上做，在時差不是 0 的 Mac 上（例如 `+08:00`）。`update_event`、`delete_event`
@@ -1750,3 +1753,22 @@ release binary 的 `--cli`，只在名稱含 `#549` 的拋棄式日曆上做，�
 
 在時差為 0 的 Mac 上同樣的寫入不會被這個檢查拒絕（#645），不要在那裡做第 3 步。結果記在 #553。結束後依 id 刪掉拋棄式日曆，隔一分鐘以上
 `list_calendars` 兩次，名稱含 `#553` 的都是 0。
+
+## Release gate：經 `/RID=` 讀成兩種時刻的修改場次做 span `future` 更新被拒絕（#550）
+
+#550 的拒絕（`DetachedOccurrenceSpan.floatingFollowingUpdateRefusal`，條件與 #549 共用 `readsTwoWays`）只有純函式測試，接到
+`updateEvent` 只用原始碼釘住，沒有在 `EKEvent` 上跑過。拒絕在讀紀錄與寫入之前，不寫入、也不進 undo，是 stateless 的：用剛 build、
+Developer ID 簽章的 release binary 的 `--cli`，只在名稱含 `#550` 的拋棄式日曆上做，在時差不是 0 的 Mac 上。`list_events` 一律只列這個日曆。
+這一格**沒有跑過，不擋 tag**。
+
+1. 照 #549 那一節第 1 步建沒有時區的系列並原地改第 3 場的標題，讀回它的 id。
+2. `update_event` 經那個 id、span `future`、只帶 `title`：拒絕，訊息含 `(#550, measured on iCloud)` 與 `Nothing was written.`；另一次 `--cli`
+   的 `list_events` 讀回 6 場，標題都不變。
+3. 照訊息：經那個 id、span `this` 改標題；再用系列 id 加第 4 場的日期、span `future` 改標題。記下每一場的標題與開始（預期第 3 場起是新標題，
+   開始的那一天都不變）。
+4. 第 13 格（G）的形狀（被修改之後才給系列時區；這一步要用 `56d8d8c9` 之前的簽章 build，見第 13 格）：先讀回被修改場次的
+   `item_timezone`，記下它是 null 還是系列的時區。null 時，第 2 步的呼叫要被拒絕；是系列的時區時，這個修正不拒絕它，呼叫照常執行，
+   記下之後的場次在哪一天（#550 的量測形狀，這個修正沒有涵蓋）。
+5. 對照：有時區的同樣系列（場次在有時區時被修改），經它的 id 帶 span `future` 改標題：照常更新（第 10 格的形狀）。
+
+結果記在 #550。結束後依 id 刪掉拋棄式日曆，隔一分鐘以上 `list_calendars` 兩次，名稱含 `#550` 的都是 0。

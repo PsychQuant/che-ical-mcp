@@ -27,7 +27,7 @@ enum EditedOccurrenceAddress {
         let seriesIsAllDay: Bool
         /// The time zone the series has, as it is: nil for a series with none. No default is put in
         /// its place before it gets here: the day is then read in this Mac's zone (`zone`), and a
-        /// timed series with none gets the sentence of #549 (`isFloating`).
+        /// timed series with none gets the sentences of #549 and #550 (`isFloating`).
         let seriesZone: TimeZone?
         let requested: Date
         /// This Mac's zone, in which all-day events are whole days (#364).
@@ -37,8 +37,8 @@ enum EditedOccurrenceAddress {
         var zone: TimeZone { seriesZone ?? host }
         /// A timed series with no time zone: there a span `future` delete through an edited
         /// occurrence's identifier answered `deleted` and left that occurrence (#549, measured on
-        /// iCloud), and `delete_event` now refuses it where its `/RID=` reads two ways. Only the
-        /// delete text reads this.
+        /// iCloud), and `delete_event` and `update_event` now refuse a span `future` call where its
+        /// `/RID=` reads two ways (#549, #550). The span `future` texts read this.
         var isFloating: Bool { !seriesIsAllDay && seriesZone == nil }
         /// The requested day, `yyyy-MM-dd`.
         var day: String { EditedOccurrenceAddress.day(requested, in: zone) }
@@ -227,6 +227,9 @@ enum EditedOccurrenceAddress {
     /// zone of the match, so it states the condition, the other way (the update texts' route) and
     /// that at offset 0 the call goes ahead unmeasured. Said for every such series, whatever the
     /// shape of the matched occurrence.
+    /// #550: the same for the update in such a series, where that call is now refused
+    /// (`DetachedOccurrenceSpan.floatingFollowingUpdateRefusal`); the other way follows in `otherWay`.
+    static let floatingUpdateRefused = "In a timed series with no time zone, that call is refused for an occurrence with no time zone of its own wherever this Mac's offset from UTC is not 0 at that occurrence's original time, as its /RID= then reads as two different times (#550); at offset 0 it goes ahead, which was not measured."
     static let floatingRefused = "In a timed series with no time zone, that call is refused for an occurrence with no time zone of its own wherever this Mac's offset from UTC is not 0 at that occurrence's original time, as its /RID= then reads as two different times (#549: measured on iCloud for an occurrence edited in place and for one moved later, that call answered deleted while that occurrence itself stayed); then use span 'this' on that occurrence, and \(DetachedOccurrenceSpan.laterOccurrencesRoute). At offset 0 that call goes ahead, which was not measured."
 
     /// The refusal for `call`. `matches` holds at least one occurrence (`miss` asks only then). No
@@ -251,7 +254,8 @@ enum EditedOccurrenceAddress {
         /// The span `future` update text after the identifier, through `through` ("that identifier",
         /// or "one of those identifiers").
         func update(through: String) -> String {
-            "With span 'future' through \(through) a call takes only some fields, and that call answers which. Such a call starts at that occurrence's original date. \(directions(day: requestedDay, verb: "written")) \(measuredUpdate) \(offTimeUpdate) \(otherWay)"
+            let refused = request.isFloating ? " \(floatingUpdateRefused)" : ""
+            return "With span 'future' through \(through) a call takes only some fields, and that call answers which. Such a call starts at that occurrence's original date. \(directions(day: requestedDay, verb: "written")) \(measuredUpdate)\(refused) \(offTimeUpdate) \(otherWay)"
         }
         /// The same for the delete. In a timed series with no time zone it says where that call is
         /// refused (#549) and the other way there.

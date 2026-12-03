@@ -1352,6 +1352,13 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
             throw notFoundError(id: identifier)
         }
         let masterEvent = resolved.event
+        // #550: through an occurrence edited on its own whose /RID= reads two ways, a span future
+        // update moved the later occurrences to another day; refused before the #416 scan.
+        if span == .futureEvents, !applyToAll, let refusal = DetachedOccurrenceSpan.floatingFollowingUpdateRefusal(
+            identifier: identifier, isDetached: masterEvent.isDetached, isAllDay: masterEvent.isAllDay, ownZone: masterEvent.timeZone,
+            eventIdentifier: masterEvent.eventIdentifier, externalIdentifier: masterEvent.calendarItemExternalIdentifier) {
+            throw EventKitError.occurrenceAddressRefused(reason: refusal)
+        }
         // Read once: the #416 refusal below and the #451 checks use it (PR #471 verify).
         let addressesOwnOccurrence = (applyToAll || span == .futureEvents)
             && DetachedOccurrenceSpan.addressesOneOccurrence(identifier: identifier, isDetached: masterEvent.isDetached)
