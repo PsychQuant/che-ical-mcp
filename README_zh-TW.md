@@ -413,7 +413,7 @@ claude -p "Run: ~/bin/CheICalMCP --cli list_events_quick --range today"
   - 例外是 `update_event` 的 `occurrence_date`：它指的是事件現在的某一次發生，沒有 offset 時以事件目前的時區解讀，與 `delete_event`、`move_events_batch` 相同（#383、#270）
   - 帶 offset 時照原值使用，取哪一天也以事件目前的時區算；回應的 `occurrence_start` 是比對到的那次發生的開始時間
 - 事件輸出的 `timezone` 欄位和 `start_date_local`/`end_date_local` 會使用事件自身時區
-- 事件輸出的 `item_timezone`（#386）是儲存的時區識別碼。浮動事件（含全天事件）為 `null`。`update_event` 帶 `clear_timezone: true` 會清除事件的時區（#541）。2026-11-13 在 iCloud 實測，立即、90 秒後及 10 分鐘後都讀回浮動時間。在 Google 日曆上，系列在 90 秒內又讀到時區。實測在時差為 `+08:00` 的 Mac 上，iCloud 的非全天系列有場次在浮動期間被單獨修改，#503 拒絕了那次整個系列的時區寫入（#553）。非全天場次的 RID 讀成時刻，全天場次則依本地日期讀取。有時差時，這種讀法會使時段偏離原先的時刻。檢查限於列出的日期（#506），系列移動後留下的舊時段在 UTC 也可能對不上。浮動的日曆時間表示當地鐘面時間，讀取端可能會調整夏令時間切換時跳過的時間。伺服器輸出的 `timezone` 會退回主機時區。`display_timezone` 可以改變 `*_local` 字串的格式化時區，`item_timezone` 仍是儲存的時區。
+- 事件輸出的 `item_timezone`（#386）是儲存的時區識別碼。浮動事件（含全天事件）為 `null`。`update_event` 帶 `clear_timezone: true` 會清除事件的時區（#541）。2026-11-13 在 iCloud 實測，立即、90 秒後及 10 分鐘後都讀回浮動時間。在 Google 日曆上，系列在 90 秒內又讀到時區。實測在時差為 `+08:00` 的 Mac 上，iCloud 的非全天系列有場次在浮動期間被單獨修改，#503 拒絕了那次整個系列的時區寫入（#553）。拒絕訊息寫明這個原因：這種場次的 RID 讀成時刻時落在規則沒有的時段，又分不出哪一種讀法才是它的時段；哪些呼叫會被拒絕沒有改變。非全天場次的 RID 讀成時刻，全天場次則依本地日期讀取。有時差時，這種讀法會使時段偏離原先的時刻。檢查限於列出的日期（#506），系列移動後留下的舊時段在 UTC 也可能對不上。浮動的日曆時間表示當地鐘面時間，讀取端可能會調整夏令時間切換時跳過的時間。伺服器輸出的 `timezone` 會退回主機時區。`display_timezone` 可以改變 `*_local` 字串的格式化時區，`item_timezone` 仍是儲存的時區。
 - 支援 `create_event`、`update_event`、`create_events_batch`
 - 復原/重做會保留個別時區設定
 

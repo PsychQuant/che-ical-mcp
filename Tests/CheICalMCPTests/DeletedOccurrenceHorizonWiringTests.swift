@@ -69,7 +69,7 @@ final class DeletedOccurrenceHorizonWiringTests: XCTestCase {
         XCTAssertTrue(body.contains("seriesOccurrences(of: series, id: id, ranges: ranges)"))
         // Verify r1 (item 8): coverage through the pure helper that DeletedOccurrenceHorizonTests runs.
         XCTAssertTrue(body.contains("DeletedOccurrenceCheck.coversWholeSeries(rules: extents, firstStart: $0, ranges: ranges, calendar: calendar)"))
-        XCTAssertTrue(body.contains("listed: ranges, horizon: horizon)"))
+        XCTAssertTrue(body.contains("listed: ranges, horizon: horizon, twoReadings: twoReadings)"))
         // The horizon is taken in the zone the rule is expanded in, declared before it.
         let zone = try XCTUnwrap(body.range(of: "let calendar = Calendar.gregorian(in: zone)"))
         let horizon = try XCTUnwrap(body.range(of: "let horizon = now.flatMap"))
