@@ -11,5 +11,5 @@
 
 ## 3. Checks
 
-- [ ] 3.1 Full suite in the host zone, `TZ=UTC`, `TZ=America/Los_Angeles`; removed-test check by (file, name).
-- [ ] 3.2 Mutants, one per new branch and text, each seen red.
+- [x] 3.1 Full suite in the host zone, `TZ=UTC`, `TZ=America/Los_Angeles`; removed-test check by (file, name).
+- [x] 3.2 Mutants, one per new branch and text, each seen red: 18 (10 code, 8 text; five re-run the shared condition after the #549 refactor), one survivor (N6) killed by a new assertion.

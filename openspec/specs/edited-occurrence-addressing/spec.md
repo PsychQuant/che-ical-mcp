@@ -155,7 +155,7 @@ A span `future` call through the identifier of an edited occurrence starts at th
 
 Every span `future` text SHALL also say, whatever the occurrence: where the store recorded that occurrence at another time of day than the series, a span `future` update through its identifier moved the later occurrences of the series to another day (#550), and the update text SHALL add that span `this` on that occurrence is the tested way; the delete text SHALL say instead what #550 measured for a delete: that occurrence and the later ones were removed, and an occurrence the rule shows on its day stayed.
 
-In a timed series with no time zone, the delete refusal SHALL say that the delete through that identifier deletes the series from that occurrence's original date on, as for a series with a zone, and SHALL add that `delete_event` refuses that call for an occurrence with no time zone of its own wherever this Mac's offset from UTC is not 0 at that occurrence's original time, naming #549 and what it measured on iCloud (for an occurrence edited in place and one moved later, that call answered `deleted` while the occurrence itself stayed), SHALL give span `this` on that occurrence and the route of the update text for the later ones, and SHALL say that at offset 0 that call goes ahead, which was not measured. That sentence SHALL NOT be in any other refusal text, nor in the refusal of any other series. The update text of such a series SHALL be the one of a series with a zone.
+In a timed series with no time zone, the delete refusal SHALL say that the delete through that identifier deletes the series from that occurrence's original date on, as for a series with a zone, and SHALL add that `delete_event` refuses that call for an occurrence with no time zone of its own wherever this Mac's offset from UTC is not 0 at that occurrence's original time, naming #549 and what it measured on iCloud (for an occurrence edited in place and one moved later, that call answered `deleted` while the occurrence itself stayed), SHALL give span `this` on that occurrence and the route of the update text for the later ones, and SHALL say that at offset 0 that call goes ahead, which was not measured. That sentence SHALL NOT be in any other refusal text, nor in the refusal of any other series. The update text of such a series SHALL be the one of a series with a zone with one sentence added after the measured rows: that the call is refused for an occurrence with no time zone of its own wherever this Mac's offset from UTC is not 0 at that occurrence's original time, as its `/RID=` then reads as two different times, naming #550, and that at offset 0 it goes ahead, which was not measured.
 
 #### Scenario: The span of the call selects the text
 
@@ -209,7 +209,7 @@ In a timed series with no time zone, the delete refusal SHALL say that the delet
 
 - **GIVEN** the same series and occurrence, requested by 2026-12-26
 - **WHEN** the span `future` update text is built
-- **THEN** it equals the text built for a series in `Asia/Taipei` with the same occurrence and day
+- **THEN** it is the text built for a series in `Asia/Taipei` with the same occurrence and day, with `In a timed series with no time zone, that call is refused for an occurrence with no time zone of its own wherever this Mac's offset from UTC is not 0 at that occurrence's original time, as its /RID= then reads as two different times (#550); at offset 0 it goes ahead, which was not measured.` after the measured rows and before the sentence of #550; the text of an all-day series does not hold it
 
 
 <!-- @trace
@@ -373,3 +373,28 @@ The refusal SHALL name #549 and what it measured, SHALL give span `this` on that
 - **GIVEN** the same occurrence in a series with a time zone, whose occurrence reads back with that zone
 - **WHEN** the same delete is called
 - **THEN** it goes ahead as before
+
+---
+### Requirement: A span future update through an occurrence whose recurrence ID reads two ways is refused
+
+When `update_event` is called with span `future` (not span `all`) through an identifier that names one occurrence edited on its own, the server SHALL refuse it before the #416 checks read the series and before anything is assigned or saved, and SHALL write nothing, when that occurrence is timed, has no time zone of its own, carries `/RID=` digits in its identifier or external identifier, and those digits read as an instant and as the slot's wall-clock time written as UTC give two different instants in this Mac's zone (#550, the maintainer's decision; the condition of the #549 delete refusal). Where that occurrence is all-day, has a time zone of its own, has no `/RID=` digits, or this Mac's offset is 0 at that instant, the update SHALL go on to the checks it took before.
+
+The refusal SHALL name #550 and what it measured, SHALL give span `this` on that occurrence and the route of the #416 update refusals with their ending and the fields that route leaves out, and SHALL end `Nothing was written.`
+
+#### Scenario: The measured identifiers
+
+- **GIVEN** #550's identifiers `S/RID=819223200` and `S/RID=820432800` (18:00 written as UTC), timed, with no time zone of their own
+- **WHEN** `update_event` with span `future` is called through either on a Mac in `Asia/Taipei`
+- **THEN** it is refused and nothing is written
+
+##### Example: A span future update whose recurrence ID reads two ways
+
+- **GIVEN** those identifiers on Macs in `Asia/Taipei`, `UTC`, `Europe/London` and `America/Los_Angeles`, with and without a zone of their own, timed and all-day
+- **WHEN** the update refusal and the #549 delete refusal are read
+- **THEN** each refuses exactly where the other does; with the zone `Asia/Taipei` of its own, and at offset 0, neither does
+
+#### Scenario: An occurrence with a zone of its own goes ahead
+
+- **GIVEN** an edited occurrence that reads back with a time zone of its own
+- **WHEN** the same update is called
+- **THEN** it goes on as before; telling its digits apart would need placement on the rule's slots (#557)
