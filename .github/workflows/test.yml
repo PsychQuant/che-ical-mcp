@@ -44,11 +44,13 @@ jobs:
     # cap is the smallest multiple of 5 minutes that is at least 2.5 times its longest time in
     # this job from 2026-11-24 to 2026-12-03 (minimum 5): `make install` 3.33 -> 10, plugin
     # config and quota 4.28 -> 15, `swift test` 7.30 -> 20, Buddhist locale 5.48 -> 15.
-    # `swift build` takes 0.13 on a warm cache, so it is sized from the longest cold-cache
-    # build measured, 2.8 on 2026-11-04 -> 10; a cold cache at today's code size was not
-    # measured. The job cap is the smallest multiple of 5 that is at least twice the sum of
-    # every step's longest time (23.05 -> 50): it bounds the checkout and cache steps, which
-    # have no cap of their own. At November's growth (`swift test` about +4 minutes a month)
+    # `swift build` now finishes in seconds (the compile happens inside `swift test`), so it is
+    # sized from its longest time in November, 2.8 on 2026-11-04 when it still compiled -> 10.
+    # The `swift test` step already compiles every module, dependencies included (seen on
+    # 2026-12-03; the cached .build is from 2026-10-04 and is never saved again); a run
+    # without that cache was not measured. The job cap is the smallest multiple of 5 that is
+    # at least twice the sum of every step's longest time (23.05 -> 50): it bounds the
+    # checkout and cache steps, which have no cap of their own. At November's growth (`swift test` about +4 minutes a month)
     # the step caps hold about two to three months; #643 tracks the run time itself.
     timeout-minutes: 50
 
