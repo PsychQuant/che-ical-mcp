@@ -23,6 +23,10 @@ A module never chooses a calendar. It resolves the calendar **once for the whole
 
 When work on a trip (a fee paid, a program revised, lodging booked) changes files in a folder with a project-level config, the plugin's Stop hook reminds once per session to run [`skills/itinerary-check/SKILL.md`](../skills/itinerary-check/SKILL.md). The check lists differences first and routes a change by whose event it is: an event with a module's marker goes to that module; it does not restate either module.
 
+## Finding the modules from a conversation
+
+The skill [`skills/event-modules/SKILL.md`](../skills/event-modules/SKILL.md) is the discoverable door to this index: its description is trigger phrases for a conference program and a stay booking, and its body links here and to the two contracts without restating them. It checks for a routing config first and builds nothing itself; the entry points above still apply the modules.
+
 ## Turning a module off
 
 A config found by the lookup of `calendar-routing.md` can set `conference_module: off` or `lodging_module: off` (one key per module, named `<module>_module`). The report then says the module is off and names the config file.
