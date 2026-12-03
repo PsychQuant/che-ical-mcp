@@ -1639,3 +1639,17 @@ create-undo 有狀態（undo stack 在長駐 process 裡），`--cli` 走不到�
    這一步要用 #584 第 1 輪之後的出版 binary（含 37f94bd6 之後的 #589、#592），只在名稱含 `#584` 的拋棄式日曆上做。
 
 結束後依 id 刪掉日曆與清單，隔一分鐘以上數兩次：`list_calendars` 的結果在本機依名稱過濾，只留下數目，名稱含 `#584` 的都是 0。
+
+## Release gate：`--setup` 視窗的設定頁按鈕與開頭兩行（#621、#622）
+
+#622 讓每一列在 denied、write-only 或 error 時各有一個「Open System Settings」，打開那一列自己的設定頁；互動路徑開頭印的兩行改成說會開設定視窗。只有純值（`SetupEntityState.offersSettingsPane`、`SetupSettingsPane.urlString(for:)`、`SetupRunner.openingLines(nonInteractive:)`）的單元測試與原始碼 pin：測試不能開視窗（會在跑 suite 的機器上搶焦點），也不能呼叫 `openSettings`（會打開系統設定）。Reminders 那一頁的連結（`Privacy_Reminders`）在 #622 之前從來沒有被呼叫過。#621 拿掉的 fallback 從來沒有編譯過，macOS 的 binary 不變，這裡沒有它的步驟。
+
+**出 #622 的那個版本打 tag 之前，由使用者在場**，用剛 build 的 binary 從 Terminal 跑 `--setup`（代理不要跑，也不要按視窗裡的任何按鈕；不要為了這一步撤銷或重設真實的權限）：
+
+1. Terminal 印的前兩行是 `CheICalMCP Setup — opening the setup window...` 與 `(Nothing is requested until you click a Grant button there; …)`，沒有 `Requesting Calendar & Reminders permissions`。
+2. 視窗開著、什麼都還沒按時，不出現 macOS 的權限對話框。
+3. 剛好有一列是 denied、write-only 或 error 時（不要為了這一步去改權限）：那一列有「Open System Settings」，按下去打開的是那一列的設定頁（Reminders 那一列開「提醒事項」，Calendar 那一列開「行事曆」）；granted 的那一列沒有這個按鈕。兩列都是 granted 時，記成沒有驗到。
+4. 兩列都 granted 時視窗顯示 `Both granted — Calendar & Reminders ready.`，關掉視窗後 `--setup` 結束、回到 shell。
+5. 版面：視窗固定 480×460、不能縮放。有一列顯示 Grant 與「Open System Settings」兩個按鈕時（例如那一列是 denied），記下兩個按鈕、狀態文字與底部的 binary 路徑是否完整可見，沒有被裁切；`.mcpb` 安裝的路徑較長，有的話也看一次。有裁切就回報到 #622，不算這一步通過。
+
+結果記在 #622；第 3 步沒驗到，就在 release note 照 CHANGELOG 的寫法說明。

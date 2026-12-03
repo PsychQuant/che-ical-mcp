@@ -4,8 +4,9 @@ import Foundation
 import AppKit
 #endif
 
-/// Runs the interactive `--setup` permission requests inside a foreground
-/// `NSApplication` so EventKit's TCC dialogs can actually present.
+/// Runs `--setup`: the interactive path shows the setup window inside a foreground
+/// `NSApplication` so EventKit's TCC dialogs can actually present; the non-interactive path
+/// reports each entity's status headlessly.
 ///
 /// **Why an NSApplication.** `requestFullAccessToEvents()` presents a system
 /// modal that requires the requesting process to be a foreground app (regular
@@ -15,9 +16,9 @@ import AppKit
 /// showing a dialog while a later request sometimes slips through — the
 /// Calendar-denied / Reminders-granted asymmetry users hit (#163). che-apple-mail-mcp
 /// solved the analogous Full Disk Access onboarding the same way
-/// (`SetupWindow.run()` → `NSApplication.run()`, che-apple-mail-mcp#213); we mirror it here, minus
-/// the SwiftUI window (EventKit has a request API, FDA does not — so we only need
-/// the foreground app context, not an onboarding UI).
+/// (`SetupWindow.run()` → `NSApplication.run()`, che-apple-mail-mcp#213); we mirror it here,
+/// and since #164 with a SwiftUI window too, whose Grant buttons call EventKit's request API
+/// directly (FDA has none).
 /// Outcome of evaluating one EventKit entity during `--setup`. A pure value so the
 /// branch logic is unit-testable without an `EKEventStore` or stdout capture (#163).
 enum SetupEntityOutcome: Equatable {
@@ -92,9 +93,9 @@ enum SetupRunner {
     /// Request Calendar then Reminders full access, reusing the pure
     /// `setupAccessDecision` switch via ``evaluateEntity(status:nonInteractive:request:)``.
     /// Returns `true` if any entity was denied / blocked / write-only / errored
-    /// (caller exits non-zero + prints guidance). Must run on the main actor; for
-    /// `.requestAccess` the dialogs only present when a run loop is pumping (see
-    /// ``runInteractive()``).
+    /// (caller exits non-zero + prints guidance). Must run on the main actor. Only the
+    /// non-interactive path calls it (#621); interactive requests come from the setup
+    /// window's Grant buttons (see ``runInteractive()``).
     @MainActor
     static func requestBoth(nonInteractive: Bool) async -> Bool {
         LiveStoreGuard.checkStore("SetupRunner.requestBoth")   // #600
@@ -114,6 +115,17 @@ enum SetupRunner {
         return anyBad
     }
 
+    /// The lines `--setup` prints before it branches (#622). The non-interactive path requests both
+    /// permissions itself and keeps the lines it has printed since #13. The interactive path opens the
+    /// setup window, which requests nothing until a Grant button is clicked and ends when it is closed.
+    static func openingLines(nonInteractive: Bool) -> [String] {
+        nonInteractive
+            ? ["CheICalMCP Setup — Requesting Calendar & Reminders permissions...",
+               "(This triggers macOS TCC permission dialogs for this binary)"]
+            : ["CheICalMCP Setup — opening the setup window...",
+               "(Nothing is requested until you click a Grant button there; macOS then shows its permission dialog for this binary. Close the window to finish.)"]
+    }
+
     /// Print the manual-grant guidance when any request was denied or skipped.
     static func printGuidanceIfNeeded(_ bad: Bool) {
         guard bad else { return }
@@ -124,9 +136,9 @@ enum SetupRunner {
 
     /// Interactive path: present the SwiftUI `SetupWindow` inside a foreground
     /// `NSApplication` (#164) so the user sees live status + Grant buttons + the
-    /// authorization-target binary path, and the TCC dialogs can present. Never returns.
-    /// The window-driving lives in `SetupWindow`; non-AppKit/SwiftUI platforms degrade
-    /// to the headless `requestBoth` flow there.
+    /// authorization-target binary path, and the TCC dialogs can present. Never returns;
+    /// the app ends when the window is closed. The window-driving lives in `SetupWindow`, which
+    /// does not compile without AppKit and SwiftUI (#621).
     @MainActor
     static func runInteractive() -> Never {
         SetupWindow.run()

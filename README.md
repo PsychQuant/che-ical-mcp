@@ -630,10 +630,11 @@ macOS TCC (Transparency, Consent, and Control) grants privacy permissions **per-
 When running CheICalMCP from `launchd`, cron, or other non-interactive automation, macOS TCC cannot show permission dialogs. Use `--setup` to pre-grant permissions:
 
 ```bash
-# Step 1: Run once from Terminal (triggers TCC permission dialog)
+# Step 1: Run once from Terminal (opens the setup window)
 CheICalMCP --setup
 
-# Step 2: Grant Calendar & Reminders access in the dialog that appears
+# Step 2: In the window, click Grant for Calendar and for Reminders, and Allow in each macOS dialog;
+#         a denied row has its own Open System Settings button. Close the window when both are granted.
 # Step 3: The binary now has permission — launchd jobs can use it
 ```
 
