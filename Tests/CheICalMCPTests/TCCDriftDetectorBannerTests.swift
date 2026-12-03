@@ -12,8 +12,9 @@
 // (10s by default; since #233 it caps a hung child instead of giving the child a fixed
 // 1s window to write), SIGTERM→SIGKILL escalation, and a 3s hard `waitUntilExit` cap
 // with a force-reap SIGKILL — so a stuck child costs at most ~16.5s per helper call (10 +
-// 0.5s SIGTERM grace + 3 + 1s force-reap + two 1s drain bounds) instead of wedging the 20m
-// job timeout. Most tests make one call; the warmed default-mode test makes two (warm-up +
+// 0.5s SIGTERM grace + 3 + 1s force-reap + two 1s drain bounds) instead of wedging a CI
+// test step until its cap (#636: 20 minutes for `swift test`, 15 for the Buddhist-locale
+// pass). Most tests make one call; the warmed default-mode test makes two (warm-up +
 // timed spawn), so its worst case is ~33s. A healthy child exits on stdin EOF right after the banner: roughly 0.4-1.0s
 // from spawn to exit on the hosts measured for #233, about 0.02s with the banner
 // suppressed. The spawned binary also inherits the same EventKit fast-fail under CI=1, so
@@ -90,7 +91,8 @@ final class TCCDriftDetectorBannerTests: XCTestCase {
     ///
     /// CI hang note (#122 R3): the GitHub Actions macos-latest runner can leave the MCP
     /// loop in a state where SIGTERM is ignored (ad-hoc-signed binary + TCC sandbox quirks),
-    /// causing `waitUntilExit()` to block past the 20m job timeout. We therefore escalate
+    /// causing `waitUntilExit()` to block until the CI cap (then the 20m job timeout; since #636 the test
+    /// step's own cap). We therefore escalate
     /// SIGTERM → SIGKILL after a short grace window, and read stderr off a background queue
     /// so the read can't deadlock on a child that hasn't closed its fds yet.
     private func spawnAndCaptureStderr(
@@ -198,7 +200,7 @@ final class TCCDriftDetectorBannerTests: XCTestCase {
 
         // Bounded `waitUntilExit`. Even SIGKILL'd processes can briefly remain in
         // uninterruptible kernel states (TCC sandbox checks, NFS, etc.); we don't
-        // want a stuck child to wedge the whole test job for 20 minutes. After a
+        // want a stuck child to wedge a CI test step until its cap (#636). After a
         // 3-second hard cap we abandon the wait and force-reap via a second SIGKILL
         // (idempotent — sending SIGKILL to a zombie is a no-op).
         let waitQueue = DispatchQueue(label: "spawnAndCaptureStderr.wait")
