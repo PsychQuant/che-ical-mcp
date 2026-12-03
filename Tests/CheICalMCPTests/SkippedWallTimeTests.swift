@@ -86,9 +86,9 @@ final class SkippedWallTimeTests: XCTestCase {
         let zone = try XCTUnwrap(TimeZone(identifier: "America/Los_Angeles"))
         let text = FlexibleDate.skippedWallTime("2001-04-01T02:30:00", zone: zone).localizedDescription
         XCTAssertTrue(text.contains("'2001-04-01T02:30:00' does not exist in America/Los_Angeles"), text)
-        XCTAssertTrue(text.contains("the clock skips that time there"), text)
+        XCTAssertTrue(text.contains("the clock skips that time there (a daylight-saving or other offset change)"), text)
         XCTAssertTrue(text.contains("outside the skipped interval"), text)
-        XCTAssertTrue(text.contains("explicit offset"), text)
+        XCTAssertTrue(text.contains("explicit offset (2026-02-06T14:00:00+08:00)"), text)
     }
 
     /// The instants on both sides of the gap are read as before (the zone's own formatter).
