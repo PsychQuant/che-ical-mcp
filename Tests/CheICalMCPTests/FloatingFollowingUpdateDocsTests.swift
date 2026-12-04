@@ -18,11 +18,11 @@ final class FloatingFollowingUpdateDocsTests: XCTestCase {
 
     func testTheReadmesSayTheUpdateIsRefusedAndWhatIsNotCovered() throws {
         try assertOnce(["`update_event` with span `future` through such an identifier is refused, writing nothing, for an occurrence that is timed and has no time zone of its own",
-                        "Span `all` through the series' first occurrence edited on its own (its own identifier, or the series' identifier) makes the same save from that occurrence and is not refused; that was not measured in this shape.",
+                        "Span `all` through the series' first occurrence edited on its own (its own identifier, or the series' identifier) makes the same save from that occurrence and is not refused by this check; that was not measured in this shape.",
                         "so that call may still go ahead there. At offset 0 this check does not refuse the update, and what the update does there was not measured."],
                        in: "README.md")
         try assertOnce(["這時經它的 ID 做 span `future` 的 `update_event` 會被拒絕，什麼都不寫（#550，維護者的決定）",
-                        "經系列第一個被單獨修改的場次做 span `all`（用它自己的 ID，或用系列識別碼）是從那個場次做同一個儲存，不會被拒絕，這種形狀沒有量過。",
+                        "經系列第一個被單獨修改的場次做 span `all`（用它自己的 ID，或用系列識別碼）是從那個場次做同一個儲存，不會被這個檢查拒絕，這種形狀沒有量過。",
                         "所以那裡的呼叫仍可能照常執行。時差是 0 時這個檢查不拒絕這個更新，更新在那裡的結果沒有量過。"],
                        in: "README_zh-TW.md")
     }
@@ -31,7 +31,7 @@ final class FloatingFollowingUpdateDocsTests: XCTestCase {
         try assertOnce(["**BREAKING (behavior) — a span `future` update through an edited occurrence whose `/RID=` reads two ways is refused** (#550",
                         "whether #550's occurrences read back that way after their series got its zone was not measured, so the measured call may still go ahead.",
                         "A right call can now be refused: an update through an occurrence moved later in a series with no time zone (gate cell 8, A2) went ahead on `main`.",
-                        "Span `all` is not refused: through the first occurrence edited on its own (its own identifier, or the series' identifier by the #428 route) it makes the same save with span `future` from that occurrence, which was not measured in this shape.",
+                        "Span `all` is not refused by this check: through the first occurrence edited on its own (its own identifier, or the series' identifier by the #428 route) it makes the same save with span `future` from that occurrence, which was not measured in this shape.",
                         "says that \"next\" goes by this occurrence's original date, not by the start `list_events` shows."],
                        in: "CHANGELOG.md")
     }

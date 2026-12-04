@@ -1733,8 +1733,10 @@ release binary 的 `--cli`，只在名稱含 `#549` 的拋棄式日曆上做，�
 3. 照訊息：經那個 id、span `this` 刪第 3 場；再用系列 id 加第 4 場的日期、span `future` 刪除。記下剩下哪些場次（預期第 1、2 場）。
 4. 另一個同樣的系列，span `this` 原地改**第 1 場**的標題 → `delete_event` 用系列 id、span `all`（#428 經第一場的那條路）：拒絕，訊息以
    `This series' first occurrence was edited on its own` 開頭、以 `Nothing was deleted.` 結尾，6 場不變。`delete_events_batch` 的 `event_ids`
-   只放系列 id、span `all`，先 `dry_run: true`、再 `false`：兩次那一列都是同一則拒絕，結尾是 `This row deleted nothing.`，什麼都沒刪。照訊息：
-   經第 1 場自己的 id、span `this` 刪它，再用系列 id、span `all` 刪：記下剩下幾場（這條路在這個形狀沒有量過）。
+   只放系列 id、span `all`，先 `dry_run: true`、再 `false`：兩次那一列都是同一則拒絕，結尾是 `This row deleted nothing.`，什麼都沒刪。訊息只
+   提 span `this` 一次刪一場與行事曆 App，不再提經系列 id 的 span `all`（PR #648 verify r2：每一場都被單獨修改過時，那條路會再碰到同一個拒絕）。
+   另一個同樣的系列，span `this` 刪掉第 1 場、再原地改第 2 場的標題 → 同樣用系列 id、span `all`：拒絕，訊息以
+   `This series' first occurrence was deleted and the earliest one left was edited on its own` 開頭，什麼都沒刪。
 5. 對照（第 8 格以外）：有時區（Asia/Taipei）的同樣系列，原地改第 3 場，經它的 id 帶 span `future` 刪除：照常刪除，第 3 場起都不在
    （#549 表格第 4 列的形狀）。
 6. 往前移的形狀（PR #648 verify）：另一個同樣的系列，把第 3 場移到第 2 場的前一天 → 經它的 id、span `future` 刪除：拒絕，訊息含

@@ -439,8 +439,8 @@ enum DetachedOccurrenceSpan {
     /// occurrence not edited on its own), so a call through it does not get here.
     static func floatingFollowingDeleteRefusal(identifier: String, isDetached: Bool, isAllDay: Bool, ownZone: TimeZone?,
                                                eventIdentifier: String?, externalIdentifier: String?,
-                                               hasRecurrenceRules: Bool = false, zone: TimeZone = .current) -> String? {
-        readsTwoWays(identifier: identifier, isDetached: isDetached, isAllDay: isAllDay, ownZone: ownZone, eventIdentifier: eventIdentifier, externalIdentifier: externalIdentifier, hasRecurrenceRules: hasRecurrenceRules, zone: zone)
+                                               zone: TimeZone = .current) -> String? {
+        readsTwoWays(identifier: identifier, isDetached: isDetached, isAllDay: isAllDay, ownZone: ownZone, eventIdentifier: eventIdentifier, externalIdentifier: externalIdentifier, zone: zone)
             ? floatingFollowingDeleteReason : nil
     }
 
@@ -452,20 +452,19 @@ enum DetachedOccurrenceSpan {
     /// placement on the rule's slots, left for a device run (#557).
     static func floatingFollowingUpdateRefusal(identifier: String, isDetached: Bool, isAllDay: Bool, ownZone: TimeZone?,
                                                eventIdentifier: String?, externalIdentifier: String?,
-                                               hasRecurrenceRules: Bool = false, zone: TimeZone = .current) -> String? {
-        readsTwoWays(identifier: identifier, isDetached: isDetached, isAllDay: isAllDay, ownZone: ownZone, eventIdentifier: eventIdentifier, externalIdentifier: externalIdentifier, hasRecurrenceRules: hasRecurrenceRules, zone: zone)
+                                               zone: TimeZone = .current) -> String? {
+        readsTwoWays(identifier: identifier, isDetached: isDetached, isAllDay: isAllDay, ownZone: ownZone, eventIdentifier: eventIdentifier, externalIdentifier: externalIdentifier, zone: zone)
             ? floatingFollowingUpdateReason : nil
     }
 
     /// The condition of #549 and #550: one occurrence, timed, with no time zone of its own, whose
-    /// `/RID=` digits read as two different instants in `zone`. An occurrence that reports recurrence
-    /// rules of its own is left out (PR #648 verify, LOW 1): on iCloud an edited occurrence has none,
-    /// the shape #549 and #550 measured, and such a call keeps `main`'s path, which asks for
-    /// `occurrence_date` or, through a series' first occurrence (#436), points to Calendar.
+    /// `/RID=` digits read as two different instants in `zone`. Read on the object that is removed or
+    /// saved (PR #648 verify r2: fail closed), whatever rules it reports; where a call would not reach
+    /// the store anyway (an occurrence with rules of its own and no `occurrence_date`), the call site
+    /// lets that answer come first.
     static func readsTwoWays(identifier: String, isDetached: Bool, isAllDay: Bool, ownZone: TimeZone?,
-                             eventIdentifier: String?, externalIdentifier: String?, hasRecurrenceRules: Bool = false,
-                             zone: TimeZone) -> Bool {
-        guard addressesOneOccurrence(identifier: identifier, isDetached: isDetached), !isAllDay, ownZone == nil, !hasRecurrenceRules,
+                             eventIdentifier: String?, externalIdentifier: String?, zone: TimeZone) -> Bool {
+        guard addressesOneOccurrence(identifier: identifier, isDetached: isDetached), !isAllDay, ownZone == nil,
               let rid = UndoPostState.originalSlot(eventIdentifier: eventIdentifier, externalIdentifier: externalIdentifier, occurrenceDate: nil)
         else { return false }
         return UndoPostState.wallClockReading(ofRID: rid, isAllDay: false, zone: zone) != nil
@@ -484,14 +483,22 @@ enum DetachedOccurrenceSpan {
     /// not after the start list_events shows: from an occurrence moved earlier, an unedited occurrence
     /// shown after it but with a slot before its original date would be cut too. Whether that call
     /// reaches later occurrences edited on their own was not measured.
-    static let nextByOriginalDate = "That next occurrence is the first one not edited on its own whose date comes after this occurrence's original date, the date the rule gave it, not a date it was moved to: when it was moved earlier, the occurrences between its new date and its original date are not later ones. Later occurrences edited on their own have identifiers of their own, and whether that call reaches them was not measured."
+    /// r2: it does not say "original date" (each #532 span 'future' text holds that phrase once), and
+    /// it says that this server does not show that date (`list_events` gives where an occurrence is).
+    static let nextByOriginalDate = "That next occurrence is the first one not edited on its own whose date comes after the date the rule gave this occurrence, not a date it was moved to: when it was moved earlier, the occurrences between its new date and the date the rule gave it are not later ones. This server does not show the date the rule gave an occurrence edited on its own (list_events gives where it is now); when that date is not known, ask the user or use Calendar. Later occurrences edited on their own have identifiers of their own, and whether that call reaches them was not measured."
 
-    /// PR #648 verify (LOW 4): the #549 refusal reached through the series' identifier with span
+    /// PR #648 verify (LOW 4, r2): the #549 refusal reached through the series' identifier with span
     /// 'all' (#428 for delete_event, #436 for a delete_events_batch row), which goes through the
-    /// series' first occurrence, edited on its own. The caller named the series, so the text says
-    /// which occurrence and gives the way through it.
-    static func floatingThroughSeriesDeleteReason(batch: Bool) -> String {
-        "This series' first occurrence was edited on its own, so span 'all' through the series' identifier deletes the series with span 'future' from that occurrence; that occurrence is timed, has no time zone of its own, and its /RID= reads as two different times on this Mac (as an instant, or as its original wall-clock time written as UTC, #539). In that shape such a delete answered deleted while that occurrence itself stayed (#549, measured on iCloud for an occurrence edited in place and for one moved later), so it is refused. Delete that first occurrence with span 'this' through its own identifier (the id list_events shows for it), then the rest with span 'all' through the series' identifier, which was not measured in this shape. \(batch ? "This row deleted nothing." : "Nothing was deleted.")"
+    /// series' first occurrence edited on its own, or, after the first occurrence was deleted, through
+    /// the earliest one left (`firstDeleted`). No multi-step route through this tool is offered: with
+    /// every occurrence edited on its own, the series' identifier reaches the next edited one and
+    /// this refusal again (r2, Codex). One occurrence at a time with span 'this' is offered, and
+    /// Calendar for the series whole; what each can undo is said.
+    static func floatingThroughSeriesDeleteReason(batch: Bool, firstDeleted: Bool) -> String {
+        let which = firstDeleted
+            ? "This series' first occurrence was deleted and the earliest one left was edited on its own"
+            : "This series' first occurrence was edited on its own"
+        return "\(which), so span 'all' through the series' identifier would delete the series with span 'future' from that occurrence; that occurrence is timed, has no time zone of its own, and its /RID= reads as two different times on this Mac (as an instant, or as its original wall-clock time written as UTC, #539). In that shape such a delete answered deleted while that occurrence itself stayed (#549, measured on iCloud for an occurrence edited in place and for one moved later), so it is refused. This tool has no tested way to delete such a series whole: use Calendar for that. Span 'this' deletes one occurrence (through its own identifier, the id list_events shows for it, for one edited on its own; through the series' identifier with its occurrence_date for the others), and an undo brings that occurrence back as a one-off event. \(ifThatIdIsRefused) \(batch ? "This row deleted nothing." : "Nothing was deleted.")"
     }
 
     /// verify r4 (#454 merge): a new days_of_week through an occurrence's own id is read against
@@ -586,7 +593,7 @@ enum DetachedOccurrenceSpan {
 
     static let updateReason = "event_id names one occurrence of a recurring series, edited on its own, and span 'all' through it would split the series here: the earlier occurrences would stay in the old series, not updated. To update the whole series, use \(firstOccurrenceRoute) with span 'all'. If that is refused, \(noTestedWay). To update from this occurrence on, use span 'future', which ends the series here and starts a new one with a new identifier (refused where this occurrence is timed, has no time zone of its own and its /RID= reads as two different times on this Mac, #550). To edit one occurrence, use span 'this'. Nothing was written."
 
-    private static let seriesDeleteRoute = "To delete the whole series, use \(firstOccurrenceRoute), with span 'all' when that id has no /RID=… part and span 'future' when it has one (a delete with span 'future' from an edited occurrence cannot be undone, and is refused where that occurrence is timed, has no time zone of its own and its /RID= reads as two different times on this Mac, #549). To delete this occurrence only, use span 'this'."
+    private static let seriesDeleteRoute = "To delete the whole series, use \(firstOccurrenceRoute), with span 'all' when that id has no /RID=… part and span 'future' when it has one (a delete with span 'future' from an edited occurrence cannot be undone; delete_event refuses it where that occurrence is timed, has no time zone of its own and its /RID= reads as two different times on this Mac, #549, and delete_events_batch with span 'future' does not yet, #647). To delete this occurrence only, use span 'this'."
 
     static let seriesDeleteReason = "event_id names one occurrence of a recurring series, edited on its own, and span 'all' through it would delete only this occurrence, not the series. \(seriesDeleteRoute) Nothing was deleted."
 

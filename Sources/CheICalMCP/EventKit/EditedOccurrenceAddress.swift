@@ -230,7 +230,7 @@ enum EditedOccurrenceAddress {
     /// #550: the same for the update in such a series, where that call is now refused
     /// (`DetachedOccurrenceSpan.floatingFollowingUpdateRefusal`); the other way follows in `otherWay`.
     static let floatingUpdateRefused = "In a timed series with no time zone, that call is refused for an occurrence with no time zone of its own wherever this Mac's offset from UTC is not 0 at that occurrence's original time, as its /RID= then reads as two different times (#550); at offset 0 this check does not refuse it, and what it does there was not measured."
-    static let floatingRefused = "In a timed series with no time zone, that call is refused for an occurrence with no time zone of its own wherever this Mac's offset from UTC is not 0 at that occurrence's original time, as its /RID= then reads as two different times (#549: measured on iCloud for an occurrence edited in place and for one moved later, that call answered deleted while that occurrence itself stayed); then use span 'this' on that occurrence, and \(DetachedOccurrenceSpan.laterOccurrencesRoute). At offset 0 this check does not refuse that call, and what that call does there was not measured."
+    static let floatingRefused = "In a timed series with no time zone, that call is refused for an occurrence with no time zone of its own wherever this Mac's offset from UTC is not 0 at that occurrence's original time, as its /RID= then reads as two different times (#549: measured on iCloud for an occurrence edited in place and for one moved later, that call answered deleted while that occurrence itself stayed); then use span 'this' on that occurrence, and \(DetachedOccurrenceSpan.laterOccurrencesRoute). \(DetachedOccurrenceSpan.nextByOriginalDate) At offset 0 this check does not refuse that call, and what that call does there was not measured."
 
     /// The refusal for `call`. `matches` holds at least one occurrence (`miss` asks only then). No
     /// title, calendar name or account is in the text, and no `<`, `>` or `&` (#166). No date in it
@@ -261,7 +261,12 @@ enum EditedOccurrenceAddress {
         /// refused (#549) and the other way there.
         func delete(through: String) -> String {
             let refused = request.isFloating ? " \(floatingRefused)" : ""
-            return "delete_event with span 'future' through \(through), where that call allows it, deletes the series from that occurrence's original date on. \(directions(day: requestedDay, verb: "deleted")) \(measuredDelete)\(refused) \(offTimeDelete) That delete cannot be undone."
+            // PR #648 verify r2: in a series with no time zone what that call deletes where it is
+            // allowed was not measured (the one measurement there is #549's defect).
+            let from = request.isFloating
+                ? "starts at that occurrence's original date; what it deletes from there in a timed series with no time zone was not measured"
+                : "deletes the series from that occurrence's original date on"
+            return "delete_event with span 'future' through \(through), where that call allows it, \(from). \(directions(day: requestedDay, verb: "deleted")) \(measuredDelete)\(refused) \(offTimeDelete) That delete cannot be undone."
         }
 
         guard let match = matches.first else {
@@ -309,7 +314,7 @@ enum EditedOccurrenceAddress {
     /// refusal's ending and its sentence on what that way leaves out, all read from its constants:
     /// the route is not one for every field. Neither refusal sends the caller back to the series'
     /// identifier with the edited occurrence's day, so the two do not loop.
-    private static let otherWay = "For the rest: use span 'this' on that occurrence, and \(DetachedOccurrenceSpan.laterOccurrencesRoute). \(DetachedOccurrenceSpan.ifThatIdIsRefused) \(DetachedOccurrenceSpan.laterOccurrencesLimits)"
+    private static let otherWay = "For the rest: use span 'this' on that occurrence, and \(DetachedOccurrenceSpan.laterOccurrencesRoute). \(DetachedOccurrenceSpan.nextByOriginalDate) \(DetachedOccurrenceSpan.ifThatIdIsRefused) \(DetachedOccurrenceSpan.laterOccurrencesLimits)"
 }
 
 extension EditedOccurrenceAddress.Reading {

@@ -128,7 +128,9 @@ extension EventKitManager: EventBatchDeletionSource {
             // #436: what the real row does when the series reaches only its first occurrence.
             if spanAll, let first = try firstEditedOccurrenceID(of: identifier, excluding: goneInTheCall),
                let occurrence = try freshEvent(id: first.id) {
-                if let refusal = Self.throughFirstOccurrenceRefusal(occurrence, following: try followingDeleteRefusal(occurrence, id: first.id)) {
+                if let refusal = Self.throughFirstOccurrenceRefusal(
+                    occurrence, movedFirst: try movedFirstDeleteRefusal(occurrence, id: first.id),
+                    readsTwoWays: readsTwoWays(occurrence, id: first.id), firstDeleted: first.firstDeleted) {
                     return .refused(refusal)
                 }
                 let start: Date = occurrence.startDate, end: Date = occurrence.endDate

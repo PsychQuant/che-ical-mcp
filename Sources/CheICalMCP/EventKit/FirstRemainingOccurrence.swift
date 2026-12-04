@@ -404,14 +404,12 @@ extension EventKitManager {
                                                            neighbours: try occurrenceNeighbours(of: event, id: id))
     }
 
-    /// The refusal of a span 'future' delete of `event`, resolved from `id`: verify r6's, then
-    /// #549's, which reads the object removed (`DetachedOccurrenceSpan.floatingFollowingDeleteRefusal`).
-    func followingDeleteRefusal(_ event: EKEvent, id: String) throws -> String? {
-        if let movedFirst = try movedFirstDeleteRefusal(event, id: id) { return movedFirst }
-        return DetachedOccurrenceSpan.floatingFollowingDeleteRefusal(
+    /// #549 and #550's condition on `event`, the object a span 'future' call would remove or save,
+    /// reached from `id` (`DetachedOccurrenceSpan.readsTwoWays`).
+    func readsTwoWays(_ event: EKEvent, id: String) -> Bool {
+        DetachedOccurrenceSpan.readsTwoWays(
             identifier: id, isDetached: event.isDetached, isAllDay: event.isAllDay, ownZone: event.timeZone,
-            eventIdentifier: event.eventIdentifier, externalIdentifier: event.calendarItemExternalIdentifier,
-            hasRecurrenceRules: event.hasRecurrenceRules)
+            eventIdentifier: event.eventIdentifier, externalIdentifier: event.calendarItemExternalIdentifier, zone: .current)
     }
 
     func seriesDeleteRefusal(_ event: EKEvent, id: String, namedInTheCall: Set<String> = [], batch: Bool = false) throws -> String? {

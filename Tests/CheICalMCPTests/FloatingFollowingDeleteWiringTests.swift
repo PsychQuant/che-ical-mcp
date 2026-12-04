@@ -8,34 +8,34 @@ final class FloatingFollowingDeleteWiringTests: XCTestCase {
         SourcePins.code(try SourcePins.source(relative)).split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
     }
 
-    /// The helper reads verify r6's refusal first, then the #549 one, on the object that is removed.
-    func testTheHelperReadsBothRefusalsOnTheResolvedObject() throws {
+    /// The helper reads the condition on the object it is given, whatever rules it reports.
+    func testTheHelperReadsTheResolvedObject() throws {
         let source = SourcePins.code(try SourcePins.source("EventKit/FirstRemainingOccurrence.swift"))
-        let body = try XCTUnwrap(SourcePins.body(of: "func followingDeleteRefusal(", in: source))
+        let body = try XCTUnwrap(SourcePins.body(of: "func readsTwoWays(_ event: EKEvent, id: String)", in: source))
         let flat = body.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
-        XCTAssertTrue(flat.contains("if let movedFirst = try movedFirstDeleteRefusal(event, id: id) { return movedFirst }"), body)
-        XCTAssertTrue(flat.contains("return DetachedOccurrenceSpan.floatingFollowingDeleteRefusal( identifier: id, isDetached: event.isDetached, isAllDay: event.isAllDay, ownZone: event.timeZone, eventIdentifier: event.eventIdentifier, externalIdentifier: event.calendarItemExternalIdentifier, hasRecurrenceRules: event.hasRecurrenceRules)"), body)
+        XCTAssertTrue(flat.contains("DetachedOccurrenceSpan.readsTwoWays( identifier: id, isDetached: event.isDetached, isAllDay: event.isAllDay, ownZone: event.timeZone, eventIdentifier: event.eventIdentifier, externalIdentifier: event.calendarItemExternalIdentifier, zone: .current)"), body)
+        XCTAssertFalse(flat.contains("hasRecurrenceRules"), "PR #648 verify r2: fail closed")
     }
 
-    /// delete_event: before anything is read for the record or removed. deleteEventSeries' route
-    /// through the first occurrence (#428) calls this with span future.
-    func testDeleteEventRefusesBeforeTheRemove() throws {
+    /// delete_event: verify r6's refusal, then #549's on the object removed: the resolved one when it
+    /// has no rules of its own (with rules and no date the call asks for occurrence_date, as on main),
+    /// and the occurrence occurrence_date selects, before anything is read for the record.
+    func testDeleteEventChecksTheObjectItRemoves() throws {
         let manager = try flat("EventKit/EventKitManager.swift")
-        let check = "if span == .futureEvents, let refusal = try followingDeleteRefusal(masterEvent, id: identifier) { throw EventKitError.occurrenceAddressRefused(reason: refusal) } let hadRules = masterEvent.hasRecurrenceRules"
-        XCTAssertTrue(manager.contains(check))
-        XCTAssertTrue(manager.contains("if let first = try firstEditedOccurrenceID(of: identifier) { do { try await deleteEvent(identifier: first.id, span: .futureEvents) } catch EventKitError.occurrenceAddressRefused(let reason) where reason == DetachedOccurrenceSpan.floatingFollowingDeleteReason { throw EventKitError.occurrenceAddressRefused(reason: DetachedOccurrenceSpan.floatingThroughSeriesDeleteReason(batch: false)) } return .firstEditedOccurrence(id: first.id) }"), "#428: the caller named the series (PR #648 verify)")
-        XCTAssertFalse(manager.contains("let refusal = try movedFirstDeleteRefusal(masterEvent, id: identifier)"), "the helper replaces the direct read")
+        XCTAssertTrue(manager.contains("if span == .futureEvents, let refusal = try movedFirstDeleteRefusal(masterEvent, id: identifier) { throw EventKitError.occurrenceAddressRefused(reason: refusal) } if span == .futureEvents, !masterEvent.hasRecurrenceRules, readsTwoWays(masterEvent, id: identifier) { throw EventKitError.occurrenceAddressRefused(reason: DetachedOccurrenceSpan.floatingFollowingDeleteReason) } let hadRules = masterEvent.hasRecurrenceRules"))
+        XCTAssertTrue(manager.contains("if span == .futureEvents, readsTwoWays(occurrence, id: identifier) { throw EventKitError.occurrenceAddressRefused(reason: DetachedOccurrenceSpan.floatingFollowingDeleteReason) } anchor = span == .futureEvents ? SeriesDeleteAnchor(of: masterEvent, viaStandIn: resolved.viaStandIn) : nil snapshots = DeletedEventSnapshots(series: masterEvent, removed: occurrence, span: span,"))
+        // #428: the caller named the series with span 'all'.
+        XCTAssertTrue(manager.contains("if let first = try firstEditedOccurrenceID(of: identifier) { do { try await deleteEvent(identifier: first.id, span: .futureEvents) } catch EventKitError.occurrenceAddressRefused(let reason) where reason == DetachedOccurrenceSpan.floatingFollowingDeleteReason { throw EventKitError.occurrenceAddressRefused(reason: DetachedOccurrenceSpan.floatingThroughSeriesDeleteReason(batch: false, firstDeleted: first.firstDeleted)) } return .firstEditedOccurrence(id: first.id) }"))
     }
 
-    /// The #436 route of delete_events_batch and its dry run read the same helper, so the dry run
-    /// answers as the real row does.
-    func testTheBatchRouteAndItsDryRunReadTheSameHelper() throws {
-        let read = "Self.throughFirstOccurrenceRefusal(occurrence, following: try followingDeleteRefusal(occurrence, id: first.id))"
+    /// The #436 route of delete_events_batch and its dry run read the same refusals; the order only
+    /// picks the text (rules before #549), every one refuses the row.
+    func testTheBatchRouteAndItsDryRunReadTheSameRefusals() throws {
+        let read = "Self.throughFirstOccurrenceRefusal( occurrence, movedFirst: try movedFirstDeleteRefusal(occurrence, id: first.id), readsTwoWays: readsTwoWays(occurrence, id: first.id), firstDeleted: first.firstDeleted)"
         let manager = try flat("EventKit/EventKitManager.swift")
         XCTAssertEqual(SourcePins.ranges(of: read, in: manager).count, 1)
         XCTAssertTrue(manager.contains("if let refusal = try \(read) { failures.append((id, refusal)) continue } let snapshots = DeletedEventSnapshots(series: occurrence, removed: occurrence) try eventStore.remove(occurrence, span: .futureEvents)"))
-        // PR #648 verify: the row named the series, so #549's text is the series route's.
-        XCTAssertTrue(manager.contains("if following == DetachedOccurrenceSpan.floatingFollowingDeleteReason { return DetachedOccurrenceSpan.floatingThroughSeriesDeleteReason(batch: true) } if let following { return following }"))
+        XCTAssertTrue(manager.contains("if let movedFirst { return movedFirst } if occurrence.hasRecurrenceRules { return throughFirstOccurrenceHasRulesReason } return readsTwoWays ? DetachedOccurrenceSpan.floatingThroughSeriesDeleteReason(batch: true, firstDeleted: firstDeleted) : nil"))
         let preview = try flat("EventBatchDeletionSource.swift")
         XCTAssertTrue(preview.contains("if let refusal = \(read) { return .refused(refusal) }"))
     }

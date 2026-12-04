@@ -35,7 +35,7 @@ final class FloatingFollowingDeleteDocsTests: XCTestCase {
         try assertOnce(["**BREAKING (behavior) — a span `future` delete through an edited occurrence whose `/RID=` reads two ways is refused** (#549)",
                         "A right call can now be refused (an occurrence edited while the series had a zone, whose digits are an instant).",
                         "Not covered: `delete_events_batch` with span `future` through such an identifier, by `event_ids` or by date range, which still makes that delete (#647).",
-                        "that refusal names the first occurrence and the way through it (span `this` on it, then span `all` through the series' identifier, not measured in this shape), and a batch row ends `This row deleted nothing.`",
+                        "that refusal says which occurrence (the first, or the earliest one left after the first was deleted), offers span `this` one occurrence at a time (undone one at a time as a one-off event) or Calendar for the series whole, and a batch row ends `This row deleted nothing.`",
                         "The #416 refusals that name span `future` through an edited occurrence (`seriesDeleteRoute`, the span `all` update refusal) now say where that call is refused (#549, #550)."],
                        in: "CHANGELOG.md")
     }
@@ -45,7 +45,8 @@ final class FloatingFollowingDeleteDocsTests: XCTestCase {
                         "（#549 修正後的文字；修正前是「已知缺陷 #549」那一句）",
                         "在時差為 0 的 Mac 上兩種讀法相同，第 2 步不會被拒絕",
                         "之後的第一場，不是 `list_events` 上排在它後面的第 2 場）的日期",
-                        "`This series' first occurrence was edited on its own` 開頭"],
+                        "`This series' first occurrence was edited on its own` 開頭",
+                        "`This series' first occurrence was deleted and the earliest one left was edited on its own` 開頭"],
                        in: ".claude/rules/mcp-binary-version-testing.md")
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let rules = try String(contentsOf: root.appendingPathComponent(".claude/rules/mcp-binary-version-testing.md"), encoding: .utf8)
