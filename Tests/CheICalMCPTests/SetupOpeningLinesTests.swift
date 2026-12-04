@@ -10,19 +10,22 @@ final class SetupOpeningLinesTests: XCTestCase {
     func testTheNonInteractiveLinesSayNothingIsRequested() {
         XCTAssertEqual(SetupRunner.openingLines(nonInteractive: true), [
             "CheICalMCP Setup — non-interactive session: reporting Calendar & Reminders access; nothing is requested.",
-            "(No permission dialog can appear here. To grant access, run --setup from Terminal.app on this Mac and click the Grant button of each entity not yet granted in the window that opens.)",
+            "(No permission dialog can appear here. To grant access, run --setup from Terminal.app on this Mac; in the window that opens, click Grant for an entity not yet decided, or its Open System Settings button if it is denied or write-only.)",
         ])
     }
 
     /// #625 (maintainer decision): the non-interactive path sends no request and shows no dialog, so its
-    /// lines say that, and say what to do instead: run `--setup` in Terminal on the Mac and click Grant.
+    /// lines say that, and say what to do instead: run `--setup` in Terminal on the Mac, then Grant for an entity
+    /// not yet decided, or the row's Open System Settings button for a denied or write-only one (Grant gives no
+    /// dialog after a denial).
     func testTheNonInteractiveLinesClaimNoRequestAndSayHowToGrant() {
         let text = SetupRunner.openingLines(nonInteractive: true).joined(separator: "\n")
         XCTAssertFalse(text.contains("Requesting"))
         XCTAssertFalse(text.contains("This triggers"))
         XCTAssertFalse(text.contains("dialogs for this binary"))
         for phrase in ["nothing is requested", "No permission dialog can appear here",
-                       "run --setup from Terminal.app on this Mac", "click the Grant button"] {
+                       "run --setup from Terminal.app on this Mac", "click Grant for an entity not yet decided",
+                       "its Open System Settings button if it is denied or write-only"] {
             XCTAssertEqual(text.components(separatedBy: phrase).count - 1, 1, phrase)
         }
     }

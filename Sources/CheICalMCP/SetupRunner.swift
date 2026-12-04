@@ -125,7 +125,7 @@ enum SetupRunner {
     static func openingLines(nonInteractive: Bool) -> [String] {
         nonInteractive
             ? ["CheICalMCP Setup — non-interactive session: reporting Calendar & Reminders access; nothing is requested.",
-               "(No permission dialog can appear here. To grant access, run --setup from Terminal.app on this Mac and click the Grant button of each entity not yet granted in the window that opens.)"]
+               "(No permission dialog can appear here. To grant access, run --setup from Terminal.app on this Mac; in the window that opens, click Grant for an entity not yet decided, or its Open System Settings button if it is denied or write-only.)"]
             : ["CheICalMCP Setup — opening the setup window...",
                "(Nothing is requested until you click a Grant button there; macOS shows its permission dialog only for a row that is not yet determined, and a denied row has its own Open System Settings button. Close the window to finish.)"]
     }

@@ -38,5 +38,5 @@ PR #624 把 `--setup` 的操作說明改成設定視窗之後，還有幾處文�
 - Affected specs: (none)
 - Affected code:
   - `Sources/CheICalMCP/SetupRunner.swift`（兩個註解、互動路徑第二行）
-  - 測試：`SetupOpeningLinesTests`、`SetupWindowDocsTests`、`SetupWindowWiringTests`、`ArchivedChangesDocsTests`（類別註解）
+  - 測試：`SetupTextsDocsTests`（新）、`SetupOpeningLinesTests`、`SetupCommandTests`、`SetupWindowWiringTests`、`ArchivedChangesDocsTests`（類別註解）、`TCCDriftDetectorBannerTests`（一句斷言訊息）
   - 文字：`README.md`、`mcpb/README.md`、`plugin/skills/troubleshoot-tcc/SKILL.md`、`CHANGELOG.md`、`plugin/CHANGELOG.md`、`plugin/README.md`

@@ -31,7 +31,7 @@ When `--setup` runs in an interactive session on a build with AppKit and SwiftUI
 
 ### Requirement: Non-interactive --setup reports status without blocking on a dialog
 
-When `--setup` runs in a session detected as non-interactive, the binary SHALL report each entity's authorization status headlessly and exit, and SHALL NOT enter the foreground `NSApplication` run loop or attempt a request that would block waiting for a dialog that cannot appear. Non-interactive detection for `--setup` SHALL treat `CI=1` alone as still interactive (a person in Terminal may have `CI` exported), matching the established `--setup` detection policy. Before the status lines, the binary SHALL print that the session is non-interactive and nothing is requested, that no permission dialog can appear there, and how to grant access: run `--setup` from Terminal on the Mac and use the setup window's grant controls. It SHALL NOT print that it is requesting permissions or that it triggers permission dialogs, because this path issues no request (#143, #625).
+When `--setup` runs in a session detected as non-interactive, the binary SHALL report each entity's authorization status headlessly and exit, and SHALL NOT enter the foreground `NSApplication` run loop or attempt a request that would block waiting for a dialog that cannot appear. Non-interactive detection for `--setup` SHALL treat `CI=1` alone as still interactive (a person in Terminal may have `CI` exported), matching the established `--setup` detection policy. Before the status lines, the binary SHALL print that the session is non-interactive and nothing is requested, that no permission dialog can appear there, and how to grant access: run `--setup` from Terminal on the Mac and, in the setup window, use the grant control of an entity not yet determined or the settings control of an entity that is denied or write-only. It SHALL NOT print that it is requesting permissions or that it triggers permission dialogs, because this path issues no request (#143, #625).
 
 #### Scenario: Non-interactive session skips the would-block request
 
@@ -44,7 +44,7 @@ When `--setup` runs in a session detected as non-interactive, the binary SHALL r
 
 - **WHEN** `--setup` runs in a non-interactive session
 - **THEN** before the status lines the binary prints `CheICalMCP Setup — non-interactive session: reporting Calendar & Reminders access; nothing is requested.`
-- **AND** a line saying that no permission dialog can appear there and that access is granted by running `--setup` from Terminal on the Mac and clicking the Grant button of each entity not yet granted in the window that opens
+- **AND** a line saying that no permission dialog can appear there and that access is granted by running `--setup` from Terminal on the Mac and, in the window that opens, clicking Grant for an entity not yet decided or its Open System Settings button if it is denied or write-only
 - **AND** it prints no line saying that it is requesting permissions or that it triggers permission dialogs
 
 #### Scenario: Already-granted entity reports without prompting
