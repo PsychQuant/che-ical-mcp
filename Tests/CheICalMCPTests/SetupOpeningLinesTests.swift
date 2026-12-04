@@ -2,16 +2,29 @@ import XCTest
 @testable import CheICalMCP
 
 /// #622 / #625: the lines `--setup` prints before it branches. The non-interactive path requests nothing (#143):
-/// it reports each entity's status, and keeps the two lines it has printed since #13 although they say it
-/// requests. The interactive path opens the setup window, which requests nothing until a Grant button is
+/// it reports each entity's status, and since #625 its two lines say so and how to grant access (before, they
+/// said it requests and that dialogs appear). The interactive path opens the setup window, which requests nothing until a Grant button is
 /// clicked and ends when it is closed; the system dialog follows a click only on a row not yet determined.
 final class SetupOpeningLinesTests: XCTestCase {
 
-    func testTheNonInteractiveLinesAreUnchanged() {
+    func testTheNonInteractiveLinesSayNothingIsRequested() {
         XCTAssertEqual(SetupRunner.openingLines(nonInteractive: true), [
-            "CheICalMCP Setup — Requesting Calendar & Reminders permissions...",
-            "(This triggers macOS TCC permission dialogs for this binary)",
+            "CheICalMCP Setup — non-interactive session: reporting Calendar & Reminders access; nothing is requested.",
+            "(No permission dialog can appear here. To grant access, run --setup from Terminal.app on this Mac and click the Grant button of each entity not yet granted in the window that opens.)",
         ])
+    }
+
+    /// #625 (maintainer decision): the non-interactive path sends no request and shows no dialog, so its
+    /// lines say that, and say what to do instead: run `--setup` in Terminal on the Mac and click Grant.
+    func testTheNonInteractiveLinesClaimNoRequestAndSayHowToGrant() {
+        let text = SetupRunner.openingLines(nonInteractive: true).joined(separator: "\n")
+        XCTAssertFalse(text.contains("Requesting"))
+        XCTAssertFalse(text.contains("This triggers"))
+        XCTAssertFalse(text.contains("dialogs for this binary"))
+        for phrase in ["nothing is requested", "No permission dialog can appear here",
+                       "run --setup from Terminal.app on this Mac", "click the Grant button"] {
+            XCTAssertEqual(text.components(separatedBy: phrase).count - 1, 1, phrase)
+        }
     }
 
     func testTheInteractiveLinesDescribeTheWindow() {

@@ -66,7 +66,8 @@ final class SetupTextsDocsTests: XCTestCase {
         XCTAssertFalse(runner.contains("/// Request Calendar then Reminders full access"))
         XCTAssertEqual(count("The non-interactive path requests nothing (#143)", in: runner), 1)
         XCTAssertEqual(count("so the request closures below are never called there", in: runner), 1)
-        XCTAssertEqual(count("they are kept as printed (#625)", in: runner), 1)
+        XCTAssertFalse(runner.contains("kept as printed"))
+        XCTAssertEqual(count("since #625 its two lines say so", in: runner), 1)
     }
 
     /// The class docs of two test files: `SetupOpeningLinesTests` repeated the claim, and
@@ -80,10 +81,27 @@ final class SetupTextsDocsTests: XCTestCase {
         XCTAssertEqual(count("/// #580: the changes listed in `changes`", in: archived), 1)
     }
 
+    /// #625 (maintainer decision): the canonical spec no longer quotes the old non-interactive line, and has
+    /// a scenario for the new lines; the release gate no longer quotes it and checks the new lines.
+    func testTheSpecAndTheGateNoLongerQuoteTheOldLines() throws {
+        let spec = try repoFile("openspec/specs/setup-permission-flow/spec.md")
+        XCTAssertFalse(spec.contains("Requesting Calendar & Reminders permissions"))
+        XCTAssertEqual(count("#### Scenario: The non-interactive run's opening lines say nothing is requested", in: spec), 1)
+        XCTAssertEqual(count("it SHALL NOT print the non-interactive path's opening lines on this path", in: spec), 1)
+        XCTAssertEqual(count("the binary SHALL print that the session is non-interactive and nothing is requested", in: spec), 1)
+        let gate = try repoFile(".claude/rules/mcp-binary-version-testing.md")
+        XCTAssertFalse(gate.contains("Requesting Calendar & Reminders permissions"))
+        XCTAssertEqual(count("沒有非互動路徑的那兩行（`CheICalMCP Setup — non-interactive session: …`）", in: gate), 1)
+        XCTAssertEqual(count("6. 非互動路徑（#625）：", in: gate), 1)
+    }
+
     /// The changelogs carry the change once.
     func testTheChangelogsCarryTheChange() throws {
         let phrase = "**`--setup` troubleshooting says the Grant click, not the launch, adds CheICalMCP to the Privacy pane** (#625)"
-        XCTAssertEqual(count(phrase, in: try repoFile("CHANGELOG.md")), 1)
+        let changelog = try repoFile("CHANGELOG.md")
+        XCTAssertEqual(count(phrase, in: changelog), 1)
+        XCTAssertFalse(changelog.contains("whether to change them is left to the maintainer"))
+        XCTAssertEqual(count("they now say the session is non-interactive, that nothing is requested and no dialog can appear there, and how to grant access (maintainer decision on #625)", in: changelog), 1)
         let pluginPhrase = "**`troubleshoot-tcc` Step 6 says the Grant click adds CheICalMCP to the pane** (#625)"
         XCTAssertEqual(count(pluginPhrase, in: try repoFile("plugin/CHANGELOG.md")), 1)
         XCTAssertEqual(count(pluginPhrase, in: try repoFile("plugin/README.md")), 1)

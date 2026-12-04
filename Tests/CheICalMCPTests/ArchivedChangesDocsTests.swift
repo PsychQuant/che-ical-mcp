@@ -37,6 +37,8 @@ final class ArchivedChangesDocsTests: XCTestCase {
         ("separate-reminder-write-store", ["reminder-write-store"], "- [ ] 4.6 "),
         // #621 / #622: archived after `setup-window-gui` and modifies two of its requirements.
         ("idd-621-setup-window-fallback-and-texts", ["setup-permission-flow"], nil),
+        // #625: archived after both and modifies the two `--setup` requirements that quote the opening lines.
+        ("idd-625-noninteractive-lines", ["setup-permission-flow"], nil),
     ]
 
     /// The requirements of an archived change that a later change in `changes` modifies. The archive
@@ -45,6 +47,10 @@ final class ArchivedChangesDocsTests: XCTestCase {
         "setup-window-gui": [
             "### Requirement: Interactive --setup presents TCC dialogs from a foreground app context",
             "### Requirement: The window grants access directly and surfaces the authorization target binary",
+            "### Requirement: Non-interactive --setup reports status without blocking on a dialog",
+        ],
+        "idd-621-setup-window-fallback-and-texts": [
+            "### Requirement: Interactive --setup presents TCC dialogs from a foreground app context",
         ],
     ]
 

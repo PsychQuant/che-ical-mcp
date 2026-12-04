@@ -1,4 +1,5 @@
 import XCTest
+@testable import CheICalMCP
 
 /// #621 / #622: wiring of the `--setup` window that no test can run (the window would take focus on
 /// the machine running the suite, and the non-AppKit branch is never compiled). Read from the source
@@ -70,6 +71,9 @@ final class SetupWindowWiringTests: XCTestCase {
         XCTAssertEqual(SourcePins.ranges(ofPattern: #"SetupRunner\.openingLines\(\s*nonInteractive:\s*nonInteractive\s*\)"#, in: main).count, 1)
         let raw = try SourcePins.source("main.swift")
         XCTAssertFalse(raw.contains("Requesting Calendar & Reminders permissions"))
+        for line in SetupRunner.openingLines(nonInteractive: true) + SetupRunner.openingLines(nonInteractive: false) {
+            XCTAssertFalse(raw.contains(line), "main.swift holds no opening line of its own: \(line)")
+        }
         XCTAssertFalse(raw.contains("the delegate exits once the TCC dialogs resolve"))
         XCTAssertEqual(raw.components(separatedBy: "runInteractive() never returns; the app ends when the setup window is closed").count - 1, 1)
     }
