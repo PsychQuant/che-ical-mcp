@@ -45,6 +45,7 @@ final class FloatingFollowingDeleteDocsTests: XCTestCase {
                         "（#549 修正後的文字；修正前是「已知缺陷 #549」那一句）",
                         "在時差為 0 的 Mac 上兩種讀法相同，第 2 步不會被拒絕",
                         "經它的 id、span `future` 刪除：拒絕，與第 2 步同一則",
+                        "只有第 3 場不在，其他 5 場不變。",
                         "`This series' first occurrence was edited on its own` 開頭",
                         "`This series' first occurrence was deleted and the earliest one left was edited on its own` 開頭"],
                        in: ".claude/rules/mcp-binary-version-testing.md")

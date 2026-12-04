@@ -41,6 +41,7 @@ final class FloatingFollowingUpdateDocsTests: XCTestCase {
                         "沒有時區、時差不是 0 時，那個呼叫會被拒絕（#550 修正後）",
                         "記下之後的場次在哪一天（#550 的量測形狀，這個修正沒有涵蓋）",
                         "**`56d8d8c9` 之前的簽章 build 只用來替系列設時區**",
+                        "只有第 3 場的標題改了（訊息不給經系列 id 的路",
                         "這兩個都不被這個檢查拒絕，做的是同一個從第一場起的 `.futureEvents`"],
                        in: ".claude/rules/mcp-binary-version-testing.md")
         XCTAssertFalse(try text(".claude/rules/mcp-binary-version-testing.md").contains("拒絕，訊息與有時區的系列相同（兩個方向、#550 那一句）"))
