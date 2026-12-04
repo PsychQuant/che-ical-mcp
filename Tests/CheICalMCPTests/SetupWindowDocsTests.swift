@@ -34,6 +34,9 @@ final class SetupWindowDocsTests: XCTestCase {
             XCTAssertEqual(step3.components(separatedBy: line).count - 1, 1, "Step 3 shows the interactive line once: \(line)")
         }
         XCTAssertFalse(step3.contains("Requesting Calendar & Reminders permissions"))
+        for line in SetupRunner.openingLines(nonInteractive: true) {
+            XCTAssertFalse(step3.contains(line), "Step 3 shows no non-interactive line: \(line)")
+        }
         XCTAssertFalse(step3.contains("pop up two dialogs"))
         XCTAssertFalse(step3.contains("access: ✓ granted"), "an interactive run prints no access line")
         XCTAssertEqual(step3.components(separatedBy: "has its own **Open System Settings** button").count - 1, 1,

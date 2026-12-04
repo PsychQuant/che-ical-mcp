@@ -138,7 +138,7 @@ Over SSH, or anywhere without a GUI session (a launchd daemon) or launched direc
 
 System Settings → Privacy & Security → Calendar:
 - Look for CheICalMCP, toggle on
-- If not listed, run `"$BINARY" --setup` (Step 5): the access request adds it, since an app appears in this pane only after it requests access
+- If not listed, run `"$BINARY" --setup` (Step 5) and click that entity's Grant button in the setup window: a request is what macOS needs before it lists an app in this pane, and opening the window alone sends none (read from the code; not checked on a device). Find the line that starts with `Authorization target:` or `WARNING: macOS will record this grant for` (lines on stderr may come before it). `Authorization target: CheICalMCP …` means the grant is CheICalMCP's. The `WARNING:` line means it goes to the app named there; it lists the possible causes without saying which: `CHE_ICAL_MCP_NO_DISCLAIM` set or `CHE_ICAL_MCP_DISCLAIMED` inherited (unset both and run `--setup` again), or a failed re-exec, which also writes a `could not re-exec` line to stderr and which unsetting them does not change. If that app already has full access to both Calendar and Reminders, both rows show granted and there is nothing to click.
 - Also confirm the host-layer entry (Step 3) is present and ON
 
 Repeat for Reminders.
