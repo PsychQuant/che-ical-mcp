@@ -225,12 +225,12 @@ enum EditedOccurrenceAddress {
     /// `/RID=` reads as two instants on this Mac, which is wherever the Mac's offset is not 0 at that
     /// time (`DetachedOccurrenceSpan.floatingFollowingDeleteRefusal`). This text reads no slot and no
     /// zone of the match, so it states the condition, the other way (the update texts' route) and
-    /// that at offset 0 the call goes ahead unmeasured. Said for every such series, whatever the
+    /// that at offset 0 this check does not refuse the call, whose effect there was not measured. Said for every such series, whatever the
     /// shape of the matched occurrence.
     /// #550: the same for the update in such a series, where that call is now refused
     /// (`DetachedOccurrenceSpan.floatingFollowingUpdateRefusal`); the other way follows in `otherWay`.
-    static let floatingUpdateRefused = "In a timed series with no time zone, that call is refused for an occurrence with no time zone of its own wherever this Mac's offset from UTC is not 0 at that occurrence's original time, as its /RID= then reads as two different times (#550); at offset 0 it goes ahead, which was not measured."
-    static let floatingRefused = "In a timed series with no time zone, that call is refused for an occurrence with no time zone of its own wherever this Mac's offset from UTC is not 0 at that occurrence's original time, as its /RID= then reads as two different times (#549: measured on iCloud for an occurrence edited in place and for one moved later, that call answered deleted while that occurrence itself stayed); then use span 'this' on that occurrence, and \(DetachedOccurrenceSpan.laterOccurrencesRoute). At offset 0 that call goes ahead, which was not measured."
+    static let floatingUpdateRefused = "In a timed series with no time zone, that call is refused for an occurrence with no time zone of its own wherever this Mac's offset from UTC is not 0 at that occurrence's original time, as its /RID= then reads as two different times (#550); at offset 0 this check does not refuse it, and what it does there was not measured."
+    static let floatingRefused = "In a timed series with no time zone, that call is refused for an occurrence with no time zone of its own wherever this Mac's offset from UTC is not 0 at that occurrence's original time, as its /RID= then reads as two different times (#549: measured on iCloud for an occurrence edited in place and for one moved later, that call answered deleted while that occurrence itself stayed); then use span 'this' on that occurrence, and \(DetachedOccurrenceSpan.laterOccurrencesRoute). At offset 0 this check does not refuse that call, and what that call does there was not measured."
 
     /// The refusal for `call`. `matches` holds at least one occurrence (`miss` asks only then). No
     /// title, calendar name or account is in the text, and no `<`, `>` or `&` (#166). No date in it

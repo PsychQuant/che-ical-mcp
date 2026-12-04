@@ -18,24 +18,30 @@ final class FloatingFollowingUpdateDocsTests: XCTestCase {
 
     func testTheReadmesSayTheUpdateIsRefusedAndWhatIsNotCovered() throws {
         try assertOnce(["`update_event` with span `future` through such an identifier is refused, writing nothing, for an occurrence that is timed and has no time zone of its own",
-                        "so that call may still go ahead there. At offset 0 the update goes ahead, which was not measured."],
+                        "Span `all` through the series' first occurrence edited on its own (its own identifier, or the series' identifier) makes the same save from that occurrence and is not refused; that was not measured in this shape.",
+                        "so that call may still go ahead there. At offset 0 this check does not refuse the update, and what the update does there was not measured."],
                        in: "README.md")
         try assertOnce(["這時經它的 ID 做 span `future` 的 `update_event` 會被拒絕，什麼都不寫（#550，維護者的決定）",
-                        "所以那裡的呼叫仍可能照常執行。時差是 0 時照常更新，這種情況沒有量過。"],
+                        "經系列第一個被單獨修改的場次做 span `all`（用它自己的 ID，或用系列識別碼）是從那個場次做同一個儲存，不會被拒絕，這種形狀沒有量過。",
+                        "所以那裡的呼叫仍可能照常執行。時差是 0 時這個檢查不拒絕這個更新，更新在那裡的結果沒有量過。"],
                        in: "README_zh-TW.md")
     }
 
     func testTheChangelogSaysWhatIsRefusedAndWhatIsNot() throws {
         try assertOnce(["**BREAKING (behavior) — a span `future` update through an edited occurrence whose `/RID=` reads two ways is refused** (#550",
                         "whether #550's occurrences read back that way after their series got its zone was not measured, so the measured call may still go ahead.",
-                        "A right call can now be refused: an update through an occurrence moved later in a series with no time zone (gate cell 8, A2) went ahead on `main`."],
+                        "A right call can now be refused: an update through an occurrence moved later in a series with no time zone (gate cell 8, A2) went ahead on `main`.",
+                        "Span `all` is not refused: through the first occurrence edited on its own (its own identifier, or the series' identifier by the #428 route) it makes the same save with span `future` from that occurrence, which was not measured in this shape.",
+                        "says that \"next\" goes by this occurrence's original date, not by the start `list_events` shows."],
                        in: "CHANGELOG.md")
     }
 
     func testTheReleaseGateHasTheRefusalAndCellEightSaysIt() throws {
         try assertOnce(["## Release gate：經 `/RID=` 讀成兩種時刻的修改場次做 span `future` 更新被拒絕（#550）",
                         "沒有時區、時差不是 0 時，那個呼叫會被拒絕（#550 修正後）",
-                        "記下之後的場次在哪一天（#550 的量測形狀，這個修正沒有涵蓋）"],
+                        "記下之後的場次在哪一天（#550 的量測形狀，這個修正沒有涵蓋）",
+                        "**`56d8d8c9` 之前的簽章 build 只用來替系列設時區**",
+                        "這兩個都不被這個檢查拒絕，做的是同一個從第一場起的 `.futureEvents`"],
                        in: ".claude/rules/mcp-binary-version-testing.md")
         XCTAssertFalse(try text(".claude/rules/mcp-binary-version-testing.md").contains("拒絕，訊息與有時區的系列相同（兩個方向、#550 那一句）"))
     }

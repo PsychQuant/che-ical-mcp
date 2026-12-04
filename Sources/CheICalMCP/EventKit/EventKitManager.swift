@@ -1356,7 +1356,8 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         // update moved the later occurrences to another day; refused before the #416 scan.
         if span == .futureEvents, !applyToAll, let refusal = DetachedOccurrenceSpan.floatingFollowingUpdateRefusal(
             identifier: identifier, isDetached: masterEvent.isDetached, isAllDay: masterEvent.isAllDay, ownZone: masterEvent.timeZone,
-            eventIdentifier: masterEvent.eventIdentifier, externalIdentifier: masterEvent.calendarItemExternalIdentifier) {
+            eventIdentifier: masterEvent.eventIdentifier, externalIdentifier: masterEvent.calendarItemExternalIdentifier,
+            hasRecurrenceRules: masterEvent.hasRecurrenceRules) {
             throw EventKitError.occurrenceAddressRefused(reason: refusal)
         }
         // Read once: the #416 refusal below and the #451 checks use it (PR #471 verify).
@@ -2197,7 +2198,12 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
             // series and further edited occurrences included (2026-11-08), and its record cannot be
             // undone (`.followingOccurrences`): the response says so.
             if let first = try firstEditedOccurrenceID(of: identifier) {
-                try await deleteEvent(identifier: first.id, span: .futureEvents)
+                do {
+                    try await deleteEvent(identifier: first.id, span: .futureEvents)
+                } catch EventKitError.occurrenceAddressRefused(let reason) where reason == DetachedOccurrenceSpan.floatingFollowingDeleteReason {
+                    // PR #648 verify (LOW 4): the caller named the series with span 'all'.
+                    throw EventKitError.occurrenceAddressRefused(reason: DetachedOccurrenceSpan.floatingThroughSeriesDeleteReason(batch: false))
+                }
                 return .firstEditedOccurrence(id: first.id)
             }
             throw notFoundError(id: identifier)
@@ -2236,6 +2242,8 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
     /// rules of its own, which delete_event refuses without occurrence_date (on iCloud an edited
     /// occurrence has none; Google and Exchange are not measured).
     static func throughFirstOccurrenceRefusal(_ occurrence: EKEvent, following: String?) -> String? {
+        // PR #648 verify (LOW 4): the row named the series, so #549's text is the one for that route.
+        if following == DetachedOccurrenceSpan.floatingFollowingDeleteReason { return DetachedOccurrenceSpan.floatingThroughSeriesDeleteReason(batch: true) }
         if let following { return following }
         return occurrence.hasRecurrenceRules ? throughFirstOccurrenceHasRulesReason : nil
     }

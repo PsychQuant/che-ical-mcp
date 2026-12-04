@@ -14,7 +14,7 @@ final class FloatingFollowingDeleteWiringTests: XCTestCase {
         let body = try XCTUnwrap(SourcePins.body(of: "func followingDeleteRefusal(", in: source))
         let flat = body.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
         XCTAssertTrue(flat.contains("if let movedFirst = try movedFirstDeleteRefusal(event, id: id) { return movedFirst }"), body)
-        XCTAssertTrue(flat.contains("return DetachedOccurrenceSpan.floatingFollowingDeleteRefusal( identifier: id, isDetached: event.isDetached, isAllDay: event.isAllDay, ownZone: event.timeZone, eventIdentifier: event.eventIdentifier, externalIdentifier: event.calendarItemExternalIdentifier)"), body)
+        XCTAssertTrue(flat.contains("return DetachedOccurrenceSpan.floatingFollowingDeleteRefusal( identifier: id, isDetached: event.isDetached, isAllDay: event.isAllDay, ownZone: event.timeZone, eventIdentifier: event.eventIdentifier, externalIdentifier: event.calendarItemExternalIdentifier, hasRecurrenceRules: event.hasRecurrenceRules)"), body)
     }
 
     /// delete_event: before anything is read for the record or removed. deleteEventSeries' route
@@ -23,7 +23,7 @@ final class FloatingFollowingDeleteWiringTests: XCTestCase {
         let manager = try flat("EventKit/EventKitManager.swift")
         let check = "if span == .futureEvents, let refusal = try followingDeleteRefusal(masterEvent, id: identifier) { throw EventKitError.occurrenceAddressRefused(reason: refusal) } let hadRules = masterEvent.hasRecurrenceRules"
         XCTAssertTrue(manager.contains(check))
-        XCTAssertTrue(manager.contains("if let first = try firstEditedOccurrenceID(of: identifier) { try await deleteEvent(identifier: first.id, span: .futureEvents) return .firstEditedOccurrence(id: first.id) }"))
+        XCTAssertTrue(manager.contains("if let first = try firstEditedOccurrenceID(of: identifier) { do { try await deleteEvent(identifier: first.id, span: .futureEvents) } catch EventKitError.occurrenceAddressRefused(let reason) where reason == DetachedOccurrenceSpan.floatingFollowingDeleteReason { throw EventKitError.occurrenceAddressRefused(reason: DetachedOccurrenceSpan.floatingThroughSeriesDeleteReason(batch: false)) } return .firstEditedOccurrence(id: first.id) }"), "#428: the caller named the series (PR #648 verify)")
         XCTAssertFalse(manager.contains("let refusal = try movedFirstDeleteRefusal(masterEvent, id: identifier)"), "the helper replaces the direct read")
     }
 
@@ -34,6 +34,8 @@ final class FloatingFollowingDeleteWiringTests: XCTestCase {
         let manager = try flat("EventKit/EventKitManager.swift")
         XCTAssertEqual(SourcePins.ranges(of: read, in: manager).count, 1)
         XCTAssertTrue(manager.contains("if let refusal = try \(read) { failures.append((id, refusal)) continue } let snapshots = DeletedEventSnapshots(series: occurrence, removed: occurrence) try eventStore.remove(occurrence, span: .futureEvents)"))
+        // PR #648 verify: the row named the series, so #549's text is the series route's.
+        XCTAssertTrue(manager.contains("if following == DetachedOccurrenceSpan.floatingFollowingDeleteReason { return DetachedOccurrenceSpan.floatingThroughSeriesDeleteReason(batch: true) } if let following { return following }"))
         let preview = try flat("EventBatchDeletionSource.swift")
         XCTAssertTrue(preview.contains("if let refusal = \(read) { return .refused(refusal) }"))
     }

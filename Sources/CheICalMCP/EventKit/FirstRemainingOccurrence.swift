@@ -410,7 +410,8 @@ extension EventKitManager {
         if let movedFirst = try movedFirstDeleteRefusal(event, id: id) { return movedFirst }
         return DetachedOccurrenceSpan.floatingFollowingDeleteRefusal(
             identifier: id, isDetached: event.isDetached, isAllDay: event.isAllDay, ownZone: event.timeZone,
-            eventIdentifier: event.eventIdentifier, externalIdentifier: event.calendarItemExternalIdentifier)
+            eventIdentifier: event.eventIdentifier, externalIdentifier: event.calendarItemExternalIdentifier,
+            hasRecurrenceRules: event.hasRecurrenceRules)
     }
 
     func seriesDeleteRefusal(_ event: EKEvent, id: String, namedInTheCall: Set<String> = [], batch: Bool = false) throws -> String? {

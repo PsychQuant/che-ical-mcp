@@ -10,7 +10,7 @@ final class FloatingFollowingUpdateWiringTests: XCTestCase {
         let manager = SourcePins.code(try SourcePins.source("EventKit/EventKitManager.swift"))
         let body = try XCTUnwrap(SourcePins.body(of: "func updateEvent(", in: manager))
         let flat = body.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
-        let check = "let masterEvent = resolved.event if span == .futureEvents, !applyToAll, let refusal = DetachedOccurrenceSpan.floatingFollowingUpdateRefusal( identifier: identifier, isDetached: masterEvent.isDetached, isAllDay: masterEvent.isAllDay, ownZone: masterEvent.timeZone, eventIdentifier: masterEvent.eventIdentifier, externalIdentifier: masterEvent.calendarItemExternalIdentifier) { throw EventKitError.occurrenceAddressRefused(reason: refusal) } let addressesOwnOccurrence"
+        let check = "let masterEvent = resolved.event if span == .futureEvents, !applyToAll, let refusal = DetachedOccurrenceSpan.floatingFollowingUpdateRefusal( identifier: identifier, isDetached: masterEvent.isDetached, isAllDay: masterEvent.isAllDay, ownZone: masterEvent.timeZone, eventIdentifier: masterEvent.eventIdentifier, externalIdentifier: masterEvent.calendarItemExternalIdentifier, hasRecurrenceRules: masterEvent.hasRecurrenceRules) { throw EventKitError.occurrenceAddressRefused(reason: refusal) } let addressesOwnOccurrence"
         XCTAssertTrue(flat.contains(check), body)
         XCTAssertEqual(SourcePins.ranges(of: "floatingFollowingUpdateRefusal(", in: body).count, 1)
     }
@@ -21,7 +21,7 @@ final class FloatingFollowingUpdateWiringTests: XCTestCase {
         for name in ["static func floatingFollowingDeleteRefusal(", "static func floatingFollowingUpdateRefusal("] {
             let body = try XCTUnwrap(SourcePins.body(of: name, in: span))
             let flat = body.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
-            XCTAssertTrue(flat.contains("readsTwoWays(identifier: identifier, isDetached: isDetached, isAllDay: isAllDay, ownZone: ownZone, eventIdentifier: eventIdentifier, externalIdentifier: externalIdentifier, zone: zone)"), body)
+            XCTAssertTrue(flat.contains("readsTwoWays(identifier: identifier, isDetached: isDetached, isAllDay: isAllDay, ownZone: ownZone, eventIdentifier: eventIdentifier, externalIdentifier: externalIdentifier, hasRecurrenceRules: hasRecurrenceRules, zone: zone)"), body)
         }
     }
 }
