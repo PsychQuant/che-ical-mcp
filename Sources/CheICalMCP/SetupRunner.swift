@@ -118,14 +118,14 @@ enum SetupRunner {
     }
 
     /// The lines `--setup` prints before it branches (#622). The non-interactive path requests nothing (#143):
-    /// it reports each entity's status. Its two lines, printed since #13, still say it requests and that dialogs
-    /// appear; they are kept as printed (#625). The interactive path opens the setup window, which requests
+    /// it reports each entity's status, and since #625 its two lines say so and how to grant access (from #13
+    /// until #625 they said it requests and that dialogs appear). The interactive path opens the setup window, which requests
     /// nothing until a Grant button is clicked and ends when it is closed; the system dialog follows a click
     /// only on a row that is not yet determined.
     static func openingLines(nonInteractive: Bool) -> [String] {
         nonInteractive
-            ? ["CheICalMCP Setup — Requesting Calendar & Reminders permissions...",
-               "(This triggers macOS TCC permission dialogs for this binary)"]
+            ? ["CheICalMCP Setup — non-interactive session: reporting Calendar & Reminders access; nothing is requested.",
+               "(No permission dialog can appear here. To grant access, run --setup from Terminal.app on this Mac and click the Grant button of each entity not yet granted in the window that opens.)"]
             : ["CheICalMCP Setup — opening the setup window...",
                "(Nothing is requested until you click a Grant button there; macOS shows its permission dialog only for a row that is not yet determined, and a denied row has its own Open System Settings button. Close the window to finish.)"]
     }

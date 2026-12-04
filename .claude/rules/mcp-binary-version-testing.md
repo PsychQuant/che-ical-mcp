@@ -1647,11 +1647,12 @@ create-undo 有狀態（undo stack 在長駐 process 裡），`--cli` 走不到�
 
 **出 #622 的那個版本打 tag 之前，由使用者在場**，用剛 build 的 binary 從 Terminal 跑 `--setup`（代理不要跑，也不要按視窗裡的任何按鈕；不要為了這一步撤銷或重設真實的權限）：
 
-1. Terminal 印的前兩行是 `CheICalMCP Setup — opening the setup window...` 與 `(Nothing is requested until you click a Grant button there; …)`，沒有 `Requesting Calendar & Reminders permissions`。
+1. Terminal 印的前兩行是 `CheICalMCP Setup — opening the setup window...` 與 `(Nothing is requested until you click a Grant button there; …)`，沒有非互動路徑的那兩行（`CheICalMCP Setup — non-interactive session: …`）。
 2. 視窗開著、什麼都還沒按時，不出現 macOS 的權限對話框。
 3. 剛好有一列是 denied、write-only 或 error 時（不要為了這一步去改權限）：那一列有「Open System Settings」，按下去打開的是那一列的設定頁（Reminders 那一列開「提醒事項」，Calendar 那一列開「行事曆」）；granted 的那一列沒有這個按鈕。兩列都是 granted 時，記成沒有驗到。
 4. 兩列都 granted 時視窗顯示 `Both granted — Calendar & Reminders ready.`，關掉視窗後 `--setup` 結束、回到 shell。
 5. 版面：視窗固定 480×460、不能縮放。有一列顯示 Grant 與「Open System Settings」兩個按鈕時（例如那一列是 denied），記下兩個按鈕、狀態文字與底部的 binary 路徑是否完整可見，沒有被裁切；`.mcpb` 安裝的路徑較長，有的話也看一次。有裁切就回報到 #622，不算這一步通過。
+6. 非互動路徑（#625）：從另一台機器用 SSH 連進這台 Mac 跑同一個 binary 的 `--setup`（使用者自己跑；不要為了這一步改權限）。印出 `WARNING:` 那兩行之後，接著是 `CheICalMCP Setup — non-interactive session: reporting Calendar & Reminders access; nothing is requested.` 與 `(No permission dialog can appear here. …)`，沒有說在請求權限或會跳出對話框的行；不出現任何對話框、不開視窗，每一項印一行狀態後結束。結果記在 #625；沒有 SSH 的環境就記成沒有驗到（開頭兩行有單元測試與 `main.swift` 的原始碼 pin）。
 
 結果記在 #622；第 3 步沒驗到，就在 release note 照 CHANGELOG 的寫法說明。
 
