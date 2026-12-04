@@ -6,10 +6,12 @@
 
 - `SetupRunner.openingLines(nonInteractive: true)` 改成：
   - `CheICalMCP Setup — non-interactive session: reporting Calendar & Reminders access; nothing is requested.`
-  - `(No permission dialog can appear here. To grant access, run --setup from Terminal.app on this Mac and click the Grant button of each entity not yet granted in the window that opens.)`
+  - `(No permission dialog can appear here. To grant access, run this same binary with --setup from Terminal.app in this user's logged-in desktop session on the Mac; in the window that opens, click Grant for an entity not yet decided. For one that is denied or write-only, its Open System Settings button only opens the System Settings pane, where access is switched on or upgraded to full access (unless a policy restricts it).)`
+  （第 1 輪寫的是另一句第二行，叫使用者對每一個還沒授權的項目按 Grant；PR #650 第 2、3 輪 verify 之後改成這一句：被拒的那一項按 Grant 不會有對話框，Open System Settings 只會打開設定頁。）
 - spec `setup-permission-flow`：互動路徑的 requirement 與 scenario 不再引用舊的第一行，改說不印非互動路徑的開頭兩行；非互動路徑的 requirement 加上開頭兩行要說什麼、不說什麼，並加一個 scenario。
 - 註解（`openingLines`、`SetupOpeningLinesTests`）、CHANGELOG `[Unreleased]` 的 #625 條目、release gate（第 1 步的引用，加第 6 步看非互動路徑的兩行）。
-- 測試：釘住新的兩行（逐字與片語）、`mcpb/README.md` 第 3 步與 `main.swift` 都不含任何一條開頭行、spec 與 gate 不再引用舊行；`ArchivedChangesDocsTests` 把這個 change 加進清單，並記下它取代的兩個 requirement。
+- PR #650 第 3 輪：同一次非互動執行最後的說明改成依每一項的狀態寫（從沒請求過、被拒或受限、write-only），指向 `Authorization target:` 或 `WARNING:` 那一行點名的 app，不再寫死 CheICalMCP；skipped 狀態行不再說 Grant manually。spec 的非互動 requirement 加上這一段與一個 scenario，兩行改成逐字引用。
+- 測試：釘住新的兩行（逐字與片語）、`mcpb/README.md` 第 3 步不含非互動的開頭行（它照舊引用互動的兩行）、`main.swift` 不含任何一條開頭行、spec 與 gate 不再引用舊行；`ArchivedChangesDocsTests` 把這個 change 加進清單，並記下它取代的兩個 requirement。
 
 ## Non-Goals
 

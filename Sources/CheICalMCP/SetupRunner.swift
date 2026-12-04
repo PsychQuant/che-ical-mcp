@@ -51,7 +51,7 @@ enum SetupEntityOutcome: Equatable {
         case .denied:
             return "\(label) access: ✗ denied"
         case .skippedWouldBlock:
-            return "\(label) access: ⤼ skipped — non-interactive session; requestFullAccess would block on a TCC dialog that can't appear here (#143). Grant manually (see below)."
+            return "\(label) access: ⤼ skipped — non-interactive session; requestFullAccess would block on a TCC dialog that can't appear here (#143). Nothing was requested; see below."
         case .writeOnly:
             return "\(label) access: ◐ write-only (partial — upgrade to full access in System Settings)"
         case .error(let safeMessage):
@@ -95,26 +95,62 @@ enum SetupRunner {
     /// Only the non-interactive path calls it (#621), with `nonInteractive: true`, for which
     /// `setupAccessDecision` never returns `.requestAccess` (#143):
     /// so the request closures below are never called there, and the run requests nothing (#625).
+    /// After both status lines it prints ``guidanceLines(_:)`` for the entities not granted (#625).
     /// Returns `true` if any entity was denied / skipped / write-only / errored
-    /// (caller exits non-zero + prints guidance). Must run on the main actor. Interactive requests
+    /// (caller exits non-zero). Must run on the main actor. Interactive requests
     /// come from the setup window's Grant buttons (see ``runInteractive()``).
     @MainActor
     static func requestBoth(nonInteractive: Bool) async -> Bool {
         LiveStoreGuard.checkStore("SetupRunner.requestBoth")   // #600
         let store = EKEventStore()
-        var anyBad = false
+        var reports: [(label: String, outcome: SetupEntityOutcome)] = []
 
         func run(_ label: String, entity: EKEntityType,
                  request: () async throws -> Bool) async {
             let status = EKEventStore.authorizationStatus(for: entity)
             let outcome = await evaluateEntity(status: status, nonInteractive: nonInteractive, request: request)
             print(outcome.message(label: label))
-            if outcome.isBad { anyBad = true }
+            reports.append((label, outcome))
         }
 
         await run("Calendar", entity: .event) { try await store.requestFullAccessToEvents() }
         await run("Reminders", entity: .reminder) { try await store.requestFullAccessToReminders() }
-        return anyBad
+        for line in guidanceLines(reports) { print(line) }
+        return reports.contains { $0.outcome.isBad }
+    }
+
+    /// The header of the guidance block. The grant may not be CheICalMCP's: the line printed before the
+    /// statuses (`Authorization target:` or `WARNING: macOS will record this grant for …`) names the app.
+    static let guidanceHeader =
+        "What to do (the grant belongs to the app named on the Authorization target or WARNING line above):"
+
+    /// What to do for each entity that is not granted, by its own state (#625). Empty when every entity
+    /// is granted. Before #625 one block told every entity to "enable CheICalMCP" in System Settings, where an
+    /// entity that was never requested is not listed and a write-only one is already on.
+    static func guidanceLines(_ reports: [(label: String, outcome: SetupEntityOutcome)]) -> [String] {
+        let lines = reports.compactMap { guidanceLine(label: $0.label, outcome: $0.outcome) }
+        return lines.isEmpty ? [] : ["", guidanceHeader] + lines
+    }
+
+    /// One entity's guidance line; nil for a granted one. `.denied` also stands for a status a policy
+    /// restricts (`setupAccessDecision`), which System Settings cannot change.
+    static func guidanceLine(label: String, outcome: SetupEntityOutcome) -> String? {
+        let fromTerminal = "Run this same binary with --setup from Terminal.app in this user's logged-in desktop session on the Mac"
+        switch outcome {
+        case .alreadyGranted, .granted:
+            return nil
+        case .skippedWouldBlock:
+            return "  \(label): nothing was requested. \(fromTerminal), and click Grant \(label) access in the window that opens; "
+                + "over SSH, from launchd or from an agent no dialog can appear."
+        case .denied:
+            return "  \(label): denied or restricted. In System Settings → Privacy & Security → \(label), switch access on for "
+                + "that app; a status a policy restricts cannot be changed there."
+        case .writeOnly:
+            return "  \(label): write-only. In System Settings → Privacy & Security → \(label), upgrade that app's access to "
+                + "full access; an entry that is already on is not enough."
+        case .error:
+            return "  \(label): the request failed. \(fromTerminal)."
+        }
     }
 
     /// The lines `--setup` prints before it branches (#622). The non-interactive path requests nothing (#143):
@@ -126,17 +162,9 @@ enum SetupRunner {
     static func openingLines(nonInteractive: Bool) -> [String] {
         nonInteractive
             ? ["CheICalMCP Setup — non-interactive session: reporting Calendar & Reminders access; nothing is requested.",
-               "(No permission dialog can appear here. To grant access, run --setup from Terminal.app on this Mac; in the window that opens, click Grant for an entity not yet decided, or its Open System Settings button if it is denied or write-only.)"]
+               "(No permission dialog can appear here. To grant access, run this same binary with --setup from Terminal.app in this user's logged-in desktop session on the Mac; in the window that opens, click Grant for an entity not yet decided. For one that is denied or write-only, its Open System Settings button only opens the System Settings pane, where access is switched on or upgraded to full access (unless a policy restricts it).)"]
             : ["CheICalMCP Setup — opening the setup window...",
                "(Nothing is requested until you click a Grant button there; macOS shows its permission dialog for a row that is not yet determined, and a denied row gets none and has its own Open System Settings button. Close the window to finish.)"]
-    }
-
-    /// Print the manual-grant guidance when any request was denied or skipped.
-    static func printGuidanceIfNeeded(_ bad: Bool) {
-        guard bad else { return }
-        print("\nIf permissions were denied or skipped, grant them manually:")
-        print("  System Settings → Privacy & Security → Calendar → enable CheICalMCP")
-        print("  System Settings → Privacy & Security → Reminders → enable CheICalMCP")
     }
 
     /// Interactive path: present the SwiftUI `SetupWindow` inside a foreground

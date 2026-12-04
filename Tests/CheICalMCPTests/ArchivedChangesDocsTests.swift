@@ -4,8 +4,9 @@ import XCTest
 /// archive date is not fixed). For each one, every requirement of its archived delta stands in the
 /// canonical spec with the same text (ADDED and MODIFIED alike), the change directory is gone, the
 /// archived metadata carries no e-mail, and a task that was open stays open in the archived `tasks.md`
-/// (the maintainer's decision: nothing is marked done by archiving). #621 / #622 add the change that later
-/// modifies two `setup-window-gui` requirements; those two are compared with its delta.
+/// (the maintainer's decision: nothing is marked done by archiving). Later changes in the list modify
+/// requirements of earlier ones (#621 / #622 two of `setup-window-gui`; #625 one more of it and one of
+/// #621's): each such requirement is compared with the latest delta that modifies it (`supersededLater`).
 final class ArchivedChangesDocsTests: XCTestCase {
 
     private func repoRoot() throws -> URL {

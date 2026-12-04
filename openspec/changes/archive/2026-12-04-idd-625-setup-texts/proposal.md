@@ -10,8 +10,8 @@ PR #624 把 `--setup` 的操作說明改成設定視窗之後，還有幾處文�
 
 ## What Changes
 
-- 三句改成：從 Terminal 跑 `--setup`，在視窗裡按那一項的 Grant 按鈕；加進清單的是那個按鈕送出的請求，不是啟動本身。
-- 互動路徑第二行：保留「Nothing is requested until you click a Grant button there;」與「Close the window to finish.」，改說只有還沒決定的那一列會出現 macOS 的對話框、被拒的那一列用它自己的 Open System Settings 按鈕；拿掉「for this binary」。`mcpb/README.md` 第 3 步引用這一行，一起改。
+- 三句改成：從 Terminal 跑 `--setup`，在視窗裡按那一項的 Grant 按鈕；macOS 要先收到請求才會把 app 列進清單，只開視窗不會送出請求（從程式碼讀出，沒有在裝置上量過；第 1 輪寫的是「加進清單的是那個按鈕送出的請求」，PR #650 第 3 輪改掉）。
+- 互動路徑第二行：保留「Nothing is requested until you click a Grant button there;」與「Close the window to finish.」，改說還沒決定的那一列會出現 macOS 的對話框、被拒的那一列不會、它有自己的 Open System Settings 按鈕（write-only 那一列按 Grant 會怎樣沒有量過，這一行不說；第 1 輪寫的是「只有還沒決定的那一列」，PR #650 第 2 輪改掉）；拿掉「for this binary」。`mcpb/README.md` 第 3 步引用這一行，一起改。
 - 註解：`openingLines`、`requestBoth`、`SetupOpeningLinesTests` 說非互動路徑不送請求、只回報狀態，它的兩行照舊印。`ArchivedChangesDocsTests` 的類別註解不寫固定的數目與日期。
 - `README.md` 裡 #143 那段說從 Terminal 跑 `--setup`「to trigger the dialog」，改成在視窗按 Grant 才有對話框；`TCCDriftDetectorBannerTests` 一句斷言訊息（request → report）。
 - 新的 pin：三句各在自己的段落點名 Grant 按鈕一次、舊句不在；註解的新舊句；`requestBoth` 在 `Sources/` 只有一個呼叫且傳 `true`；非互動的 `evaluateEntity` 在任何狀態都不呼叫 request；兩個 `entityRow` 呼叫的標籤、狀態與 entity。

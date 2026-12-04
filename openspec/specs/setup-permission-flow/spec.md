@@ -49,7 +49,7 @@ code:
 ---
 ### Requirement: Non-interactive --setup reports status without blocking on a dialog
 
-When `--setup` runs in a session detected as non-interactive, the binary SHALL report each entity's authorization status headlessly and exit, and SHALL NOT enter the foreground `NSApplication` run loop or attempt a request that would block waiting for a dialog that cannot appear. Non-interactive detection for `--setup` SHALL treat `CI=1` alone as still interactive (a person in Terminal may have `CI` exported), matching the established `--setup` detection policy. Before the status lines, the binary SHALL print that the session is non-interactive and nothing is requested, that no permission dialog can appear there, and how to grant access: run `--setup` from Terminal on the Mac and, in the setup window, use the grant control of an entity not yet determined or the settings control of an entity that is denied or write-only. It SHALL NOT print that it is requesting permissions or that it triggers permission dialogs, because this path issues no request (#143, #625).
+When `--setup` runs in a session detected as non-interactive, the binary SHALL report each entity's authorization status headlessly and exit, and SHALL NOT enter the foreground `NSApplication` run loop or attempt a request that would block waiting for a dialog that cannot appear. Non-interactive detection for `--setup` SHALL treat `CI=1` alone as still interactive (a person in Terminal may have `CI` exported), matching the established `--setup` detection policy. Before the status lines, the binary SHALL print that the session is non-interactive and nothing is requested, that no permission dialog can appear there, and how to grant access: run the same binary with `--setup` from Terminal.app in the user's logged-in desktop session and, in the setup window, use the grant control of an entity not yet determined; for an entity that is denied or write-only, the window's settings control only opens its System Settings pane, where access is switched on or upgraded to full access unless a policy restricts it. It SHALL NOT print that it is requesting permissions or that it triggers permission dialogs, because this path issues no request (#143, #625). After the status lines, for each entity that is not granted, the binary SHALL print what to do for its state: for one not yet determined, run the same binary with `--setup` from Terminal.app in the user's logged-in desktop session and use the grant control; for one denied or restricted, switch access on in its System Settings pane, which a policy restriction does not allow; for one write-only, upgrade its access to full access there. It SHALL refer to the app the grant belongs to through the `Authorization target:` or `WARNING:` line printed before the status lines instead of naming CheICalMCP (#625).
 
 #### Scenario: Non-interactive session skips the would-block request
 
@@ -62,8 +62,16 @@ When `--setup` runs in a session detected as non-interactive, the binary SHALL r
 
 - **WHEN** `--setup` runs in a non-interactive session
 - **THEN** before the status lines the binary prints `CheICalMCP Setup — non-interactive session: reporting Calendar & Reminders access; nothing is requested.`
-- **AND** a line saying that no permission dialog can appear there and that access is granted by running `--setup` from Terminal on the Mac and, in the window that opens, clicking Grant for an entity not yet decided or its Open System Settings button if it is denied or write-only
+- **AND** then `(No permission dialog can appear here. To grant access, run this same binary with --setup from Terminal.app in this user's logged-in desktop session on the Mac; in the window that opens, click Grant for an entity not yet decided. For one that is denied or write-only, its Open System Settings button only opens the System Settings pane, where access is switched on or upgraded to full access (unless a policy restricts it).)`
 - **AND** it prints no line saying that it is requesting permissions or that it triggers permission dialogs
+
+#### Scenario: The non-interactive run says what to do for each entity not granted
+
+- **WHEN** `--setup` runs in a non-interactive session, Calendar access is not yet determined and Reminders access is denied
+- **THEN** after the status lines the binary prints `What to do (the grant belongs to the app named on the Authorization target or WARNING line above):`
+- **AND** for Calendar, a line saying that nothing was requested and to run the same binary with `--setup` from Terminal.app in the user's logged-in desktop session and click Grant Calendar access in the window
+- **AND** for Reminders, a line saying to switch access on for that app in System Settings → Privacy & Security → Reminders, which a policy restriction does not allow
+- **AND** no line tells the user to enable CheICalMCP
 
 #### Scenario: Already-granted entity reports without prompting
 

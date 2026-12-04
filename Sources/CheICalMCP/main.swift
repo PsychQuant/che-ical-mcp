@@ -196,8 +196,7 @@ if CommandLine.arguments.contains("--setup") {
     // SetupWindow.run() (che-apple-mail-mcp#213). The non-interactive path can't present a dialog anyway, so it
     // reports status headlessly (skip / already-granted) and exits — never entering the loop.
     if nonInteractive {
-        let bad = await SetupRunner.requestBoth(nonInteractive: true)
-        SetupRunner.printGuidanceIfNeeded(bad)
+        let bad = await SetupRunner.requestBoth(nonInteractive: true)   // prints the per-state guidance (#625)
         exit(bad ? 1 : 0)
     } else {
         // Top-level code is @MainActor-isolated (SE-0343), so we can drive

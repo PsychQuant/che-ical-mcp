@@ -69,7 +69,7 @@ final class SetupWindowWiringTests: XCTestCase {
     func testTheNonInteractiveRunPrintsThePerStateGuidance() throws {
         let runner = SourcePins.code(try SourcePins.source("SetupRunner.swift"))
         let body = try XCTUnwrap(SourcePins.body(of: "static func requestBoth(nonInteractive: Bool) async -> Bool {", in: try SourcePins.source("SetupRunner.swift")))
-        let reminders = try XCTUnwrap(SourcePins.ranges(ofPattern: #"await\s+run\(\s*,\s*entity:\s*\.reminder"#, in: body).first)
+        let reminders = try XCTUnwrap(SourcePins.ranges(ofPattern: #"await\s+run\([^,]*,\s*entity:\s*\.reminder"#, in: body).first)
         let guidance = try XCTUnwrap(SourcePins.ranges(ofPattern: #"guidanceLines\(\s*reports\s*\)"#, in: body).first)
         XCTAssertLessThan(reminders.lowerBound, guidance.lowerBound, "guidance after both status lines")
         XCTAssertEqual(SourcePins.ranges(ofPattern: #"guidanceLines\("#, in: body).count, 1)
