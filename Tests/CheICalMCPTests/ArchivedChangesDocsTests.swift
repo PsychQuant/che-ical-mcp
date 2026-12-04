@@ -1,10 +1,12 @@
 import XCTest
 
-/// #580: the eight changes archived on 2026-12-02. For each one, every requirement of its archived delta
-/// stands in the canonical spec with the same text (ADDED and MODIFIED alike), the change directory is
-/// gone, the archived metadata carries no e-mail, and a task that was open stays open in the archived
-/// `tasks.md` (the maintainer's decision: nothing is marked done by archiving). #621 / #622 add the change
-/// that later modifies two `setup-window-gui` requirements; those two are compared with its delta.
+/// #580: the changes listed in `changes`, each found by its name under `openspec/changes/archive` (the
+/// archive date is not fixed). For each one, every requirement of its archived delta stands in the
+/// canonical spec with the same text (ADDED and MODIFIED alike), the change directory is gone, the
+/// archived metadata carries no e-mail, and a task that was open stays open in the archived `tasks.md`
+/// (the maintainer's decision: nothing is marked done by archiving). Later changes in the list modify
+/// requirements of earlier ones (#621 / #622 two of `setup-window-gui`; #625 one more of it and one of
+/// #621's): each such requirement is compared with the latest delta that modifies it (`supersededLater`).
 final class ArchivedChangesDocsTests: XCTestCase {
 
     private func repoRoot() throws -> URL {
@@ -36,6 +38,8 @@ final class ArchivedChangesDocsTests: XCTestCase {
         ("separate-reminder-write-store", ["reminder-write-store"], "- [ ] 4.6 "),
         // #621 / #622: archived after `setup-window-gui` and modifies two of its requirements.
         ("idd-621-setup-window-fallback-and-texts", ["setup-permission-flow"], nil),
+        // #625: archived after both and modifies the two `--setup` requirements that quote the opening lines.
+        ("idd-625-noninteractive-lines", ["setup-permission-flow"], nil),
     ]
 
     /// The requirements of an archived change that a later change in `changes` modifies. The archive
@@ -44,6 +48,10 @@ final class ArchivedChangesDocsTests: XCTestCase {
         "setup-window-gui": [
             "### Requirement: Interactive --setup presents TCC dialogs from a foreground app context",
             "### Requirement: The window grants access directly and surfaces the authorization target binary",
+            "### Requirement: Non-interactive --setup reports status without blocking on a dialog",
+        ],
+        "idd-621-setup-window-fallback-and-texts": [
+            "### Requirement: Interactive --setup presents TCC dialogs from a foreground app context",
         ],
     ]
 

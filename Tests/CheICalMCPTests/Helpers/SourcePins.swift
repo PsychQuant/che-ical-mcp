@@ -7,9 +7,12 @@ import Foundation
 ///
 /// Limits (verify round 3, findings 6/13/15): it reads `Character`s, so a CRLF file reads as one
 /// comment after its first `//` and every pin fails (closed); raw strings (`#"…"#`) and regex
-/// literals are not recognised, so a `\(` or a quote in one shifts the blanking. The scanned files
-/// have none. #276's `SourceScan` handles scalars, CRLF and regex literals; the two readers are to
-/// be unified after both PRs merge.
+/// literals are not recognised, so a backslash or a quote in one shifts the blanking. `Sources/` has
+/// no regex literal and one file with raw strings, `LocationArguments.swift`, which the scans over
+/// every file read (#625: read on 2026-12-04): its two `#"…"#` error messages each hold an even
+/// number of quotes, so the blanking is back in step at the end of the line, but the words between
+/// the inner quotes (`enter`, `leave`) read as code there. #276's `SourceScan` handles scalars,
+/// CRLF and regex literals; the two readers are to be unified after both PRs merge.
 enum SourcePins {
     static func source(_ relative: String) throws -> String {
         let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()

@@ -71,7 +71,7 @@ Terminal prints these two lines, then a line naming the process macOS records th
 
 ```
 CheICalMCP Setup — opening the setup window...
-(Nothing is requested until you click a Grant button there; macOS then shows its permission dialog for this binary. Close the window to finish.)
+(Nothing is requested until you click a Grant button there; macOS shows its permission dialog for a row that is not yet determined, and a denied row gets none and has its own Open System Settings button. Close the window to finish.)
 ```
 
 A window titled **CheICalMCP — Calendar & Reminders Setup** opens. It lists Calendar and Reminders with their current status and shows the path of the binary being authorized ([#164](https://github.com/PsychQuant/che-ical-mcp/issues/164)).
@@ -99,7 +99,7 @@ TCC may have a stale `denied` record blocking the new prompt. Switch CheICalMCP 
 If `--setup` keeps failing, you can grant access manually:
 
 1. Open **System Settings → Privacy & Security → Calendar**
-2. Look for **CheICalMCP** in the list; toggle it on. If it's not listed, run `"$BINARY" --setup` (Step 3): the access request adds it, since an app appears in this pane only after it requests access.
+2. Look for **CheICalMCP** in the list; toggle it on. If it's not listed, run `"$BINARY" --setup` (Step 3) and click that entity's Grant button in the setup window (**Grant Calendar access** here, **Grant Reminders access** in the Reminders pane): a request is what macOS needs before it lists an app in this pane, and opening the window alone sends none (read from the code; not checked on a device). Find the line that starts with `Authorization target:` or `WARNING: macOS will record this grant for` (lines on stderr may come before it). `Authorization target: CheICalMCP …` means the grant is CheICalMCP's. The `WARNING:` line means it goes to the app named there; it lists the possible causes without saying which: `CHE_ICAL_MCP_NO_DISCLAIM` set or `CHE_ICAL_MCP_DISCLAIMED` inherited (unset both and run `--setup` again), or a failed re-exec, which also writes a `could not re-exec` line to stderr and which unsetting them does not change. If that app already has full access to both Calendar and Reminders, both rows show granted and there is nothing to click.
 3. Repeat for **Privacy & Security → Reminders**.
 4. Restart Claude Desktop.
 

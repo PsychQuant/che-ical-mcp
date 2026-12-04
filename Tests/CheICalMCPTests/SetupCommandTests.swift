@@ -188,6 +188,77 @@ final class SetupCommandTests: XCTestCase {
         XCTAssertTrue(outcome.isBad)
     }
 
+    /// #625: the non-interactive path requests nothing, whatever the status, so `requestBoth`'s request
+    /// closures are never called on its one call site (`nonInteractive: true`).
+    func testEvaluateEntity_nonInteractive_neverRequests_forAnyStatus() async {
+        let statuses: [EKAuthorizationStatus] = [.notDetermined, .restricted, .denied, .fullAccess, .writeOnly]
+        for status in statuses {
+            var requested = false
+            _ = await SetupRunner.evaluateEntity(status: status, nonInteractive: true) {
+                requested = true; return true
+            }
+            XCTAssertFalse(requested, "status \(status.rawValue): the non-interactive path requested")
+        }
+    }
+
+    /// #625: `isBad`'s doc no longer says the caller prints manual-grant guidance (`requestBoth` prints it).
+    func testIsBadDocDescribesTheCurrentGuidance() throws {
+        let runner = try SourcePins.source("SetupRunner.swift")
+        XCTAssertFalse(runner.contains("prints manual-grant guidance"))
+        XCTAssertEqual(runner.components(separatedBy: "the caller exits non-zero, and `requestBoth` prints what to do").count - 1, 1)
+    }
+
+    /// #625: the skipped line no longer says to grant "manually (see below)": below is the per-state guidance.
+    func testSkippedLineSaysNothingWasRequested() {
+        let line = SetupEntityOutcome.skippedWouldBlock.message(label: "Calendar")
+        XCTAssertFalse(line.contains("Grant manually"))
+        XCTAssertTrue(line.hasSuffix("Nothing was requested; see below."), line)
+    }
+
+    /// #625: the guidance after the status lines says what to do for each entity's own state, refers to the app
+    /// on the target line above instead of naming CheICalMCP, and is empty when nothing is wrong.
+    func testGuidanceLines_perState() {
+        XCTAssertEqual(SetupRunner.guidanceLines([("Calendar", .alreadyGranted), ("Reminders", .granted)]), [])
+        let lines = SetupRunner.guidanceLines([("Calendar", .skippedWouldBlock), ("Reminders", .denied)])
+        XCTAssertEqual(lines.first, "")
+        XCTAssertEqual(lines.dropFirst().first, SetupRunner.guidanceHeader)
+        let text = lines.joined(separator: "\n")
+        XCTAssertFalse(text.contains("enable CheICalMCP"))
+        XCTAssertFalse(text.contains("grant them manually"))
+        XCTAssertEqual(lines.count, 4, "a blank line, the header and one line per entity not granted")
+        // The header claims no owner for the grant: the run's own lines above can name no app (#625 round 3).
+        XCTAssertEqual(SetupRunner.guidanceHeader, "What to do:")
+    }
+
+    /// It speaks of this run's detection only: an agent in a GUI session is detected as interactive.
+    func testGuidanceLine_skipped_saysRunSetupInTheDesktopSessionAndClickGrant() {
+        XCTAssertEqual(SetupRunner.guidanceLine(label: "Calendar", outcome: .skippedWouldBlock),
+                       "  Calendar: nothing was requested. This run was detected as non-interactive, so no dialog can appear here. Run this same binary with --setup from Terminal.app in this user's logged-in desktop session on the Mac, and click Grant Calendar access in the window that opens.")
+        XCTAssertFalse(SetupRunner.guidanceLine(label: "Calendar", outcome: .skippedWouldBlock)!.contains("from an agent"))
+    }
+
+    /// `.denied` also stands for a policy restriction: the line gives each its own branch, and names the app by
+    /// this run's target line (which may say `unknown`), not CheICalMCP.
+    func testGuidanceLine_denied_branchesDeniedAndRestricted() {
+        XCTAssertEqual(SetupRunner.guidanceLine(label: "Reminders", outcome: .denied),
+                       "  Reminders: denied or restricted. If it is denied, switch it on in System Settings → Privacy & Security → Reminders for the app named on this run's `Authorization target:` or `WARNING: macOS will record this grant for` line (`Authorization target: unknown` means it could not be found); if a policy restricts it, it cannot be changed there.")
+    }
+
+    func testGuidanceLine_writeOnly_saysUpgradeToFullAccess() {
+        XCTAssertEqual(SetupRunner.guidanceLine(label: "Calendar", outcome: .writeOnly),
+                       "  Calendar: write-only. In System Settings → Privacy & Security → Calendar, upgrade it to full access for the app named on this run's `Authorization target:` or `WARNING: macOS will record this grant for` line (`Authorization target: unknown` means it could not be found); an entry that is already on is not enough.")
+    }
+
+    func testGuidanceLine_error_saysRunSetupInTheDesktopSession() {
+        XCTAssertEqual(SetupRunner.guidanceLine(label: "Calendar", outcome: .error("x")),
+                       "  Calendar: the request failed. Run this same binary with --setup from Terminal.app in this user's logged-in desktop session on the Mac.")
+    }
+
+    func testGuidanceLine_grantedOutcomesHaveNone() {
+        XCTAssertNil(SetupRunner.guidanceLine(label: "Calendar", outcome: .granted))
+        XCTAssertNil(SetupRunner.guidanceLine(label: "Calendar", outcome: .alreadyGranted))
+    }
+
     func testEvaluateEntity_notDetermined_nonInteractive_skipsWouldBlock() async {
         let outcome = await SetupRunner.evaluateEntity(status: .notDetermined, nonInteractive: true) {
             XCTFail("request must NOT be called in non-interactive skip path"); return false
