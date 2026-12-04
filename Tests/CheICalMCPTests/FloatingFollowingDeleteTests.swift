@@ -89,9 +89,13 @@ final class FloatingFollowingDeleteTests: XCTestCase {
     func testTheOlderRoutesSayWhereSpanFutureIsRefused() {
         // r2: true of the call and of a batch row, whose span future is not refused yet (#647).
         // r3: the unguarded batch call is a limit, not a way to delete the whole series.
-        let caveat = "(a delete with span 'future' from an edited occurrence cannot be undone). In a timed series with no time zone, delete_event refuses that span 'future' delete where that occurrence is timed, has no time zone of its own and its /RID= reads as two different times on this Mac (#549); delete_events_batch with span 'future' has no such guard yet, so do not use it to delete such a series (#647); use Calendar for it. To delete this occurrence only"
+        // r4: the guard's condition, read on the occurrence, not the series' zone.
+        let caveat = "(a delete with span 'future' from an edited occurrence cannot be undone). Where that occurrence is timed, has no time zone of its own and its /RID= reads as two different times on this Mac, delete_event refuses that span 'future' delete (#549), and delete_events_batch with span 'future' has no such guard yet, so do not use it there (#647); use Calendar for that series. To delete this occurrence only"
         XCTAssertTrue(DetachedOccurrenceSpan.seriesDeleteReason.contains(caveat))
         XCTAssertTrue(DetachedOccurrenceSpan.seriesDeleteBatchReason.contains(caveat))
         XCTAssertTrue(DetachedOccurrenceSpan.updateReason.contains("starts a new one with a new identifier (refused where this occurrence is timed, has no time zone of its own and its /RID= reads as two different times on this Mac, #550; use Calendar there)."))
+        // r4: span 'all' through that first occurrence is the same save, not checked and not measured.
+        XCTAssertTrue(DetachedOccurrenceSpan.updateReason.contains("Where that first occurrence is timed, has no time zone of its own and its /RID= reads as two different times on this Mac, span 'all' through it makes the save that #550 refuses with span 'future'; this check does not refuse it, and that was not measured, so use Calendar for that series."))
+        XCTAssertFalse(DetachedOccurrenceSpan.seriesDeleteReason.contains("In a timed series with no time zone, delete_event refuses"))
     }
 }

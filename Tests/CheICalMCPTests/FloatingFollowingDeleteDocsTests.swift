@@ -13,7 +13,7 @@ final class FloatingFollowingDeleteDocsTests: XCTestCase {
     }
 
     func testTheReadmesSayTheDeleteIsRefused() throws {
-        try assertOnce(["it also says that `delete_event` refuses that delete for an occurrence with no time zone of its own wherever this Mac's offset from UTC is not 0 at that occurrence's original time",
+        try assertOnce(["it also says that `delete_event` refuses that delete for a timed occurrence with no time zone of its own wherever this Mac's offset from UTC is not 0 at that occurrence's original time",
                         "At offset 0 this check does not refuse the delete, and what the delete does there was not measured.",
                         "`delete_events_batch` with span `future` through such an identifier, by `event_ids` or by date range, is not refused yet (#647).",
                         "and names `delete_event` with span `this` for that occurrence only and Calendar for the series or the part of it from an occurrence on."],
