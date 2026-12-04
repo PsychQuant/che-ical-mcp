@@ -48,6 +48,10 @@ final class SetupTextsDocsTests: XCTestCase {
             XCTAssertEqual(count("click that entity's Grant button in the setup window", in: part), 1, place.file)
             XCTAssertEqual(count("the request that button issues adds the entry", in: part), 1, place.file)
             XCTAssertEqual(count("opening the window alone adds nothing", in: part), 1, place.file)
+            // When `--setup` prints a `WARNING:` line (`CHE_ICAL_MCP_NO_DISCLAIM` set, or the re-exec failed), the
+            // grant, and so the entry, goes to the app that line names, not CheICalMCP.
+            XCTAssertEqual(count("If a `WARNING:` line follows the first two lines", in: part), 1, place.file)
+            XCTAssertEqual(count("macOS records the grant for the app it names, and that app's entry is the one added", in: part), 1, place.file)
         }
     }
 
@@ -67,6 +71,8 @@ final class SetupTextsDocsTests: XCTestCase {
         XCTAssertEqual(count("The non-interactive path requests nothing (#143)", in: runner), 1)
         XCTAssertEqual(count("so the request closures below are never called there", in: runner), 1)
         XCTAssertFalse(runner.contains("kept as printed"))
+        XCTAssertFalse(runner.contains("only on a row that is not yet determined"))
+        XCTAssertEqual(count("(a write-only row was not measured)", in: runner), 1)
         XCTAssertEqual(count("since #625 its two lines say so", in: runner), 1)
     }
 
@@ -101,6 +107,9 @@ final class SetupTextsDocsTests: XCTestCase {
         let changelog = try repoFile("CHANGELOG.md")
         XCTAssertEqual(count(phrase, in: changelog), 1)
         XCTAssertFalse(changelog.contains("whether to change them is left to the maintainer"))
+        XCTAssertFalse(changelog.contains("macOS shows its dialog only for a row"))
+        XCTAssertEqual(count("New pins: the three sentences, the comments, the label, state and entity of each `--setup` window row, the one call of `requestBoth` (it passes `nonInteractive: true`), and that no status makes the non-interactive path call its request.", in: changelog), 1)
+        XCTAssertEqual(count("That opening the window alone adds nothing follows from the code (no request before a Grant click) and from the pane listing an app only after it requests access; it was not checked on a device.", in: changelog), 1)
         XCTAssertEqual(count("they now say the session is non-interactive, that nothing is requested and no dialog can appear there, and how to grant access (maintainer decision on #625)", in: changelog), 1)
         let pluginPhrase = "**`troubleshoot-tcc` Step 6 says the Grant click adds CheICalMCP to the pane** (#625)"
         XCTAssertEqual(count(pluginPhrase, in: try repoFile("plugin/CHANGELOG.md")), 1)
