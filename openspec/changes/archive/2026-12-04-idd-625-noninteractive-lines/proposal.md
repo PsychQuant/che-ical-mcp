@@ -11,11 +11,12 @@
 - spec `setup-permission-flow`：互動路徑的 requirement 與 scenario 不再引用舊的第一行，改說不印非互動路徑的開頭兩行；非互動路徑的 requirement 加上開頭兩行要說什麼、不說什麼，並加一個 scenario。
 - 註解（`openingLines`、`SetupOpeningLinesTests`）、CHANGELOG `[Unreleased]` 的 #625 條目、release gate（第 1 步的引用，加第 6 步看非互動路徑的兩行）。
 - PR #650 第 3 輪：同一次非互動執行最後的說明改成依每一項的狀態寫（從沒請求過、被拒或受限、write-only），指向 `Authorization target:` 或 `WARNING:` 那一行點名的 app，不再寫死 CheICalMCP；skipped 狀態行不再說 Grant manually。spec 的非互動 requirement 加上這一段與一個 scenario，兩行改成逐字引用。
+- PR #650 第 4 輪：說明的標頭只寫 `What to do:`，不說授權歸誰；沒請求過的那一項只說這一次被判為非互動、所以這裡不會有對話框；denied 與 restricted 分開寫；要改設定的那兩種，點名這一次的 `Authorization target:` 或 `WARNING: macOS will record this grant for` 那一行（`unknown` 表示查不到）。
 - 測試：釘住新的兩行（逐字與片語）、`mcpb/README.md` 第 3 步不含非互動的開頭行（它照舊引用互動的兩行）、`main.swift` 不含任何一條開頭行、spec 與 gate 不再引用舊行；`ArchivedChangesDocsTests` 把這個 change 加進清單，並記下它取代的兩個 requirement。
 
 ## Non-Goals
 
-- 不改非互動路徑的行為：一樣不送請求、逐項回報、有問題時印手動授權的說明、以非零結束。
+- 不改非互動路徑送不送請求與結束碼：一樣不送請求、逐項回報、有問題時以非零結束。最後印的說明在 PR #650 第 3 輪改成依每一項的狀態寫（What Changes 最後一項）。
 - 不改執行期的拒絕訊息（#649）。
 - 不跑 `--setup`。
 
@@ -33,7 +34,7 @@
 
 - Affected specs: `setup-permission-flow`
 - Affected code:
-  - `Sources/CheICalMCP/SetupRunner.swift`（兩行與註解）
-  - 測試：`SetupOpeningLinesTests`、`SetupTextsDocsTests`、`SetupWindowDocsTests`、`SetupWindowWiringTests`、`ArchivedChangesDocsTests`
-  - 文字：`CHANGELOG.md`、`.claude/rules/mcp-binary-version-testing.md`
+  - `Sources/CheICalMCP/SetupRunner.swift`（兩行、註解、每一項的說明 `guidanceLines`，拿掉 `printGuidanceIfNeeded`）、`Sources/CheICalMCP/main.swift`（不再呼叫 `printGuidanceIfNeeded`）
+  - 測試：`SetupOpeningLinesTests`、`SetupTextsDocsTests`、`SetupWindowDocsTests`、`SetupWindowWiringTests`、`SetupCommandTests`、`ArchivedChangesDocsTests`
+  - 文字：`CHANGELOG.md`、`plugin/CHANGELOG.md`、`plugin/README.md`、`README.md`、`mcpb/README.md`、`plugin/skills/troubleshoot-tcc/SKILL.md`、`.claude/rules/mcp-binary-version-testing.md`
 - 印出的內容改變：比對舊兩行的 script 會找不到它們（CHANGELOG 寫明）。

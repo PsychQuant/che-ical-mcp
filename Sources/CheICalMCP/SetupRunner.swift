@@ -30,8 +30,7 @@ enum SetupEntityOutcome: Equatable {
     /// Framework error during the request; payload is already stderr-sanitized.
     case error(String)
 
-    /// Whether this outcome means setup did not fully succeed — the caller exits
-    /// non-zero and prints manual-grant guidance.
+    /// Whether this outcome means setup did not fully succeed: the caller exits non-zero, and `requestBoth` prints what to do (#625).
     var isBad: Bool {
         switch self {
         case .alreadyGranted, .granted:
@@ -119,10 +118,9 @@ enum SetupRunner {
         return reports.contains { $0.outcome.isBad }
     }
 
-    /// The header of the guidance block. The grant may not be CheICalMCP's: the line printed before the
-    /// statuses (`Authorization target:` or `WARNING: macOS will record this grant for …`) names the app.
-    static let guidanceHeader =
-        "What to do (the grant belongs to the app named on the Authorization target or WARNING line above):"
+    /// The header of the guidance block. It says nothing about whose grant it is: the lines above can name no
+    /// app (`Authorization target: unknown`), and a run from Terminal.app may name another (#625).
+    static let guidanceHeader = "What to do:"
 
     /// What to do for each entity that is not granted, by its own state (#625). Empty when every entity
     /// is granted. Before #625 one block told every entity to "enable CheICalMCP" in System Settings, where an
@@ -136,18 +134,20 @@ enum SetupRunner {
     /// restricts (`setupAccessDecision`), which System Settings cannot change.
     static func guidanceLine(label: String, outcome: SetupEntityOutcome) -> String? {
         let fromTerminal = "Run this same binary with --setup from Terminal.app in this user's logged-in desktop session on the Mac"
+        let target = "the app named on this run's `Authorization target:` or `WARNING: macOS will record this grant for` line "
+            + "(`Authorization target: unknown` means it could not be found)"
         switch outcome {
         case .alreadyGranted, .granted:
             return nil
         case .skippedWouldBlock:
-            return "  \(label): nothing was requested. \(fromTerminal), and click Grant \(label) access in the window that opens; "
-                + "over SSH, from launchd or from an agent no dialog can appear."
+            return "  \(label): nothing was requested. This run was detected as non-interactive, so no dialog can appear here. "
+                + "\(fromTerminal), and click Grant \(label) access in the window that opens."
         case .denied:
-            return "  \(label): denied or restricted. In System Settings → Privacy & Security → \(label), switch access on for "
-                + "that app; a status a policy restricts cannot be changed there."
+            return "  \(label): denied or restricted. If it is denied, switch it on in System Settings → Privacy & Security → "
+                + "\(label) for \(target); if a policy restricts it, it cannot be changed there."
         case .writeOnly:
-            return "  \(label): write-only. In System Settings → Privacy & Security → \(label), upgrade that app's access to "
-                + "full access; an entry that is already on is not enough."
+            return "  \(label): write-only. In System Settings → Privacy & Security → \(label), upgrade it to full access for "
+                + "\(target); an entry that is already on is not enough."
         case .error:
             return "  \(label): the request failed. \(fromTerminal)."
         }
