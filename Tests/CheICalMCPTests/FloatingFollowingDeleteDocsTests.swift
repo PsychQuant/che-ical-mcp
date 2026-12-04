@@ -16,12 +16,12 @@ final class FloatingFollowingDeleteDocsTests: XCTestCase {
         try assertOnce(["it also says that `delete_event` refuses that delete for an occurrence with no time zone of its own wherever this Mac's offset from UTC is not 0 at that occurrence's original time",
                         "At offset 0 this check does not refuse the delete, and what the delete does there was not measured.",
                         "`delete_events_batch` with span `future` through such an identifier, by `event_ids` or by date range, is not refused yet (#647).",
-                        "the next occurrence not edited on its own after that occurrence's original date (not after the start `list_events` shows) instead."],
+                        "and names `delete_event` with span `this` for that occurrence only and Calendar for the series or the part of it from an occurrence on."],
                        in: "README.md")
         try assertOnce(["`delete_event` 會拒絕這個刪除，因為它的 `/RID=` 會讀成兩個不同的時間",
                         "時差是 0 時這個檢查不拒絕這個刪除，刪除在那裡的結果沒有量過。",
                         "`delete_events_batch` 經這種 ID 的 span `future`（依 `event_ids` 或依日期範圍）還沒有拒絕（#647）。",
-                        "再用系列識別碼加該場次原本日期之後（不是 `list_events` 顯示的開始之後）第一個沒被單獨修改的場次。"],
+                        "並改指用 `delete_event` 的 span `this` 只刪那個場次；整個系列或從某一場起的部分請用行事曆 App。"],
                        in: "README_zh-TW.md")
         for readme in ["README.md", "README_zh-TW.md"] {
             let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -35,8 +35,8 @@ final class FloatingFollowingDeleteDocsTests: XCTestCase {
         try assertOnce(["**BREAKING (behavior) — a span `future` delete through an edited occurrence whose `/RID=` reads two ways is refused** (#549)",
                         "A right call can now be refused (an occurrence edited while the series had a zone, whose digits are an instant).",
                         "Not covered: `delete_events_batch` with span `future` through such an identifier, by `event_ids` or by date range, which still makes that delete (#647).",
-                        "that refusal says which occurrence (the first, or the earliest one left after the first was deleted), offers span `this` one occurrence at a time (undone one at a time as a one-off event) or Calendar for the series whole, and a batch row ends `This row deleted nothing.`",
-                        "The #416 refusals that name span `future` through an edited occurrence (`seriesDeleteRoute`, the span `all` update refusal) now say where that call is refused (#549, #550)."],
+                        "that refusal says which occurrence (the first, or the earliest one left after the first was deleted), offers `delete_event` with span `this` for one occurrence (an undo brings it back as a one-off event) and Calendar for the series, and a batch row ends `This row deleted nothing.`",
+                        "The #416 refusals that name span `future` through an edited occurrence (`seriesDeleteRoute`, the span `all` update refusal) now say where that call is refused (#549, #550), and that `delete_events_batch` with span `future` has no such guard yet, so not to use it for such a series (#647)."],
                        in: "CHANGELOG.md")
     }
 
@@ -44,7 +44,7 @@ final class FloatingFollowingDeleteDocsTests: XCTestCase {
         try assertOnce(["## Release gate：沒有時區的系列經修改場次的 id 做 span `future` 刪除被拒絕（#549）",
                         "（#549 修正後的文字；修正前是「已知缺陷 #549」那一句）",
                         "在時差為 0 的 Mac 上兩種讀法相同，第 2 步不會被拒絕",
-                        "之後的第一場，不是 `list_events` 上排在它後面的第 2 場）的日期",
+                        "經它的 id、span `future` 刪除：拒絕，與第 2 步同一則",
                         "`This series' first occurrence was edited on its own` 開頭",
                         "`This series' first occurrence was deleted and the earliest one left was edited on its own` 開頭"],
                        in: ".claude/rules/mcp-binary-version-testing.md")

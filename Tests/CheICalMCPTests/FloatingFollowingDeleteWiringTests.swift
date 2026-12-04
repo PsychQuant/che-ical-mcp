@@ -24,6 +24,20 @@ final class FloatingFollowingDeleteWiringTests: XCTestCase {
         let manager = try flat("EventKit/EventKitManager.swift")
         XCTAssertTrue(manager.contains("if span == .futureEvents, let refusal = try movedFirstDeleteRefusal(masterEvent, id: identifier) { throw EventKitError.occurrenceAddressRefused(reason: refusal) } if span == .futureEvents, !masterEvent.hasRecurrenceRules, readsTwoWays(masterEvent, id: identifier) { throw EventKitError.occurrenceAddressRefused(reason: DetachedOccurrenceSpan.floatingFollowingDeleteReason) } let hadRules = masterEvent.hasRecurrenceRules"))
         XCTAssertTrue(manager.contains("if span == .futureEvents, readsTwoWays(occurrence, id: identifier) { throw EventKitError.occurrenceAddressRefused(reason: DetachedOccurrenceSpan.floatingFollowingDeleteReason) } anchor = span == .futureEvents ? SeriesDeleteAnchor(of: masterEvent, viaStandIn: resolved.viaStandIn) : nil snapshots = DeletedEventSnapshots(series: masterEvent, removed: occurrence, span: span,"))
+        // r3: with occurrence_date, in order: the occurrence is selected, checked, recorded, removed.
+        let source = SourcePins.code(try SourcePins.source("EventKit/EventKitManager.swift"))
+        let body = try XCTUnwrap(SourcePins.body(of: "func deleteEvent(identifier: String, span: EKSpan", in: source))
+        let flatBody = body.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+        let steps = ["guard let occurrence = findOccurrence(identifier: identifier, on: date",
+                     "if span == .futureEvents, readsTwoWays(occurrence, id: identifier) {",
+                     "snapshots = DeletedEventSnapshots(series: masterEvent, removed: occurrence, span: span,",
+                     "try eventStore.remove(occurrence, span: span)"]
+        let positions = try steps.map { step -> String.Index in
+            let found = SourcePins.ranges(of: step, in: flatBody)
+            XCTAssertEqual(found.count, 1, step)
+            return try XCTUnwrap(found.first).lowerBound
+        }
+        XCTAssertEqual(positions, positions.sorted(), "select, check, record, remove")
         // #428: the caller named the series with span 'all'.
         XCTAssertTrue(manager.contains("if let first = try firstEditedOccurrenceID(of: identifier) { do { try await deleteEvent(identifier: first.id, span: .futureEvents) } catch EventKitError.occurrenceAddressRefused(let reason) where reason == DetachedOccurrenceSpan.floatingFollowingDeleteReason { throw EventKitError.occurrenceAddressRefused(reason: DetachedOccurrenceSpan.floatingThroughSeriesDeleteReason(batch: false, firstDeleted: first.firstDeleted)) } return .firstEditedOccurrence(id: first.id) }"))
     }

@@ -32,7 +32,7 @@ final class FloatingFollowingUpdateDocsTests: XCTestCase {
                         "whether #550's occurrences read back that way after their series got its zone was not measured, so the measured call may still go ahead.",
                         "A right call can now be refused: an update through an occurrence moved later in a series with no time zone (gate cell 8, A2) went ahead on `main`.",
                         "Span `all` is not refused by this check: through the first occurrence edited on its own (its own identifier, or the series' identifier by the #428 route) it makes the same save with span `future` from that occurrence, which was not measured in this shape.",
-                        "says that \"next\" goes by this occurrence's original date, not by the start `list_events` shows."],
+                        "The refusal names `update_event` with span `this` for that occurrence only (which takes no recurrence rule) and Calendar for the series or the part of it from an occurrence on."],
                        in: "CHANGELOG.md")
     }
 

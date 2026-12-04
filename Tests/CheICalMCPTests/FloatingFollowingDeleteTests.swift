@@ -54,18 +54,18 @@ final class FloatingFollowingDeleteTests: XCTestCase {
     /// caller here: no loop.
     func testTheTextNamesTheCauseAndAnotherWay() {
         let text = DetachedOccurrenceSpan.floatingFollowingDeleteReason
-        XCTAssertEqual(text, "This delete goes with span 'future' through an occurrence of a recurring series that was edited on its own, is timed and has no time zone of its own, and whose /RID= reads as two different times on this Mac (as an instant, or as its original wall-clock time written as UTC, #539). In that shape such a delete answered deleted while that occurrence itself stayed (#549, measured on iCloud for an occurrence edited in place and for one moved later), so it is refused. Use span 'this' on that occurrence (the id list_events shows for it), and for the later ones the id list_events shows for the next occurrence that was not edited on its own, with its occurrence_date and span 'future'. That next occurrence is the first one not edited on its own whose date comes after the date the rule gave this occurrence, not a date it was moved to: when it was moved earlier, the occurrences between its new date and the date the rule gave it are not later ones. This server does not show the date the rule gave an occurrence edited on its own (list_events gives where it is now); when that date is not known, ask the user or use Calendar. Later occurrences edited on their own have identifiers of their own, and whether that call reaches them was not measured. If that id is refused, this shape has no tested way yet. Nothing was deleted.")
-        XCTAssertTrue(text.contains(DetachedOccurrenceSpan.laterOccurrencesRoute))
-        XCTAssertTrue(text.contains(DetachedOccurrenceSpan.ifThatIdIsRefused))
+        XCTAssertEqual(text, "This delete goes with span 'future' through an occurrence of a recurring series that was edited on its own, is timed and has no time zone of its own, and whose /RID= reads as two different times on this Mac (as an instant, or as its original wall-clock time written as UTC, #539). In that shape such a delete answered deleted while that occurrence itself stayed (#549, measured on iCloud for an occurrence edited in place and for one moved later), so it is refused. To delete this occurrence only, use delete_event with span 'this' through its identifier; an undo brings it back as a one-off event. To delete the series, or the part of it from an occurrence on, use Calendar. Nothing was deleted.")
+        // PR #648 verify r3: no route through the series' identifier, no date to work out.
+        XCTAssertFalse(text.contains(DetachedOccurrenceSpan.laterOccurrencesRoute))
+        XCTAssertFalse(text.contains(DetachedOccurrenceSpan.ifThatIdIsRefused))
         for metacharacter in ["<", ">", "&"] { XCTAssertFalse(text.contains(metacharacter)) }
         XCTAssertFalse(text.contains("To delete the whole series"), "not seriesDeleteRoute, which sends a caller here")
-        XCTAssertTrue(text.contains(DetachedOccurrenceSpan.nextByOriginalDate), "next goes by original date (PR #648 verify)")
     }
 
     /// PR #648 verify (LOW 4): through the series' identifier with span 'all' the text names the first
     /// occurrence and the way through it; a batch row ends as the other rows do.
     func testTheSeriesRouteTextNamesTheFirstOccurrence() {
-        let common = "so span 'all' through the series' identifier would delete the series with span 'future' from that occurrence; that occurrence is timed, has no time zone of its own, and its /RID= reads as two different times on this Mac (as an instant, or as its original wall-clock time written as UTC, #539). In that shape such a delete answered deleted while that occurrence itself stayed (#549, measured on iCloud for an occurrence edited in place and for one moved later), so it is refused. This tool has no tested way to delete such a series whole: use Calendar for that. Span 'this' deletes one occurrence (through its own identifier, the id list_events shows for it, for one edited on its own; through the series' identifier with its occurrence_date for the others), and an undo brings that occurrence back as a one-off event. If that id is refused, this shape has no tested way yet."
+        let common = "so span 'all' through the series' identifier would delete the series with span 'future' from that occurrence; that occurrence is timed, has no time zone of its own, and its /RID= reads as two different times on this Mac (as an instant, or as its original wall-clock time written as UTC, #539). In that shape such a delete answered deleted while that occurrence itself stayed (#549, measured on iCloud for an occurrence edited in place and for one moved later), so it is refused. To delete one occurrence, use delete_event with span 'this' (through its own identifier, the id list_events shows for it, for one edited on its own; through the series' identifier with its occurrence_date for the others); an undo brings it back as a one-off event. To delete the series, use Calendar."
         XCTAssertEqual(DetachedOccurrenceSpan.floatingThroughSeriesDeleteReason(batch: false, firstDeleted: false),
                        "This series' first occurrence was edited on its own, \(common) Nothing was deleted.")
         // r2: after the first occurrence was deleted, the text names the earliest one left.
@@ -76,6 +76,9 @@ final class FloatingFollowingDeleteTests: XCTestCase {
                 let text = DetachedOccurrenceSpan.floatingThroughSeriesDeleteReason(batch: batch, firstDeleted: deleted)
                 // r2: no route back through the series' identifier, which can reach this refusal again.
                 XCTAssertFalse(text.contains("then the rest with span 'all'"), text)
+                // r3: the tool is named, also on a batch row, which takes no occurrence_date.
+                XCTAssertTrue(text.contains("use delete_event with span 'this'"), text)
+                XCTAssertFalse(text.contains(DetachedOccurrenceSpan.ifThatIdIsRefused), text)
                 for metacharacter in ["<", ">", "&"] { XCTAssertFalse(text.contains(metacharacter)) }
             }
         }
@@ -85,9 +88,10 @@ final class FloatingFollowingDeleteTests: XCTestCase {
     /// say where that call is refused.
     func testTheOlderRoutesSayWhereSpanFutureIsRefused() {
         // r2: true of the call and of a batch row, whose span future is not refused yet (#647).
-        let caveat = "(a delete with span 'future' from an edited occurrence cannot be undone; delete_event refuses it where that occurrence is timed, has no time zone of its own and its /RID= reads as two different times on this Mac, #549, and delete_events_batch with span 'future' does not yet, #647)."
+        // r3: the unguarded batch call is a limit, not a way to delete the whole series.
+        let caveat = "(a delete with span 'future' from an edited occurrence cannot be undone). In a timed series with no time zone, delete_event refuses that span 'future' delete where that occurrence is timed, has no time zone of its own and its /RID= reads as two different times on this Mac (#549); delete_events_batch with span 'future' has no such guard yet, so do not use it to delete such a series (#647); use Calendar for it. To delete this occurrence only"
         XCTAssertTrue(DetachedOccurrenceSpan.seriesDeleteReason.contains(caveat))
         XCTAssertTrue(DetachedOccurrenceSpan.seriesDeleteBatchReason.contains(caveat))
-        XCTAssertTrue(DetachedOccurrenceSpan.updateReason.contains("starts a new one with a new identifier (refused where this occurrence is timed, has no time zone of its own and its /RID= reads as two different times on this Mac, #550)."))
+        XCTAssertTrue(DetachedOccurrenceSpan.updateReason.contains("starts a new one with a new identifier (refused where this occurrence is timed, has no time zone of its own and its /RID= reads as two different times on this Mac, #550; use Calendar there)."))
     }
 }

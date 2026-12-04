@@ -46,7 +46,7 @@ final class EditedOccurrenceAddressTests: XCTestCase {
     /// what that way leaves out.
     private let route = "for the later ones the id list_events shows for the next occurrence that was not edited on its own, with its occurrence_date and span 'future'"
     private var otherWay: String {
-        "For the rest: use span 'this' on that occurrence, and \(route). That next occurrence is the first one not edited on its own whose date comes after the date the rule gave this occurrence, not a date it was moved to: when it was moved earlier, the occurrences between its new date and the date the rule gave it are not later ones. This server does not show the date the rule gave an occurrence edited on its own (list_events gives where it is now); when that date is not known, ask the user or use Calendar. Later occurrences edited on their own have identifiers of their own, and whether that call reaches them was not measured. If that id is refused, this shape has no tested way yet. That way leaves out all_day, clear_recurrence and calendar_name, which do not stay within the later occurrences, and clear_timezone, which was not tried."
+        "For the rest: use span 'this' on that occurrence, and \(route). If that id is refused, this shape has no tested way yet. That way leaves out all_day, clear_recurrence and calendar_name, which do not stay within the later occurrences, and clear_timezone, which was not tried."
     }
     private func opening(_ day: String) -> String {
         "An occurrence of this series that starts on \(day) was edited on its own, so the series' identifier and that day do not address it."
@@ -60,12 +60,14 @@ final class EditedOccurrenceAddressTests: XCTestCase {
     private let offTimeDelete = "Where the store recorded that occurrence at another time of day than the series, a span 'future' delete through its identifier removed that occurrence and the later ones, and an occurrence the rule shows on its day stayed (#550)."
     /// #549 fixed: the sentence that named the defect says that the call is refused there.
     private var floatingRefused: String {
-        "In a timed series with no time zone, that call is refused for an occurrence with no time zone of its own wherever this Mac's offset from UTC is not 0 at that occurrence's original time, as its /RID= then reads as two different times (#549: measured on iCloud for an occurrence edited in place and for one moved later, that call answered deleted while that occurrence itself stayed); then use span 'this' on that occurrence, and \(route). That next occurrence is the first one not edited on its own whose date comes after the date the rule gave this occurrence, not a date it was moved to: when it was moved earlier, the occurrences between its new date and the date the rule gave it are not later ones. This server does not show the date the rule gave an occurrence edited on its own (list_events gives where it is now); when that date is not known, ask the user or use Calendar. Later occurrences edited on their own have identifiers of their own, and whether that call reaches them was not measured. At offset 0 this check does not refuse that call, and what that call does there was not measured."
+        "In a timed series with no time zone, that call is refused for an occurrence with no time zone of its own wherever this Mac's offset from UTC is not 0 at that occurrence's original time, as its /RID= then reads as two different times (#549: measured on iCloud for an occurrence edited in place and for one moved later, that call answered deleted while that occurrence itself stayed); to delete that occurrence only, use delete_event with span 'this' through its identifier, and to delete the series, or the part of it from an occurrence on, use Calendar. At offset 0 this check does not refuse that call, and what that call does there was not measured."
     }
     /// #550 fixed: in a series with no time zone, the update text says where that call is refused.
-    private let floatingUpdateRefused = "In a timed series with no time zone, that call is refused for an occurrence with no time zone of its own wherever this Mac's offset from UTC is not 0 at that occurrence's original time, as its /RID= then reads as two different times (#550); at offset 0 this check does not refuse it, and what it does there was not measured."
+    private let floatingUpdateRefused = "In a timed series with no time zone, that call is refused for an occurrence with no time zone of its own wherever this Mac's offset from UTC is not 0 at that occurrence's original time, as its /RID= then reads as two different times (#550); to change that occurrence only, use update_event with span 'this' through its identifier (span 'this' takes no recurrence rule), and to change the series, or the part of it from an occurrence on, use Calendar. At offset 0 this check does not refuse that call, and what that call does there was not measured."
     private func futureUpdate(_ day: String, through: String = "that identifier", floating: Bool = false) -> String {
-        "With span 'future' through \(through) a call takes only some fields, and that call answers which. Such a call starts at that occurrence's original date. \(directions(day, "written")) \(measuredUpdate)\(floating ? " \(floatingUpdateRefused)" : "") \(offTimeUpdate) \(otherWay)"
+        // PR #648 verify r3: in a series with no time zone no route, span 'this' and Calendar instead.
+        let rest = floating ? "\(floatingUpdateRefused) \(offTimeUpdate)" : "\(offTimeUpdate) \(otherWay)"
+        return "With span 'future' through \(through) a call takes only some fields, and that call answers which. Such a call starts at that occurrence's original date. \(directions(day, "written")) \(measuredUpdate) \(rest)"
     }
     private func futureDelete(_ day: String, through: String = "that identifier", floating: Bool = false) -> String {
         let from = floating ? "starts at that occurrence's original date; what it deletes from there in a timed series with no time zone was not measured" : "deletes the series from that occurrence's original date on"
@@ -603,8 +605,9 @@ final class EditedOccurrenceAddressTests: XCTestCase {
                 XCTAssertEqual(delete.components(separatedBy: offTimeDelete).count - 1, 1, delete)
                 XCTAssertFalse(update.contains(offTimeDelete), update)
                 XCTAssertFalse(delete.contains(offTimeUpdate), delete)
-                XCTAssertTrue(update.contains(floating ? "\(measuredUpdate) \(floatingUpdateRefused) \(offTimeUpdate) For the rest:"
+                XCTAssertTrue(update.contains(floating ? "\(measuredUpdate) \(floatingUpdateRefused) \(offTimeUpdate) Nothing was written."
                                                        : "\(measuredUpdate) \(offTimeUpdate) For the rest:"), update)
+                if floating { XCTAssertFalse(update.contains("For the rest:"), "r3: no route in a series with no time zone") }
                 XCTAssertTrue(delete.hasSuffix("\(offTimeDelete) That delete cannot be undone. Nothing was deleted."), delete)
                 for call in [Address.Call.update(futureSpan: false), .delete(futureSpan: false), .moveRow] {
                     XCTAssertFalse(text(call, found, floating: floating, host: taipei).contains("#550"), "\(call)")

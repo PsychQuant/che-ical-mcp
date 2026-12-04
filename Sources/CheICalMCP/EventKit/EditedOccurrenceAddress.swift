@@ -224,13 +224,14 @@ enum EditedOccurrenceAddress {
     /// `delete_event` now refuses that call where the occurrence has no time zone of its own and its
     /// `/RID=` reads as two instants on this Mac, which is wherever the Mac's offset is not 0 at that
     /// time (`DetachedOccurrenceSpan.floatingFollowingDeleteRefusal`). This text reads no slot and no
-    /// zone of the match, so it states the condition, the other way (the update texts' route) and
-    /// that at offset 0 this check does not refuse the call, whose effect there was not measured. Said for every such series, whatever the
-    /// shape of the matched occurrence.
+    /// zone of the match, so it states the condition, delete_event with span 'this' for one occurrence,
+    /// Calendar for the series or the part from an occurrence on (PR #648 verify r3: no route through
+    /// the series' identifier), and that at offset 0 this check does not refuse the call, whose effect
+    /// there was not measured. Said for every such series, whatever the shape of the matched occurrence.
     /// #550: the same for the update in such a series, where that call is now refused
-    /// (`DetachedOccurrenceSpan.floatingFollowingUpdateRefusal`); the other way follows in `otherWay`.
-    static let floatingUpdateRefused = "In a timed series with no time zone, that call is refused for an occurrence with no time zone of its own wherever this Mac's offset from UTC is not 0 at that occurrence's original time, as its /RID= then reads as two different times (#550); at offset 0 this check does not refuse it, and what it does there was not measured."
-    static let floatingRefused = "In a timed series with no time zone, that call is refused for an occurrence with no time zone of its own wherever this Mac's offset from UTC is not 0 at that occurrence's original time, as its /RID= then reads as two different times (#549: measured on iCloud for an occurrence edited in place and for one moved later, that call answered deleted while that occurrence itself stayed); then use span 'this' on that occurrence, and \(DetachedOccurrenceSpan.laterOccurrencesRoute). \(DetachedOccurrenceSpan.nextByOriginalDate) At offset 0 this check does not refuse that call, and what that call does there was not measured."
+    /// (`DetachedOccurrenceSpan.floatingFollowingUpdateRefusal`); it takes the place of `otherWay`.
+    static let floatingUpdateRefused = "In a timed series with no time zone, that call is refused for an occurrence with no time zone of its own wherever this Mac's offset from UTC is not 0 at that occurrence's original time, as its /RID= then reads as two different times (#550); to change that occurrence only, use update_event with span 'this' through its identifier (span 'this' takes no recurrence rule), and to change the series, or the part of it from an occurrence on, use Calendar. At offset 0 this check does not refuse that call, and what that call does there was not measured."
+    static let floatingRefused = "In a timed series with no time zone, that call is refused for an occurrence with no time zone of its own wherever this Mac's offset from UTC is not 0 at that occurrence's original time, as its /RID= then reads as two different times (#549: measured on iCloud for an occurrence edited in place and for one moved later, that call answered deleted while that occurrence itself stayed); to delete that occurrence only, use delete_event with span 'this' through its identifier, and to delete the series, or the part of it from an occurrence on, use Calendar. At offset 0 this check does not refuse that call, and what that call does there was not measured."
 
     /// The refusal for `call`. `matches` holds at least one occurrence (`miss` asks only then). No
     /// title, calendar name or account is in the text, and no `<`, `>` or `&` (#166). No date in it
@@ -254,8 +255,10 @@ enum EditedOccurrenceAddress {
         /// The span `future` update text after the identifier, through `through` ("that identifier",
         /// or "one of those identifiers").
         func update(through: String) -> String {
-            let refused = request.isFloating ? " \(floatingUpdateRefused)" : ""
-            return "With span 'future' through \(through) a call takes only some fields, and that call answers which. Such a call starts at that occurrence's original date. \(directions(day: requestedDay, verb: "written")) \(measuredUpdate)\(refused) \(offTimeUpdate) \(otherWay)"
+            // PR #648 verify r3: in a series with no time zone no route through the series' identifier
+            // is given, only span 'this' and Calendar (`floatingUpdateRefused`).
+            let rest = request.isFloating ? "\(floatingUpdateRefused) \(offTimeUpdate)" : "\(offTimeUpdate) \(otherWay)"
+            return "With span 'future' through \(through) a call takes only some fields, and that call answers which. Such a call starts at that occurrence's original date. \(directions(day: requestedDay, verb: "written")) \(measuredUpdate) \(rest)"
         }
         /// The same for the delete. In a timed series with no time zone it says where that call is
         /// refused (#549) and the other way there.
@@ -314,7 +317,7 @@ enum EditedOccurrenceAddress {
     /// refusal's ending and its sentence on what that way leaves out, all read from its constants:
     /// the route is not one for every field. Neither refusal sends the caller back to the series'
     /// identifier with the edited occurrence's day, so the two do not loop.
-    private static let otherWay = "For the rest: use span 'this' on that occurrence, and \(DetachedOccurrenceSpan.laterOccurrencesRoute). \(DetachedOccurrenceSpan.nextByOriginalDate) \(DetachedOccurrenceSpan.ifThatIdIsRefused) \(DetachedOccurrenceSpan.laterOccurrencesLimits)"
+    private static let otherWay = "For the rest: use span 'this' on that occurrence, and \(DetachedOccurrenceSpan.laterOccurrencesRoute). \(DetachedOccurrenceSpan.ifThatIdIsRefused) \(DetachedOccurrenceSpan.laterOccurrencesLimits)"
 }
 
 extension EditedOccurrenceAddress.Reading {

@@ -245,11 +245,9 @@ final class EditedOccurrenceAddressWiringTests: XCTestCase {
             XCTAssertEqual(total, 1, phrase)
             assertOnce(phrase, in: span)
         }
-        for constant in ["DetachedOccurrenceSpan.ifThatIdIsRefused", "DetachedOccurrenceSpan.laterOccurrencesLimits"] {
+        for constant in ["DetachedOccurrenceSpan.laterOccurrencesRoute", "DetachedOccurrenceSpan.ifThatIdIsRefused", "DetachedOccurrenceSpan.laterOccurrencesLimits"] {
             assertOnce(constant, in: address)
         }
-        // #549: the delete text of a series with no time zone reads the route too (`floatingRefused`).
-        XCTAssertEqual(count("DetachedOccurrenceSpan.laterOccurrencesRoute", in: address), 2)
         // What is read of an event carries its own time zone (the move row prints its day there).
         assertOnce("start: event.startDate, timeZone: event.timeZone)", in: SourceScan.collapsingWhitespace(address))
         // The new type writes nothing anywhere: no log line can carry an identifier.
