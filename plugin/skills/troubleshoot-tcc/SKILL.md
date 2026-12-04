@@ -138,7 +138,7 @@ Over SSH, or anywhere without a GUI session (a launchd daemon) or launched direc
 
 System Settings → Privacy & Security → Calendar:
 - Look for CheICalMCP, toggle on
-- If not listed, run `"$BINARY" --setup` (Step 5) and click that entity's Grant button in the setup window: the request that button issues adds the entry, since an app appears in this pane only after it requests access; opening the window alone adds nothing
+- If not listed, run `"$BINARY" --setup` (Step 5) and click that entity's Grant button in the setup window: the request that button issues adds the entry, since an app appears in this pane only after it requests access; opening the window alone adds nothing. If a `WARNING:` line follows the first two lines (it says why: `CHE_ICAL_MCP_NO_DISCLAIM` is set, or the re-exec failed), macOS records the grant for the app it names, and that app's entry is the one added.
 - Also confirm the host-layer entry (Step 3) is present and ON
 
 Repeat for Reminders.

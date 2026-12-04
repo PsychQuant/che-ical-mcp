@@ -119,15 +119,16 @@ enum SetupRunner {
 
     /// The lines `--setup` prints before it branches (#622). The non-interactive path requests nothing (#143):
     /// it reports each entity's status, and since #625 its two lines say so and how to grant access (from #13
-    /// until #625 they said it requests and that dialogs appear). The interactive path opens the setup window, which requests
-    /// nothing until a Grant button is clicked and ends when it is closed; the system dialog follows a click
-    /// only on a row that is not yet determined.
+    /// until #625 they said it requests and that dialogs appear). The interactive path opens the setup window,
+    /// which requests nothing until a Grant button is clicked and ends when it is closed; the system dialog
+    /// follows a click on a row that is not yet determined, and none follows on a denied row
+    /// (a write-only row was not measured).
     static func openingLines(nonInteractive: Bool) -> [String] {
         nonInteractive
             ? ["CheICalMCP Setup — non-interactive session: reporting Calendar & Reminders access; nothing is requested.",
                "(No permission dialog can appear here. To grant access, run --setup from Terminal.app on this Mac; in the window that opens, click Grant for an entity not yet decided, or its Open System Settings button if it is denied or write-only.)"]
             : ["CheICalMCP Setup — opening the setup window...",
-               "(Nothing is requested until you click a Grant button there; macOS shows its permission dialog only for a row that is not yet determined, and a denied row has its own Open System Settings button. Close the window to finish.)"]
+               "(Nothing is requested until you click a Grant button there; macOS shows its permission dialog for a row that is not yet determined, and a denied row gets none and has its own Open System Settings button. Close the window to finish.)"]
     }
 
     /// Print the manual-grant guidance when any request was denied or skipped.
