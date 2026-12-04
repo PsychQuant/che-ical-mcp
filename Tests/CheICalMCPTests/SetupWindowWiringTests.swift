@@ -64,6 +64,19 @@ final class SetupWindowWiringTests: XCTestCase {
         XCTAssertEqual(trueCalls, 1, "and it passes nonInteractive: true")
     }
 
+    /// #625: the non-interactive run prints the per-state guidance from `requestBoth`, after both status lines;
+    /// the old block that told every entity to "enable CheICalMCP" is gone.
+    func testTheNonInteractiveRunPrintsThePerStateGuidance() throws {
+        let runner = SourcePins.code(try SourcePins.source("SetupRunner.swift"))
+        let body = try XCTUnwrap(SourcePins.body(of: "static func requestBoth(nonInteractive: Bool) async -> Bool {", in: try SourcePins.source("SetupRunner.swift")))
+        let reminders = try XCTUnwrap(SourcePins.ranges(ofPattern: #"await\s+run\(\s*,\s*entity:\s*\.reminder"#, in: body).first)
+        let guidance = try XCTUnwrap(SourcePins.ranges(ofPattern: #"guidanceLines\(\s*reports\s*\)"#, in: body).first)
+        XCTAssertLessThan(reminders.lowerBound, guidance.lowerBound, "guidance after both status lines")
+        XCTAssertEqual(SourcePins.ranges(ofPattern: #"guidanceLines\("#, in: body).count, 1)
+        XCTAssertTrue(SourcePins.ranges(of: "printGuidanceIfNeeded", in: runner).isEmpty)
+        XCTAssertTrue(SourcePins.ranges(of: "printGuidanceIfNeeded", in: SourcePins.code(try SourcePins.source("main.swift"))).isEmpty)
+    }
+
     /// #622: `main.swift` prints the opening lines of the path it takes, from one helper, and the old
     /// literals live only in that helper.
     func testMainPrintsThePathsOwnOpeningLines() throws {

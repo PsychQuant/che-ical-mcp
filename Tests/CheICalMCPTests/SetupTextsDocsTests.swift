@@ -46,12 +46,17 @@ final class SetupTextsDocsTests: XCTestCase {
             let part = try section(place.heading, in: file)
             XCTAssertEqual(count("Grant button", in: part), 1, "\(place.file): the Grant button is named once")
             XCTAssertEqual(count("click that entity's Grant button in the setup window", in: part), 1, place.file)
-            XCTAssertEqual(count("the request that button issues adds the entry", in: part), 1, place.file)
-            XCTAssertEqual(count("opening the window alone adds nothing", in: part), 1, place.file)
-            // When `--setup` prints a `WARNING:` line (`CHE_ICAL_MCP_NO_DISCLAIM` set, or the re-exec failed), the
-            // grant, and so the entry, goes to the app that line names, not CheICalMCP.
-            XCTAssertEqual(count("If a `WARNING:` line follows the first two lines", in: part), 1, place.file)
-            XCTAssertEqual(count("macOS records the grant for the app it names, and that app's entry is the one added", in: part), 1, place.file)
+            // A request is what macOS needs before it lists an app; that the click lists it was not measured.
+            XCTAssertFalse(part.contains("adds the entry"), place.file)
+            XCTAssertEqual(count("a request is what macOS needs before it lists an app in this pane", in: part), 1, place.file)
+            XCTAssertEqual(count("opening the window alone sends none (read from the code; not checked on a device)", in: part), 1, place.file)
+            // The attribution `WARNING:` line lists its three possible causes without saying which; the remedy and
+            // the nothing-to-click case are spelled out.
+            XCTAssertFalse(part.contains("it says why"), place.file)
+            XCTAssertEqual(count("Check the line after the first two: `Authorization target: CheICalMCP …` means the grant is CheICalMCP's.", in: part), 1, place.file)
+            XCTAssertEqual(count("that line lists the possible causes without saying which", in: part), 1, place.file)
+            XCTAssertEqual(count("If that app already has full access, both rows show granted and there is nothing to click.", in: part), 1, place.file)
+            XCTAssertEqual(count("Unset `CHE_ICAL_MCP_NO_DISCLAIM` and `CHE_ICAL_MCP_DISCLAIMED` and run `--setup` again.", in: part), 1, place.file)
         }
     }
 
@@ -84,6 +89,8 @@ final class SetupTextsDocsTests: XCTestCase {
         XCTAssertEqual(count("The non-interactive path requests nothing (#143)", in: opening), 1)
         let archived = try repoFile("Tests/CheICalMCPTests/ArchivedChangesDocsTests.swift")
         XCTAssertFalse(archived.contains("the eight changes archived on 2026-12-02"))
+        XCTAssertFalse(archived.contains("later modifies two `setup-window-gui` requirements"))
+        XCTAssertEqual(count("each such requirement is compared with the latest delta that modifies it", in: archived), 1)
         XCTAssertEqual(count("/// #580: the changes listed in `changes`", in: archived), 1)
     }
 
@@ -95,23 +102,34 @@ final class SetupTextsDocsTests: XCTestCase {
         XCTAssertEqual(count("#### Scenario: The non-interactive run's opening lines say nothing is requested", in: spec), 1)
         XCTAssertEqual(count("it SHALL NOT print the non-interactive path's opening lines on this path", in: spec), 1)
         XCTAssertEqual(count("the binary SHALL print that the session is non-interactive and nothing is requested", in: spec), 1)
+        XCTAssertEqual(count("#### Scenario: The non-interactive run says what to do for each entity not granted", in: spec), 1)
+        XCTAssertEqual(count("It SHALL refer to the app the grant belongs to through the `Authorization target:` or `WARNING:` line", in: spec), 1)
         let gate = try repoFile(".claude/rules/mcp-binary-version-testing.md")
         XCTAssertFalse(gate.contains("Requesting Calendar & Reminders permissions"))
         XCTAssertEqual(count("沒有非互動路徑的那兩行（`CheICalMCP Setup — non-interactive session: …`）", in: gate), 1)
         XCTAssertEqual(count("6. 非互動路徑（#625）：", in: gate), 1)
+        XCTAssertEqual(count("SSH 會不會被判為非互動沒有量過", in: gate), 1)
+        XCTAssertFalse(gate.contains("印出 `WARNING:` 那兩行之後"))
+        // The spec and the gate quote both printed lines word for word, so a wording change turns this red.
+        for line in SetupRunner.openingLines(nonInteractive: true) {
+            XCTAssertEqual(count(line, in: spec), 1, "spec quotes: \(line)")
+            XCTAssertEqual(count(line, in: gate), 1, "gate quotes: \(line)")
+        }
     }
 
     /// The changelogs carry the change once.
     func testTheChangelogsCarryTheChange() throws {
-        let phrase = "**`--setup` troubleshooting says the Grant click, not the launch, adds CheICalMCP to the Privacy pane** (#625)"
+        let phrase = "**`--setup` texts say a Grant click, not the launch, sends the request** (#625)"
         let changelog = try repoFile("CHANGELOG.md")
         XCTAssertEqual(count(phrase, in: changelog), 1)
         XCTAssertFalse(changelog.contains("whether to change them is left to the maintainer"))
         XCTAssertFalse(changelog.contains("macOS shows its dialog only for a row"))
         XCTAssertEqual(count("New pins: the three sentences, the comments, the label, state and entity of each `--setup` window row, the one call of `requestBoth` (it passes `nonInteractive: true`), and that no status makes the non-interactive path call its request.", in: changelog), 1)
-        XCTAssertEqual(count("That opening the window alone adds nothing follows from the code (no request before a Grant click) and from the pane listing an app only after it requests access; it was not checked on a device.", in: changelog), 1)
+        XCTAssertEqual(count("That opening the window alone sends no request is read from the code; that macOS lists the app after a Grant click was not checked on a device.", in: changelog), 1)
+        XCTAssertEqual(count("the non-interactive run's guidance now says what to do for each entity's state", in: changelog), 1)
+        XCTAssertFalse(changelog.contains("the non-interactive run keeps its two lines"))
         XCTAssertEqual(count("they now say the session is non-interactive, that nothing is requested and no dialog can appear there, and how to grant access (maintainer decision on #625)", in: changelog), 1)
-        let pluginPhrase = "**`troubleshoot-tcc` Step 6 says the Grant click adds CheICalMCP to the pane** (#625)"
+        let pluginPhrase = "**`troubleshoot-tcc` Step 6 says a Grant click, not the launch, sends the request** (#625)"
         XCTAssertEqual(count(pluginPhrase, in: try repoFile("plugin/CHANGELOG.md")), 1)
         XCTAssertEqual(count(pluginPhrase, in: try repoFile("plugin/README.md")), 1)
     }

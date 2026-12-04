@@ -11,7 +11,7 @@ final class SetupOpeningLinesTests: XCTestCase {
     func testTheNonInteractiveLinesSayNothingIsRequested() {
         XCTAssertEqual(SetupRunner.openingLines(nonInteractive: true), [
             "CheICalMCP Setup — non-interactive session: reporting Calendar & Reminders access; nothing is requested.",
-            "(No permission dialog can appear here. To grant access, run --setup from Terminal.app on this Mac; in the window that opens, click Grant for an entity not yet decided, or its Open System Settings button if it is denied or write-only.)",
+            "(No permission dialog can appear here. To grant access, run this same binary with --setup from Terminal.app in this user's logged-in desktop session on the Mac; in the window that opens, click Grant for an entity not yet decided. For one that is denied or write-only, its Open System Settings button only opens the System Settings pane, where access is switched on or upgraded to full access (unless a policy restricts it).)",
         ])
     }
 
@@ -25,8 +25,10 @@ final class SetupOpeningLinesTests: XCTestCase {
         XCTAssertFalse(text.contains("This triggers"))
         XCTAssertFalse(text.contains("dialogs for this binary"))
         for phrase in ["nothing is requested", "No permission dialog can appear here",
-                       "run --setup from Terminal.app on this Mac", "click Grant for an entity not yet decided",
-                       "its Open System Settings button if it is denied or write-only"] {
+                       "run this same binary with --setup from Terminal.app in this user's logged-in desktop session on the Mac",
+                       "click Grant for an entity not yet decided",
+                       "its Open System Settings button only opens the System Settings pane",
+                       "where access is switched on or upgraded to full access (unless a policy restricts it)"] {
             XCTAssertEqual(text.components(separatedBy: phrase).count - 1, 1, phrase)
         }
     }
@@ -46,8 +48,9 @@ final class SetupOpeningLinesTests: XCTestCase {
 
     /// #625: a denied or restricted row also shows a Grant button, and macOS shows no dialog after a
     /// denial; when the re-exec does not happen the grant is recorded for the host, which the line after
-    /// these says. So the line claims a dialog for a row not yet determined only, and names no binary.
-    func testTheInteractiveLinesClaimADialogOnlyForAnUndecidedRow() {
+    /// these says. So the line says a row not yet determined gets the dialog and a denied row gets none,
+    /// says nothing about a write-only row (not measured), and names no binary.
+    func testTheInteractiveLinesMakeNoClaimForAWriteOnlyRow() {
         let text = SetupRunner.openingLines(nonInteractive: false).joined(separator: "\n")
         XCTAssertFalse(text.contains("for this binary"))
         XCTAssertFalse(text.contains("macOS then shows its permission dialog"))
