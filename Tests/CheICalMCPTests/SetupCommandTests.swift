@@ -201,6 +201,13 @@ final class SetupCommandTests: XCTestCase {
         }
     }
 
+    /// #625: `isBad`'s doc no longer says the caller prints manual-grant guidance (`requestBoth` prints it).
+    func testIsBadDocDescribesTheCurrentGuidance() throws {
+        let runner = try SourcePins.source("SetupRunner.swift")
+        XCTAssertFalse(runner.contains("prints manual-grant guidance"))
+        XCTAssertEqual(runner.components(separatedBy: "the caller exits non-zero, and `requestBoth` prints what to do").count - 1, 1)
+    }
+
     /// #625: the skipped line no longer says to grant "manually (see below)": below is the per-state guidance.
     func testSkippedLineSaysNothingWasRequested() {
         let line = SetupEntityOutcome.skippedWouldBlock.message(label: "Calendar")
@@ -219,23 +226,27 @@ final class SetupCommandTests: XCTestCase {
         XCTAssertFalse(text.contains("enable CheICalMCP"))
         XCTAssertFalse(text.contains("grant them manually"))
         XCTAssertEqual(lines.count, 4, "a blank line, the header and one line per entity not granted")
-        XCTAssertEqual(SetupRunner.guidanceHeader,
-                       "What to do (the grant belongs to the app named on the Authorization target or WARNING line above):")
+        // The header claims no owner for the grant: the run's own lines above can name no app (#625 round 3).
+        XCTAssertEqual(SetupRunner.guidanceHeader, "What to do:")
     }
 
+    /// It speaks of this run's detection only: an agent in a GUI session is detected as interactive.
     func testGuidanceLine_skipped_saysRunSetupInTheDesktopSessionAndClickGrant() {
         XCTAssertEqual(SetupRunner.guidanceLine(label: "Calendar", outcome: .skippedWouldBlock),
-                       "  Calendar: nothing was requested. Run this same binary with --setup from Terminal.app in this user's logged-in desktop session on the Mac, and click Grant Calendar access in the window that opens; over SSH, from launchd or from an agent no dialog can appear.")
+                       "  Calendar: nothing was requested. This run was detected as non-interactive, so no dialog can appear here. Run this same binary with --setup from Terminal.app in this user's logged-in desktop session on the Mac, and click Grant Calendar access in the window that opens.")
+        XCTAssertFalse(SetupRunner.guidanceLine(label: "Calendar", outcome: .skippedWouldBlock)!.contains("from an agent"))
     }
 
-    func testGuidanceLine_denied_saysSwitchItOnUnlessRestricted() {
+    /// `.denied` also stands for a policy restriction: the line gives each its own branch, and names the app by
+    /// this run's target line (which may say `unknown`), not CheICalMCP.
+    func testGuidanceLine_denied_branchesDeniedAndRestricted() {
         XCTAssertEqual(SetupRunner.guidanceLine(label: "Reminders", outcome: .denied),
-                       "  Reminders: denied or restricted. In System Settings → Privacy & Security → Reminders, switch access on for that app; a status a policy restricts cannot be changed there.")
+                       "  Reminders: denied or restricted. If it is denied, switch it on in System Settings → Privacy & Security → Reminders for the app named on this run's `Authorization target:` or `WARNING: macOS will record this grant for` line (`Authorization target: unknown` means it could not be found); if a policy restricts it, it cannot be changed there.")
     }
 
     func testGuidanceLine_writeOnly_saysUpgradeToFullAccess() {
         XCTAssertEqual(SetupRunner.guidanceLine(label: "Calendar", outcome: .writeOnly),
-                       "  Calendar: write-only. In System Settings → Privacy & Security → Calendar, upgrade that app's access to full access; an entry that is already on is not enough.")
+                       "  Calendar: write-only. In System Settings → Privacy & Security → Calendar, upgrade it to full access for the app named on this run's `Authorization target:` or `WARNING: macOS will record this grant for` line (`Authorization target: unknown` means it could not be found); an entry that is already on is not enough.")
     }
 
     func testGuidanceLine_error_saysRunSetupInTheDesktopSession() {

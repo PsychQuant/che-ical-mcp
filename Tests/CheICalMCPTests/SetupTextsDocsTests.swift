@@ -53,10 +53,14 @@ final class SetupTextsDocsTests: XCTestCase {
             // The attribution `WARNING:` line lists its three possible causes without saying which; the remedy and
             // the nothing-to-click case are spelled out.
             XCTAssertFalse(part.contains("it says why"), place.file)
-            XCTAssertEqual(count("Check the line after the first two: `Authorization target: CheICalMCP …` means the grant is CheICalMCP's.", in: part), 1, place.file)
-            XCTAssertEqual(count("that line lists the possible causes without saying which", in: part), 1, place.file)
-            XCTAssertEqual(count("If that app already has full access, both rows show granted and there is nothing to click.", in: part), 1, place.file)
-            XCTAssertEqual(count("Unset `CHE_ICAL_MCP_NO_DISCLAIM` and `CHE_ICAL_MCP_DISCLAIMED` and run `--setup` again.", in: part), 1, place.file)
+            // The line is found by its prefix (stderr lines may come first), each cause gets its own remedy, and
+            // the nothing-to-click case needs full access to both entities.
+            XCTAssertFalse(part.contains("Check the line after the first two"), place.file)
+            XCTAssertEqual(count("Find the line that starts with `Authorization target:` or `WARNING: macOS will record this grant for` (lines on stderr may come before it).", in: part), 1, place.file)
+            XCTAssertEqual(count("it lists the possible causes without saying which", in: part), 1, place.file)
+            XCTAssertEqual(count("(unset both and run `--setup` again)", in: part), 1, place.file)
+            XCTAssertEqual(count("a `could not re-exec` line to stderr and which unsetting them does not change", in: part), 1, place.file)
+            XCTAssertEqual(count("If that app already has full access to both Calendar and Reminders, both rows show granted and there is nothing to click.", in: part), 1, place.file)
         }
     }
 
@@ -66,6 +70,8 @@ final class SetupTextsDocsTests: XCTestCase {
         let block = try section("### launchd / Automation", in: try repoFile("README.md"))
         XCTAssertFalse(block.contains("Run `--setup` from a real Terminal to trigger the dialog."))
         XCTAssertEqual(count("Run `--setup` from a real Terminal and click Grant in the window that opens to get the dialog.", in: block), 1)
+        XCTAssertFalse(block.contains("prints manual-grant instructions"))
+        XCTAssertEqual(count("prints what to do for each entity rather than blocking", in: block), 1)
     }
 
     /// The doc comments of `openingLines` and `requestBoth` say the non-interactive path requests nothing.
@@ -103,13 +109,17 @@ final class SetupTextsDocsTests: XCTestCase {
         XCTAssertEqual(count("it SHALL NOT print the non-interactive path's opening lines on this path", in: spec), 1)
         XCTAssertEqual(count("the binary SHALL print that the session is non-interactive and nothing is requested", in: spec), 1)
         XCTAssertEqual(count("#### Scenario: The non-interactive run says what to do for each entity not granted", in: spec), 1)
-        XCTAssertEqual(count("It SHALL refer to the app the grant belongs to through the `Authorization target:` or `WARNING:` line", in: spec), 1)
+        XCTAssertFalse(spec.contains("It SHALL refer to the app the grant belongs to"))
+        XCTAssertEqual(count("it SHALL name the app to change as the one on that run's `Authorization target:` or `WARNING: macOS will record this grant for` line", in: spec), 1)
+        XCTAssertEqual(count("it SHALL say only that this run was detected as non-interactive", in: spec), 1)
         let gate = try repoFile(".claude/rules/mcp-binary-version-testing.md")
         XCTAssertFalse(gate.contains("Requesting Calendar & Reminders permissions"))
         XCTAssertEqual(count("沒有非互動路徑的那兩行（`CheICalMCP Setup — non-interactive session: …`）", in: gate), 1)
         XCTAssertEqual(count("6. 非互動路徑（#625）：", in: gate), 1)
         XCTAssertEqual(count("SSH 會不會被判為非互動沒有量過", in: gate), 1)
         XCTAssertFalse(gate.contains("印出 `WARNING:` 那兩行之後"))
+        XCTAssertEqual(count("判定只看兩件事：開頭兩行與下面兩行逐字相同；不出現對話框、不開視窗。", in: gate), 1)
+        XCTAssertEqual(count("不送出請求這一步看不到", in: gate), 1)
         // The spec and the gate quote both printed lines word for word, so a wording change turns this red.
         for line in SetupRunner.openingLines(nonInteractive: true) {
             XCTAssertEqual(count(line, in: spec), 1, "spec quotes: \(line)")

@@ -73,6 +73,8 @@ final class SetupWindowWiringTests: XCTestCase {
         let guidance = try XCTUnwrap(SourcePins.ranges(ofPattern: #"guidanceLines\(\s*reports\s*\)"#, in: body).first)
         XCTAssertLessThan(reminders.lowerBound, guidance.lowerBound, "guidance after both status lines")
         XCTAssertEqual(SourcePins.ranges(ofPattern: #"guidanceLines\("#, in: body).count, 1)
+        // Printed, not only computed: the call is the sequence of a loop that prints each line.
+        XCTAssertEqual(SourcePins.ranges(ofPattern: #"for\s+line\s+in\s+guidanceLines\(\s*reports\s*\)\s*\{\s*print\(\s*line\s*\)\s*\}"#, in: body).count, 1)
         XCTAssertTrue(SourcePins.ranges(of: "printGuidanceIfNeeded", in: runner).isEmpty)
         XCTAssertTrue(SourcePins.ranges(of: "printGuidanceIfNeeded", in: SourcePins.code(try SourcePins.source("main.swift"))).isEmpty)
     }
