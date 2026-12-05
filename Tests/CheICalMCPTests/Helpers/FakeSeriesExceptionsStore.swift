@@ -233,6 +233,12 @@ final class FakeSeriesExceptionsStore: SeriesExceptionsStoreSource {
         recreationLog.aliases(of: recorded).map { $0.idsForCheck(listedIn: calendar) }
     }
 
+    /// #537: the store moves every event of the series `id` (its occurrences, and those edited on their
+    /// own under `<id>/RID=…`) to `calendar`, as a whole-series move does.
+    func moveSeries(_ id: String, to calendar: String) {
+        for event in events where event.id == id || (event.id ?? "").hasPrefix(id + "/") { event.calendar = calendar }
+    }
+
     /// #537: the store gives every event of the series `id` (its occurrences, and those edited on their
     /// own under `<id>/RID=…`) the identifier `newID` and the external identifier `newExternal`, keeping
     /// any `/RID=` suffix, as a move within a Google account did for a one-off event (#435).

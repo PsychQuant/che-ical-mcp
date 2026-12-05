@@ -321,4 +321,75 @@ final class SeriesRenameTests: XCTestCase {
         let (_, mainOutcome) = try SeriesUndoOnMain.undoDeleteOccurrence(occurrence, notCarriedOver: [], calendar: occurrence.calendarIdentifier, in: onMain)
         XCTAssertEqual(mainOutcome, outcome)
     }
+    // MARK: - PR #655 round 2 (Codex)
+
+    /// spec-example: undo-history-discard / A renamed name does not reach an unrelated series through a shared UID
+    /// Round 2, MEDIUM 1: `aliases(of:)` followed the recreations of a renamed series through `main`'s walk,
+    /// whose second hop matches by UID: `G7 → E1/V`, then an unrelated `T/V → T2` through `V`. A `T2`
+    /// occurrence in the calendar then held the slot. `main` writes the occurrence.
+    func testARenamedNameDoesNotReachAnUnrelatedSeriesThroughASharedUID() throws {
+        let occurrence = UndoSnapshotFixtures.event(title: "Standup", startDate: s1)
+            .withOccurrenceOrigin(OccurrenceOrigin(series: recorded, slot: s1))
+        let calendar = occurrence.calendarIdentifier
+        func store() -> FakeSeriesExceptionsStore {
+            let store = FakeSeriesExceptionsStore()
+            store.addSeries(id: "T2", calendar: calendar, title: "Other", slots: [s0, s1])
+            store.noteRecreation(of: ids("G7", nil), as: ids("E1", "V"))
+            store.noteRecreation(of: ids("T", "V"), as: ids("T2", "X-T2"))
+            return store
+        }
+        let renamed = store()
+        renamed.noteRename(from: "S", to: "G7", externalIdentifier: "X-G7", calendar: "B")
+        let (_, outcome) = try SeriesExceptionsUndo.undoDeleteOccurrence(occurrence, notCarriedOver: [], calendar: calendar, in: renamed)
+        let onMain = store()
+        let (_, mainOutcome) = try SeriesUndoOnMain.undoDeleteOccurrence(occurrence, notCarriedOver: [], calendar: calendar, in: onMain)
+        XCTAssertEqual(mainOutcome, .occurrenceOneOff(notCarriedOver: []))
+        XCTAssertEqual(outcome, mainOutcome)
+    }
+
+    /// spec-example: undo-history-discard / A rename back to a known event identifier keeps its new UID
+    /// Round 2, MEDIUM 2: `E1/X1` (a name `main` reaches) was moved to B as `G7` and back to A as `E1/X9`.
+    /// The walk had already visited `E1`, so it dropped the alias carrying `X9`, and an occurrence of the
+    /// series known in A by `X9` alone did not hold the slot.
+    func testARenameBackToAKnownEventIdentifierKeepsItsNewUID() throws {
+        let occurrence = UndoSnapshotFixtures.event(title: "Standup", startDate: s1)
+            .withOccurrenceOrigin(OccurrenceOrigin(series: recorded, slot: s1))
+        let calendar = occurrence.calendarIdentifier
+        let store = FakeSeriesExceptionsStore()
+        store.addSeries(id: "E1", calendar: calendar, title: "Standup", slots: [s0, s2])
+        store.renameSeries("E1", to: "E1", external: "X9")
+        store.add(FakeSeriesExceptionsStore.Event(id: "Z", external: "X9/RID=1", calendar: calendar, title: "Standup",
+                                                  start: s1, occurrenceDate: s1, detached: true))
+        store.noteRecreation(of: recorded, as: ids("E1", "X1"))
+        store.noteRename(from: "E1", to: "G7", externalIdentifier: "X7", calendar: "B")
+        store.noteRename(from: "G7", to: "E1", externalIdentifier: "X9", calendar: calendar)
+        XCTAssertFalse(SeriesUndoOnMain.seriesHoldsSlot(OccurrenceOrigin(series: recorded, slot: s1), length: 3600, calendar: calendar, in: store),
+                       "main does not know X9")
+        let (_, outcome) = try SeriesExceptionsUndo.undoDeleteOccurrence(occurrence, notCarriedOver: [], calendar: calendar, in: store)
+        XCTAssertEqual(outcome, .occurrenceAlreadyHeld)
+    }
+
+    /// spec-example: undo-history-discard / A renamed UID stops counting once the series left the calendar
+    /// Round 2, MEDIUM 3: `S` was renamed `G9/U` in A, then moved out of A; an unrelated series with the
+    /// UID `U` in A held the slot through the old alias. `main`, which never learned `U` for `S`, writes.
+    func testARenamedUIDStopsCountingOnceTheSeriesLeftTheCalendar() throws {
+        let occurrence = UndoSnapshotFixtures.event(title: "Standup", startDate: s1)
+            .withOccurrenceOrigin(OccurrenceOrigin(series: recorded, slot: s1))
+        let calendar = occurrence.calendarIdentifier
+        func store() -> FakeSeriesExceptionsStore {
+            let store = FakeSeriesExceptionsStore()
+            store.addSeries(id: "G9", calendar: calendar, title: "Standup", slots: [s0, s2])
+            store.moveSeries("G9", to: "B")
+            store.addSeries(id: "T", calendar: calendar, title: "Other", slots: [s0, s1])
+            store.renameSeries("T", to: "T", external: "U")
+            return store
+        }
+        let renamed = store()
+        renamed.noteRename(from: "S", to: "G9", externalIdentifier: "U", calendar: calendar)
+        let (_, outcome) = try SeriesExceptionsUndo.undoDeleteOccurrence(occurrence, notCarriedOver: [], calendar: calendar, in: renamed)
+        let onMain = store()
+        let (_, mainOutcome) = try SeriesUndoOnMain.undoDeleteOccurrence(occurrence, notCarriedOver: [], calendar: calendar, in: onMain)
+        XCTAssertEqual(mainOutcome, .occurrenceOneOff(notCarriedOver: []))
+        XCTAssertEqual(outcome, mainOutcome)
+    }
 }
