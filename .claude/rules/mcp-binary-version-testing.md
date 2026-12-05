@@ -1497,7 +1497,7 @@ G6 的批次建立在 #590 之前的 binary 上會跨行事曆搜尋相似事件
 重試什麼都不寫，是 stateless 的，所以用 `--cli` 做（見上表），不用 AppleScript、不用 session MCP，只在名稱含 `#544` 的拋棄式日曆上做，每種形狀一個日曆。
 這一節的 setup（`update_event` 帶 `occurrence_date`、帶排除日的 `create_event`）與帶排除日的重試，經 `findOccurrence`／`dayReadings` 查當天；在 #573 之前的 binary 上，這兩個查詢讀當天所有行事曆。PR #589（#573）已合併，這兩個查詢現在只讀系列物件的日曆（`OccurrenceLookup`），所以用含 #589 的 binary 時，每一列的 setup 與重試都只讀拋棄式日曆，可以在裝置上跑；含 #589 之前的 binary（下面記錄裡的 `main` 與各版都是）會讀當天所有行事曆，**不要**拿它在裝置上對照，各列括號裡 `main` 的結果是當時記下的，不再重跑。`create_events_batch` 一律不上裝置。
 
-**出 #544 的版本打 tag 之前**，用出版的 binary（含 #589）重做下面十一列（第 5 列已移除）。每一列都是一次 `create_event` 重試，前後各 `list_events` 一次（帶 `calendar_name`，只列那個拋棄式日曆），兩次要相同。
+**出 #544 的版本打 tag 之前**，用出版的 binary（含 #589）重做下面十三列（第 5 列已移除）。每一列都是一次 `create_event` 重試，前後各 `list_events` 一次（帶 `calendar_name`，只列那個拋棄式日曆），兩次要相同。
 
 形狀 A（第 1 到 5 列）：每週一次、共六場、時區 Asia/Taipei 的系列，建立時排除第五場。
 
@@ -1533,8 +1533,17 @@ G6 的批次建立在 #590 之前的 binary 上會跨行事曆搜尋相似事件
 
 12. 同樣的重試：「沒有檢查」的錯誤（`main` 回衝突）。
 
+形狀 O（第 13 列，#591，沒量過）：同標題、每週一 10:00、共三場的舊系列，用 span `this` 刪掉第一場，再用 span `this` 只改第二場的 `notes`。
+
+13. 以第二場那天為開始、每週、共四場、排除第三週：預期「沒有檢查」的錯誤，什麼都不寫。這一列量的是第一場被刪之後，`/RID=` 前面那段識別碼讀到的系列物件（`storedEvent`）的第一個時段：讀到原本第一場的時段時，第一個時段早一週，所以不檢查（同第 9 列）；讀到被原地修改的第二場時，第一個時段等於請求的開始時間，會回 `skipped`，`id` 是舊系列的識別碼（`ExclusionRetryTargetTests.testALaterOccurrenceEditedInPlaceIsNotChecked` 的第三個斷言：系列物件的第一個時段等於請求的開始時間時就對它檢查）。兩種回應都不寫入；回 `skipped` 時記下來回報到 #591，不算 regression（`main` 回衝突）。
+
+形狀 D 在 +08:00 以外的主機（第 14 列，#591，沒量過）：第 10、11 列只在 +08:00 的主機做過。把 Mac 的系統時區（系統設定的「日期與時間」）改成 UTC，重做形狀 D 的建立與第 10、11 列；再改成 America/Los_Angeles 重做一次；做完把時區改回來。只在 `--cli` 的 process 帶 `TZ=` 不算：那只改了本 server 讀日子的時區，沒有改到 store。
+
+14. 兩個時區各自：第 10 列的重試回 `skipped`，`id` 是系列的識別碼；第 11 列回衝突，指名系列的識別碼與第三場的日期。另外用 `list_events` 記下第一場的識別碼裡 `/RID=` 的數字是不是那一天的 00:00 UTC：本 server 把全天系列的 `/RID=` 當成那一天的日期、在主機的那一天讀（`ExclusionRetryTargetTests.testAnAllDayFirstOccurrenceIsReadOnTheHostDay` 涵蓋 Taipei、UTC、Los Angeles），第 10 列回「沒有檢查」的錯誤時（什麼都不寫），記下 `/RID=` 的數字與 `list_events` 讀到的第一場開始時間，回報到 #591。
+
 第 1 到 5 列在 2026-11-23 用這個 PR 的第一版與 `main`（`65722b27`）、2026-11-24 用 verify 第一、二輪修正後的版本與 `main` 做過；第 6、7 列在 2026-11-24 用第一輪修正後的版本、第一版與 `main` 做過；
 第 8 到 12 列在 2026-11-24 用第二輪修正後的版本、第一輪修正後的版本與 `main` 做過。都是 iCloud、Developer ID 簽章的 release build，結果記在 #544 與 PR #582。
+第 13、14 列是 PR #582 verify 第三輪留下的兩項（#591），還沒做過，結果記在 #544 與 #591。
 沒量過：系列物件讀不出規則或讀出另一個標題的第一場、回報自己有規則的 detached 場次、被來源回報成 detached 的一次性事件（它會拿到「沒有檢查」的錯誤，那句話講的是被單獨修改過的場次，套在它身上不對；兩邊都拒絕、都不寫入）、
 iCloud 以外的來源、長駐 process（session MCP）上讀到過期的系列物件。結束後依 id 刪掉日曆，隔一分鐘以上用名稱過濾的列表數兩次，名稱含 `#544` 的都是 0。
 
