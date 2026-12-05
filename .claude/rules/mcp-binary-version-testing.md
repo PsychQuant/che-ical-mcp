@@ -1497,7 +1497,7 @@ G6 的批次建立在 #590 之前的 binary 上會跨行事曆搜尋相似事件
 重試什麼都不寫，是 stateless 的，所以用 `--cli` 做（見上表），不用 AppleScript、不用 session MCP，只在名稱含 `#544` 的拋棄式日曆上做，每種形狀一個日曆。
 這一節的 setup（`update_event` 帶 `occurrence_date`、帶排除日的 `create_event`）與帶排除日的重試，經 `findOccurrence`／`dayReadings` 查當天；在 #573 之前的 binary 上，這兩個查詢讀當天所有行事曆。PR #589（#573）已合併，這兩個查詢現在只讀系列物件的日曆（`OccurrenceLookup`），所以用含 #589 的 binary 時，每一列的 setup 與重試都只讀拋棄式日曆，可以在裝置上跑；含 #589 之前的 binary（下面記錄裡的 `main` 與各版都是）會讀當天所有行事曆，**不要**拿它在裝置上對照，各列括號裡 `main` 的結果是當時記下的，不再重跑。`create_events_batch` 一律不上裝置。
 
-**出 #544 的版本打 tag 之前**，用出版的 binary（含 #589）重做下面十三列（第 5 列已移除）。每一列都是一次 `create_event` 重試，前後各 `list_events` 一次（帶 `calendar_name`，只列那個拋棄式日曆），兩次要相同。
+**出 #544 的版本打 tag 之前**，用出版的 binary（含 #589）重做下面十三列（第 5 列已移除）。每一次 `create_event` 重試，前後各 `list_events` 一次（帶 `calendar_name`，只列那個拋棄式日曆），兩次要相同；第 14 列有四次重試，各自一組。
 
 形狀 A（第 1 到 5 列）：每週一次、共六場、時區 Asia/Taipei 的系列，建立時排除第五場。
 
@@ -1535,11 +1535,11 @@ G6 的批次建立在 #590 之前的 binary 上會跨行事曆搜尋相似事件
 
 形狀 O（第 13 列，#591，沒量過）：同標題、每週一 10:00、共三場的舊系列，用 span `this` 刪掉第一場，再用 span `this` 只改第二場的 `notes`。
 
-13. 以第二場那天為開始、每週、共四場、排除第三週：預期「沒有檢查」的錯誤，什麼都不寫。這一列量的是第一場被刪之後，`/RID=` 前面那段識別碼讀到的系列物件（`storedEvent`）的第一個時段：讀到原本第一場的時段時，第一個時段早一週，所以不檢查（同第 9 列）；讀到被原地修改的第二場時，第一個時段等於請求的開始時間，會回 `skipped`，`id` 是舊系列的識別碼（`ExclusionRetryTargetTests.testALaterOccurrenceEditedInPlaceIsNotChecked` 的第三個斷言：系列物件的第一個時段等於請求的開始時間時就對它檢查）。兩種回應都不寫入；回 `skipped` 時記下來回報到 #591，不算 regression（`main` 回衝突）。
+13. 以第二場那天為開始、每週、共四場、排除第三週：預期回「沒有檢查」的錯誤，什麼都不寫。這一列量的是第一場被刪之後，`/RID=` 前面那段識別碼讀到的系列物件（`storedEvent`）。它讀到原本第一場的時段、讀不出重複規則、或讀出另一個標題時，都不檢查，回應分不出是哪一個原因；只有它同時有重複規則、標題等於請求的標題、而第一個時段（`occurrenceDate`，沒有就用 `startDate`）是被原地修改的第二場的時段（等於請求的開始時間）時，才會回 `skipped`，`id` 是舊系列的識別碼（`ExclusionRetryTargetTests.testALaterOccurrenceEditedInPlaceIsNotChecked` 的第三個斷言：系列物件的第一個時段在請求的開始時間 0.5 秒內時就對它檢查）。兩種回應都不寫入。回 `skipped` 是缺陷：CHANGELOG #544 說另一個同名系列被原地修改的較後場次不檢查，第 9 列也是這樣定義的。所以回 `skipped` 時這個版本不打 tag，回報到 #591 與 #544。（`main` 回衝突：推得，沒有量過。PR #582 之前的 `main` `65722b27` 對被比對到的場次本身檢查，它沒有自己的規則，所以回衝突。）
 
-形狀 D 在 +08:00 以外的主機（第 14 列，#591，沒量過）：第 10、11 列只在 +08:00 的主機做過。把 Mac 的系統時區（系統設定的「日期與時間」）改成 UTC，重做形狀 D 的建立與第 10、11 列；再改成 America/Los_Angeles 重做一次；做完把時區改回來。只在 `--cli` 的 process 帶 `TZ=` 不算：那只改了本 server 讀日子的時區，沒有改到 store。
+形狀 D 在 +08:00 以外的主機（第 14 列，#591，沒量過）：**需要使用者在場**。第 10、11 列只在 +08:00 的主機做過；這一列要改整台 Mac 的系統時區，由使用者在系統設定的「日期與時間」改，代理不要自己改（不用 `systemsetup`、不用 `sudo`）。改之前先記下原本是「自動設定時區」還是固定的時區，再關掉自動；先改成 UTC，做完再改成 America/Los_Angeles；全部做完照原本的設定還原，原本是自動就重新打開自動。系統時區是整台 Mac 共用的，量測期間不跑其他測試，也不做其他裝置列。每次 `--cli` 之前先 `unset TZ`，在同一個 shell 跑 `date`，確認印出的是新的系統時區（沒有 `TZ` 時，`--cli` 的 process 讀的也是系統時區）；只在 `--cli` 的 process 帶 `TZ=` 不算，那只改了本 server 讀日子的時區，沒有改到 store。每個時區各用一個新的、名稱含 `#544` 的拋棄式日曆，重做形狀 D 的建立與第 10、11 列，做完依 id 刪掉。兩個時區共四次重試，每次重試各自有一組前後的 `list_events`（帶 `calendar_name`，只列那個拋棄式日曆），兩次要相同；四次不共用一組。
 
-14. 兩個時區各自：第 10 列的重試回 `skipped`，`id` 是系列的識別碼；第 11 列回衝突，指名系列的識別碼與第三場的日期。另外用 `list_events` 記下第一場的識別碼裡 `/RID=` 的數字是不是那一天的 00:00 UTC：本 server 把全天系列的 `/RID=` 當成那一天的日期、在主機的那一天讀（`ExclusionRetryTargetTests.testAnAllDayFirstOccurrenceIsReadOnTheHostDay` 涵蓋 Taipei、UTC、Los Angeles），第 10 列回「沒有檢查」的錯誤時（什麼都不寫），記下 `/RID=` 的數字與 `list_events` 讀到的第一場開始時間，回報到 #591。
+14. 兩個時區各自：第 10 列的重試回 `skipped`，`id` 是系列的識別碼；第 11 列回衝突，指名系列的識別碼與第三場的日期。另外從第 10 列重試之前的那次 `list_events`（帶 `calendar_name`）記下第一場的識別碼裡 `/RID=` 的數字，看是不是那一天的 00:00 UTC；不另外跑沒有限定日曆的讀取。本 server 把全天系列的 `/RID=` 當成那一天的日期、在主機的那一天讀（`ExclusionRetryTargetTests.testAnAllDayFirstOccurrenceIsReadOnTheHostDay` 涵蓋 Taipei、UTC、Los Angeles）。第 10 列回「沒有檢查」的錯誤時（什麼都不寫），第 11 列也會回「沒有檢查」的錯誤，不是衝突：系列的判定排在排除日的檢查之前，兩列對的是同一個系列。原因可能是 `/RID=` 的數字，也可能是系列物件的第一個時段（`occurrenceDate`，沒有就用 `startDate`）不是那一天的 00:00；後者 `list_events` 看不到。記下 `/RID=` 的數字與 `list_events` 讀到的第一場開始時間，回報到 #591。
 
 第 1 到 5 列在 2026-11-23 用這個 PR 的第一版與 `main`（`65722b27`）、2026-11-24 用 verify 第一、二輪修正後的版本與 `main` 做過；第 6、7 列在 2026-11-24 用第一輪修正後的版本、第一版與 `main` 做過；
 第 8 到 12 列在 2026-11-24 用第二輪修正後的版本、第一輪修正後的版本與 `main` 做過。都是 iCloud、Developer ID 簽章的 release build，結果記在 #544 與 PR #582。
