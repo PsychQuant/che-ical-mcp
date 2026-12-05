@@ -135,6 +135,33 @@ final class SeriesRenameTests: XCTestCase {
         XCTAssertEqual(table.aliases(of: recorded), [])
     }
 
+    /// Round-3 mutants Q2, Q4, Q6, Q8: what the alias walk returns, shape by shape.
+    func testTheAliasWalkReturnsEachRenamedNameOnceAndOnlyByEventIdentifier() {
+        // Q2: a recreation link is followed by its recorded event identifier only, not by a UID the
+        // renamed name shares with it.
+        var shared = SeriesRecreations()
+        rename(&shared, "S", "G7", "V")
+        shared.note(ids("T", "V"), recreatedAs: ids("T2", "X-T2"))
+        XCTAssertEqual(shared.aliases(of: recorded), [alias("G7", "V", "A")])
+        // Q4: the same renamed name met along two paths is returned once.
+        var twice = SeriesRecreations()
+        twice.note(recorded, recreatedAs: ids("E1", "X-E1"))
+        rename(&twice, "S", "G7", "X-G7")
+        rename(&twice, "E1", "G7", "X-G7")
+        XCTAssertEqual(twice.aliases(of: recorded), [alias("G7", "X-G7", "A")])
+        // Q6: a recreation with an empty event identifier, reached through a rename, is not returned.
+        var empty = SeriesRecreations()
+        rename(&empty, "S", "G7", "X-G7")
+        empty.note(ids("G7", "X-G7"), recreatedAs: ids("", "Y"))
+        XCTAssertEqual(empty.aliases(of: recorded), [alias("G7", "X-G7", "A")])
+        // Q8: the walk starts at every name `main` reaches, also one it reaches by UID only.
+        var byUID = SeriesRecreations()
+        byUID.note(ids("Q", "X-S"), recreatedAs: ids("E1", "X-E1"))
+        rename(&byUID, "E1", "G7", "X-G7")
+        XCTAssertEqual(byUID.recreations(of: recorded), [ids("E1", "X-E1")], "main reaches E1 by the UID X-S")
+        XCTAssertEqual(byUID.aliases(of: recorded), [alias("G7", "X-G7", "A")])
+    }
+
     /// Round 2 (LOW 7): at most `maxRenames` renames are kept, the newest.
     func testTheRenameTableKeepsTheNewest() {
         var table = SeriesRecreations()
