@@ -27,11 +27,14 @@ final class SeriesRenameTests: XCTestCase {
     }
 
     /// The check as `seriesHoldsSlot` composes it: `main`'s names, then the renamed names for the
-    /// calendar the holders were listed in.
+    /// calendar the holders were listed in. `calendarOfEvent` is where each renamed series is now; by
+    /// default every one is still in the listed calendar.
     private func isHeld(_ origin: OccurrenceOrigin, _ table: SeriesRecreations, listedIn calendar: String,
-                        by holders: [OccurrenceSlotGuard.SeriesHolder]) -> Bool {
-        OccurrenceSlotGuard.isHeld(origin, recreatedAs: table.recreations(of: origin.series)
-                                   + table.aliases(of: origin.series).map { $0.idsForCheck(listedIn: calendar) }, by: holders)
+                        calendarOfEvent: ((String) -> String?)? = nil, by holders: [OccurrenceSlotGuard.SeriesHolder]) -> Bool {
+        let whereNow = calendarOfEvent ?? { _ in calendar }
+        return OccurrenceSlotGuard.isHeld(origin, recreatedAs: table.recreations(of: origin.series)
+                                          + table.aliases(of: origin.series).map { $0.idsForCheck(listedIn: calendar, calendarOfEvent: whereNow) },
+                                          by: holders)
     }
     private func isHeldOnMain(_ origin: OccurrenceOrigin, _ table: SeriesRecreations, by holders: [OccurrenceSlotGuard.SeriesHolder]) -> Bool {
         OccurrenceSlotGuard.isHeldOnMain(origin, recreatedAs: table.recreations(of: origin.series), by: holders)
@@ -61,7 +64,8 @@ final class SeriesRenameTests: XCTestCase {
         table.note(recorded, recreatedAs: ids("E1", "X-E1"))
         rename(&table, "E1", "G7", "X-G7")
         rename(&table, "G7", "E1", "X-E1")
-        XCTAssertEqual(table.aliases(of: recorded), [alias("G7", "X-G7", "A")])
+        XCTAssertEqual(table.aliases(of: recorded), [alias("G7", "X-G7", "A"), alias("E1", "X-E1", "A")],
+                       "round 2: the rename back is kept, the walk does not go round again")
     }
 
     /// spec-example: undo-history-discard / A rename that keeps the UID still leads to the next one
@@ -92,10 +96,18 @@ final class SeriesRenameTests: XCTestCase {
     /// Mutation R12 (round 2): a renamed UID counts only where the rename's calendar is known, non-empty
     /// and the one listed.
     func testARenamedUIDCountsOnlyInAKnownMatchingCalendar() {
-        XCTAssertEqual(alias("G7", "U", "B").idsForCheck(listedIn: "B"), ids("G7", "U"))
-        XCTAssertEqual(alias("G7", "U", "B").idsForCheck(listedIn: "A"), ids("G7", nil))
-        XCTAssertEqual(alias("G7", "U", nil).idsForCheck(listedIn: "A"), ids("G7", nil), "no calendar noted")
-        XCTAssertEqual(alias("G7", "U", "").idsForCheck(listedIn: ""), ids("G7", nil), "an empty calendar identifier")
+        let inB: (String) -> String? = { _ in "B" }
+        XCTAssertEqual(alias("G7", "U", "B").idsForCheck(listedIn: "B", calendarOfEvent: inB), ids("G7", "U"))
+        XCTAssertEqual(alias("G7", "U", "B").idsForCheck(listedIn: "A", calendarOfEvent: { _ in "A" }), ids("G7", nil))
+        XCTAssertEqual(alias("G7", "U", nil).idsForCheck(listedIn: "A", calendarOfEvent: { _ in "A" }), ids("G7", nil), "no calendar noted")
+        XCTAssertEqual(alias("G7", "U", "").idsForCheck(listedIn: "", calendarOfEvent: { _ in "" }), ids("G7", nil), "an empty calendar identifier")
+        // Round 2, MEDIUM 3: only while the renamed series is still in that calendar.
+        XCTAssertEqual(alias("G7", "U", "B").idsForCheck(listedIn: "B", calendarOfEvent: { _ in "A" }), ids("G7", nil), "moved out of B")
+        XCTAssertEqual(alias("G7", "U", "B").idsForCheck(listedIn: "B", calendarOfEvent: { _ in nil }), ids("G7", nil),
+                       "not found, or the lookup failed: not counted")
+        var asked: [String] = []
+        _ = alias("G7", "U", "B").idsForCheck(listedIn: "B", calendarOfEvent: { asked.append($0); return "B" })
+        XCTAssertEqual(asked, ["G7"], "where the renamed series' own event identifier is")
     }
 
     /// spec-example: undo-history-discard / A rename never hides a name main reaches
@@ -111,6 +123,25 @@ final class SeriesRenameTests: XCTestCase {
         XCTAssertTrue(isHeldOnMain(origin, table, by: [holder]))
         XCTAssertTrue(isHeld(origin, table, listedIn: "A", by: [holder]))
         XCTAssertEqual(table.recreations(of: recorded), [ids("E1", "U1"), ids("E2", "U2")])
+    }
+
+    /// Round 2 (LOW 6): an empty event identifier is never walked from or returned. Neither the recorded
+    /// series' empty identifier nor a recreation link with one leads anywhere (`main` ties these by UID).
+    func testAnEmptyEventIdentifierLeadsNowhere() {
+        var table = SeriesRecreations()
+        table.note(ids("", "X"), recreatedAs: ids("E9", "X9"))
+        table.note(recorded, recreatedAs: ids("", "Y"))
+        XCTAssertEqual(table.aliases(of: ids("", "X-S")), [])
+        XCTAssertEqual(table.aliases(of: recorded), [])
+    }
+
+    /// Round 2 (LOW 7): at most `maxRenames` renames are kept, the newest.
+    func testTheRenameTableKeepsTheNewest() {
+        var table = SeriesRecreations()
+        for index in 0...SeriesRecreations.maxRenames { rename(&table, "S\(index)", "S\(index + 1)", "X\(index + 1)") }
+        XCTAssertEqual(table.renames.count, SeriesRecreations.maxRenames)
+        XCTAssertEqual(table.renames.first?.from, "S1")
+        XCTAssertEqual(table.renames.last?.from, "S\(SeriesRecreations.maxRenames)")
     }
 
     /// Names are noted without the `/RID=` suffix of an occurrence edited on its own.
@@ -358,7 +389,7 @@ final class SeriesRenameTests: XCTestCase {
         let store = FakeSeriesExceptionsStore()
         store.addSeries(id: "E1", calendar: calendar, title: "Standup", slots: [s0, s2])
         store.renameSeries("E1", to: "E1", external: "X9")
-        store.add(FakeSeriesExceptionsStore.Event(id: "Z", external: "X9/RID=1", calendar: calendar, title: "Standup",
+        store.add(FakeSeriesExceptionsStore.Event(id: "Z", external: "X9/RID=\(Int(s1.timeIntervalSinceReferenceDate))", calendar: calendar, title: "Standup",
                                                   start: s1, occurrenceDate: s1, detached: true))
         store.noteRecreation(of: recorded, as: ids("E1", "X1"))
         store.noteRename(from: "E1", to: "G7", externalIdentifier: "X7", calendar: "B")

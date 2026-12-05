@@ -53,8 +53,8 @@ final class SeriesRenameWiringTests: XCTestCase {
         let body = try XCTUnwrap(SourcePins.body(of: "func noteSeriesRename(from old: String, to new: String?, event: EKEvent)", in: raw))
         XCTAssertEqual(SourceScan.collapsingWhitespace(body).trimmingCharacters(in: .whitespaces),
                        "func noteSeriesRename(from old: String, to new: String?, event: EKEvent) { seriesRecreations.noteRename(from: old, to: new, externalIdentifier: event.calendarItemExternalIdentifier, calendarIdentifier: event.calendar?.calendarIdentifier, hasRecurrenceRules: event.hasRecurrenceRules, isDetached: event.isDetached) }")
-        assertOnce("aliases: { self.seriesRecreations.aliases(of: $0) }, recreations: { self.seriesRecreations.recreations(of: $0) }", in: file,
-                   "the store reads the same table")
+        assertOnce("aliases: { self.seriesRecreations.aliases(of: $0) }, calendarOfEvent: { id in (try? self.storedEvent(id: id))?.calendar?.calendarIdentifier }, recreations: { self.seriesRecreations.recreations(of: $0) }", in: file,
+                   "the store reads the same table, and where a renamed series is now (a failed lookup reads as not there)")
     }
 
     /// spec-example: undo-history-discard / The check compares main's names first and scopes a renamed UID to its calendar
@@ -65,7 +65,7 @@ final class SeriesRenameWiringTests: XCTestCase {
         assertOnce("OccurrenceSlotGuard.isHeld(origin, recreatedAs: store.recreations(of: origin.series) + store.renamedAliases(of: origin.series, in: calendar), by: store.slotHolders(at: origin.slot, length: length, in: calendar))",
                    in: undo, "seriesHoldsSlot")
         let adapter = try code("EventKit/SeriesExceptionsStoreSource.swift")
-        assertOnce("func renamedAliases(of recorded: UndoPostState.OccurrenceIDs, in calendar: EKCalendar) -> [UndoPostState.OccurrenceIDs] { readAliases(recorded).map { $0.idsForCheck(listedIn: calendar.calendarIdentifier) } }",
+        assertOnce("func renamedAliases(of recorded: UndoPostState.OccurrenceIDs, in calendar: EKCalendar) -> [UndoPostState.OccurrenceIDs] { readAliases(recorded).map { $0.idsForCheck(listedIn: calendar.calendarIdentifier, calendarOfEvent: calendarOfEvent) } }",
                    in: adapter, "the production store")
     }
 }

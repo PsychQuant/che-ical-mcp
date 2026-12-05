@@ -18,6 +18,8 @@ extension EventKitManager {
                                       refreshIfNeeded: { self.refreshIfNeeded() },
                                       noteRecreation: { self.seriesRecreations.note($0, recreatedAs: $1) },
                                       aliases: { self.seriesRecreations.aliases(of: $0) },
+                                      // #537: a lookup that fails or finds nothing reads as "not in that calendar".
+                                      calendarOfEvent: { id in (try? self.storedEvent(id: id))?.calendar?.calendarIdentifier },
                                       recreations: { self.seriesRecreations.recreations(of: $0) })
     }
 

@@ -187,7 +187,8 @@ enum SeriesExceptionsUndo {
     static func seriesHoldsSlot<Store: SeriesExceptionsStoreSource>(_ origin: OccurrenceOrigin, length: TimeInterval,
                                                                     calendar: Store.Calendar, in store: Store) -> Bool {
         // #537: `main`'s names first, unchanged, then the names renames gave the series (scoped to this
-        // calendar where they compare a UID); the check only gains names, so a slot held on `main` stays held.
+        // calendar, and only while the renamed series is there, where they compare a UID); the check only
+        // gains names, so a slot held on `main` stays held.
         OccurrenceSlotGuard.isHeld(origin, recreatedAs: store.recreations(of: origin.series) + store.renamedAliases(of: origin.series, in: calendar),
                                    by: store.slotHolders(at: origin.slot, length: length, in: calendar))
     }

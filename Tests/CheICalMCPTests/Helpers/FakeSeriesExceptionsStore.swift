@@ -230,7 +230,12 @@ final class FakeSeriesExceptionsStore: SeriesExceptionsStoreSource {
     }
 
     func renamedAliases(of recorded: UndoPostState.OccurrenceIDs, in calendar: String) -> [UndoPostState.OccurrenceIDs] {
-        recreationLog.aliases(of: recorded).map { $0.idsForCheck(listedIn: calendar) }
+        recreationLog.aliases(of: recorded).map { $0.idsForCheck(listedIn: calendar, calendarOfEvent: calendarOf) }
+    }
+
+    /// #537: the calendar the store holds the event `id` in now (a series' occurrence under `id`).
+    func calendarOf(_ id: String) -> String? {
+        events.first { $0.id == id }?.calendar
     }
 
     /// #537: the store moves every event of the series `id` (its occurrences, and those edited on their
