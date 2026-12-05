@@ -79,6 +79,25 @@ final class SeriesRenameTests: XCTestCase {
         XCTAssertTrue(isHeld(origin, table, listedIn: "A", by: [holder]))
     }
 
+    /// Mutation R9 (round 2): two renames in a row that both keep the UID still lead to the third.
+    func testTwoRenamesThatKeepTheUIDStillLeadToTheThird() {
+        var table = SeriesRecreations()
+        table.note(recorded, recreatedAs: ids("E1", "X1"))
+        rename(&table, "E1", "G7", "X1")
+        rename(&table, "G7", "G9", "X1")
+        rename(&table, "G9", "G11", "X11")
+        XCTAssertEqual(table.aliases(of: recorded).map(\.ids.eventIdentifier), ["G7", "G9", "G11"])
+    }
+
+    /// Mutation R12 (round 2): a renamed UID counts only where the rename's calendar is known, non-empty
+    /// and the one listed.
+    func testARenamedUIDCountsOnlyInAKnownMatchingCalendar() {
+        XCTAssertEqual(alias("G7", "U", "B").idsForCheck(listedIn: "B"), ids("G7", "U"))
+        XCTAssertEqual(alias("G7", "U", "B").idsForCheck(listedIn: "A"), ids("G7", nil))
+        XCTAssertEqual(alias("G7", "U", nil).idsForCheck(listedIn: "A"), ids("G7", nil), "no calendar noted")
+        XCTAssertEqual(alias("G7", "U", "").idsForCheck(listedIn: ""), ids("G7", nil), "an empty calendar identifier")
+    }
+
     /// spec-example: undo-history-discard / A rename never hides a name main reaches
     /// PR #655 round 1: a rename `S → G7/U2` noted before the recreations `S → E1 → E2/U2` made the walk
     /// drop `E2` (same UID as `G7`), and a holder known as `E2` alone read as free where `main` held it.
