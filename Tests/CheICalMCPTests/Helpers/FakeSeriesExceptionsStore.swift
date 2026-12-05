@@ -221,6 +221,41 @@ final class FakeSeriesExceptionsStore: SeriesExceptionsStoreSource {
         recreationLog.recreations(of: recorded)
     }
 
+    /// #537: what `EventKitManager.noteSeriesRename` notes after a move or a calendar change gave the
+    /// series a new identifier (production notes it on the manager's table, which this store stands in for).
+    func noteRename(from old: String, to new: String?, externalIdentifier: String?, calendar: String?,
+                    hasRecurrenceRules: Bool = true, isDetached: Bool = false) {
+        recreationLog.noteRename(from: old, to: new, externalIdentifier: externalIdentifier, calendarIdentifier: calendar,
+                                 hasRecurrenceRules: hasRecurrenceRules, isDetached: isDetached)
+    }
+
+    func renamedAliases(of recorded: UndoPostState.OccurrenceIDs, in calendar: String) -> [UndoPostState.OccurrenceIDs] {
+        recreationLog.aliases(of: recorded).map { $0.idsForCheck(listedIn: calendar, calendarOfEvent: calendarOf) }
+    }
+
+    /// #537: the calendar the store holds the event `id` in now (a series' occurrence under `id`).
+    func calendarOf(_ id: String) -> String? {
+        events.first { $0.id == id }?.calendar
+    }
+
+    /// #537: the store moves every event of the series `id` (its occurrences, and those edited on their
+    /// own under `<id>/RID=…`) to `calendar`, as a whole-series move does.
+    func moveSeries(_ id: String, to calendar: String) {
+        for event in events where event.id == id || (event.id ?? "").hasPrefix(id + "/") { event.calendar = calendar }
+    }
+
+    /// #537: the store gives every event of the series `id` (its occurrences, and those edited on their
+    /// own under `<id>/RID=…`) the identifier `newID` and the external identifier `newExternal`, keeping
+    /// any `/RID=` suffix, as a move within a Google account did for a one-off event (#435).
+    func renameSeries(_ id: String, to newID: String, external newExternal: String) {
+        for event in events {
+            guard let current = event.id, current == id || current.hasPrefix(id + "/") else { continue }
+            let suffix = String(current.dropFirst(id.count))
+            event.id = newID + suffix
+            event.external = newExternal + suffix
+        }
+    }
+
     struct CalendarRow: Equatable {
         let start: Date
         let end: Date

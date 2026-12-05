@@ -61,6 +61,10 @@ protocol SeriesExceptionsStoreSource {
     func noteRecreation(of recorded: UndoPostState.OccurrenceIDs, as recreated: UndoPostState.OccurrenceIDs)
     /// #321: the series undo recreated from `recorded` in this process (`SeriesRecreations`).
     func recreations(of recorded: UndoPostState.OccurrenceIDs) -> [UndoPostState.OccurrenceIDs]
+    /// #537: the names renames this server made gave `recorded` (`SeriesRecreations.aliases`), as the
+    /// check of #321 compares them with holders listed in `calendar` (`SeriesAlias.idsForCheck`, which
+    /// reads where a renamed series is now).
+    func renamedAliases(of recorded: UndoPostState.OccurrenceIDs, in calendar: Calendar) -> [UndoPostState.OccurrenceIDs]
 }
 
 /// The production `SeriesExceptionsStoreSource`: `EventKitManager`'s store, and the manager's own
@@ -77,6 +81,8 @@ final class EventKitSeriesExceptionsStore: SeriesExceptionsStoreSource {
     private let refreshIfNeeded: () -> Void
     private let note: (UndoPostState.OccurrenceIDs, UndoPostState.OccurrenceIDs) -> Void
     private let readRecreations: (UndoPostState.OccurrenceIDs) -> [UndoPostState.OccurrenceIDs]
+    private let readAliases: (UndoPostState.OccurrenceIDs) -> [SeriesAlias]
+    private let calendarOfEvent: (String) -> String?
     // Set only on the short-lived store used for a delete capture.
     var observeForForecast: ((SeriesExceptionsPlanner.ObservedOccurrence) -> Void)?
 
@@ -86,6 +92,8 @@ final class EventKitSeriesExceptionsStore: SeriesExceptionsStoreSource {
          markNeedsRefresh: @escaping () -> Void,
          refreshIfNeeded: @escaping () -> Void,
          noteRecreation: @escaping (UndoPostState.OccurrenceIDs, UndoPostState.OccurrenceIDs) -> Void,
+         aliases: @escaping (UndoPostState.OccurrenceIDs) -> [SeriesAlias],
+         calendarOfEvent: @escaping (String) -> String?,
          recreations: @escaping (UndoPostState.OccurrenceIDs) -> [UndoPostState.OccurrenceIDs]) {
         self.eventStore = eventStore
         self.readRestoreCalendar = restoreCalendar
@@ -94,6 +102,8 @@ final class EventKitSeriesExceptionsStore: SeriesExceptionsStoreSource {
         self.refreshIfNeeded = refreshIfNeeded
         self.note = noteRecreation
         self.readRecreations = recreations
+        self.readAliases = aliases
+        self.calendarOfEvent = calendarOfEvent
     }
 
     func identifiers(of event: EKEvent) -> UndoPostState.OccurrenceIDs {
@@ -178,5 +188,9 @@ final class EventKitSeriesExceptionsStore: SeriesExceptionsStoreSource {
 
     func recreations(of recorded: UndoPostState.OccurrenceIDs) -> [UndoPostState.OccurrenceIDs] {
         readRecreations(recorded)
+    }
+
+    func renamedAliases(of recorded: UndoPostState.OccurrenceIDs, in calendar: EKCalendar) -> [UndoPostState.OccurrenceIDs] {
+        readAliases(recorded).map { $0.idsForCheck(listedIn: calendar.calendarIdentifier, calendarOfEvent: calendarOfEvent) }
     }
 }
