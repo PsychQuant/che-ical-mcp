@@ -27,7 +27,7 @@ enum EditedOccurrenceAddress {
         let seriesIsAllDay: Bool
         /// The time zone the series has, as it is: nil for a series with none. No default is put in
         /// its place before it gets here: the day is then read in this Mac's zone (`zone`), and a
-        /// timed series with none gets the text of #549 (`isFloating`).
+        /// timed series with none gets the sentences of #549 and #550 (`isFloating`).
         let seriesZone: TimeZone?
         let requested: Date
         /// This Mac's zone, in which all-day events are whole days (#364).
@@ -37,7 +37,8 @@ enum EditedOccurrenceAddress {
         var zone: TimeZone { seriesZone ?? host }
         /// A timed series with no time zone: there a span `future` delete through an edited
         /// occurrence's identifier answered `deleted` and left that occurrence (#549, measured on
-        /// iCloud). Only the delete text reads this.
+        /// iCloud), and `delete_event` and `update_event` now refuse a span `future` call where its
+        /// `/RID=` reads two ways (#549, #550). The span `future` texts read this.
         var isFloating: Bool { !seriesIsAllDay && seriesZone == nil }
         /// The requested day, `yyyy-MM-dd`.
         var day: String { EditedOccurrenceAddress.day(requested, in: zone) }
@@ -217,14 +218,20 @@ enum EditedOccurrenceAddress {
     /// such an identifier removed that occurrence and the later ones, and the occurrence the rule
     /// shows on that occurrence's day stayed. Span `this` was not measured for a delete there.
     static let offTimeDelete = "Where the store recorded that occurrence at another time of day than the series, a span 'future' delete through its identifier removed that occurrence and the later ones, and an occurrence the rule shows on its day stayed (#550)."
-    /// #549, a known defect, measured on iCloud (2026-11-13): in a timed series with no time zone,
-    /// a span `future` delete through the identifier of an edited occurrence deleted the later
-    /// occurrences of the series, left that occurrence itself (edited in place or moved later)
-    /// and answered `deleted`. Said for every such series, whatever the shape of the matched
-    /// occurrence, so the text states what happened in the two shapes measured, in the past tense,
-    /// and says that one moved earlier was not run (#555, #574). This text and gate cell 8 change
-    /// when #549 is fixed.
-    static let leftBehind = "Known defect #549, measured on iCloud in a timed series with no time zone, for an occurrence edited in place and for one moved later: that call answered deleted while that occurrence itself stayed. For this defect, one moved earlier was not run."
+    /// #549, measured on iCloud (2026-11-13): in a timed series with no time zone, a span `future`
+    /// delete through the identifier of an edited occurrence deleted the later occurrences of the
+    /// series, left that occurrence itself (edited in place or moved later) and answered `deleted`.
+    /// `delete_event` now refuses that call where the occurrence has no time zone of its own and its
+    /// `/RID=` reads as two instants on this Mac, which is wherever the Mac's offset is not 0 at that
+    /// time (`DetachedOccurrenceSpan.floatingFollowingDeleteRefusal`). This text reads no slot and no
+    /// zone of the match, so it states the condition, delete_event with span 'this' for one occurrence,
+    /// Calendar for the series or the part from an occurrence on (PR #648 verify r3: no route through
+    /// the series' identifier), and that at offset 0 this check does not refuse the call, whose effect
+    /// there was not measured. Said for every such series, whatever the shape of the matched occurrence.
+    /// #550: the same for the update in such a series, where that call is now refused
+    /// (`DetachedOccurrenceSpan.floatingFollowingUpdateRefusal`); it takes the place of `otherWay`.
+    static let floatingUpdateRefused = "In a timed series with no time zone, that call is refused for a timed occurrence with no time zone of its own wherever this Mac's offset from UTC is not 0 at that occurrence's original time, as its /RID= then reads as two different times (#550); to change that occurrence only, use update_event with span 'this' through its identifier (span 'this' takes no recurrence rule, calendar_name or all_day there; use Calendar for those), and to change the series, or the part of it from an occurrence on, use Calendar. At offset 0 this check does not refuse that call, and what that call does there was not measured."
+    static let floatingRefused = "In a timed series with no time zone, that call is refused for a timed occurrence with no time zone of its own wherever this Mac's offset from UTC is not 0 at that occurrence's original time, as its /RID= then reads as two different times (#549: measured on iCloud for an occurrence edited in place and for one moved later, that call answered deleted while that occurrence itself stayed); to delete that occurrence only, use delete_event with span 'this' through its identifier, and to delete the series, or the part of it from an occurrence on, use Calendar. At offset 0 this check does not refuse that call, and what that call does there was not measured."
 
     /// The refusal for `call`. `matches` holds at least one occurrence (`miss` asks only then). No
     /// title, calendar name or account is in the text, and no `<`, `>` or `&` (#166). No date in it
@@ -248,16 +255,21 @@ enum EditedOccurrenceAddress {
         /// The span `future` update text after the identifier, through `through` ("that identifier",
         /// or "one of those identifiers").
         func update(through: String) -> String {
-            "With span 'future' through \(through) a call takes only some fields, and that call answers which. Such a call starts at that occurrence's original date. \(directions(day: requestedDay, verb: "written")) \(measuredUpdate) \(offTimeUpdate) \(otherWay)"
+            // PR #648 verify r3: in a series with no time zone no route through the series' identifier
+            // is given, only span 'this' and Calendar (`floatingUpdateRefused`).
+            let rest = request.isFloating ? "\(floatingUpdateRefused) \(offTimeUpdate)" : "\(offTimeUpdate) \(otherWay)"
+            return "With span 'future' through \(through) a call takes only some fields, and that call answers which. Such a call starts at that occurrence's original date. \(directions(day: requestedDay, verb: "written")) \(measuredUpdate) \(rest)"
         }
-        /// The same for the delete. In a timed series with no time zone it says what was measured
-        /// there (#549), in which the occurrence itself stayed.
+        /// The same for the delete. In a timed series with no time zone it says where that call is
+        /// refused (#549) and the other way there.
         func delete(through: String) -> String {
+            let refused = request.isFloating ? " \(floatingRefused)" : ""
+            // PR #648 verify r2: in a series with no time zone what that call deletes where it is
+            // allowed was not measured (the one measurement there is #549's defect).
             let from = request.isFloating
-                ? "deletes the occurrences of the series after that occurrence's original date"
+                ? "starts at that occurrence's original date; what it deletes from there in a timed series with no time zone was not measured"
                 : "deletes the series from that occurrence's original date on"
-            let defect = request.isFloating ? " \(leftBehind)" : ""
-            return "delete_event with span 'future' through \(through), where that call allows it, \(from). \(directions(day: requestedDay, verb: "deleted")) \(measuredDelete)\(defect) \(offTimeDelete) That delete cannot be undone."
+            return "delete_event with span 'future' through \(through), where that call allows it, \(from). \(directions(day: requestedDay, verb: "deleted")) \(measuredDelete)\(refused) \(offTimeDelete) That delete cannot be undone."
         }
 
         guard let match = matches.first else {

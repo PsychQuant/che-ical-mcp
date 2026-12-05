@@ -1212,14 +1212,18 @@ process，不進 session 的 undo stack）；session 上只做 `update_event`、
      量過）回的是拒絕，並給出別天那個場次的 id；
    - `update_event` span `this` 加原本那一天：找不到（被移走的場次，與有時區的系列相同）；
    - `update_event` span `this` 加它現在開始的那一天：拒絕，給它的 id，訊息裡沒有日期，只有要求的那一天；
-   - 同一天的 `delete_event` span `future`：訊息說刪掉的是那個場次原本的日期之後的場次、這個 server 讀不到那個日期，寫出兩個
-     方向，並點出已知缺陷 #549：在量過的兩種形狀（原地修改、往後移）上那個呼叫回了 `deleted`，那個場次本身卻留著，往前移的沒有跑（#574 改成過去式）。
-   - 照訊息做一次（另一個同樣的系列，場次移到下一場之後）：經它的 id 帶 span `future` 刪除，記下剩下哪些場次。`d4bdfebf` 與
-     `fc079df7` 的 build 上量到：原本日期之後的場次都刪了（它現在那一天之前的那一場也是），被移動的場次本身還在，回應是
-     `deleted`（#549）。**#549 修好時，這一步的預期、拒絕訊息裡的那一句與工具說明都要跟著改。**
-   - 同一天的 `update_event` span `future` 改 `title`：拒絕，訊息與有時區的系列相同（兩個方向、#550 那一句）。照訊息做一次
-     （場次移到下一場之後的那個形狀）：經它的 id 帶 span `future` 改 `title`，記下哪些場次改了。`d4bdfebf` 的 build 上量到
-     （A2）：原本日期之後的場次都改了（它現在那一天之前的那一場也是），被移動的場次本身也改了；原本日期之前的兩場沒改。
+   - 同一天的 `delete_event` span `future`：訊息說經那個 id 的刪除從那個場次原本的日期開始、在沒有時區的系列裡從那裡起刪掉什麼沒有量過、
+     這個 server 讀不到那個日期，寫出兩個方向，並說 #549：這種系列裡，場次本身沒有時區、這台 Mac 在那個時間與 UTC 的時差不是 0 時，那個
+     呼叫會被拒絕，只刪那一場用 `delete_event` 的 span `this`，整個系列或從某一場起的部分用行事曆 App；時差是 0 時這個檢查不拒絕，結果
+     沒有量過（#549 修正後的文字；修正前是「已知缺陷 #549」那一句）。
+   - 照訊息做一次（另一個同樣的系列，場次移到下一場之後）：經它的 id 帶 span `future` 刪除。#549 修正之後：拒絕，什麼都沒刪（另一次
+     `--cli` 的 `list_events` 只列這個日曆，場次數不變）。修正之前，`d4bdfebf` 與 `fc079df7` 的 build 上量到：原本日期之後的場次都刪了
+     （它現在那一天之前的那一場也是），被移動的場次本身還在，回應是 `deleted`（#549）。照拒絕訊息走的那一步記在 #549 那一節。
+   - 同一天的 `update_event` span `future` 改 `title`：拒絕，訊息有兩個方向與 #550 那一句；在有時區系列的訊息裡接在後面的那條路（`For the rest:`）
+     這裡沒有，改成一句：計時、本身沒有時區的場次，時差不是 0 時那個呼叫會被拒絕，只改這一場用 `update_event` 的 span `this`（不能帶重複規則、
+     `calendar_name` 或 `all_day`），整個系列或從某一場起的部分用行事曆 App（#550 修正後）。照訊息做一次（場次移到下一場之後的那個形狀）：經它的 id 帶 span `future`
+     改 `title`。#550 修正之後：拒絕，什麼都沒寫。修正之前，`d4bdfebf` 的 build 上量到（A2）：原本日期之後的場次都改了（它現在那一天之前
+     的那一場也是），被移動的場次本身也改了；原本日期之前的兩場沒改。
 9. **L（開始很久的系列，PR #545 verify r1）**：開始於六年多前、沒有結束的每週系列，把今年的一場移到兩天後 → 用系列 id 加
    它現在開始的那一天，`update_event` 與 `delete_event` 的 span `this`：都拒絕並給它的 id（當天的列舉與系列多久以前開始無關）。
    加它被移走的那一天：找不到（與第 4 格相同）。
@@ -1721,6 +1725,35 @@ create-undo 有狀態（undo stack 在長駐 process 裡），`--cli` 走不到�
 
 結果記在 #572。結束後依 id 刪掉拋棄式日曆，隔一分鐘以上 `list_calendars` 兩次，名稱含 `#572` 的都是 0。
 
+## Release gate：沒有時區的系列經修改場次的 id 做 span `future` 刪除被拒絕（#549）
+
+（span `future` 的更新見下一節 #550。）
+
+#549 的拒絕（`DetachedOccurrenceSpan.floatingFollowingDeleteRefusal`）只有純函式測試，接到 `delete_event`、#428 與 #436 那三處只用
+原始碼釘住，沒有在 `EKEvent` 上跑過。拒絕在讀紀錄與刪除之前，不寫入、也不進 undo，是 stateless 的：用剛 build、Developer ID 簽章的
+release binary 的 `--cli`，只在名稱含 `#549` 的拋棄式日曆上做，在時差不是 0 的 Mac 上（例如 `+08:00`）。`update_event`、`delete_event`
+帶 `occurrence_date` 只讀系列所在的日曆（37f94bd6 之後）；`list_events` 一律只列這個日曆。**這一節還沒有在裝置上跑過，不擋 tag**。
+
+1. 照第 8 格（F）的做法建沒有時區的每週系列（6 場、還沒開始、有 `end_date`），讀回 `item_timezone` 是 null；span `this` 原地改第 3 場的
+   標題，讀回它的 id（`/RID=` 是牆上時間讀成 UTC，#539）。
+2. `delete_event` 經那個 id、span `future`：拒絕，訊息含 `(#549, measured on iCloud for an occurrence edited in place and for one moved later)`
+   與 `Nothing was deleted.`；另一次 `--cli` 的 `list_events` 6 場不變（含第 3 場）。
+3. 照訊息：`delete_event` 經那個 id、span `this` 刪第 3 場：只有第 3 場不在，其他 5 場不變。訊息沒有給經系列 id 的路，整串或從某一場起的部分
+   交給行事曆 App（PR #648 verify r3）。
+4. 另一個同樣的系列，span `this` 原地改**第 1 場**的標題 → `delete_event` 用系列 id、span `all`（#428 經第一場的那條路）：拒絕，訊息以
+   `This series' first occurrence was edited on its own` 開頭、以 `Nothing was deleted.` 結尾，6 場不變。`delete_events_batch` 的 `event_ids`
+   只放系列 id、span `all`，先 `dry_run: true`、再 `false`：兩次那一列都是同一則拒絕，結尾是 `This row deleted nothing.`，什麼都沒刪。訊息提
+   `delete_event` 的 span `this` 與行事曆 App，不提經系列 id 的 span `all`（PR #648 verify r2：每一場都被單獨修改過時，那條路會再碰到同一個拒絕）。
+   另一個同樣的系列，span `this` 刪掉第 1 場、再原地改第 2 場的標題 → 同樣用系列 id、span `all`：拒絕，訊息以
+   `This series' first occurrence was deleted and the earliest one left was edited on its own` 開頭，什麼都沒刪。
+5. 對照（第 8 格以外）：有時區（Asia/Taipei）的同樣系列，原地改第 3 場，經它的 id 帶 span `future` 刪除：照常刪除，第 3 場起都不在
+   （#549 表格第 4 列的形狀）。
+6. 往前移的形狀（PR #648 verify）：另一個同樣的系列，把第 3 場移到第 2 場的前一天 → 經它的 id、span `future` 刪除：拒絕，與第 2 步同一則
+   訊息，6 場都在。
+
+在時差為 0 的 Mac 上兩種讀法相同，第 2 步不會被拒絕；若在那裡跑，記下剩下哪些場次（#549 在時差 0 沒有量過）。結果記在 #549。結束後
+依 id 刪掉拋棄式日曆，隔一分鐘以上 `list_calendars` 兩次，名稱含 `#549` 的都是 0。
+
 ## Release gate：浮動系列的修改場次讓 #503 拒絕時寫明原因（#553）
 
 #553 只改拒絕訊息的原因，哪些呼叫被拒絕沒有改變（`DeletedOccurrenceVerdictEquivalenceTests` 的 4,000 組產生輸入）。純判定有單元測試，
@@ -1734,3 +1767,26 @@ create-undo 有狀態（undo stack 在長駐 process 裡），`--cli` 走不到�
 
 在時差為 0 的 Mac 上同樣的寫入不會被這個檢查拒絕（#645），不要在那裡做第 3 步。結果記在 #553。結束後依 id 刪掉拋棄式日曆，隔一分鐘以上
 `list_calendars` 兩次，名稱含 `#553` 的都是 0。
+
+## Release gate：經 `/RID=` 讀成兩種時刻的修改場次做 span `future` 更新被拒絕（#550）
+
+#550 的拒絕（`DetachedOccurrenceSpan.floatingFollowingUpdateRefusal`，條件與 #549 共用 `readsTwoWays`）只有純函式測試，接到
+`updateEvent` 只用原始碼釘住，沒有在 `EKEvent` 上跑過。拒絕在讀紀錄與寫入之前，不寫入、也不進 undo，是 stateless 的：用剛 build、
+Developer ID 簽章的 release binary 的 `--cli`，只在名稱含 `#550` 的拋棄式日曆上做，在時差不是 0 的 Mac 上。`list_events` 一律只列這個日曆。
+**這一節還沒有在裝置上跑過，不擋 tag**。
+
+1. 照 #549 那一節第 1 步建沒有時區的系列並原地改第 3 場的標題，讀回它的 id。
+2. `update_event` 經那個 id、span `future`、只帶 `title`：拒絕，訊息含 `(#550, measured on iCloud)` 與 `Nothing was written.`；另一次 `--cli`
+   的 `list_events` 讀回 6 場，標題都不變。
+3. 照訊息：`update_event` 經那個 id、span `this` 改標題：只有第 3 場的標題改了（訊息不給經系列 id 的路，PR #648 verify r3）。記下每一場的標題與開始（
+   開始的那一天都不變）。
+4. 第 13 格（G）的形狀（被修改之後才給系列時區）：**`56d8d8c9` 之前的簽章 build 只用來替系列設時區**（見第 13 格；它沒有這個檢查，
+   不要用它做讀回或更新）。之後換回這次要測的 build：先讀回被修改場次的 `item_timezone`，記下它是 null 還是系列的時區。null 時，第 2 步的
+   呼叫要被拒絕；是系列的時區時，這個修正不拒絕它，呼叫照常執行，記下之後的場次在哪一天（#550 的量測形狀，這個修正沒有涵蓋）。
+5. 對照：有時區的同樣系列（場次在有時區時被修改），經它的 id 帶 span `future` 改標題：照常更新（第 10 格的形狀）。
+6. span `all`（PR #648 verify，這次沒有改、也沒有量過）：另一個沒有時區的同樣系列，原地改**第 1 場**的標題 → `update_event` 經第 1 場自己的 id、
+   span `all` 改標題，另一個同樣的系列改用系列 id、span `all`（#428 路線）：這兩個都不被這個檢查拒絕，做的是同一個從第一場起的 `.futureEvents`
+   儲存。記下每一場的標題與開始在哪一天；之後的場次換了一天就回報到 #550。
+7. 往前移的形狀：同 #549 那一節第 6 步，但改成 `update_event` 帶 span `future` 改標題：拒絕，與第 2 步同一則訊息，6 場的標題都不變。
+
+結果記在 #550。結束後依 id 刪掉拋棄式日曆，隔一分鐘以上 `list_calendars` 兩次，名稱含 `#550` 的都是 0。

@@ -404,6 +404,14 @@ extension EventKitManager {
                                                            neighbours: try occurrenceNeighbours(of: event, id: id))
     }
 
+    /// #549 and #550's condition on `event`, the object a span 'future' call would remove or save,
+    /// reached from `id` (`DetachedOccurrenceSpan.readsTwoWays`).
+    func readsTwoWays(_ event: EKEvent, id: String) -> Bool {
+        DetachedOccurrenceSpan.readsTwoWays(
+            identifier: id, isDetached: event.isDetached, isAllDay: event.isAllDay, ownZone: event.timeZone,
+            eventIdentifier: event.eventIdentifier, externalIdentifier: event.calendarItemExternalIdentifier, zone: .current)
+    }
+
     func seriesDeleteRefusal(_ event: EKEvent, id: String, namedInTheCall: Set<String> = [], batch: Bool = false) throws -> String? {
         try DetachedOccurrenceSpan.seriesDeleteRefusal(identifier: id, isDetached: event.isDetached, batch: batch,
                                                        neighbours: try occurrenceNeighbours(of: event, id: id, namedInTheCall: namedInTheCall))

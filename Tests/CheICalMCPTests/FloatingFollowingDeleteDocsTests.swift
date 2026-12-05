@@ -1,0 +1,56 @@
+import XCTest
+
+/// #549: the documents say that the delete is refused where an edited occurrence's `/RID=` reads two
+/// ways, what was measured, what goes ahead unmeasured and what is left out (#647). Each phrase occurs
+/// exactly once in its document (a `contains()` pin survives a restatement that drifted).
+final class FloatingFollowingDeleteDocsTests: XCTestCase {
+    private func assertOnce(_ phrases: [String], in relative: String, file: StaticString = #filePath, line: UInt = #line) throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let text = try String(contentsOf: root.appendingPathComponent(relative), encoding: .utf8)
+        for phrase in phrases {
+            XCTAssertEqual(text.components(separatedBy: phrase).count - 1, 1, "\(relative): \(phrase)", file: file, line: line)
+        }
+    }
+
+    func testTheReadmesSayTheDeleteIsRefused() throws {
+        try assertOnce(["it also says that `delete_event` refuses that delete for a timed occurrence with no time zone of its own wherever this Mac's offset from UTC is not 0 at that occurrence's original time",
+                        "At offset 0 this check does not refuse the delete, and what the delete does there was not measured.",
+                        "`delete_events_batch` with span `future` through such an identifier, by `event_ids` or by date range, is not refused yet (#647).",
+                        "and names `delete_event` with span `this` for that occurrence only and Calendar for the series or the part of it from an occurrence on."],
+                       in: "README.md")
+        try assertOnce(["`delete_event` 會拒絕這個刪除，因為它的 `/RID=` 會讀成兩個不同的時間",
+                        "時差是 0 時這個檢查不拒絕這個刪除，刪除在那裡的結果沒有量過。",
+                        "`delete_events_batch` 經這種 ID 的 span `future`（依 `event_ids` 或依日期範圍）還沒有拒絕（#647）。",
+                        "並改指用 `delete_event` 的 span `this` 只刪那個場次；整個系列或從某一場起的部分請用行事曆 App。"],
+                       in: "README_zh-TW.md")
+        for readme in ["README.md", "README_zh-TW.md"] {
+            let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            let text = try String(contentsOf: root.appendingPathComponent(readme), encoding: .utf8)
+            XCTAssertFalse(text.contains("it also names a known defect (#549"), readme)
+            XCTAssertFalse(text.contains("訊息還會點出一個已知缺陷（#549"), readme)
+        }
+    }
+
+    func testTheChangelogSaysWhatIsRefusedAndWhatIsNot() throws {
+        try assertOnce(["**BREAKING (behavior) — a span `future` delete through an edited occurrence whose `/RID=` reads two ways is refused** (#549)",
+                        "A right call can now be refused (an occurrence edited while the series had a zone, whose digits are an instant).",
+                        "Not covered: `delete_events_batch` with span `future` through such an identifier, by `event_ids` or by date range, which still makes that delete (#647).",
+                        "that refusal says which occurrence (the first, or the earliest one left after the first was deleted), offers `delete_event` with span `this` for one occurrence (an undo brings it back as a one-off event) and Calendar for the series, and a batch row ends `This row deleted nothing.`",
+                        "The #416 refusals that name span `future` through an edited occurrence (`seriesDeleteRoute`, the span `all` update refusal) now say where that call is refused (#549, #550), and that `delete_events_batch` with span `future` has no such guard yet, so not to use it for such a series (#647)."],
+                       in: "CHANGELOG.md")
+    }
+
+    func testTheReleaseGateHasTheRefusalAndCellEightSaysIt() throws {
+        try assertOnce(["## Release gate：沒有時區的系列經修改場次的 id 做 span `future` 刪除被拒絕（#549）",
+                        "（#549 修正後的文字；修正前是「已知缺陷 #549」那一句）",
+                        "在時差為 0 的 Mac 上兩種讀法相同，第 2 步不會被拒絕",
+                        "經它的 id、span `future` 刪除：拒絕，與第 2 步同一則",
+                        "只有第 3 場不在，其他 5 場不變。",
+                        "`This series' first occurrence was edited on its own` 開頭",
+                        "`This series' first occurrence was deleted and the earliest one left was edited on its own` 開頭"],
+                       in: ".claude/rules/mcp-binary-version-testing.md")
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let rules = try String(contentsOf: root.appendingPathComponent(".claude/rules/mcp-binary-version-testing.md"), encoding: .utf8)
+        XCTAssertFalse(rules.contains("#549 修好時，這一步的預期"), "the cell no longer waits for the fix")
+    }
+}

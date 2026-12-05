@@ -1352,6 +1352,13 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
             throw notFoundError(id: identifier)
         }
         let masterEvent = resolved.event
+        // #550: through an occurrence edited on its own whose /RID= reads two ways, a span future
+        // update moved the later occurrences to another day; refused before the #416 scan.
+        // An object with rules of its own is saved only through the occurrence occurrence_date finds,
+        // which is checked below; without a date the call asks for one, as on main.
+        if span == .futureEvents, !applyToAll, !masterEvent.hasRecurrenceRules, readsTwoWays(masterEvent, id: identifier) {
+            throw EventKitError.occurrenceAddressRefused(reason: DetachedOccurrenceSpan.floatingFollowingUpdateReason)
+        }
         // Read once: the #416 refusal below and the #451 checks use it (PR #471 verify).
         let addressesOwnOccurrence = (applyToAll || span == .futureEvents)
             && DetachedOccurrenceSpan.addressesOneOccurrence(identifier: identifier, isDetached: masterEvent.isDetached)
@@ -1419,6 +1426,10 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
                 viaStandIn: resolved.viaStandIn, isFutureSpan: span == .futureEvents,
                 occurrenceStart: occurrence.startDate, standInStart: masterEvent.startDate) {
                 throw EventKitError.standInRefused(reason: Self.standInSplitReason)
+            }
+            // PR #648 verify r2: the object saved, checked before anything is assigned (fail closed).
+            if span == .futureEvents, readsTwoWays(occurrence, id: identifier) {
+                throw EventKitError.occurrenceAddressRefused(reason: DetachedOccurrenceSpan.floatingFollowingUpdateReason)
             }
             matchedOccurrence = MatchedOccurrence(start: occurrence.startDate, zone: Self.occurrenceZone(of: masterEvent))
             event = occurrence
@@ -2140,9 +2151,15 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
             matches: occurrenceDateMatches(occurrenceDate, occurrence: masterEvent, id: identifier)) {
             throw EventKitError.occurrenceAddressRefused(reason: occurrenceDateRefusal(occurrenceDate, occurrence: masterEvent, id: identifier))
         }
-        // verify r6: from the first occurrence by slot, moved to start after another, not measured.
+        // verify r6: from the first occurrence by slot, moved to start after another, not measured;
+        // #549: through an edited occurrence whose /RID= reads two ways, which left that occurrence.
         if span == .futureEvents, let refusal = try movedFirstDeleteRefusal(masterEvent, id: identifier) {
             throw EventKitError.occurrenceAddressRefused(reason: refusal)
+        }
+        // An object with rules of its own is removed only through the occurrence occurrence_date finds,
+        // which is checked below; without a date the call asks for one, as on main.
+        if span == .futureEvents, !masterEvent.hasRecurrenceRules, readsTwoWays(masterEvent, id: identifier) {
+            throw EventKitError.occurrenceAddressRefused(reason: DetachedOccurrenceSpan.floatingFollowingDeleteReason)
         }
         let hadRules = masterEvent.hasRecurrenceRules
 
@@ -2156,6 +2173,10 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
                                                   calendar: masterEvent.calendar) else {
                 // #532, as in updateEvent.
                 throw occurrenceMissError(series: masterEvent, id: identifier, on: date, call: .delete(futureSpan: span == .futureEvents))
+            }
+            // PR #648 verify r2: the object removed, checked before anything is read for the record.
+            if span == .futureEvents, readsTwoWays(occurrence, id: identifier) {
+                throw EventKitError.occurrenceAddressRefused(reason: DetachedOccurrenceSpan.floatingFollowingDeleteReason)
             }
             anchor = span == .futureEvents ? SeriesDeleteAnchor(of: masterEvent, viaStandIn: resolved.viaStandIn) : nil
             snapshots = DeletedEventSnapshots(series: masterEvent, removed: occurrence, span: span,
@@ -2189,7 +2210,12 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
             // series and further edited occurrences included (2026-11-08), and its record cannot be
             // undone (`.followingOccurrences`): the response says so.
             if let first = try firstEditedOccurrenceID(of: identifier) {
-                try await deleteEvent(identifier: first.id, span: .futureEvents)
+                do {
+                    try await deleteEvent(identifier: first.id, span: .futureEvents)
+                } catch EventKitError.occurrenceAddressRefused(let reason) where reason == DetachedOccurrenceSpan.floatingFollowingDeleteReason {
+                    // PR #648 verify (LOW 4): the caller named the series with span 'all'.
+                    throw EventKitError.occurrenceAddressRefused(reason: DetachedOccurrenceSpan.floatingThroughSeriesDeleteReason(batch: false, firstDeleted: first.firstDeleted))
+                }
                 return .firstEditedOccurrence(id: first.id)
             }
             throw notFoundError(id: identifier)
@@ -2223,12 +2249,15 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
     }
 
     /// #436 (PR #465 verify r1): what the batch's route through the first occurrence refuses, as
-    /// `delete_event` would through that id with span future: the moved-first refusal, and an
-    /// occurrence that reports rules of its own, which delete_event refuses without occurrence_date
-    /// (on iCloud an edited occurrence has none; Google and Exchange are not measured).
-    static func throughFirstOccurrenceRefusal(_ occurrence: EKEvent, movedFirst: String?) -> String? {
+    /// `delete_event` would through that id with span future: the moved-first refusal, an occurrence
+    /// that reports rules of its own, which delete_event refuses without occurrence_date (on iCloud an
+    /// edited occurrence has none; Google and Exchange are not measured), and #549's condition. Every
+    /// one of them refuses the row; the order only picks the text (PR #648 verify r2): the rules text
+    /// before #549's. The row named the series, so #549's text is the series route's.
+    static func throughFirstOccurrenceRefusal(_ occurrence: EKEvent, movedFirst: String?, readsTwoWays: Bool, firstDeleted: Bool) -> String? {
         if let movedFirst { return movedFirst }
-        return occurrence.hasRecurrenceRules ? throughFirstOccurrenceHasRulesReason : nil
+        if occurrence.hasRecurrenceRules { return throughFirstOccurrenceHasRulesReason }
+        return readsTwoWays ? DetachedOccurrenceSpan.floatingThroughSeriesDeleteReason(batch: true, firstDeleted: firstDeleted) : nil
     }
 
     /// PR #465 verify r2: the row has no occurrence_date to give, so the text names a call that works.
@@ -2262,7 +2291,9 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
                     // occurrence that comes first, with span future, which reaches every occurrence left.
                     if let first = try firstEditedOccurrenceID(of: id),
                        let occurrence = try freshEvent(id: first.id) {
-                        if let refusal = try Self.throughFirstOccurrenceRefusal(occurrence, movedFirst: try movedFirstDeleteRefusal(occurrence, id: first.id)) {
+                        if let refusal = try Self.throughFirstOccurrenceRefusal(
+                            occurrence, movedFirst: try movedFirstDeleteRefusal(occurrence, id: first.id),
+                            readsTwoWays: readsTwoWays(occurrence, id: first.id), firstDeleted: first.firstDeleted) {
                             failures.append((id, refusal))
                             continue
                         }

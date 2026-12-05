@@ -425,6 +425,75 @@ enum DetachedOccurrenceSpan {
         return !known.earlierRemain && known.movedPastOthers ? movedFirstDeleteReason : nil
     }
 
+    /// #549: in a timed series with no time zone, `delete_event` with span 'future' through an
+    /// occurrence edited on its own answered deleted, removed the later occurrences and left that
+    /// occurrence (iCloud, 2026-11-13 and 14, edited in place and moved later). The server makes one
+    /// remove there; what the store keeps is its own. Such an occurrence's `/RID=` holds an instant
+    /// or its slot's wall-clock time written as UTC (#539), which cannot be told apart, so by the rule
+    /// of #557 (PR #641) the delete is refused where the two readings are two instants: a timed
+    /// occurrence with no time zone of its own, on a Mac whose offset at that time is not 0. With a
+    /// zone of its own, all-day, at offset 0 or with no `/RID=` digits, it goes ahead as before.
+    /// `eventIdentifier` and `externalIdentifier` are the resolved object's, the one removed, whose
+    /// digits the store holds; `identifier` is the caller's. A series' identifier resolves to the
+    /// series or to a stand-in, neither detached (`FirstRemainingOccurrence.pick` takes only an
+    /// occurrence not edited on its own), so a call through it does not get here.
+    static func floatingFollowingDeleteRefusal(identifier: String, isDetached: Bool, isAllDay: Bool, ownZone: TimeZone?,
+                                               eventIdentifier: String?, externalIdentifier: String?,
+                                               zone: TimeZone = .current) -> String? {
+        readsTwoWays(identifier: identifier, isDetached: isDetached, isAllDay: isAllDay, ownZone: ownZone, eventIdentifier: eventIdentifier, externalIdentifier: externalIdentifier, zone: zone)
+            ? floatingFollowingDeleteReason : nil
+    }
+
+    /// #550: `update_event` with span 'future' through such an occurrence. Its `/RID=` digits were
+    /// the slot's wall-clock time written as UTC, and the later occurrences of the series moved to
+    /// another day (iCloud, 2026-11-14, a Mac in Asia/Taipei, a title). The maintainer chose a refusal
+    /// where the two readings disagree (Decision on #550), the condition of the delete. An occurrence
+    /// that reads back with a time zone of its own is not refused: telling its digits apart needs
+    /// placement on the rule's slots, left for a device run (#557).
+    static func floatingFollowingUpdateRefusal(identifier: String, isDetached: Bool, isAllDay: Bool, ownZone: TimeZone?,
+                                               eventIdentifier: String?, externalIdentifier: String?,
+                                               zone: TimeZone = .current) -> String? {
+        readsTwoWays(identifier: identifier, isDetached: isDetached, isAllDay: isAllDay, ownZone: ownZone, eventIdentifier: eventIdentifier, externalIdentifier: externalIdentifier, zone: zone)
+            ? floatingFollowingUpdateReason : nil
+    }
+
+    /// The condition of #549 and #550: one occurrence, timed, with no time zone of its own, whose
+    /// `/RID=` digits read as two different instants in `zone`. Read on the object that is removed or
+    /// saved (PR #648 verify r2: fail closed), whatever rules it reports; where a call would not reach
+    /// the store anyway (an occurrence with rules of its own and no `occurrence_date`), the call site
+    /// lets that answer come first.
+    static func readsTwoWays(identifier: String, isDetached: Bool, isAllDay: Bool, ownZone: TimeZone?,
+                             eventIdentifier: String?, externalIdentifier: String?, zone: TimeZone) -> Bool {
+        guard addressesOneOccurrence(identifier: identifier, isDetached: isDetached), !isAllDay, ownZone == nil,
+              let rid = UndoPostState.originalSlot(eventIdentifier: eventIdentifier, externalIdentifier: externalIdentifier, occurrenceDate: nil)
+        else { return false }
+        return UndoPostState.wallClockReading(ofRID: rid, isAllDay: false, zone: zone) != nil
+    }
+
+    /// PR #648 verify r3: the refusals of #549 and #550 say what is refused and why, the tool and span
+    /// for one occurrence, and Calendar for the series or the part from an occurrence on. No route
+    /// through the series' identifier and no date the caller would have to work out: each such route
+    /// had an edge that was not measured (three verify rounds). The day shift is #550's measurement,
+    /// in a series that got its time zone after the occurrence was edited; in a series with no time
+    /// zone the one update measured (gate cell 8, A2) was not seen to move a day.
+    static let floatingFollowingUpdateReason = "This update goes with span 'future' through an occurrence of a recurring series that was edited on its own, is timed and has no time zone of its own, and whose /RID= reads as two different times on this Mac (as an instant, or as its original wall-clock time written as UTC, #539), so this server cannot tell from which occurrence that update would start. Through such an identifier, in a series that got its time zone after the occurrence was edited, a span 'future' update moved the later occurrences of the series to another day (#550, measured on iCloud), so it is refused. To change this occurrence only, use update_event with span 'this' through its identifier (span 'this' takes no recurrence rule, calendar_name or all_day here; use Calendar for those). To change the series, or the part of it from an occurrence on, use Calendar. Nothing was written."
+
+    static let floatingFollowingDeleteReason = "This delete goes with span 'future' through an occurrence of a recurring series that was edited on its own, is timed and has no time zone of its own, and whose /RID= reads as two different times on this Mac (as an instant, or as its original wall-clock time written as UTC, #539). In that shape such a delete answered deleted while that occurrence itself stayed (#549, measured on iCloud for an occurrence edited in place and for one moved later), so it is refused. To delete this occurrence only, use delete_event with span 'this' through its identifier; an undo brings it back as a one-off event. To delete the series, or the part of it from an occurrence on, use Calendar. Nothing was deleted."
+
+
+    /// PR #648 verify (LOW 4, r2): the #549 refusal reached through the series' identifier with span
+    /// 'all' (#428 for delete_event, #436 for a delete_events_batch row), which goes through the
+    /// series' first occurrence edited on its own, or, after the first occurrence was deleted, through
+    /// the earliest one left (`firstDeleted`). No multi-step route through this tool is offered (r2,
+    /// r3): delete_event with span 'this' for one occurrence, named as the tool even on a batch row,
+    /// which takes no occurrence_date, and Calendar for the series.
+    static func floatingThroughSeriesDeleteReason(batch: Bool, firstDeleted: Bool) -> String {
+        let which = firstDeleted
+            ? "This series' first occurrence was deleted and the earliest one left was edited on its own"
+            : "This series' first occurrence was edited on its own"
+        return "\(which), so span 'all' through the series' identifier would delete the series with span 'future' from that occurrence; that occurrence is timed, has no time zone of its own, and its /RID= reads as two different times on this Mac (as an instant, or as its original wall-clock time written as UTC, #539). In that shape such a delete answered deleted while that occurrence itself stayed (#549, measured on iCloud for an occurrence edited in place and for one moved later), so it is refused. To delete one occurrence, use delete_event with span 'this' (through its own identifier, the id list_events shows for it, for one edited on its own; through the series' identifier with its occurrence_date for the others); an undo brings it back as a one-off event. To delete the series, use Calendar. \(batch ? "This row deleted nothing." : "Nothing was deleted.")"
+    }
+
     /// verify r4 (#454 merge): a new days_of_week through an occurrence's own id is read against
     /// its original day, before the exemptions that read the series' stored rule.
     static func refusesRecurrenceDay(originalWeekday: Int?, requestedDays: [Int]?) -> Bool {
@@ -515,9 +584,9 @@ enum DetachedOccurrenceSpan {
     /// measured. A delete takes it either way.
     private static let firstOccurrenceRoute = "the id list_events shows for the occurrence that comes first in the series (by its original date, not a time it was moved to)"
 
-    static let updateReason = "event_id names one occurrence of a recurring series, edited on its own, and span 'all' through it would split the series here: the earlier occurrences would stay in the old series, not updated. To update the whole series, use \(firstOccurrenceRoute) with span 'all'. If that is refused, \(noTestedWay). To update from this occurrence on, use span 'future', which ends the series here and starts a new one with a new identifier. To edit one occurrence, use span 'this'. Nothing was written."
+    static let updateReason = "event_id names one occurrence of a recurring series, edited on its own, and span 'all' through it would split the series here: the earlier occurrences would stay in the old series, not updated. To update the whole series, use \(firstOccurrenceRoute) with span 'all'. If that is refused, \(noTestedWay). Where that first occurrence is timed, has no time zone of its own and its /RID= reads as two different times on this Mac, span 'all' through it makes the save that #550 refuses with span 'future'; this check does not refuse it, and that was not measured, so use Calendar for that series. To update from this occurrence on, use span 'future', which ends the series here and starts a new one with a new identifier (refused where this occurrence is timed, has no time zone of its own and its /RID= reads as two different times on this Mac, #550; use Calendar there). To edit one occurrence, use span 'this'. Nothing was written."
 
-    private static let seriesDeleteRoute = "To delete the whole series, use \(firstOccurrenceRoute), with span 'all' when that id has no /RID=… part and span 'future' when it has one (a delete with span 'future' from an edited occurrence cannot be undone). To delete this occurrence only, use span 'this'."
+    private static let seriesDeleteRoute = "To delete the whole series, use \(firstOccurrenceRoute), with span 'all' when that id has no /RID=… part and span 'future' when it has one (a delete with span 'future' from an edited occurrence cannot be undone). Where that occurrence is timed, has no time zone of its own and its /RID= reads as two different times on this Mac, delete_event refuses that span 'future' delete (#549), and delete_events_batch with span 'future' has no such guard yet, so do not use it there (#647); use Calendar for that series. To delete this occurrence only, use span 'this'."
 
     static let seriesDeleteReason = "event_id names one occurrence of a recurring series, edited on its own, and span 'all' through it would delete only this occurrence, not the series. \(seriesDeleteRoute) Nothing was deleted."
 
