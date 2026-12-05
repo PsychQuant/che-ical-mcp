@@ -1790,3 +1790,27 @@ Developer ID 簽章的 release binary 的 `--cli`，只在名稱含 `#550` 的�
 7. 往前移的形狀：同 #549 那一節第 6 步，但改成 `update_event` 帶 span `future` 改標題：拒絕，與第 2 步同一則訊息，6 場的標題都不變。
 
 結果記在 #550。結束後依 id 刪掉拋棄式日曆，隔一分鐘以上 `list_calendars` 兩次，名稱含 `#550` 的都是 0。
+
+## Release gate：搬移讓系列換了 identifier 之後，單一場次刪除的復原仍認得它（#537）
+
+#537 讓五個會把 undo 紀錄改到新 identifier 的寫入（`move_events_batch` 的 in-place 搬移、`update_event` 改行事曆、這兩者的
+undo、`keep_later_edits` 的 update undo）同時把系列的新名稱記進 `SeriesRecreations`（`noteSeriesRename`），#321 的檢查因此在
+系列被改名後仍找得到它。這只有純函式、記憶體內 store 與原始碼釘選的測試；整串搬移在 Google 帳號內會不會讓系列換 identifier
+沒有量過（#435 只量過一次性事件），這串步驟在任何 store 上都沒有跑過。undo 有狀態，`--cli` 走不到，所以**不擋 tag**，
+在有 Google 帳號、維護者在場時，於重啟後的 session MCP 上（行為探測確認是新 binary 之後）做。使用者在 Google 帳號手動建兩個
+拋棄式日曆 GA、GB（`create_calendar` 只建在預設來源），名稱都含 `#537`：
+
+1. 用 `--cli` 在 GA 建一個開始於約六年前、不設結束的每週系列（自己的標題），記下回應裡系列的 id 與 external identifier
+   （external identifier 只記有沒有變，不寫進任何公開文字）。
+2. session：`delete_event` span `this` 刪掉約五年前的一個場次（它在整個系列刪除的擷取視窗之外，同 #321 第 4 步）→
+   `delete_event` span `all` → `undo`：系列依規則回來，那個五年前的時段也回來。
+3. session：`move_events_batch` 用重建系列的 id、span `all` 搬到 GB，記下 `id_changed` 與新 id；再 `undo` 搬回 GA，記下回應
+   是否有 `(new ID: …)`。兩次都 `id_changed: false` 且沒有新 id 時，這一步沒有改名，記成「Google 帳號內整串搬移不換
+   identifier」並回報到 #537，後面一步仍做（它應與 #321 第 4 步相同）。
+4. session：`undo`（第 2 步那筆單一場次刪除）：回應是「already restored by its series」、什麼都沒寫；用 session 的
+   `list_events`（只列 GA，範圍含那一天）讀回那天只有重建系列的一個場次。
+   對照：`main` 在第 3 步換了 identifier 時（#537 之前的 binary）會寫出一次性事件，那天有兩個事件。
+5. 跨帳號（有第二個帳號時）：第 3 步改搬到另一個帳號的拋棄式日曆再搬回；#511 在系列有刪除過的場次時可能拒絕搬回，那就記下訊息，
+   這一形狀不算數。
+
+結果記在 #537。結束後依 id 刪掉拋棄式日曆（GA、GB 由使用者刪），隔一分鐘以上 `list_calendars` 兩次，名稱含 `#537` 的都是 0。
