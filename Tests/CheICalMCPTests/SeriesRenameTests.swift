@@ -77,6 +77,18 @@ final class SeriesRenameTests: XCTestCase {
         XCTAssertEqual(table.recreations(of: recorded), [ids("E1", "X-E1")])
     }
 
+    /// Not covered (as on `main`): the old name is noted by its event identifier only (its external
+    /// identifier is not read before the save). A record that ties its occurrence to the series by the UID
+    /// alone (an occurrence edited on its own under an unrelated identifier, `Z`) does not reach a rename
+    /// noted before the whole-series delete and recreation, nor the recreated series.
+    func testARecordTiedByTheOldUIDAloneDoesNotReachARenameNotedBeforeTheRecreation() {
+        var table = SeriesRecreations()
+        table.noteRename(from: "S", to: "G7", externalIdentifier: "X-G7")
+        table.note(ids("G7", "X-G7"), recreatedAs: ids("E1", "X-E1"))
+        XCTAssertEqual(table.recreations(of: ids("Z", "X-S")), [])
+        XCTAssertEqual(table.recreations(of: recorded), [ids("G7", "X-G7"), ids("E1", "X-E1")], "by the event identifier it is reached")
+    }
+
     // MARK: - the check of #321
 
     /// spec-example: undo-history-discard / An occurrence known by its external identifier only holds the slot

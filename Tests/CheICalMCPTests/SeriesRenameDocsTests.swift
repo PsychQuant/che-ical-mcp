@@ -26,7 +26,14 @@ final class SeriesRenameDocsTests: XCTestCase {
         try assertOnce(["**Undoing an occurrence delete no longer writes a second event after a move renamed its series** (#537)",
                         "No undo record changes. The check can only find more occurrences of the same series than before, so an undo that wrote into a free slot still does.",
                         "Not measured: whether a whole-series move within a Google account renames the series, and the sequence on any store",
-                        "Not covered: a series moved to another calendar and left there, since the check lists only the occurrence's recorded calendar (#653)."],
+                        "Not covered: a series moved to another calendar and left there, since the check lists only the occurrence's recorded calendar (#653);",
+                        "since the old name is noted by its event identifier only. That record finds the series as on `main`, so it can still get the second event."],
                        in: "CHANGELOG.md")
+    }
+
+    func testTheReleaseGateSaysItDoesNotBlockATag() throws {
+        try assertOnce(["## Release gate：搬移讓系列換了 identifier 之後，單一場次刪除的復原仍認得它（#537）",
+                        "整串搬移在 Google 帳號內會不會讓系列換 identifier\n沒有量過（#435 只量過一次性事件），這串步驟在任何 store 上都沒有跑過"],
+                       in: ".claude/rules/mcp-binary-version-testing.md")
     }
 }
