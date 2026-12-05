@@ -2,8 +2,10 @@ import XCTest
 @testable import CheICalMCP
 
 /// #537: a move, a calendar change or their undos can give a series new identifiers. The check of #321
-/// (`OccurrenceSlotGuard`) names a series only through the record's origin and `SeriesRecreations`, so the
-/// rename is noted there as a link from the old name to the new one (`SeriesRecreations.noteRename`).
+/// (`OccurrenceSlotGuard`) named a series only through the record's origin and the recreations noted in
+/// `SeriesRecreations`. Renames are noted apart (`SeriesRecreations.noteRename`), and the check compares
+/// holders with `main`'s names followed by the names renames give (`aliases(of:)`), so it never loses a
+/// name `main` has.
 final class SeriesRenameTests: XCTestCase {
     private let day: TimeInterval = 86_400
     private let s0 = Date(timeIntervalSince1970: 1_800_000_000)
@@ -15,119 +17,208 @@ final class SeriesRenameTests: XCTestCase {
     private func ids(_ event: String?, _ external: String?) -> UndoPostState.OccurrenceIDs {
         .init(eventIdentifier: event, externalIdentifier: external)
     }
+    private func alias(_ event: String?, _ external: String?, _ calendar: String?) -> SeriesAlias {
+        SeriesAlias(ids: ids(event, external), calendarIdentifier: calendar)
+    }
+    private func rename(_ table: inout SeriesRecreations, _ old: String, _ new: String?, _ external: String?,
+                        calendar: String? = "A", rules: Bool = true, detached: Bool = false) {
+        table.noteRename(from: old, to: new, externalIdentifier: external, calendarIdentifier: calendar,
+                         hasRecurrenceRules: rules, isDetached: detached)
+    }
 
-    // MARK: - the link
+    /// The check as `seriesHoldsSlot` composes it: `main`'s names, then the renamed names for the
+    /// calendar the holders were listed in.
+    private func isHeld(_ origin: OccurrenceOrigin, _ table: SeriesRecreations, listedIn calendar: String,
+                        by holders: [OccurrenceSlotGuard.SeriesHolder]) -> Bool {
+        OccurrenceSlotGuard.isHeld(origin, recreatedAs: table.recreations(of: origin.series)
+                                   + table.aliases(of: origin.series).map { $0.idsForCheck(listedIn: calendar) }, by: holders)
+    }
+    private func isHeldOnMain(_ origin: OccurrenceOrigin, _ table: SeriesRecreations, by holders: [OccurrenceSlotGuard.SeriesHolder]) -> Bool {
+        OccurrenceSlotGuard.isHeldOnMain(origin, recreatedAs: table.recreations(of: origin.series), by: holders)
+    }
+
+    // MARK: - the names
 
     /// spec-example: undo-history-discard / A rename is noted as a name of the same series
     func testARenameAfterARecreationIsReachedFromTheRecordedSeries() {
         var table = SeriesRecreations()
         table.note(recorded, recreatedAs: ids("E1", "X-E1"))
-        table.noteRename(from: "E1", to: "G7", externalIdentifier: "X-G7")
-        table.noteRename(from: "G7", to: "G9", externalIdentifier: "X-G9")
-        XCTAssertEqual(table.recreations(of: recorded), [ids("E1", "X-E1"), ids("G7", "X-G7"), ids("G9", "X-G9")])
+        rename(&table, "E1", "G7", "X-G7")
+        rename(&table, "G7", "G9", "X-G9", calendar: "B")
+        XCTAssertEqual(table.aliases(of: recorded), [alias("G7", "X-G7", "A"), alias("G9", "X-G9", "B")])
+        XCTAssertEqual(table.recreations(of: recorded), [ids("E1", "X-E1")], "main's walk is unchanged")
     }
 
-    /// A series renamed without having been recreated: the record's own series is the start of the walk.
     func testARenameOfTheRecordedSeriesItselfIsReached() {
         var table = SeriesRecreations()
-        table.noteRename(from: "S", to: "G7", externalIdentifier: "X-G7")
-        XCTAssertEqual(table.recreations(of: recorded), [ids("G7", "X-G7")])
+        rename(&table, "S", "G7", "X-G7")
+        XCTAssertEqual(table.aliases(of: recorded), [alias("G7", "X-G7", "A")])
     }
 
-    /// The undo of a move can give the old identifier back: the walk ends, and both names are known.
+    /// The undo of a move can give the old identifier back: the walk ends.
     func testARenameBackToTheOldNameEnds() {
         var table = SeriesRecreations()
         table.note(recorded, recreatedAs: ids("E1", "X-E1"))
-        table.noteRename(from: "E1", to: "G7", externalIdentifier: "X-G7")
-        table.noteRename(from: "G7", to: "E1", externalIdentifier: "X-E1")
-        XCTAssertEqual(table.recreations(of: recorded), [ids("E1", "X-E1"), ids("G7", "X-G7")])
+        rename(&table, "E1", "G7", "X-G7")
+        rename(&table, "G7", "E1", "X-E1")
+        XCTAssertEqual(table.aliases(of: recorded), [alias("G7", "X-G7", "A")])
     }
 
-    /// Names are noted without the `/RID=` suffix of an occurrence edited on its own, as the series'
-    /// names are (`OccurrenceOrigin.seriesIDs`): a move through such an occurrence's own identifier.
+    /// spec-example: undo-history-discard / A rename that keeps the UID still leads to the next one
+    /// PR #655 round 1: the walk skipped a name sharing an external identifier with one already found,
+    /// so after a rename that kept the UID the next rename was never reached.
+    func testARenameThatKeepsTheUIDStillLeadsToTheNextRename() {
+        var table = SeriesRecreations()
+        table.note(recorded, recreatedAs: ids("E1", "X1"))
+        rename(&table, "E1", "G7", "X1")
+        rename(&table, "G7", "G9", "X9")
+        XCTAssertEqual(table.aliases(of: recorded), [alias("G7", "X1", "A"), alias("G9", "X9", "A")])
+        let origin = OccurrenceOrigin(series: recorded, slot: s1)
+        let holder = OccurrenceSlotGuard.SeriesHolder(ids: ids("G9", "X9"), slot: s1)
+        XCTAssertFalse(isHeldOnMain(origin, table, by: [holder]), "main does not know G9")
+        XCTAssertTrue(isHeld(origin, table, listedIn: "A", by: [holder]))
+    }
+
+    /// spec-example: undo-history-discard / A rename never hides a name main reaches
+    /// PR #655 round 1: a rename `S → G7/U2` noted before the recreations `S → E1 → E2/U2` made the walk
+    /// drop `E2` (same UID as `G7`), and a holder known as `E2` alone read as free where `main` held it.
+    func testAnEarlierRenameDoesNotHideANameMainReaches() {
+        var table = SeriesRecreations()
+        rename(&table, "S", "G7", "U2")
+        table.note(recorded, recreatedAs: ids("E1", "U1"))
+        table.note(ids("E1", "U1"), recreatedAs: ids("E2", "U2"))
+        let origin = OccurrenceOrigin(series: recorded, slot: s1)
+        let holder = OccurrenceSlotGuard.SeriesHolder(ids: ids("E2", nil), slot: s1)
+        XCTAssertTrue(isHeldOnMain(origin, table, by: [holder]))
+        XCTAssertTrue(isHeld(origin, table, listedIn: "A", by: [holder]))
+        XCTAssertEqual(table.recreations(of: recorded), [ids("E1", "U1"), ids("E2", "U2")])
+    }
+
+    /// Names are noted without the `/RID=` suffix of an occurrence edited on its own.
     func testTheSlotSuffixIsDropped() {
         var table = SeriesRecreations()
-        table.noteRename(from: "S/RID=819511200", to: "G7/RID=819511200", externalIdentifier: "X-G7/RID=819511200")
-        XCTAssertEqual(table.recreations(of: recorded), [ids("G7", "X-G7")])
+        rename(&table, "S/RID=819511200", "G7/RID=819511200", "X-G7/RID=819511200", rules: false, detached: true)
+        XCTAssertEqual(table.renames, [SeriesRename(from: "S", to: alias("G7", "X-G7", "A"))])
     }
 
     /// spec-example: undo-history-discard / No name is noted for an unchanged identifier
-    func testNoLinkWithoutANewIdentifier() {
-        let cases: [(old: String, new: String?, external: String?)] = [
-            ("S", nil, "X-G7"),                    // nothing read back
-            ("S", "", "X-G7"),                     // an empty identifier is no change (`identifierChanged`)
-            ("S", "S", "X-S"),                     // the same identifier
-            ("S", "S/RID=819511200", "X-S"),       // the series read through an occurrence of itself
-            ("S/RID=819511200", "S", "X-S"),
-            ("", "G7", "X-G7"),                    // no old name to tie the new one to
+    /// PR #655 round 1 (LOW): asserted on the noted renames, not on the walk, which skips a self-link anyway.
+    func testNoRenameIsNotedWithoutANewIdentifier() {
+        let cases: [(old: String, new: String?)] = [
+            ("S", nil),                    // nothing read back
+            ("S", ""),                     // an empty identifier is no change (`identifierChanged`)
+            ("S", "S"),                    // the same identifier
+            ("S", "S/RID=819511200"),      // the series read through an occurrence of itself
+            ("S/RID=819511200", "S"),
+            ("", "G7"),                    // no old name to tie the new one to
         ]
-        for (old, new, external) in cases {
+        for (old, new) in cases {
             var table = SeriesRecreations()
-            table.noteRename(from: old, to: new, externalIdentifier: external)
-            XCTAssertEqual(table.recreations(of: recorded), [], "\(old) → \(String(describing: new))")
-            XCTAssertEqual(table.recreations(of: ids("", "X-S")), [], "\(old) → \(String(describing: new)), by its external identifier")
+            rename(&table, old, new, "X-G7")
+            XCTAssertEqual(table.renames, [], "\(old) → \(String(describing: new))")
         }
     }
 
-    /// The rename of another event adds no name to this series.
+    /// PR #655 round 1 (LOW): a one-off event holds no slot, so its rename is not noted; one with rules,
+    /// detached, or whose new identifier carries `/RID=` is. The same rename twice is noted once.
+    func testOnlyASeriesRenameIsNotedAndOnce() {
+        var table = SeriesRecreations()
+        rename(&table, "E", "F", "X-F", rules: false)
+        XCTAssertEqual(table.renames, [], "a one-off event")
+        rename(&table, "S", "G7", "X-G7")
+        rename(&table, "S", "G7", "X-G7")
+        rename(&table, "T", "H1", "X-H1", rules: false, detached: true)
+        rename(&table, "V", "K1/RID=819511200", "X-K1", rules: false)
+        XCTAssertEqual(table.renames.map(\.from), ["S", "T", "V"])
+    }
+
     func testTheRenameOfAnotherEventAddsNothing() {
         var table = SeriesRecreations()
         table.note(recorded, recreatedAs: ids("E1", "X-E1"))
-        table.noteRename(from: "T", to: "G7", externalIdentifier: "X-G7")
-        XCTAssertEqual(table.recreations(of: recorded), [ids("E1", "X-E1")])
+        rename(&table, "T", "G7", "X-G7")
+        XCTAssertEqual(table.aliases(of: recorded), [])
     }
 
-    /// Not covered (as on `main`): the old name is noted by its event identifier only (its external
-    /// identifier is not read before the save). A record that ties its occurrence to the series by the UID
-    /// alone (an occurrence edited on its own under an unrelated identifier, `Z`) does not reach a rename
-    /// noted before the whole-series delete and recreation, nor the recreated series.
+    /// A series renamed and then deleted whole and recreated: the recreation noted under the new name is
+    /// reached through it, by its event identifier.
+    func testARecreationOfARenamedSeriesIsReached() {
+        var table = SeriesRecreations()
+        rename(&table, "S", "G7", "X-G7")
+        table.note(ids("G7", "X-G7"), recreatedAs: ids("E1", "X-E1"))
+        XCTAssertEqual(table.aliases(of: recorded), [alias("G7", "X-G7", "A"), alias("E1", nil, nil)])
+    }
+
+    /// Not covered (as on `main`): the old name is noted by its event identifier only. A record that ties
+    /// its occurrence to the series by the UID alone (an occurrence edited on its own under an unrelated
+    /// identifier, `Z`) reaches neither a rename noted before the whole-series delete nor its recreation.
     func testARecordTiedByTheOldUIDAloneDoesNotReachARenameNotedBeforeTheRecreation() {
         var table = SeriesRecreations()
-        table.noteRename(from: "S", to: "G7", externalIdentifier: "X-G7")
+        rename(&table, "S", "G7", "X-G7")
         table.note(ids("G7", "X-G7"), recreatedAs: ids("E1", "X-E1"))
+        XCTAssertEqual(table.aliases(of: ids("Z", "X-S")), [])
         XCTAssertEqual(table.recreations(of: ids("Z", "X-S")), [])
-        XCTAssertEqual(table.recreations(of: recorded), [ids("G7", "X-G7"), ids("E1", "X-E1")], "by the event identifier it is reached")
     }
 
     // MARK: - the check of #321
 
-    /// spec-example: undo-history-discard / An occurrence known by its external identifier only holds the slot
-    /// Some stores give an occurrence edited on its own an unrelated identifier and keep the UID
-    /// (`UndoPostState.isOccurrence`): after the rename it is tied to the series by the new UID alone.
-    func testAnOccurrenceOfTheRenamedSeriesKnownByItsExternalIdentifierHoldsTheSlot() {
+    /// spec-example: undo-history-discard / An occurrence known by its external identifier only holds the slot in the renamed calendar
+    /// A store that gives an occurrence edited on its own an unrelated identifier keeps the UID
+    /// (`UndoPostState.isOccurrence`): after the rename it is tied to the series by the new UID, in the
+    /// calendar the rename was noted in.
+    func testAnOccurrenceKnownByItsExternalIdentifierHoldsTheSlotInTheRenamedCalendar() {
         let origin = OccurrenceOrigin(series: recorded, slot: s1)
         let holder = OccurrenceSlotGuard.SeriesHolder(ids: ids("Z-unrelated", "X-G7/RID=819511200"), slot: s1)
         var table = SeriesRecreations()
         table.note(recorded, recreatedAs: ids("E1", "X-E1"))
-        XCTAssertFalse(OccurrenceSlotGuard.isHeld(origin, recreatedAs: table.recreations(of: recorded), by: [holder]),
-                       "before the rename is noted, as on main")
-        table.noteRename(from: "E1", to: "G7", externalIdentifier: "X-G7")
-        XCTAssertTrue(OccurrenceSlotGuard.isHeld(origin, recreatedAs: table.recreations(of: recorded), by: [holder]))
-        XCTAssertFalse(OccurrenceSlotGuard.isHeld(OccurrenceOrigin(series: recorded, slot: s2),
-                                                  recreatedAs: table.recreations(of: recorded), by: [holder]), "another slot")
+        XCTAssertFalse(isHeld(origin, table, listedIn: "A", by: [holder]), "before the rename is noted, as on main")
+        rename(&table, "E1", "G7", "X-G7", calendar: "A")
+        XCTAssertTrue(isHeld(origin, table, listedIn: "A", by: [holder]))
+        XCTAssertFalse(isHeld(OccurrenceOrigin(series: recorded, slot: s2), table, listedIn: "A", by: [holder]), "another slot")
     }
 
-    /// Never more than `main` holds for the series' own names: the rename adds names only, so a slot
-    /// `main` reads as held stays held, and a holder of another series still does not hold it.
+    /// spec-example: undo-history-discard / A series in another calendar sharing the UID does not hold the slot
+    /// PR #655 round 1 (Codex): the new UID was compared in every calendar, so an unrelated series with that
+    /// UID in the calendar the occurrence is restored into held its slot. `main` writes the occurrence there.
+    func testASeriesSharingTheUIDInAnotherCalendarDoesNotHoldTheSlot() {
+        let origin = OccurrenceOrigin(series: recorded, slot: s1)
+        var table = SeriesRecreations()
+        rename(&table, "S", "G7", "U", calendar: "B")
+        let unrelated = OccurrenceSlotGuard.SeriesHolder(ids: ids("T", "U"), slot: s1)
+        XCTAssertFalse(isHeldOnMain(origin, table, by: [unrelated]))
+        XCTAssertFalse(isHeld(origin, table, listedIn: "A", by: [unrelated]), "listed in A, the rename was noted in B")
+        XCTAssertTrue(isHeld(origin, table, listedIn: "B", by: [OccurrenceSlotGuard.SeriesHolder(ids: ids("Z", "U/RID=1"), slot: s1)]),
+                      "in B the UID ties the occurrence to the series")
+        XCTAssertTrue(isHeld(origin, table, listedIn: "A", by: [OccurrenceSlotGuard.SeriesHolder(ids: ids("G7", "U"), slot: s1)]),
+                      "the event identifier holds in any calendar")
+    }
+
+    /// Never fewer than `main` holds: `main`'s names come first, unchanged, and renames only add names.
     func testTheRenameOnlyAddsNames() {
         let origin = OccurrenceOrigin(series: recorded, slot: s1)
         let holders: [[OccurrenceSlotGuard.SeriesHolder]] = [
             [.init(ids: ids("E1", "X-E1"), slot: s1)],
+            [.init(ids: ids("E2", nil), slot: s1)],
+            [.init(ids: ids(nil, "X-E1"), slot: s1)],
             [.init(ids: ids("G7", "X-G7"), slot: s1)],
+            [.init(ids: ids("G8", nil), slot: s1)],
             [.init(ids: ids("T", "X-T"), slot: s1)],
             [.init(ids: ids("G7", "X-G7"), slot: s2)],
             [],
         ]
-        var before = SeriesRecreations()
-        before.note(recorded, recreatedAs: ids("E1", "X-E1"))
-        var after = before
-        after.noteRename(from: "E1", to: "G7", externalIdentifier: "X-G7")
-        let expected = [true, true, false, false, false]
+        var table = SeriesRecreations()
+        table.note(recorded, recreatedAs: ids("E1", "X-E1"))
+        table.note(ids("E1", "X-E1"), recreatedAs: ids("E2", "X-G7"))
+        rename(&table, "S", "G7", "X-G7")
+        rename(&table, "E1", "G8", "X-E1")
+        let expected = [true, true, true, true, true, false, false, false]
+        XCTAssertFalse(isHeldOnMain(origin, table, by: holders[4]), "G8 is a name only the rename gives")
         for (index, listed) in holders.enumerated() {
-            let onMain = OccurrenceSlotGuard.isHeldOnMain(origin, recreatedAs: before.recreations(of: origin.series), by: listed)
-            let now = OccurrenceSlotGuard.isHeld(origin, recreatedAs: after.recreations(of: origin.series), by: listed)
-            XCTAssertTrue(!onMain || now, "case \(index): held on main, so held now")
-            XCTAssertEqual(now, expected[index], "case \(index)")
+            let onMain = isHeldOnMain(origin, table, by: listed)
+            for calendar in ["A", "B"] {
+                let now = isHeld(origin, table, listedIn: calendar, by: listed)
+                XCTAssertTrue(!onMain || now, "case \(index) in \(calendar): held on main, so held now")
+                XCTAssertEqual(now, expected[index], "case \(index) in \(calendar)")
+            }
         }
     }
 
@@ -147,7 +238,7 @@ final class SeriesRenameTests: XCTestCase {
         let series = seriesS
         _ = try SeriesExceptionsUndo.undoDeleteEvent(series, calendar: series.calendarIdentifier, in: store)
         store.renameSeries("E1", to: "G7", external: "X-G7")
-        if notingTheRename { store.noteRename(from: "E1", to: "G7", externalIdentifier: "X-G7") }
+        if notingTheRename { store.noteRename(from: "E1", to: "G7", externalIdentifier: "X-G7", calendar: series.calendarIdentifier) }
         return (store, series.calendarIdentifier)
     }
 
@@ -189,5 +280,26 @@ final class SeriesRenameTests: XCTestCase {
         let (_, outcome) = try SeriesExceptionsUndo.undoDeleteOccurrence(occurrence, notCarriedOver: [], calendar: calendar, in: store)
         XCTAssertEqual(outcome, .occurrenceOneOff(notCarriedOver: []))
         XCTAssertEqual(store.log.filter { $0.hasPrefix("save") }, ["save series Standup", "save Standup"])
+    }
+
+    /// PR #655 round 1 (Codex), through the store: the series was renamed in another calendar (B) and the
+    /// occurrence is restored into its recorded calendar, where an unrelated series uses the same UID at the
+    /// slot. As on `main`, the occurrence is written.
+    func testAnUnrelatedSeriesWithTheRenamedUIDInTheRecordedCalendarDoesNotStopTheRestore() throws {
+        let occurrence = UndoSnapshotFixtures.event(title: "Standup", startDate: s1)
+            .withOccurrenceOrigin(OccurrenceOrigin(series: recorded, slot: s1))
+        func store() -> FakeSeriesExceptionsStore {
+            let store = FakeSeriesExceptionsStore()
+            store.addSeries(id: "T", calendar: occurrence.calendarIdentifier, title: "Other", slots: [s0, s1])
+            store.renameSeries("T", to: "T", external: "U")
+            return store
+        }
+        let renamed = store()
+        renamed.noteRename(from: "S", to: "G7", externalIdentifier: "U", calendar: "B")
+        let (_, outcome) = try SeriesExceptionsUndo.undoDeleteOccurrence(occurrence, notCarriedOver: [], calendar: occurrence.calendarIdentifier, in: renamed)
+        XCTAssertEqual(outcome, .occurrenceOneOff(notCarriedOver: []))
+        let onMain = store()
+        let (_, mainOutcome) = try SeriesUndoOnMain.undoDeleteOccurrence(occurrence, notCarriedOver: [], calendar: occurrence.calendarIdentifier, in: onMain)
+        XCTAssertEqual(mainOutcome, outcome)
     }
 }

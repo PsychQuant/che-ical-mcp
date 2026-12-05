@@ -693,4 +693,5 @@ final class RestoreCalendarOnlyStore: SeriesExceptionsStoreSource {
     func slotHolders(at slot: Date, length: TimeInterval, in calendar: EKCalendar) -> [OccurrenceSlotGuard.SeriesHolder] { used("slotHolders") }
     func noteRecreation(of recorded: UndoPostState.OccurrenceIDs, as recreated: UndoPostState.OccurrenceIDs) { used("noteRecreation") }
     func recreations(of recorded: UndoPostState.OccurrenceIDs) -> [UndoPostState.OccurrenceIDs] { used("recreations") }
+    func renamedAliases(of recorded: UndoPostState.OccurrenceIDs, in calendar: EKCalendar) -> [UndoPostState.OccurrenceIDs] { used("renamedAliases") }
 }

@@ -8,13 +8,15 @@ A same-event identifier change is recorded for the undo records but not for the 
 
 ## Proposed Solution
 
-At each of the five writes that move the undo records to a new identifier with `.sameEvent`, under their own condition and before the rewrite, note a link from the old name to the new one in `SeriesRecreations` (`noteRename`; event identifier and external identifier after the save, each without `/RID=`). The check already walks that table transitively. No undo record changes.
+At each of the five writes that move the undo records to a new identifier with `.sameEvent`, under their own condition and before the rewrite, note a rename for a series in `SeriesRecreations` (`noteRename`: old event identifier → event identifier, external identifier and calendar after the save, each without `/RID=`). Renames are kept apart from the recreation links. The check compares the holders with `main`'s names first, unchanged, then with the names the renames give (`aliases(of:)`, followed by event identifier), a renamed UID only in its own calendar (PR #655 round 1). No undo record changes.
 
 ## Non-Goals
 
 - A series moved to another calendar and left there: the check lists only the recorded calendar (#653).
 - The rewrite of a delete's undo (`.recreated`): the recreation is already noted from the record's `seriesIdentity`.
 - Measuring whether a whole-series move within a Google account renames the series (release gate).
+- `update_event` span `future` from the first occurrence with `calendar_name` (#551): it moves no record and notes no rename.
+- Redo: every event record's redo writes nothing.
 
 ## Capabilities
 

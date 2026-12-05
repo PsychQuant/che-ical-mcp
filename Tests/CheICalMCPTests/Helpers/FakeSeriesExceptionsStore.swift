@@ -223,8 +223,14 @@ final class FakeSeriesExceptionsStore: SeriesExceptionsStoreSource {
 
     /// #537: what `EventKitManager.noteSeriesRename` notes after a move or a calendar change gave the
     /// series a new identifier (production notes it on the manager's table, which this store stands in for).
-    func noteRename(from old: String, to new: String?, externalIdentifier: String?) {
-        recreationLog.noteRename(from: old, to: new, externalIdentifier: externalIdentifier)
+    func noteRename(from old: String, to new: String?, externalIdentifier: String?, calendar: String?,
+                    hasRecurrenceRules: Bool = true, isDetached: Bool = false) {
+        recreationLog.noteRename(from: old, to: new, externalIdentifier: externalIdentifier, calendarIdentifier: calendar,
+                                 hasRecurrenceRules: hasRecurrenceRules, isDetached: isDetached)
+    }
+
+    func renamedAliases(of recorded: UndoPostState.OccurrenceIDs, in calendar: String) -> [UndoPostState.OccurrenceIDs] {
+        recreationLog.aliases(of: recorded).map { $0.idsForCheck(listedIn: calendar) }
     }
 
     /// #537: the store gives every event of the series `id` (its occurrences, and those edited on their

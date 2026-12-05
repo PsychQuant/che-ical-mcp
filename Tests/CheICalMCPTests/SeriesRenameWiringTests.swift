@@ -45,14 +45,27 @@ final class SeriesRenameWiringTests: XCTestCase {
         XCTAssertEqual(calls, ["EventKitManager.swift": 4, "EventKitManager+KeepLaterEdits.swift": 1])
     }
 
-    /// The helper notes on the table the production store reads (`seriesExceptionsStore`'s
-    /// `recreations`), with the event's external identifier after the save.
+    /// The helper notes on the table the production store reads, with the event's external identifier,
+    /// calendar and series facts after the save.
     func testTheHelperNotesOnTheTableTheCheckReads() throws {
         let file = try code("EventKit/EventKitManager+SeriesExceptions.swift")
         let raw = try SourcePins.source("EventKit/EventKitManager+SeriesExceptions.swift")
         let body = try XCTUnwrap(SourcePins.body(of: "func noteSeriesRename(from old: String, to new: String?, event: EKEvent)", in: raw))
         XCTAssertEqual(SourceScan.collapsingWhitespace(body).trimmingCharacters(in: .whitespaces),
-                       "func noteSeriesRename(from old: String, to new: String?, event: EKEvent) { seriesRecreations.noteRename(from: old, to: new, externalIdentifier: event.calendarItemExternalIdentifier) }")
-        assertOnce("recreations: { self.seriesRecreations.recreations(of: $0) }", in: file, "the store reads the same table")
+                       "func noteSeriesRename(from old: String, to new: String?, event: EKEvent) { seriesRecreations.noteRename(from: old, to: new, externalIdentifier: event.calendarItemExternalIdentifier, calendarIdentifier: event.calendar?.calendarIdentifier, hasRecurrenceRules: event.hasRecurrenceRules, isDetached: event.isDetached) }")
+        assertOnce("aliases: { self.seriesRecreations.aliases(of: $0) }, recreations: { self.seriesRecreations.recreations(of: $0) }", in: file,
+                   "the store reads the same table")
+    }
+
+    /// spec-example: undo-history-discard / The check compares main's names first and scopes a renamed UID to its calendar
+    /// PR #655 round 1: `main`'s names come first and unchanged, the renamed ones after them; the production
+    /// store scopes a renamed UID to the calendar the holders are listed in.
+    func testTheCheckAddsTheRenamedNamesAfterMainsAndScopesThem() throws {
+        let undo = try code("EventKit/SeriesExceptionsUndo.swift")
+        assertOnce("OccurrenceSlotGuard.isHeld(origin, recreatedAs: store.recreations(of: origin.series) + store.renamedAliases(of: origin.series, in: calendar), by: store.slotHolders(at: origin.slot, length: length, in: calendar))",
+                   in: undo, "seriesHoldsSlot")
+        let adapter = try code("EventKit/SeriesExceptionsStoreSource.swift")
+        assertOnce("func renamedAliases(of recorded: UndoPostState.OccurrenceIDs, in calendar: EKCalendar) -> [UndoPostState.OccurrenceIDs] { readAliases(recorded).map { $0.idsForCheck(listedIn: calendar.calendarIdentifier) } }",
+                   in: adapter, "the production store")
     }
 }

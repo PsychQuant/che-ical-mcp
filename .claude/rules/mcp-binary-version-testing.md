@@ -1793,24 +1793,31 @@ Developer ID 簽章的 release binary 的 `--cli`，只在名稱含 `#550` 的�
 
 ## Release gate：搬移讓系列換了 identifier 之後，單一場次刪除的復原仍認得它（#537）
 
-#537 讓五個會把 undo 紀錄改到新 identifier 的寫入（`move_events_batch` 的 in-place 搬移、`update_event` 改行事曆、這兩者的
-undo、`keep_later_edits` 的 update undo）同時把系列的新名稱記進 `SeriesRecreations`（`noteSeriesRename`），#321 的檢查因此在
-系列被改名後仍找得到它。這只有純函式、記憶體內 store 與原始碼釘選的測試；整串搬移在 Google 帳號內會不會讓系列換 identifier
-沒有量過（#435 只量過一次性事件），這串步驟在任何 store 上都沒有跑過。undo 有狀態，`--cli` 走不到，所以**不擋 tag**，
+#537 讓會把 undo 紀錄改到新 identifier 的寫入（`move_events_batch` 的 in-place 搬移與它的 undo、`update_event` 對整個系列
+改行事曆；`update_event` 的 undo 與 `keep_later_edits` 也呼叫，但只跑在一次性事件上，所以什麼都不記）把系列的改名記進
+`SeriesRecreations`（`noteRename`，與重建的紀錄分開）。#321 的檢查先用 `main` 原本的名稱比對，再加上改名得到的名稱
+（`aliases(of:)`，以 event identifier 接續；改名得到的 external identifier 只在記下它的那個行事曆裡算）。這只有純函式、
+記憶體內 store 與原始碼釘選的測試；整串搬移在 Google 帳號內會不會讓系列換 identifier
+沒有量過（#435 只量過一次性事件），這串步驟在任何 store 上都沒有跑過。undo 有狀態，`--cli` 走不到。這一節不擋 tag：
 在有 Google 帳號、維護者在場時，於重啟後的 session MCP 上（行為探測確認是新 binary 之後）做。使用者在 Google 帳號手動建兩個
 拋棄式日曆 GA、GB（`create_calendar` 只建在預設來源），名稱都含 `#537`：
 
-1. 用 `--cli` 在 GA 建一個開始於約六年前、不設結束的每週系列（自己的標題），記下回應裡系列的 id 與 external identifier
-   （external identifier 只記有沒有變，不寫進任何公開文字）。
+1. 用 `--cli` 在 GA 建一個開始於約六年前、不設結束的每週系列（自己的標題）。
 2. session：`delete_event` span `this` 刪掉約五年前的一個場次（它在整個系列刪除的擷取視窗之外，同 #321 第 4 步）→
-   `delete_event` span `all` → `undo`：系列依規則回來，那個五年前的時段也回來。
+   `delete_event` span `all` → `undo`：系列依規則回來，那個五年前的時段也回來。用 session 的 `list_events`（只列 GA）
+   記下重建系列的 id（之後只比對是否相同，不寫進任何公開文字）。
 3. session：`move_events_batch` 用重建系列的 id、span `all` 搬到 GB，記下 `id_changed` 與新 id；再 `undo` 搬回 GA，記下回應
-   是否有 `(new ID: …)`。兩次都 `id_changed: false` 且沒有新 id 時，這一步沒有改名，記成「Google 帳號內整串搬移不換
-   identifier」並回報到 #537，後面一步仍做（它應與 #321 第 4 步相同）。
+   是否有 `(new ID: …)`。搬移或搬回被拒絕時，記下訊息回報到 #537，這一步不算數。
 4. session：`undo`（第 2 步那筆單一場次刪除）：回應是「already restored by its series」、什麼都沒寫；用 session 的
    `list_events`（只列 GA，範圍含那一天）讀回那天只有重建系列的一個場次。
-   對照：`main` 在第 3 步換了 identifier 時（#537 之前的 binary）會寫出一次性事件，那天有兩個事件。
-5. 跨帳號（有第二個帳號時）：第 3 步改搬到另一個帳號的拋棄式日曆再搬回；#511 在系列有刪除過的場次時可能拒絕搬回，那就記下訊息，
-   這一形狀不算數。
+   與 `main` 的比較看的是**搬回之後**的 identifier：仍等於第 2 步記下的那一組時，`main` 也認得它、也寫 0 個，這一步分不出兩版，
+   記成「Google 帳號內整串搬移與搬回沒有改名」並回報到 #537；不等於時，`main`（#537 之前的 binary）會寫出一次性事件，那天有兩個事件。
+5. 前提量過的變體（#484 量過 Google 帳號內改行事曆會換 identifier）：重做第 1、2 步（另一個標題），第 3 步改成 session 的
+   `update_event` 用重建系列的 id、span `all`、`calendar_name` 為 GB，再用回應裡的 id 做一次 `calendar_name` 為 GA（兩次都是
+   順向的更新，不用 undo：循環事件的 update-undo 只留標記）。記下兩次的 `id_changed`，再做第 4 步，比較方式同上。任一次更新
+   被拒絕時，記下訊息，這一形狀不算數。
+6. 跨帳號：開放式或跨約五年以上的系列，整串搬到另一個帳號會先被 #503/#506 拒絕（不是 #511），記下拒絕訊息，這一形狀不算數。
+   列得完的系列（有結束、在五年內）的場次都在整個系列刪除的擷取視窗內，第 2 步刪掉的場次會維持刪除、時段不會依規則回來，
+   #537 的形狀不成立，所以不做。
 
 結果記在 #537。結束後依 id 刪掉拋棄式日曆（GA、GB 由使用者刪），隔一分鐘以上 `list_calendars` 兩次，名稱含 `#537` 的都是 0。

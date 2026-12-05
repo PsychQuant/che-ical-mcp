@@ -2,6 +2,10 @@
 
 - [x] 1.1 `SeriesRecreations.noteRename(from:to:externalIdentifier:)`: a link from the old name to the new one, without `/RID=`; nothing for an identifier `identifierChanged` does not count. Verify: `SeriesRenameTests`; markers `spec-example: undo-history-discard / A rename is noted as a name of the same series`, `… / No name is noted for an unchanged identifier`, `… / An occurrence known by its external identifier only holds the slot`, `… / A recreated series renamed by a move holds the slot`.
 
+## 1b. PR #655 round 1
+
+- [x] 1.2 Renames apart from the recreation links; `aliases(of:)` walks by event identifier; the check appends them to `main`'s names; a renamed UID only in its calendar (`SeriesAlias.idsForCheck`, `renamedAliases(of:in:)`); renames noted for a series only and once. Verify: `SeriesRenameTests`; markers `… / A rename that keeps the UID still leads to the next one`, `… / A rename never hides a name main reaches`, `… / A series in another calendar sharing the UID does not hold the slot`, `… / The check compares main's names first and scopes a renamed UID to its calendar`.
+
 ## 2. The five writes
 
 - [x] 2.1 `EventKitManager.noteSeriesRename` and its five calls, before each `.sameEvent` rewrite. Verify: `SeriesRenameWiringTests`; marker `spec-example: undo-history-discard / The renaming writes note the name before they move the records`.
