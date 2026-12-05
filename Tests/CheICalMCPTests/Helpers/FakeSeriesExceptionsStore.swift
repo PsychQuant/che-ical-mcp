@@ -221,6 +221,24 @@ final class FakeSeriesExceptionsStore: SeriesExceptionsStoreSource {
         recreationLog.recreations(of: recorded)
     }
 
+    /// #537: what `EventKitManager.noteSeriesRename` notes after a move or a calendar change gave the
+    /// series a new identifier (production notes it on the manager's table, which this store stands in for).
+    func noteRename(from old: String, to new: String?, externalIdentifier: String?) {
+        recreationLog.noteRename(from: old, to: new, externalIdentifier: externalIdentifier)
+    }
+
+    /// #537: the store gives every event of the series `id` (its occurrences, and those edited on their
+    /// own under `<id>/RID=…`) the identifier `newID` and the external identifier `newExternal`, keeping
+    /// any `/RID=` suffix, as a move within a Google account did for a one-off event (#435).
+    func renameSeries(_ id: String, to newID: String, external newExternal: String) {
+        for event in events {
+            guard let current = event.id, current == id || current.hasPrefix(id + "/") else { continue }
+            let suffix = String(current.dropFirst(id.count))
+            event.id = newID + suffix
+            event.external = newExternal + suffix
+        }
+    }
+
     struct CalendarRow: Equatable {
         let start: Date
         let end: Date

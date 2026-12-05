@@ -558,6 +558,23 @@ struct SeriesRecreations {
         links.append((recorded, recreated))
     }
 
+    /// #537: a write of this server gave the same event a new identifier (an in-place move, a calendar
+    /// change, or their undos: the writes `CalendarUndoManager.replaceEventIdentifier` follows with
+    /// `.sameEvent`). Noted as a link from the old name to the new one, each without its `/RID=` suffix,
+    /// so the walk of `recreations(of:)` reaches a series under the name it has now. The undo records
+    /// keep the names they hold (`occurrenceOrigin`, `seriesIdentity`); the check of #321 reads them only
+    /// as the start of that walk. `externalIdentifier` is the event's after the save: a store that gives
+    /// an occurrence edited on its own an unrelated identifier still ties it to the series by its UID
+    /// (`UndoPostState.isOccurrence`). The old external identifier is not known here; the link is reached
+    /// through the old event identifier. Nothing is noted without a new identifier, or for one
+    /// `CalendarUndoManager.identifierChanged` does not count as a change.
+    mutating func noteRename(from old: String, to new: String?, externalIdentifier: String?) {
+        guard let new, CalendarUndoManager.identifierChanged(from: old, to: new),
+              let previous = OccurrenceOrigin.seriesIDs(eventIdentifier: old, externalIdentifier: nil),
+              let renamed = OccurrenceOrigin.seriesIDs(eventIdentifier: new, externalIdentifier: externalIdentifier) else { return }
+        note(previous, recreatedAs: renamed)
+    }
+
     /// The series recreated from `series`, and from those in turn, in the order they were noted.
     func recreations(of series: UndoPostState.OccurrenceIDs) -> [UndoPostState.OccurrenceIDs] {
         var found: [UndoPostState.OccurrenceIDs] = []
