@@ -281,6 +281,57 @@ final class SeriesExceptionsRestorerTests: XCTestCase {
         XCTAssertTrue(outcome.firstOccurrenceKeptFromRule)
     }
 
+    // MARK: - #560: a plain and an edited occurrence both recorded at the first slot
+
+    /// #560: after the whole series moved later by one period, the second occurrence's stale `/RID=` names the
+    /// moved series' first slot, where a plain occurrence is also kept; the second slot is in neither list.
+    /// The record does not match the recreated series: nothing is removed or written and the series stands
+    /// from its rules alone. `main` dropped the edit at the anchor and removed the second slot as surplus.
+    // spec-example: undo-history-discard / #560 daily moved one day
+    func testAPlainAndAnEditedOccurrenceAtTheFirstSlotRestoreFromTheRulesAlone() throws {
+        let exceptions = SeriesExceptions(window: window, keptSlots: [at(slots[0]), at(slots[2]), at(slots[3])],
+                                          detached: [detached("Edited", slot: slots[0])])
+        let (outcome, log) = try run(exceptions)
+        XCTAssertEqual(outcome, SeriesExceptionsRestorer.Outcome(stayedDeleted: 0, oneOffs: 0, notApplied: true))
+        XCTAssertEqual(log.removed, [])
+        XCTAssertEqual(log.created, [])
+        XCTAssertEqual(log.rolledBack, 0)
+    }
+
+    /// #560: the control. An edit of the first occurrence itself (its slot not kept) keeps `main`'s path: kept
+    /// from the rule, flagged, nothing removed. This is what the second clause of the predicate keeps apart.
+    // spec-example: undo-history-discard / #560 genuinely edited first occurrence
+    func testAnEditedFirstOccurrenceThatIsNotAlsoKeptKeepsMainsPath() throws {
+        let exceptions = SeriesExceptions(window: window, keptSlots: [at(slots[1]), at(slots[2]), at(slots[3])],
+                                          detached: [detached("First (edited)", slot: slots[0])])
+        XCTAssertFalse(exceptions.claimsFirstSlotTwice(seriesStart: at(slots[0])))
+        let (outcome, log) = try run(exceptions)
+        XCTAssertEqual(outcome, SeriesExceptionsRestorer.Outcome(stayedDeleted: 0, oneOffs: 0, firstOccurrenceKeptFromRule: true))
+        XCTAssertEqual(log.removed, [])
+        XCTAssertEqual(log.created, [])
+    }
+
+    /// #560: the predicate, first slot only. A later plain slot claimed twice (#659) is not this shape, and a
+    /// first slot outside every window (#319) cannot be judged.
+    func testTheFirstSlotIsClaimedTwiceOnlyAtTheFirstSlotAndInsideTheWindows() {
+        let twice = SeriesExceptions(window: window, keptSlots: [at(slots[0]), at(slots[2])],
+                                     detached: [detached("Edited", slot: slots[0])])
+        XCTAssertTrue(twice.claimsFirstSlotTwice(seriesStart: at(slots[0])))
+        XCTAssertFalse(twice.claimsFirstSlotTwice(seriesStart: at(slots[0]).addingTimeInterval(1)))
+        let later = SeriesExceptions(window: window, keptSlots: [at(slots[0]), at(slots[1]), at(slots[3])],
+                                     detached: [detached("Edited", slot: slots[1])])
+        XCTAssertFalse(later.claimsFirstSlotTwice(seriesStart: at(slots[0])), "#659's shape")
+        let outside = SeriesExceptions(window: DateInterval(start: at(slots[1]), end: window.end),
+                                       keptSlots: [at(slots[0]), at(slots[2])], detached: [detached("Edited", slot: slots[0])])
+        XCTAssertFalse(outside.claimsFirstSlotTwice(seriesStart: at(slots[0])))
+        // An edited occurrence that starts before the series' start (the series read through a later stand-in):
+        // outside what the delete removed, so `main`'s anchor drop leaves the calendar as it was.
+        let earlier = DetachedOccurrence(slot: at(slots[0]),
+                                         snapshot: UndoSnapshotFixtures.event(title: "Edited", startDate: at(slots[0]).addingTimeInterval(-86_400)))
+        let standIn = SeriesExceptions(window: window, keptSlots: [at(slots[0]), at(slots[2])], detached: [earlier])
+        XCTAssertFalse(standIn.claimsFirstSlotTwice(seriesStart: at(slots[0])))
+    }
+
     func testAnUntouchedFirstOccurrenceRaisesNoFlag() throws {
         let (outcome, _) = try run(spikeExceptions)
         XCTAssertFalse(outcome.firstOccurrenceKeptFromRule)

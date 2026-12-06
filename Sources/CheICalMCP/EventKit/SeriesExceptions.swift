@@ -31,6 +31,21 @@ struct SeriesExceptions {
 
     /// `window` and `extraWindows`: every slot judged, kept or removed is inside one of them.
     var windows: [DateInterval] { [window] + extraWindows }
+
+    /// #560: a plain occurrence (`keptSlots`) and an occurrence edited on its own (`detached`) are both recorded
+    /// at the series' first slot, inside the windows. A series holds one occurrence per slot, so such a record
+    /// does not match it: after the whole series is moved later by one whole period, the second occurrence's
+    /// stale `/RID=` names the moved series' first slot, and its true slot is in neither list. The first slot
+    /// only (a later plain slot claimed twice is #659). An edit of the first occurrence itself is detached at
+    /// the first slot without that slot being kept, so it does not meet this. Nor does an edited occurrence that
+    /// starts before the series' start: the series was then read through a later stand-in (#326), the edit is
+    /// outside what the delete removed, and dropping its record at the anchor, as `main` does, leaves the
+    /// calendar as it was (the stand-in cells of `FloatingSeriesUndoMatrixTests`).
+    func claimsFirstSlotTwice(seriesStart: Date) -> Bool {
+        SeriesExceptionsPlanner.inWindows(seriesStart, windows)
+            && keptSlots.contains { UndoPostState.sameInstant($0, seriesStart) }
+            && detached.contains { UndoPostState.sameInstant($0.slot, seriesStart) && $0.snapshot.startDate >= seriesStart }
+    }
 }
 
 /// An occurrence edited on its own: undo recreates it as a one-off event (EventKit cannot put an
@@ -449,8 +464,11 @@ enum SeriesExceptionsRestorer {
         // #319: the window may start after the series' first occurrence (a series begun more than a
         // few years before the delete), where the listing cannot show it; it is required only inside.
         let firstSlotChecked = SeriesExceptionsPlanner.inWindows(seriesStart, exceptions.windows)
+        // #560: a record that claims the first slot twice does not match the series either; applying it
+        // dropped the edit at the anchor and removed the edited occurrence's true slot as surplus.
         guard !firstSlotChecked || isGenerated(seriesStart), exceptions.keptSlots.allSatisfy(isGenerated),
-              exceptions.detached.allSatisfy({ isGenerated($0.slot) }) else {
+              exceptions.detached.allSatisfy({ isGenerated($0.slot) }),
+              !exceptions.claimsFirstSlotTwice(seriesStart: seriesStart) else {
             return Outcome(stayedDeleted: 0, oneOffs: 0, notApplied: true)
         }
         // The series' first occurrence is its anchor: never removed.

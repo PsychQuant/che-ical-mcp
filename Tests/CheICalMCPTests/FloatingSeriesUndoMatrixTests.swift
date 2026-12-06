@@ -35,7 +35,11 @@ import XCTest
 ///
 /// For every cell with a restorable capture (PR #558 fix round 4: the whole-series undo is `main`'s):
 /// - the production undo leaves the calendar `main`'s leaves, with the same answer (its counts) and text,
-///   each from its own capture;
+///   each from its own capture, except the 420 cells #560 carves out, listed by route and kind in
+///   `testEveryCellIsRestoredAsOnMain`: their record (read from `main`'s capture in the test, not through the
+///   production predicate) holds a plain and an edited occurrence at the series' first slot, the edited one
+///   starting no earlier than that slot; production restores them from the rules alone, with that answer and
+///   text, where `main` leaves a calendar its own checks reject;
 /// - `main`'s calendar is sorted: as before the delete, as before with the first occurrence kept from the
 ///   rule (its answer says so), from the rules alone (its answer says the exceptions did not match), or
 ///   one the checks reject, among them two events at one start. The counts are pinned: they are `main`'s
@@ -114,6 +118,9 @@ final class FloatingSeriesUndoMatrixTests: XCTestCase {
         var forecast: Bool? = nil
         /// `main`'s restore applied the recorded exceptions (its answer is not "not applied").
         var mainApplied = false
+        /// #560: the record claims the series' first slot twice (a plain and an edited occurrence there), where
+        /// production restores from the rules alone and `main` applies the record (carved out of the parity check).
+        var carved560 = false
     }
 
     // MARK: - building a cell
@@ -221,10 +228,25 @@ final class FloatingSeriesUndoMatrixTests: XCTestCase {
                                   frequency: frequency, seriesZone: seriesZone, onMain: false)
         let main = try undo(mainExceptions, slots: ruleSlots, host: host, left: left,
                             frequency: frequency, seriesZone: seriesZone, onMain: true)
-        if production.outcome != main.outcome { fail("answer \(String(describing: production.outcome)) where main \(String(describing: main.outcome))") }
-        if production.text != main.text { fail("text \(production.text) where main \(main.text)") }
-        if production.projection != main.projection {
-            fail("left \(production.projection) where main left \(main.projection)")
+        // #560: checked here from main's capture, not through the production predicate. Such a record is
+        // restored from the rules alone by production, whatever `main` did with it.
+        let claimsFirstSlotTwice = mainExceptions.windows.contains { start >= $0.start && start < $0.end }
+            && mainExceptions.keptSlots.contains { UndoPostState.sameInstant($0, start) }
+            && mainExceptions.detached.contains { UndoPostState.sameInstant($0.slot, start) && $0.snapshot.startDate >= start }
+        var carved560 = false
+        if claimsFirstSlotTwice, production.outcome != main.outcome {
+            carved560 = true
+            if production.outcome != .seriesWithExceptions(.init(stayedDeleted: 0, oneOffs: 0, notApplied: true)) {
+                fail("#560: answer \(String(describing: production.outcome)) where the rules alone are expected")
+            }
+            if production.calendar != rulesAlone { fail("#560: left \(production.calendar) where the rules alone leave \(rulesAlone)") }
+            if !production.text.contains("Restored from the series rules alone") { fail("#560: text \(production.text)") }
+        } else {
+            if production.outcome != main.outcome { fail("answer \(String(describing: production.outcome)) where main \(String(describing: main.outcome))") }
+            if production.text != main.text { fail("text \(production.text) where main \(main.text)") }
+            if production.projection != main.projection {
+                fail("left \(production.projection) where main left \(main.projection)")
+            }
         }
 
         // `main`'s calendar, sorted.
@@ -234,6 +256,7 @@ final class FloatingSeriesUndoMatrixTests: XCTestCase {
         }
         let starts = main.calendar.map { $0.split(separator: " ")[0] }
         var run = Run(kind: .rejected)
+        run.carved560 = carved560
         run.mainDuplicate = Set(starts).count != starts.count
         run.mainApplied = !restore.notApplied
         let anchor = "\(Int(start.timeIntervalSinceReferenceDate)) "
@@ -355,6 +378,8 @@ final class FloatingSeriesUndoMatrixTests: XCTestCase {
         var byRID: [String: Int] = [:]
         var mainDuplicates = 0
         var forecasts: [String: Int] = [:]
+        // #560: the cells carved out of the parity check, by `main`'s kind and the cell's shape.
+        var carvedBy: [String: Int] = [:]
         // `main`'s rejected and duplicate cells by the edit's `/RID=` kind, the host at offset 0 or not, and
         // whether `main` applied the record (the shape the earlier rounds' 40 and 6 were counted in is
         // floating, offset not 0, applied).
@@ -371,13 +396,26 @@ final class FloatingSeriesUndoMatrixTests: XCTestCase {
             if run.kind == .rejected { rejectedBy[bucket, default: 0] += 1 }
             if run.mainDuplicate { duplicateBy[bucket, default: 0] += 1 }
             if let forecast = run.forecast { forecasts[forecast ? "rulesAlone" : "none", default: 0] += 1 }
+            if run.carved560 {
+                carvedBy["main \(run.kind.rawValue)", default: 0] += 1
+                carvedBy["\(cell.rid.rawValue) \(cell.route.label)", default: 0] += 1
+                // Every carved cell is a whole-series move later (by whole periods, or by a floating reading of them).
+                if cell.move <= 0 { failures.append("\(cell.label): #560 carve-out on a move that is not later") }
+            }
         }
         let redCells = Set(failures.map { $0.components(separatedBy: ": ")[0] }).count
         print("MATRIX cells \(all.count) main's kinds \(kinds.sorted { $0.key < $1.key }) main's duplicates \(mainDuplicates) red \(redCells)")
         print("MATRIX by rid \(byRID.sorted { $0.key < $1.key })")
         print("MATRIX forecasts \(forecasts.sorted { $0.key < $1.key })")
+        print("MATRIX #560 carved \(carvedBy.sorted { $0.key < $1.key })")
         print("MATRIX main rejected by \(rejectedBy.sorted { $0.key < $1.key }) duplicates by \(duplicateBy.sorted { $0.key < $1.key })")
         XCTAssertEqual(redCells, 0, failures.prefix(12).joined(separator: "\n"))
+        // #560: the cells whose record claims the series' first slot twice, restored from the rules alone where
+        // `main` applied the record. Every one of them is a calendar `main`'s own checks reject (an occurrence lost
+        // or false counts); no cell `main` restored as before or kept from the rule is among them.
+        XCTAssertEqual(carvedBy, ["main rejected": 420,
+                                  "floating object": 24, "floating iCloud/leavesNothing": 30, "floating iCloud/leavesEarlier": 30,
+                                  "zoned object": 96, "zoned iCloud/leavesNothing": 120, "zoned iCloud/leavesEarlier": 120])
         // `main`'s own outcomes over the matrix, recorded on #539 (PR #558 fix round 4): a change of the
         // undo that moves a cell from one outcome to another shows here, and so does a change of the cells.
         XCTAssertEqual(all.count, 15696)

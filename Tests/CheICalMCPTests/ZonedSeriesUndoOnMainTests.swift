@@ -93,14 +93,57 @@ final class ZonedSeriesUndoOnMainTests: XCTestCase {
         }
     }
 
+    // MARK: - #560: a move by one whole period
+
+    /// #560 (device, iCloud, 2026-11-17): a series' second occurrence retitled, the whole series then moved later
+    /// by one whole period (daily +24 h, weekly +7 days). The edited occurrence keeps its `/RID=` at the old slot,
+    /// which is now the moved series' first slot, where the plain new first occurrence is also listed. The whole
+    /// series deleted and the delete undone: the series comes back from its rules alone with every occurrence and
+    /// says so, while `main`'s restore of the same record loses the edited occurrence's slot.
+    // spec-example: undo-history-discard / #560 daily moved one day
+    func testTheWholeSeriesUndoAfterAMoveByOnePeriodKeepsEveryOccurrence() throws {
+        for zone in zones {
+            for step: TimeInterval in [day, 7 * day] {
+                let label = "\(zone.identifier), step \(step / day) d"
+                let first = date(2027, 3, 1, 6, in: zone)
+                let slots = (0..<6).map { first.addingTimeInterval(Double($0) * step) }
+                let (store, occurrences, moved) = movedSeries(slots: slots, edited: 1, move: step)
+                let exceptions = try XCTUnwrap(SeriesExceptionsUndo.capture(of: occurrences[0], in: store, now: slots[0].addingTimeInterval(-30 * day)), label)
+                XCTAssertTrue(exceptions.keptSlots.contains(moved[0]), label)
+                XCTAssertEqual(exceptions.detached.map(\.slot), [moved[0]], "the stale /RID= names the first slot, \(label)")
+
+                let rule = EKRecurrenceRule(recurrenceWith: step == day ? .daily : .weekly, interval: 1, end: EKRecurrenceEnd(occurrenceCount: 6))
+                let recorded = UndoSnapshotFixtures.event(title: "Standup", startDate: moved[0], recurrence: rule, timeZone: zone)
+                    .withExceptions(exceptions).withSeriesIdentity(.init(eventIdentifier: "S", externalIdentifier: "X-S"))
+                let after = FakeSeriesExceptionsStore()
+                after.zone = zone
+                after.seriesSlots = moved
+                let (text, outcome) = try SeriesExceptionsUndo.undoDeleteEvent(recorded, calendar: recorded.calendarIdentifier, in: after)
+
+                XCTAssertEqual(outcome, .seriesWithExceptions(.init(stayedDeleted: 0, oneOffs: 0, notApplied: true)), label)
+                XCTAssertEqual(after.starts(of: "E1"), moved, "every occurrence is back, \(label)")
+                XCTAssertTrue(text.contains("Restored from the series rules alone: the recorded exceptions did not match"), text)
+                XCTAssertFalse(text.contains("stayed deleted"), text)
+
+                // `main`'s restore of the same record (ruling A's copy) loses the second slot.
+                let main = restore(exceptions, slots: moved, zone: zone, onMain: true)
+                XCTAssertEqual(main.left.count, 5, label)
+                XCTAssertFalse(main.left.contains("Standup@\(moved[1].timeIntervalSinceReferenceDate)"), label)
+            }
+        }
+    }
+
     // MARK: - the zoned production path is main's (F8)
 
     /// A zoned series' stale `/RID=` after a whole-series move by 24 hours minus the host's offset, by
     /// minus the offset, by three hours, and by none, on a daily and a weekly series, the edit at the
     /// second, third or fifth occurrence: the production capture records what `main`'s capture recorded
-    /// (one reading each), and the store-level restore removes, creates and answers what `main`'s did.
+    /// (one reading each), and the store-level restore removes, creates and answers what `main`'s did, in every
+    /// cell but one. #560: the cell at UTC, daily, moved 24 hours, second occurrence edited (the stale `/RID=` is
+    /// the moved series' first slot, also kept as plain) is carved out by its coordinates: there `main` loses the
+    /// second slot and production restores from the rules alone with every slot.
     func testAZonedRecordIsCapturedAndRestoredAsOnMain() throws {
-        var cases = 0, notApplied = 0, applied = 0, lostAsOnMain = 0
+        var cases = 0, notApplied = 0, applied = 0, divergedFor560 = 0
         for zone in zones {
             let offset = TimeInterval(zone.secondsFromGMT(for: date(2027, 3, 1, 6, in: zone)))
             for move: TimeInterval in [24 * 3600 - offset, -offset, 3 * 3600, 0] {
@@ -122,21 +165,28 @@ final class ZonedSeriesUndoOnMainTests: XCTestCase {
 
                         let (answer, log, left) = restore(current, slots: moved, zone: zone, onMain: false)
                         let main = restore(onMain, slots: moved, zone: zone, onMain: true)
+                        cases += 1
+                        // #560 (PR #558 round 2: H3, H28, H44): a move by one whole period puts the stale `/RID=` on
+                        // the series' first slot, its anchor. `main` applies the record there, writes no one-off and
+                        // removes the edited occurrence's true slot; production restores from the rules alone.
+                        let is560Cell = zone == utc && move == day && step == day && edited == 1
+                        if is560Cell {
+                            divergedFor560 += 1
+                            XCTAssertEqual(main.answer, "Outcome(stayedDeleted: 1, oneOffs: 0, firstOccurrenceKeptFromRule: true, notApplied: false)", label)
+                            XCTAssertEqual(main.left.count, 5, "main loses the second slot, \(label)")
+                            XCTAssertEqual(answer, "Outcome(stayedDeleted: 0, oneOffs: 0, firstOccurrenceKeptFromRule: false, notApplied: true)", label)
+                            XCTAssertEqual(left, moved.map { "Standup@\($0.timeIntervalSinceReferenceDate)" }, "every slot is back, \(label)")
+                            continue
+                        }
                         XCTAssertEqual(answer, main.answer, label)
                         XCTAssertEqual(log, main.log, label)
                         XCTAssertEqual(left, main.left, label)
-                        cases += 1
-                        // PR #558 round 2 (H3, H28, H44): a move by one whole period puts the stale `/RID=` on the
-                        // series' first slot, its anchor: `main` applies the record there, writes no one-off and
-                        // removes the edited occurrence's true slot, so the occurrence is lost (#560). It is
-                        // `main`'s path (ruling A) and counted apart, not as an applied edit.
                         if answer.contains("notApplied: true") {
                             notApplied += 1
                         } else if left.contains(where: { $0.hasPrefix("Edited@") }) {
                             applied += 1
                         } else {
-                            lostAsOnMain += 1
-                            XCTAssertEqual(move, step, "only a move by one whole period, \(label)")
+                            XCTFail("no other cell loses the edited occurrence, \(label)")
                         }
                     }
                 }
@@ -147,9 +197,9 @@ final class ZonedSeriesUndoOnMainTests: XCTestCase {
         XCTAssertGreaterThan(applied, 10)
         XCTAssertGreaterThan(notApplied, 10)
         // #560: the daily move by 24 hours at UTC (24 hours minus an offset of 0), the second occurrence edited:
-        // its stale `/RID=` is then the moved series' first slot.
-        XCTAssertEqual(lostAsOnMain, 1)
-        print("ZONED cases \(cases) applied \(applied) notApplied \(notApplied) lost as on main (#560) \(lostAsOnMain)")
+        // its stale `/RID=` is then the moved series' first slot. The only cell that differs from `main`.
+        XCTAssertEqual(divergedFor560, 1)
+        print("ZONED cases \(cases) applied \(applied) notApplied \(notApplied) diverged from main (#560) \(divergedFor560)")
     }
 
     /// The store-level restore of `exceptions` on a store whose recreated series ("R") generates `slots`.
