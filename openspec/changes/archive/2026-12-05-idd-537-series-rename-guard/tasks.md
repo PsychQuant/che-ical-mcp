@@ -10,6 +10,10 @@
 
 - [x] 1.3 The alias walk moves on by event identifier only (its own recreation walk, not `main`'s `recreations(of:)`); walking and returning are separate, so a rename back to a walked identifier is returned with its UID and calendar; a renamed UID counts only while the renamed series is found in that calendar at the check (`idsForCheck(listedIn:calendarOfEvent:)`; a failed lookup counts as not there); at most 512 renames. Verify: `SeriesRenameTests`; markers `… / A renamed name does not reach an unrelated series through a shared UID`, `… / A rename back to a known event identifier keeps its new UID`, `… / A renamed UID stops counting once the series left the calendar`. The always-true `renamed.eventIdentifier != nil` guard of round 2 was removed.
 
+## 1d. PR #655 round 3
+
+- [x] 1.4 The alias walk starts at the recorded series' own event identifier only (not at names `main` reaches, which may be by UID) and returns only names reached through at least one rename; a renamed UID counts only while the renamed series is in that calendar and reads back with that UID (`EventPlace`, `idsForCheck(listedIn:place:)`); `seriesHoldsSlot` lists the holders (and refreshes) before the renamed names are looked up. Verify: `SeriesRenameTests`; markers `… / A renamed UID stops counting once the series reads back with another UID`, `… / A series main reaches only by UID does not start the rename walk`.
+
 ## 2. The five writes
 
 - [x] 2.1 `EventKitManager.noteSeriesRename` and its five calls, before each `.sameEvent` rewrite. Verify: `SeriesRenameWiringTests`; marker `spec-example: undo-history-discard / The renaming writes note the name before they move the records`.

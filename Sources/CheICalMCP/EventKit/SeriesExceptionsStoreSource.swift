@@ -82,7 +82,7 @@ final class EventKitSeriesExceptionsStore: SeriesExceptionsStoreSource {
     private let note: (UndoPostState.OccurrenceIDs, UndoPostState.OccurrenceIDs) -> Void
     private let readRecreations: (UndoPostState.OccurrenceIDs) -> [UndoPostState.OccurrenceIDs]
     private let readAliases: (UndoPostState.OccurrenceIDs) -> [SeriesAlias]
-    private let calendarOfEvent: (String) -> String?
+    private let place: (String) -> EventPlace?
     // Set only on the short-lived store used for a delete capture.
     var observeForForecast: ((SeriesExceptionsPlanner.ObservedOccurrence) -> Void)?
 
@@ -93,7 +93,7 @@ final class EventKitSeriesExceptionsStore: SeriesExceptionsStoreSource {
          refreshIfNeeded: @escaping () -> Void,
          noteRecreation: @escaping (UndoPostState.OccurrenceIDs, UndoPostState.OccurrenceIDs) -> Void,
          aliases: @escaping (UndoPostState.OccurrenceIDs) -> [SeriesAlias],
-         calendarOfEvent: @escaping (String) -> String?,
+         place: @escaping (String) -> EventPlace?,
          recreations: @escaping (UndoPostState.OccurrenceIDs) -> [UndoPostState.OccurrenceIDs]) {
         self.eventStore = eventStore
         self.readRestoreCalendar = restoreCalendar
@@ -103,7 +103,7 @@ final class EventKitSeriesExceptionsStore: SeriesExceptionsStoreSource {
         self.note = noteRecreation
         self.readRecreations = recreations
         self.readAliases = aliases
-        self.calendarOfEvent = calendarOfEvent
+        self.place = place
     }
 
     func identifiers(of event: EKEvent) -> UndoPostState.OccurrenceIDs {
@@ -191,6 +191,6 @@ final class EventKitSeriesExceptionsStore: SeriesExceptionsStoreSource {
     }
 
     func renamedAliases(of recorded: UndoPostState.OccurrenceIDs, in calendar: EKCalendar) -> [UndoPostState.OccurrenceIDs] {
-        readAliases(recorded).map { $0.idsForCheck(listedIn: calendar.calendarIdentifier, calendarOfEvent: calendarOfEvent) }
+        readAliases(recorded).map { $0.idsForCheck(listedIn: calendar.calendarIdentifier, place: place) }
     }
 }

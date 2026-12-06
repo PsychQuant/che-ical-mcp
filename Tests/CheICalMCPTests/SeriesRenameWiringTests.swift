@@ -53,7 +53,7 @@ final class SeriesRenameWiringTests: XCTestCase {
         let body = try XCTUnwrap(SourcePins.body(of: "func noteSeriesRename(from old: String, to new: String?, event: EKEvent)", in: raw))
         XCTAssertEqual(SourceScan.collapsingWhitespace(body).trimmingCharacters(in: .whitespaces),
                        "func noteSeriesRename(from old: String, to new: String?, event: EKEvent) { seriesRecreations.noteRename(from: old, to: new, externalIdentifier: event.calendarItemExternalIdentifier, calendarIdentifier: event.calendar?.calendarIdentifier, hasRecurrenceRules: event.hasRecurrenceRules, isDetached: event.isDetached) }")
-        assertOnce("aliases: { self.seriesRecreations.aliases(of: $0) }, calendarOfEvent: { id in (try? self.storedEvent(id: id))?.calendar?.calendarIdentifier }, recreations: { self.seriesRecreations.recreations(of: $0) }", in: file,
+        assertOnce("aliases: { self.seriesRecreations.aliases(of: $0) }, place: { id in guard let event = try? self.storedEvent(id: id), let calendar = event.calendar else { return nil } return EventPlace(calendarIdentifier: calendar.calendarIdentifier, externalIdentifier: event.calendarItemExternalIdentifier) }, recreations: { self.seriesRecreations.recreations(of: $0) }", in: file,
                    "the store reads the same table, and where a renamed series is now (a failed lookup reads as not there)")
     }
 
@@ -62,10 +62,10 @@ final class SeriesRenameWiringTests: XCTestCase {
     /// store scopes a renamed UID to the calendar the holders are listed in.
     func testTheCheckAddsTheRenamedNamesAfterMainsAndScopesThem() throws {
         let undo = try code("EventKit/SeriesExceptionsUndo.swift")
-        assertOnce("OccurrenceSlotGuard.isHeld(origin, recreatedAs: store.recreations(of: origin.series) + store.renamedAliases(of: origin.series, in: calendar), by: store.slotHolders(at: origin.slot, length: length, in: calendar))",
-                   in: undo, "seriesHoldsSlot")
+        assertOnce("let holders = store.slotHolders(at: origin.slot, length: length, in: calendar) return OccurrenceSlotGuard.isHeld(origin, recreatedAs: store.recreations(of: origin.series) + store.renamedAliases(of: origin.series, in: calendar), by: holders)",
+                   in: undo, "seriesHoldsSlot: the holders (and their refresh) before the renamed names are looked up")
         let adapter = try code("EventKit/SeriesExceptionsStoreSource.swift")
-        assertOnce("func renamedAliases(of recorded: UndoPostState.OccurrenceIDs, in calendar: EKCalendar) -> [UndoPostState.OccurrenceIDs] { readAliases(recorded).map { $0.idsForCheck(listedIn: calendar.calendarIdentifier, calendarOfEvent: calendarOfEvent) } }",
+        assertOnce("func renamedAliases(of recorded: UndoPostState.OccurrenceIDs, in calendar: EKCalendar) -> [UndoPostState.OccurrenceIDs] { readAliases(recorded).map { $0.idsForCheck(listedIn: calendar.calendarIdentifier, place: place) } }",
                    in: adapter, "the production store")
     }
 }

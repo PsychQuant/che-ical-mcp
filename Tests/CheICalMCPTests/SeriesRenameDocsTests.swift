@@ -24,11 +24,12 @@ final class SeriesRenameDocsTests: XCTestCase {
 
     func testTheChangelogSaysWhatWasNotMeasuredAndNotCovered() throws {
         try assertOnce(["**Undoing an occurrence delete no longer writes a second event after a move renamed its series** (#537)",
-                        "Those are found from each earlier name by event identifier only, along renames and along recreations of a renamed series, never through a shared UID.",
-                        "and by its external identifier only in the calendar the rename was noted in and only while the renamed series is still there (looked up at the check; a lookup that fails or finds nothing does not count)",
-                        "The table keeps the newest 512 renames,",
+                        "Those are found from the recorded series' own event identifier by event identifier only, along renames and along recreations, never through a shared UID; only names reached through at least one rename are added.",
+                        "and by its external identifier only in the calendar the rename was noted in and only while the renamed series is still there and reads back with that UID (looked up at the check, after the listing's refresh; a lookup that fails or finds nothing does not count)",
                         "and a whole-series calendar change made through the stand-in of a series whose first occurrence was deleted: neither moves a record nor notes a rename;",
-                        "The check never drops a name it used before, so a slot it read as held stays held.",
+                        "The check never compares fewer names than before this change, so a slot it read as held stays held.",
+                        "The table keeps the newest 512 renames, of all series together,",
+                        "a chain of renames that ran through a dropped one is cut there;",
                         "The undo of an `update_event` calendar change runs on one-off events only and notes nothing.",
                         "Not covered: `update_event` with span `future` from the first occurrence and `calendar_name`, which within a Google account renamed the whole series (#551),",
                         "Not measured: whether a whole-series move within a Google account renames the series, and the sequence on any store",
@@ -44,7 +45,9 @@ final class SeriesRenameDocsTests: XCTestCase {
                         "所以\n不能只看 event identifier 推論 `main` 寫不寫。",
                         "先 `undo` 兩次，每次都以循環事件更新的訊息拒絕並\n   丟棄該筆",
                         "整串搬到另一個帳號會先被 #503/#506 拒絕（不是 #511）",
-                        "改用有結束、全長約四年半的每週系列"],
+                        "改用有結束、全長約四年半的每週系列",
+                        "記成「兩版都判為已佔」回報到 #537",
+                        "在視窗起點之前約 120 天"],
                        in: ".claude/rules/mcp-binary-version-testing.md")
     }
 }

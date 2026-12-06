@@ -27,14 +27,16 @@ final class SeriesRenameTests: XCTestCase {
     }
 
     /// The check as `seriesHoldsSlot` composes it: `main`'s names, then the renamed names for the
-    /// calendar the holders were listed in. `calendarOfEvent` is where each renamed series is now; by
-    /// default every one is still in the listed calendar.
+    /// calendar the holders were listed in. By default every renamed series is still in the listed
+    /// calendar with the UID of its latest rename.
     private func isHeld(_ origin: OccurrenceOrigin, _ table: SeriesRecreations, listedIn calendar: String,
-                        calendarOfEvent: ((String) -> String?)? = nil, by holders: [OccurrenceSlotGuard.SeriesHolder]) -> Bool {
-        let whereNow = calendarOfEvent ?? { _ in calendar }
+                        by holders: [OccurrenceSlotGuard.SeriesHolder]) -> Bool {
+        let aliases = table.aliases(of: origin.series)
+        let place: (String) -> EventPlace? = { id in
+            EventPlace(calendarIdentifier: calendar, externalIdentifier: aliases.last { $0.ids.eventIdentifier == id }?.ids.externalIdentifier)
+        }
         return OccurrenceSlotGuard.isHeld(origin, recreatedAs: table.recreations(of: origin.series)
-                                          + table.aliases(of: origin.series).map { $0.idsForCheck(listedIn: calendar, calendarOfEvent: whereNow) },
-                                          by: holders)
+                                          + aliases.map { $0.idsForCheck(listedIn: calendar, place: place) }, by: holders)
     }
     private func isHeldOnMain(_ origin: OccurrenceOrigin, _ table: SeriesRecreations, by holders: [OccurrenceSlotGuard.SeriesHolder]) -> Bool {
         OccurrenceSlotGuard.isHeldOnMain(origin, recreatedAs: table.recreations(of: origin.series), by: holders)
@@ -96,17 +98,25 @@ final class SeriesRenameTests: XCTestCase {
     /// Mutation R12 (round 2): a renamed UID counts only where the rename's calendar is known, non-empty
     /// and the one listed.
     func testARenamedUIDCountsOnlyInAKnownMatchingCalendar() {
-        let inB: (String) -> String? = { _ in "B" }
-        XCTAssertEqual(alias("G7", "U", "B").idsForCheck(listedIn: "B", calendarOfEvent: inB), ids("G7", "U"))
-        XCTAssertEqual(alias("G7", "U", "B").idsForCheck(listedIn: "A", calendarOfEvent: { _ in "A" }), ids("G7", nil))
-        XCTAssertEqual(alias("G7", "U", nil).idsForCheck(listedIn: "A", calendarOfEvent: { _ in "A" }), ids("G7", nil), "no calendar noted")
-        XCTAssertEqual(alias("G7", "U", "").idsForCheck(listedIn: "", calendarOfEvent: { _ in "" }), ids("G7", nil), "an empty calendar identifier")
+        func at(_ calendar: String, _ external: String?) -> (String) -> EventPlace? {
+            { _ in EventPlace(calendarIdentifier: calendar, externalIdentifier: external) }
+        }
+        XCTAssertEqual(alias("G7", "U", "B").idsForCheck(listedIn: "B", place: at("B", "U")), ids("G7", "U"))
+        XCTAssertEqual(alias("G7", "U", "B").idsForCheck(listedIn: "B", place: at("B", "U/RID=819511200")), ids("G7", "U"),
+                       "read back through an occurrence of the series")
+        XCTAssertEqual(alias("G7", "U", "B").idsForCheck(listedIn: "A", place: at("A", "U")), ids("G7", nil))
+        XCTAssertEqual(alias("G7", "U", nil).idsForCheck(listedIn: "A", place: at("A", "U")), ids("G7", nil), "no calendar noted")
+        XCTAssertEqual(alias("G7", "U", "").idsForCheck(listedIn: "", place: at("", "U")), ids("G7", nil), "an empty calendar identifier")
         // Round 2, MEDIUM 3: only while the renamed series is still in that calendar.
-        XCTAssertEqual(alias("G7", "U", "B").idsForCheck(listedIn: "B", calendarOfEvent: { _ in "A" }), ids("G7", nil), "moved out of B")
-        XCTAssertEqual(alias("G7", "U", "B").idsForCheck(listedIn: "B", calendarOfEvent: { _ in nil }), ids("G7", nil),
+        XCTAssertEqual(alias("G7", "U", "B").idsForCheck(listedIn: "B", place: at("A", "U")), ids("G7", nil), "moved out of B")
+        XCTAssertEqual(alias("G7", "U", "B").idsForCheck(listedIn: "B", place: { _ in nil }), ids("G7", nil),
                        "not found, or the lookup failed: not counted")
+        // Round 3, MEDIUM 1: and only while it reads back with that UID.
+        XCTAssertEqual(alias("G7", "U", "B").idsForCheck(listedIn: "B", place: at("B", "V")), ids("G7", nil), "another UID now")
+        XCTAssertEqual(alias("G7", "U", "B").idsForCheck(listedIn: "B", place: at("B", nil)), ids("G7", nil), "no UID read back")
+        XCTAssertEqual(alias("G7", nil, "B").idsForCheck(listedIn: "B", place: at("B", nil)), ids("G7", nil), "no UID noted")
         var asked: [String] = []
-        _ = alias("G7", "U", "B").idsForCheck(listedIn: "B", calendarOfEvent: { asked.append($0); return "B" })
+        _ = alias("G7", "U", "B").idsForCheck(listedIn: "B", place: { asked.append($0); return EventPlace(calendarIdentifier: "B", externalIdentifier: "U") })
         XCTAssertEqual(asked, ["G7"], "where the renamed series' own event identifier is")
     }
 
@@ -154,12 +164,17 @@ final class SeriesRenameTests: XCTestCase {
         rename(&empty, "S", "G7", "X-G7")
         empty.note(ids("G7", "X-G7"), recreatedAs: ids("", "Y"))
         XCTAssertEqual(empty.aliases(of: recorded), [alias("G7", "X-G7", "A")])
-        // Q8: the walk starts at every name `main` reaches, also one it reaches by UID only.
+        // Q8, round 3 (MEDIUM 2): the walk does not start at a name `main` reaches by UID only.
         var byUID = SeriesRecreations()
         byUID.note(ids("Q", "X-S"), recreatedAs: ids("E1", "X-E1"))
         rename(&byUID, "E1", "G7", "X-G7")
         XCTAssertEqual(byUID.recreations(of: recorded), [ids("E1", "X-E1")], "main reaches E1 by the UID X-S")
-        XCTAssertEqual(byUID.aliases(of: recorded), [alias("G7", "X-G7", "A")])
+        XCTAssertEqual(byUID.aliases(of: recorded), [])
+        // It does start at one reached by event identifier.
+        var byID = SeriesRecreations()
+        byID.note(ids("S", "X-Q"), recreatedAs: ids("E1", "X-E1"))
+        rename(&byID, "E1", "G7", "X-G7")
+        XCTAssertEqual(byID.aliases(of: recorded), [alias("G7", "X-G7", "A")])
     }
 
     /// Round 2 (LOW 7): at most `maxRenames` renames are kept, the newest.

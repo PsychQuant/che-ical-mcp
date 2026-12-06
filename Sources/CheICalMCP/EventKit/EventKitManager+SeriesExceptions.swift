@@ -19,7 +19,11 @@ extension EventKitManager {
                                       noteRecreation: { self.seriesRecreations.note($0, recreatedAs: $1) },
                                       aliases: { self.seriesRecreations.aliases(of: $0) },
                                       // #537: a lookup that fails or finds nothing reads as "not in that calendar".
-                                      calendarOfEvent: { id in (try? self.storedEvent(id: id))?.calendar?.calendarIdentifier },
+                                      place: { id in
+                                          guard let event = try? self.storedEvent(id: id), let calendar = event.calendar else { return nil }
+                                          return EventPlace(calendarIdentifier: calendar.calendarIdentifier,
+                                                            externalIdentifier: event.calendarItemExternalIdentifier)
+                                      },
                                       recreations: { self.seriesRecreations.recreations(of: $0) })
     }
 

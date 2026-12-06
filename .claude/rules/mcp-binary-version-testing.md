@@ -1805,8 +1805,8 @@ Developer ID 簽章的 release binary 的 `--cli`，只在名稱含 `#550` 的�
 #537 讓會把 undo 紀錄改到新 identifier 的寫入（`move_events_batch` 的 in-place 搬移與它的 undo、`update_event` 對整個系列
 改行事曆；`update_event` 的 undo 與 `keep_later_edits` 也呼叫，但只跑在一次性事件上，所以什麼都不記）把系列的改名記進
 `SeriesRecreations`（`noteRename`，與重建的紀錄分開，最多留最新的 512 筆）。#321 的檢查先用 `main` 原本的名稱比對，再加上
-改名得到的名稱（`aliases(of:)`，每一跳都只認 event identifier；改名得到的 external identifier 只在記下它的那個行事曆、而且
-該系列在檢查當下仍在那裡時才算）。這只有純函式、記憶體內 store 與原始碼釘選的測試；整串搬移在 Google 帳號內會不會讓系列換 identifier
+改名得到的名稱（`aliases(of:)`，從原系列自己的 event identifier 出發、每一跳都只認 event identifier，只加經過至少一次改名才得到的名稱；
+改名得到的 external identifier 只在記下它的那個行事曆、而且該系列在檢查當下仍在那裡、讀回的 UID 仍是那一個時才算）。這只有純函式、記憶體內 store 與原始碼釘選的測試；整串搬移在 Google 帳號內會不會讓系列換 identifier
 沒有量過（#435 只量過一次性事件），這串步驟在任何 store 上都沒有跑過。undo 有狀態，`--cli` 走不到。這一節不擋 tag：
 在有 Google 帳號、維護者在場時，於重啟後的 session MCP 上（行為探測確認是新 binary 之後）做。使用者在 Google 帳號手動建兩個
 拋棄式日曆 GA、GB（`create_calendar` 只建在預設來源），名稱都含 `#537`。
@@ -1822,15 +1822,18 @@ Developer ID 簽章的 release binary 的 `--cli`，只在名稱含 `#550` 的�
 3. session：`move_events_batch` 用重建系列的 id、span `all` 搬到 GB，記下 `id_changed` 與新 id；再 `undo` 搬回 GA，記下回應
    是否有 `(new ID: …)`。搬移或搬回被拒絕時，記下訊息回報到 #537，這一步不算數。
 4. session：先看 `undo_history`，最上面要是第 2 步那筆單一場次刪除；再 `undo`：回應是「already restored by its series」、
-   什麼都沒寫；用 session 的 `list_events`（只列 GA，範圍含那一天）讀回那天只有重建系列的一個場次。`main` 那一版若也寫 0 個
-   （系列的 identifier 或 UID 搬回後沒變），這個形狀分不出兩版，記成「沒有改名」回報到 #537。
+   什麼都沒寫；用 session 的 `list_events`（只列 GA，範圍含那一天）讀回那天只有重建系列的一個場次。`main` 那一版若也寫 0 個，
+   記成「兩版都判為已佔」回報到 #537：搬回後 event identifier 或 UID 有一個沒變時（例如 event identifier 換了、UID 沒換），
+   `main` 也認得出系列，這個形狀分不出兩版，但不表示沒有改名。
 5. 前提量過的變體（#484 量過 Google 帳號內改行事曆會換 identifier）：重做第 1、2 步（另一個標題），第 3 步改成 session 的
    `update_event` 用重建系列的 id、span `all`、`calendar_name` 為 GB，再用回應裡的 id 做一次 `calendar_name` 為 GA（兩次都是
    順向的更新）。這兩次各留下一筆循環事件更新的標記，在單一場次刪除那筆之上：先 `undo` 兩次，每次都以循環事件更新的訊息拒絕並
    丟棄該筆（什麼都不寫），再做第 4 步。記下兩次更新的 `id_changed`。任一次更新被拒絕時，記下訊息，這一形狀不算數。
 6. 跨帳號：開放式或跨約五年以上的系列，整串搬到另一個帳號會先被 #503/#506 拒絕（不是 #511），記下拒絕訊息，這一形狀不算數。
-   改用有結束、全長約四年半的每週系列：開始於約四年前、`end_date` 在約半年後，第 2 步刪掉約三年半前的一個場次（在 1460 天
-   的擷取視窗之前，整個系列刪除的 undo 會依規則把它帶回來）。第 3 步改成搬到另一個帳號的拋棄式日曆再搬回 GA；被 #503、#506
+   改用有結束、全長約四年半的每週系列：第一場在第 2 步的整個系列刪除之前約 1500 天（約四年一個月），`end_date` 在那次刪除之後
+   約 180 天。擷取視窗從 `end_date` 加一天往前 1460 天起，也就是刪除之前約 1279 天（約三年半；`deleteWindow` 取刪除前 1094 天與
+   這個值較早的一個）。第 2 步刪掉刪除之前約 1400 天（約三年十個月）的一個場次，在視窗起點之前約 120 天，整個系列刪除的 undo
+   會依規則把它帶回來。第 3 步改成搬到另一個帳號的拋棄式日曆再搬回 GA；被 #503、#506
    或 #511 拒絕時記下訊息，這一形狀不算數。其餘同第 4 步。
 
 結果記在 #537。結束後依 id 刪掉拋棄式日曆（GA、GB 與另一個帳號的那個由使用者刪），隔一分鐘以上 `list_calendars` 兩次，名稱含

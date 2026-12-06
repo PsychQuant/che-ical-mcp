@@ -186,11 +186,14 @@ enum SeriesExceptionsUndo {
     /// the last refresh, so the series an earlier undo just recreated is seen.
     static func seriesHoldsSlot<Store: SeriesExceptionsStoreSource>(_ origin: OccurrenceOrigin, length: TimeInterval,
                                                                     calendar: Store.Calendar, in store: Store) -> Bool {
-        // #537: `main`'s names first, unchanged, then the names renames gave the series (scoped to this
-        // calendar, and only while the renamed series is there, where they compare a UID); the check only
-        // gains names, so a slot held on `main` stays held.
-        OccurrenceSlotGuard.isHeld(origin, recreatedAs: store.recreations(of: origin.series) + store.renamedAliases(of: origin.series, in: calendar),
-                                   by: store.slotHolders(at: origin.slot, length: length, in: calendar))
+        // #537: the holders first (the listing refreshes the store when this server wrote), so the
+        // lookups of the renamed names below read after that refresh. Then `main`'s names, unchanged,
+        // and the names renames gave the series (a UID only in the calendar the rename was noted in,
+        // while the renamed series is there with that UID); the check only gains names, so a slot held
+        // on `main` stays held.
+        let holders = store.slotHolders(at: origin.slot, length: length, in: calendar)
+        return OccurrenceSlotGuard.isHeld(origin, recreatedAs: store.recreations(of: origin.series) + store.renamedAliases(of: origin.series, in: calendar),
+                                          by: holders)
     }
 
     /// The answer when the series holds the slot: an occurrence edited on its own before its delete
