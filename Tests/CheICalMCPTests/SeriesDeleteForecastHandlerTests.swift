@@ -251,6 +251,7 @@ final class SeriesDeleteForecastHandlerTests: XCTestCase {
         XCTAssertFalse(asked.contains("S"))
     }
 
+    // spec-example: undo-history-discard / the dry run skips later forecasts after an unidentified earlier row
     func testTheDryRunAbstainsAfterAChangedIdentifierWithoutAnExternalSeriesKey() async throws {
         let requested = "old/RID=42"
         for detached in [true, false] {

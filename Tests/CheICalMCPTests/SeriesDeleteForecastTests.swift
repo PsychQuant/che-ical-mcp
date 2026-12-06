@@ -250,6 +250,7 @@ final class SeriesDeleteForecastTests: XCTestCase {
         }
     }
 
+    // spec-example: undo-history-discard / the daily rule starts exactly at the window end
     func testAnOpenDailyRuleForecastsThroughTheRealDeleteWindow() throws {
         let first = date(2027, 2, 1, 10, in: utc)
         let store = FakeSeriesExceptionsStore()
