@@ -15,7 +15,7 @@ final class FloatingFollowingDeleteDocsTests: XCTestCase {
     func testTheReadmesSayTheDeleteIsRefused() throws {
         try assertOnce(["it also says that `delete_event` refuses that delete for a timed occurrence with no time zone of its own when the occurrence that delete would remove carries `/RID=` digits at the end of its identifier or external identifier that give two different instants on this Mac",
                         "Without such digits it does not refuse the delete either.",
-                        "At offset 0 this check does not refuse the delete, and what the delete does there was not measured.",
+                        "Where the two readings are one instant, as at offset 0 outside a daylight-saving change, this check does not refuse the delete, and what the delete does there was not measured.",
                         "`delete_events_batch` with span `future` through such an identifier, by `event_ids` or by date range, is not refused yet (#647).",
                         "and names `delete_event` with span `this` for that occurrence only and Calendar for the series or the part of it from an occurrence on."],
                        in: "README.md")
@@ -23,7 +23,7 @@ final class FloatingFollowingDeleteDocsTests: XCTestCase {
                         // #652: the delete paragraph says timed (計時), as the update paragraph does, and names the readable digits.
                         "訊息還會說：場次是計時事件、本身沒有時區，要刪的場次在識別碼或外部識別碼結尾有 `/RID=` 數字，而那些數字在這台 Mac 上讀成兩個不同的瞬間時",
                         "沒有那些數字時，這個檢查也不拒絕這個刪除。",
-                        "時差是 0 時這個檢查不拒絕這個刪除，刪除在那裡的結果沒有量過。",
+                        "兩種讀法是同一個瞬間時（時差是 0、又不在夏令時間切換時），這個檢查不拒絕這個刪除，刪除在那裡的結果沒有量過。",
                         "`delete_events_batch` 經這種 ID 的 span `future`（依 `event_ids` 或依日期範圍）還沒有拒絕（#647）。",
                         "並改指用 `delete_event` 的 span `this` 只刪那個場次；整個系列或從某一場起的部分請用行事曆 App。"],
                        in: "README_zh-TW.md")
@@ -54,7 +54,7 @@ final class FloatingFollowingDeleteDocsTests: XCTestCase {
                         "`This series' first occurrence was edited on its own` 開頭",
                         "`This series' first occurrence was deleted and the earliest one left was edited on its own` 開頭",
                         // #652: cell 8's delete bullet says timed and names the readable digits.
-                        "說 #549：這種系列裡，計時、本身沒有時區、`/RID=` 數字在這台 Mac 上讀成兩個不同瞬間的場次（時差不是 0 時就是如此），",
+                        "說 #549：這種系列裡，計時、本身沒有時區、`/RID=` 數字在這台 Mac 上讀成兩個不同瞬間的場次（數字直接代表的瞬間時差不是 0 時就是如此，夏令時間跳過的那一小時除外），",
                         "那個呼叫會被拒絕（沒有那些數字時不拒絕），只刪那一場"],
                        in: ".claude/rules/mcp-binary-version-testing.md")
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()

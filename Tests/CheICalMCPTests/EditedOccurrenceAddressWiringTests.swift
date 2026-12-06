@@ -33,6 +33,31 @@ final class EditedOccurrenceAddressWiringTests: XCTestCase {
 
     private func count(_ needle: String, in text: String) -> Int { text.components(separatedBy: needle).count - 1 }
 
+    /// #652 verify round 2: the scanner the digits pin uses reads each interpolation to its balanced end.
+    func testTheInterpolationScannerReadsBalancedContents() {
+        let source = #"let a = "x \( digits) y \(String(describing: digits)) z \(f(1) + g(2))""#
+        XCTAssertEqual(Self.interpolations(in: source), [" digits", "String(describing: digits)", "f(1) + g(2)"])
+    }
+
+    /// The contents of every `\( … )` interpolation in `source`, each read to its balanced closing
+    /// parenthesis (#652 verify round 2).
+    static func interpolations(in source: String) -> [String] {
+        let chars = Array(source)
+        var found: [String] = []
+        var index = 0
+        while index + 1 < chars.count {
+            guard chars[index] == "\\", chars[index + 1] == "(" else { index += 1; continue }
+            var depth = 1, end = index + 2
+            while end < chars.count, depth > 0 {
+                if chars[end] == "(" { depth += 1 } else if chars[end] == ")" { depth -= 1 }
+                end += 1
+            }
+            found.append(String(chars[(index + 2)..<max(index + 2, end - 1)]))
+            index += 2
+        }
+        return found
+    }
+
     /// `needle` occurs exactly once in `text` (a pin that only asks whether it occurs survives a
     /// second, different call next to it).
     private func assertOnce(_ needle: String, in text: String, _ what: String = "", file: StaticString = #filePath, line: UInt = #line) {
@@ -279,10 +304,15 @@ final class EditedOccurrenceAddressWiringTests: XCTestCase {
         // #652: counted in code with string literals blanked; the #549 and #550 texts say "digits" in words.
         XCTAssertEqual(count("digits", in: SourcePins.code(try SourcePins.source("EventKit/EditedOccurrenceAddress.swift"))), 3,
                        "digits are used only by the echo's shape check")
-        // #652 verify round 1: that count blanks interpolations too, so the digits written into a message
-        // are caught here, on the source with its string literals kept.
-        for interpolated in ["\\(digits", "\\(String(digits", "String(digits"] {
-            XCTAssertFalse(address.contains(interpolated), "the digits after /RID= are written into a message: \(interpolated)")
+        // #652 verify rounds 1 and 2: that count blanks interpolations too. Here, on the source with its
+        // string literals kept (comments stripped), every interpolation `\( … )` is read to its balanced
+        // closing parenthesis, and none may hold the word `digits` (`\( digits)`,
+        // `\(String(describing: digits))` and the like). What is checked is that word inside an
+        // interpolation, not what such an interpolation would print.
+        let named = try NSRegularExpression(pattern: "\\bdigits\\b")
+        for interpolation in Self.interpolations(in: address) {
+            XCTAssertEqual(named.numberOfMatches(in: interpolation, range: NSRange(interpolation.startIndex..., in: interpolation)), 0,
+                           "an interpolation names the digits after /RID=: \\(\(interpolation))")
         }
         // No listing of the series is left for this search in Sources.
         for file in try SourceScan.swiftFiles() {

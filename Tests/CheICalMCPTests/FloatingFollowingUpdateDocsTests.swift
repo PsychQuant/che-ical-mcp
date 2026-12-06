@@ -19,19 +19,19 @@ final class FloatingFollowingUpdateDocsTests: XCTestCase {
     func testTheReadmesSayTheUpdateIsRefusedAndWhatIsNotCovered() throws {
         try assertOnce(["`update_event` with span `future` through such an identifier is refused, writing nothing, for an occurrence that is timed and has no time zone of its own",
                         "Span `all` through the series' first occurrence edited on its own (its own identifier, or the series' identifier) makes the same save from that occurrence and is not refused by this check; that was not measured in this shape.",
-                        "In a timed series with no time zone the refusal gives no such route: in its place it says that the call is refused for a timed occurrence with no time zone of its own when the occurrence that call would save carries `/RID=` digits at the end of its identifier or external identifier that give two different instants on this Mac (read as an instant and as its original wall-clock time written as UTC, which is so wherever this Mac's offset from UTC is not 0 at that instant) (#550), and that without such digits this check does not refuse it;",
+                        "In a timed series with no time zone the refusal gives no such route: in its place it says that the call is refused for a timed occurrence with no time zone of its own when the occurrence that call would save carries `/RID=` digits at the end of its identifier or external identifier that give two different instants on this Mac (read as an instant and as its original wall-clock time written as UTC, which is so where this Mac's offset from UTC at the instant the digits give directly is not 0, outside an hour skipped for daylight saving) (#550), and that without such digits this check does not refuse it;",
                         // #652: what span `this` refuses on one occurrence, and the update is not refused without readable digits.
-                        "it names `update_event` with span `this` for that occurrence only, says that where the store reports that occurrence as edited on its own span `this` there refuses a recurrence rule or `clear_recurrence`, making that timed occurrence all-day (#564), and a `calendar_name` other than its current calendar, each with an answer of its own, whose routes it does not repeat (the one for a rule goes through the series' identifier; the one for a `calendar_name` was not measured for an occurrence whose `/RID=` reads two ways, and across accounts gives routes for the whole series)",
-                        "for an occurrence that is timed and has no time zone of its own when its `/RID=` digits give two different instants on this Mac, which is so wherever this Mac's offset from UTC is not 0 at that instant (#550, the maintainer's decision)",
+                        "it names `update_event` with span `this` for that occurrence only, says that where the store reports that occurrence as edited on its own span `this` there refuses a recurrence rule or `clear_recurrence`, making that timed occurrence all-day (#564), and a `calendar_name` other than its current calendar, each with an answer of its own, whose routes it does not repeat, as neither was measured for an occurrence whose `/RID=` reads two ways (the one for a rule goes through the series' identifier; the one for a `calendar_name` names, within one account, `move_events_batch` with span `this`, and across accounts gives routes for the whole series)",
+                        "for an occurrence that is timed and has no time zone of its own when its `/RID=` digits give two different instants on this Mac, which is so where this Mac's offset from UTC at the instant the digits give directly is not 0, outside an hour skipped for daylight saving (#550, the maintainer's decision)",
                         "Without `/RID=` digits this server can read, it does not refuse the update either.",
-                        "so that call may still go ahead there. At offset 0 this check does not refuse the update, and what the update does there was not measured."],
+                        "so that call may still go ahead there. Where the two readings are one instant, as at offset 0 outside a daylight-saving change, this check does not refuse the update, and what the update does there was not measured."],
                        in: "README.md")
-        try assertOnce(["就是如此），經它的 ID 做 span `future` 的 `update_event` 會被拒絕，什麼都不寫（#550，維護者的決定）",
+        try assertOnce(["那一小時除外），經它的 ID 做 span `future` 的 `update_event` 會被拒絕，什麼都不寫（#550，維護者的決定）",
                         "經系列第一個被單獨修改的場次做 span `all`（用它自己的 ID，或用系列識別碼）是從那個場次做同一個儲存，不會被這個檢查拒絕，這種形狀沒有量過。",
                         "沒有時區的非全天系列，訊息不給這條路，改說：場次是計時事件、本身沒有時區",
                         "沒有那些數字時這個檢查不拒絕；只改那個場次用 `update_event` 的 span `this`：store 把那個場次回報為單獨修改過時，span `this` 在那裡會拒絕重複規則或 `clear_recurrence`、把那個計時場次改成全天（#564）、換成別的日曆的 `calendar_name`，各有自己的訊息，這則訊息不重述它們給的路",
                         "沒有 `/RID=` 數字的場次，這個檢查也不拒絕這個更新。",
-                        "所以那裡的呼叫仍可能照常執行。時差是 0 時這個檢查不拒絕這個更新，更新在那裡的結果沒有量過。"],
+                        "所以那裡的呼叫仍可能照常執行。兩種讀法是同一個瞬間時（時差是 0、又不在夏令時間切換時），這個檢查不拒絕這個更新，更新在那裡的結果沒有量過。"],
                        in: "README_zh-TW.md")
         for readme in ["README.md", "README_zh-TW.md"] {
             let body = try text(readme)
@@ -49,13 +49,30 @@ final class FloatingFollowingUpdateDocsTests: XCTestCase {
                         "whether #550's occurrences read back that way after their series got its zone was not measured, so the measured call may still go ahead.",
                         "A right call can now be refused: an update through an occurrence moved later in a series with no time zone (gate cell 8, A2) went ahead on `main`.",
                         "Span `all` is not refused by this check: through the first occurrence edited on its own (its own identifier, or the series' identifier by the #428 route) it makes the same save with span `future` from that occurrence, which was not measured in this shape.",
-                        "The refusal names `update_event` with span `this` for that occurrence only (where the store reports that occurrence as edited on its own, span `this` there refuses a recurrence rule or `clear_recurrence`, making that timed occurrence all-day (#564), and a `calendar_name` other than its current calendar, each with an answer of its own, whose routes the refusal does not repeat) and Calendar for the series or the part of it from an occurrence on.",
-                        // #652
-                        "### Changed\n\n- **Texts that describe the #549 and #550 refusals state their condition and what span `this` refuses on one occurrence** (#652, wording only)",
+                        "The refusal names `update_event` with span `this` for that occurrence only (where the store reports that occurrence as edited on its own, span `this` there refuses a recurrence rule or `clear_recurrence`, making that timed occurrence all-day (#564), and a `calendar_name` other than its current calendar, each with an answer of its own, whose routes the refusal does not repeat, as neither was measured for such an occurrence) and Calendar for the series or the part of it from an occurrence on.",
+                        // #652: the entry's title on its own (other entries may come above it, verify round 2).
+                        "- **Texts that describe the #549 and #550 refusals state their condition and what span `this` refuses on one occurrence** (#652, wording only): ",
+                        "and that without them this check does not refuse the call; the previous wording made a nonzero offset from UTC sound sufficient.",
+                        "Release gate cell 8 says the same in short: the digits read as two different instants, and without them no refusal.",
                         "The zh README's #549 paragraph and the delete bullet of gate cell 8 now say the occurrence is timed, as the English texts did.",
-                        "The answer for a `calendar_name` within one account names `move_events_batch` with span `this`, which needs an `occurrence_dates` day the caller would have to work out (the same rule) and was not measured for an occurrence whose `/RID=` reads two ways",
-                        "and that without them this check does not refuse the call; the previous wording made a nonzero offset from UTC sound sufficient."],
+                        "The refusal texts do not repeat those answers' routes because neither was measured for an occurrence whose `/RID=` reads two ways",
+                        "The README and the `update_event` description name that move with the same caveat and no date. The #532 move row still gives that move with the day it prints, without the caveat."],
                        in: "CHANGELOG.md")
+        let changelog = try text("CHANGELOG.md")
+        XCTAssertFalse(changelog.contains("(the same rule)"), "#652 verify round 2: that reason does not hold for the #532 move row")
+        // The [Unreleased] section keeps a blank line after its Changed heading (#652 verify round 1).
+        let unreleased = try XCTUnwrap(changelog.components(separatedBy: "\n## [").first { $0.hasPrefix("Unreleased]") })
+        XCTAssertTrue(unreleased.contains("### Changed\n\n- "))
+    }
+
+    /// The #550 section of the release gate: from its heading to the next `## ` heading.
+    private func gateSection550() throws -> String {
+        let rules = try text(".claude/rules/mcp-binary-version-testing.md")
+        let heading = "## Release gate：經 `/RID=` 讀成兩種時刻的修改場次做 span `future` 更新被拒絕（#550）"
+        let parts = rules.components(separatedBy: "\n" + heading + "\n")
+        XCTAssertEqual(parts.count, 2, "the #550 heading occurs once")
+        guard parts.count == 2 else { return "" }
+        return parts[1].components(separatedBy: "\n## ").first ?? ""
     }
 
     func testTheReleaseGateHasTheRefusalAndCellEightSaysIt() throws {
@@ -66,20 +83,35 @@ final class FloatingFollowingUpdateDocsTests: XCTestCase {
                         "在有時區系列的訊息裡接在後面的那條路（`For the rest:`）",
                         "只有第 3 場的標題改了（訊息不給經系列 id 的路",
                         "這兩個都不被這個檢查拒絕，做的是同一個從第一場起的 `.futureEvents`",
-                        // #652: cell 8 names the readable digits and what span `this` refuses; the #550 section gives the order per path.
-                        "改成一句：計時、本身沒有時區、`/RID=` 數字在這台 Mac 上讀成兩個不同瞬間的場次（時差不是 0 時就是如此），那個呼叫會被拒絕（沒有那些數字時不拒絕），",
-                        "只改這一場用 `update_event` 的 span `this`（store 把那個場次回報為單獨修改過時，span `this` 拒絕重複規則或 `clear_recurrence`、改成全天（#564）、換成別的日曆的 `calendar_name`，各有自己的訊息，這句不重述它們給的路）",
-                        // spec-example: edited-occurrence-addressing / The release gate gives the order of the refusal
-                        // #652 verify round 1: the order by whether the resolved object has rules of its own, as the code splits it.
-                        "拒絕的時機看解析出的物件有沒有自己的重複規則，與 canonical spec 那條 requirement 的分法相同：",
-                        "沒有時，檢查的是那個物件本身，拒絕在用它建 undo 紀錄的 snapshot 之前；有時要帶 `occurrence_date`，檢查的是它選出的場次，拒絕在 snapshot 建好之後、指定任何欄位之前。",
-                        "兩條路都不寫入、也不進 undo。下面的步驟都在 iCloud 上經場次自己的 id 做，那裡被單獨修改過的場次沒有自己的規則，走的是第一條路；物件回報自己的規則的第二條路",
-                        "（Google、Exchange）沒有量過。這個拒絕是 stateless 的"],
+                        // #652: cell 8 names the readable digits and what span `this` refuses.
+                        "改成一句：計時、本身沒有時區、`/RID=` 數字在這台 Mac 上讀成兩個不同瞬間的場次（數字直接代表的瞬間時差不是 0 時就是如此，夏令時間跳過的那一小時除外），那個呼叫會被拒絕（沒有那些數字時不拒絕），",
+                        "只改這一場用 `update_event` 的 span `this`（store 把那個場次回報為單獨修改過時，span `this` 拒絕重複規則或 `clear_recurrence`、改成全天（#564）、換成別的日曆的 `calendar_name`，各有自己的訊息；那兩條路在這種場次上都沒有量過，這句不重述）"],
                        in: ".claude/rules/mcp-binary-version-testing.md")
         XCTAssertFalse(try text(".claude/rules/mcp-binary-version-testing.md").contains("拒絕，訊息與有時區的系列相同（兩個方向、#550 那一句）"))
-        XCTAssertFalse(try text(".claude/rules/mcp-binary-version-testing.md").contains("拒絕在讀紀錄與寫入之前"), "#652: the order is given per path")
-        for gone in ["經場次自己的 id 時，拒絕在讀 undo 紀錄的 snapshot 之前", "經系列 id 加 `occurrence_date` 時，", "拒絕在從系列讀出那份 snapshot 之後"] {
-            XCTAssertFalse(try text(".claude/rules/mcp-binary-version-testing.md").contains(gone), "#652 verify round 1: not by the kind of identifier: \(gone)")
+    }
+
+    /// The Example reads the #550 section itself (verify round 2, MEDIUM): each sentence of the order
+    /// occurs once in the document and inside that section; the sentences it replaced are in neither.
+    // spec-example: edited-occurrence-addressing / The release gate gives the order of the refusal
+    func testTheReleaseGateSectionGivesTheOrderOfTheRefusal() throws {
+        let rules = try text(".claude/rules/mcp-binary-version-testing.md")
+        let section = try gateSection550()
+        for phrase in [
+            "拒絕的時機看解析出的物件有沒有自己的重複規則，與 canonical spec 那條 requirement 的分法相同：",
+            "沒有自己的重複規則時，檢查的是那個物件本身，拒絕在用它建 undo 紀錄的 snapshot 之前；有自己的重複規則時，必須帶 `occurrence_date`，檢查的是它選出的場次，",
+            "拒絕在 snapshot 建好之後、指定任何欄位之前。兩條路都不寫入、也不進 undo。下面做 span `future` 呼叫的步驟（第 2、4、5、7 步，都經場次自己的 id）是照第一條路設計的：",
+            "iCloud 上被單獨修改過的場次不回報自己的重複規則；這一節還沒有跑過，所以這條路也還沒有在這裡量到。第 6 步是 span `all`，兩個檢查都走不到。第二條路是解析出的物件",
+            "回報自己的重複規則的時候，在 iCloud 上沒有見過，Google 與 Exchange 沒有量過，沒有步驟涵蓋它。這個拒絕是 stateless 的："
+        ] {
+            XCTAssertEqual(rules.components(separatedBy: phrase).count - 1, 1, "once in the document: \(phrase)")
+            XCTAssertEqual(section.components(separatedBy: phrase).count - 1, 1, "once in the #550 section: \(phrase)")
         }
+        for gone in ["拒絕在讀紀錄與寫入之前", "經場次自己的 id 時，拒絕在讀 undo 紀錄的 snapshot 之前", "經系列 id 加 `occurrence_date` 時，",
+                     "拒絕在從系列讀出那份 snapshot 之後", "有時要帶", "下面的步驟都在 iCloud 上經場次自己的 id 做"] {
+            XCTAssertFalse(section.contains(gone), "#550 section: \(gone)")
+            XCTAssertFalse(rules.contains(gone), "rules file: \(gone)")
+        }
+        // Other sections may name Google and Exchange; the #550 section does not label its second path by them.
+        XCTAssertFalse(section.contains("（Google、Exchange）"), "#550 section labels the second path by source")
     }
 }
