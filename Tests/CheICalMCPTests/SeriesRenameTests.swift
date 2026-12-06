@@ -177,7 +177,7 @@ final class SeriesRenameTests: XCTestCase {
         XCTAssertEqual(byID.aliases(of: recorded), [alias("G7", "X-G7", "A")])
     }
 
-    /// Round 2 (LOW 7): at most `maxRenames` renames are kept, the newest.
+    /// Round 2 (LOW 7): at most `maxRenames` distinct renames are kept, dropping the one noted first.
     func testTheRenameTableKeepsTheNewest() {
         var table = SeriesRecreations()
         for index in 0...SeriesRecreations.maxRenames { rename(&table, "S\(index)", "S\(index + 1)", "X\(index + 1)") }
@@ -308,6 +308,8 @@ final class SeriesRenameTests: XCTestCase {
             let onMain = isHeldOnMain(origin, table, by: listed)
             for calendar in ["A", "B"] {
                 let now = isHeld(origin, table, listedIn: calendar, by: listed)
+                // Holds for any table by construction (`main`'s names come first, unchanged); kept as the
+                // statement, not as evidence. The equality below is what tells the cases apart.
                 XCTAssertTrue(!onMain || now, "case \(index) in \(calendar): held on main, so held now")
                 XCTAssertEqual(now, expected[index], "case \(index) in \(calendar)")
             }

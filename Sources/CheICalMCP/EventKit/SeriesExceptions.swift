@@ -558,12 +558,13 @@ struct SeriesRecreations {
         links.append((recorded, recreated))
     }
 
-    /// #537: the renames noted by `noteRename`, oldest first, at most `maxRenames` (the oldest go first).
+    /// #537: the distinct renames noted by `noteRename`, in the order they were first noted, at most
+    /// `maxRenames` (the one noted first goes first; a rename noted again keeps its first place).
     /// Kept apart from the recreation links, so that `recreations(of:)` stays the walk `main` does and a
     /// rename can never hide a name it reaches. Dropping an old rename only drops names this table added.
     private(set) var renames: [SeriesRename] = []
     /// #537: a series renamed by every calendar change notes one rename per save; a server that runs for
-    /// long keeps the newest this many.
+    /// long keeps this many distinct renames, of all series together, by the order they were first noted.
     static let maxRenames = 512
 
     /// #537: a write of this server gave the same series a new identifier (an in-place move and its undo,
