@@ -283,23 +283,35 @@ final class SeriesExceptionsRestorerTests: XCTestCase {
 
     // MARK: - #560: a plain and an edited occurrence both recorded at the first slot
 
-    /// #560: after the whole series moved later by one period, the second occurrence's stale `/RID=` names the
-    /// moved series' first slot, where a plain occurrence is also kept; the second slot is in neither list.
-    /// The record does not match the recreated series: nothing is removed or written and the series stands
-    /// from its rules alone. `main` dropped the edit at the anchor and removed the second slot as surplus.
-    // spec-example: undo-history-discard / #560 daily moved one day
+    /// An occurrence edited on its own, recorded at `slot`, that starts at `start` (its true slot after a move).
+    private func detached(_ title: String, slot: String, startingAt start: String) -> DetachedOccurrence {
+        DetachedOccurrence(slot: at(slot), snapshot: UndoSnapshotFixtures.event(title: title, startDate: at(start)))
+    }
+
+    /// #560's record: a plain occurrence kept at the first slot, and an edited occurrence recorded at that slot that
+    /// starts at the second (its true slot; the second slot is in neither list). It does not match the recreated
+    /// series: nothing is removed or written and the series stands from its rules alone. `main` dropped the edit at
+    /// the anchor and removed the second slot as surplus.
+    // spec-example: undo-history-discard / #560 restorer record at the first slot
     func testAPlainAndAnEditedOccurrenceAtTheFirstSlotRestoreFromTheRulesAlone() throws {
         let exceptions = SeriesExceptions(window: window, keptSlots: [at(slots[0]), at(slots[2]), at(slots[3])],
-                                          detached: [detached("Edited", slot: slots[0])])
+                                          detached: [detached("Edited", slot: slots[0], startingAt: slots[1])])
         let (outcome, log) = try run(exceptions)
         XCTAssertEqual(outcome, SeriesExceptionsRestorer.Outcome(stayedDeleted: 0, oneOffs: 0, notApplied: true))
         XCTAssertEqual(log.removed, [])
         XCTAssertEqual(log.created, [])
         XCTAssertEqual(log.rolledBack, 0)
+        // Where the edited occurrence starts does not matter (fix round 1: no start-time clause): at the first slot,
+        // or an hour before it, the record is the same mismatch.
+        for start in [at(slots[0]), at(slots[0]).addingTimeInterval(-3600)] {
+            let moved = SeriesExceptions(window: window, keptSlots: [at(slots[0]), at(slots[2]), at(slots[3])],
+                                         detached: [DetachedOccurrence(slot: at(slots[0]), snapshot: UndoSnapshotFixtures.event(title: "Edited", startDate: start))])
+            XCTAssertEqual(try run(moved).0.notApplied, true, "\(start)")
+        }
     }
 
-    /// #560: the control. An edit of the first occurrence itself (its slot not kept) keeps `main`'s path: kept
-    /// from the rule, flagged, nothing removed. This is what the second clause of the predicate keeps apart.
+    /// #560: the control. An edit of the first occurrence itself (its slot not kept) keeps `main`'s path: the first
+    /// occurrence is kept from the rule without its edit, flagged, nothing removed.
     // spec-example: undo-history-discard / #560 genuinely edited first occurrence
     func testAnEditedFirstOccurrenceThatIsNotAlsoKeptKeepsMainsPath() throws {
         let exceptions = SeriesExceptions(window: window, keptSlots: [at(slots[1]), at(slots[2]), at(slots[3])],
@@ -311,25 +323,50 @@ final class SeriesExceptionsRestorerTests: XCTestCase {
         XCTAssertEqual(log.created, [])
     }
 
-    /// #560: the predicate, first slot only. A later plain slot claimed twice (#659) is not this shape, and a
-    /// first slot outside every window (#319) cannot be judged.
+    /// #560 fix round 1: a record read through a stand-in (#326) keeps `main`'s path, whatever it holds: here the same
+    /// two-slot shape as #560, which `main` applies (the edit dropped at the anchor, the second slot removed). What a
+    /// delete through a stand-in removes is not measured (#662).
+    // spec-example: undo-history-discard / #560 a record read through a stand-in keeps main's path
+    func testARecordReadThroughAStandInKeepsMainsPath() throws {
+        var exceptions = SeriesExceptions(window: window, keptSlots: [at(slots[0]), at(slots[2]), at(slots[3])],
+                                          detached: [detached("Edited", slot: slots[0], startingAt: slots[1])])
+        exceptions.readThroughStandIn = true
+        XCTAssertFalse(exceptions.claimsFirstSlotTwice(seriesStart: at(slots[0])))
+        let (outcome, log) = try run(exceptions)
+        XCTAssertEqual(outcome, SeriesExceptionsRestorer.Outcome(stayedDeleted: 1, oneOffs: 0, firstOccurrenceKeptFromRule: true))
+        XCTAssertEqual(log.removed, [at(slots[1])])
+    }
+
+    /// #560: the restore judges the record with the recreated series' start, the forecast with the recorded start. They
+    /// agree when the recreated series reads back with the recorded start (not measured on a device). Here it starts a
+    /// week earlier: the record no longer claims that series' first slot and takes `main`'s path, writing the edit.
+    func testTheRestoreJudgesTheRecordWithTheRecreatedSeriesStart() throws {
+        let exceptions = SeriesExceptions(window: DateInterval(start: at("2028-03-26T10:00:00+08:00"), end: window.end),
+                                          keptSlots: [at(slots[0]), at(slots[2]), at(slots[3])],
+                                          detached: [detached("Edited", slot: slots[0], startingAt: slots[1])])
+        let earlier = at("2028-03-27T10:00:00+08:00")
+        XCTAssertTrue(exceptions.claimsFirstSlotTwice(seriesStart: at(slots[0])))
+        XCTAssertFalse(exceptions.claimsFirstSlotTwice(seriesStart: earlier))
+        let (outcome, log) = try run(exceptions, generated: [earlier] + slots.map(at), seriesStart: earlier)
+        XCTAssertFalse(outcome.notApplied)
+        XCTAssertEqual(log.created, ["Edited"])
+    }
+
+    /// #560: the predicate, first slot only. A later plain slot claimed twice (#659) is not this shape, a first slot
+    /// outside every window (#319) cannot be judged, and a record read through a stand-in never meets it.
     func testTheFirstSlotIsClaimedTwiceOnlyAtTheFirstSlotAndInsideTheWindows() {
-        let twice = SeriesExceptions(window: window, keptSlots: [at(slots[0]), at(slots[2])],
-                                     detached: [detached("Edited", slot: slots[0])])
+        var twice = SeriesExceptions(window: window, keptSlots: [at(slots[0]), at(slots[2])],
+                                     detached: [detached("Edited", slot: slots[0], startingAt: slots[1])])
         XCTAssertTrue(twice.claimsFirstSlotTwice(seriesStart: at(slots[0])))
         XCTAssertFalse(twice.claimsFirstSlotTwice(seriesStart: at(slots[0]).addingTimeInterval(1)))
+        twice.readThroughStandIn = true
+        XCTAssertFalse(twice.claimsFirstSlotTwice(seriesStart: at(slots[0])), "read through a stand-in")
         let later = SeriesExceptions(window: window, keptSlots: [at(slots[0]), at(slots[1]), at(slots[3])],
-                                     detached: [detached("Edited", slot: slots[1])])
+                                     detached: [detached("Edited", slot: slots[1], startingAt: slots[2])])
         XCTAssertFalse(later.claimsFirstSlotTwice(seriesStart: at(slots[0])), "#659's shape")
         let outside = SeriesExceptions(window: DateInterval(start: at(slots[1]), end: window.end),
-                                       keptSlots: [at(slots[0]), at(slots[2])], detached: [detached("Edited", slot: slots[0])])
+                                       keptSlots: [at(slots[0]), at(slots[2])], detached: [detached("Edited", slot: slots[0], startingAt: slots[1])])
         XCTAssertFalse(outside.claimsFirstSlotTwice(seriesStart: at(slots[0])))
-        // An edited occurrence that starts before the series' start (the series read through a later stand-in):
-        // outside what the delete removed, so `main`'s anchor drop leaves the calendar as it was.
-        let earlier = DetachedOccurrence(slot: at(slots[0]),
-                                         snapshot: UndoSnapshotFixtures.event(title: "Edited", startDate: at(slots[0]).addingTimeInterval(-86_400)))
-        let standIn = SeriesExceptions(window: window, keptSlots: [at(slots[0]), at(slots[2])], detached: [earlier])
-        XCTAssertFalse(standIn.claimsFirstSlotTwice(seriesStart: at(slots[0])))
     }
 
     func testAnUntouchedFirstOccurrenceRaisesNoFlag() throws {

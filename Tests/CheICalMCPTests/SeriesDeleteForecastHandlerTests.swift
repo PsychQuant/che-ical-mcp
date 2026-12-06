@@ -174,6 +174,7 @@ final class SeriesDeleteForecastHandlerTests: XCTestCase {
 
     /// #560: the reason of a record that claims the series' first slot twice reaches `delete_event`'s `undo_note`,
     /// a real batch's `rules_alone_on_undo` row and a dry-run row, each with its own sentence and no count.
+    // spec-example: undo-history-discard / the first-slot note has no count
     func testTheFirstSlotClaimedTwiceReachesEverySurface() async throws {
         let claimed = RulesAloneOnUndo(edits: 0, firstSlotClaimedTwice: true)
         let single = try await deleteEvent(ForecastDeletes(route: .series(unplacedEdits: claimed)), ["event_id": .string("S"), "span": .string("all")])

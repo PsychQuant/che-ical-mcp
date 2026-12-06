@@ -48,11 +48,11 @@ extension EventKitManager {
 
     /// Sample the anchor from the rows this capture already reads. Passing nil uses the normal
     /// capture path, including when the series is known to have resolved through a stand-in.
-    func captureSeriesExceptionsForDelete(of series: EKEvent, anchor: SeriesDeleteAnchor?) -> SeriesExceptions? {
-        guard let anchor else { return captureSeriesExceptions(of: series) }
+    /// #560 fix round 1: `readThroughStandIn` is the delete's own resolution (`viaStandIn`), kept on the record.
+    func captureSeriesExceptionsForDelete(of series: EKEvent, anchor: SeriesDeleteAnchor?, readThroughStandIn: Bool) -> SeriesExceptions? {
         let store = seriesExceptionsStore
-        store.observeForForecast = anchor.observe
-        return SeriesExceptionsUndo.capture(of: series, in: store)
+        if let anchor { store.observeForForecast = anchor.observe }
+        return SeriesExceptionsUndo.capture(of: series, in: store, readThroughStandIn: readThroughStandIn)
     }
 
     /// The `.deleteEvent` undo arm (`SeriesExceptionsUndo.recreateDeletedEvent`).

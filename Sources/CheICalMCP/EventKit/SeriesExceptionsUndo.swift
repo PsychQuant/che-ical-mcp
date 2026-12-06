@@ -12,7 +12,10 @@ enum SeriesExceptionsUndo {
     /// around `now`, #319), split into those that stay and those edited on their own. Nil when they
     /// cannot be listed (no identifier or calendar, or no occurrence of the series found inside the
     /// window), so the record says so instead of claiming there were none.
+    /// #560 fix round 1: `readThroughStandIn` says the delete reached the series through a stand-in (#326); it is
+    /// kept on the record (`SeriesExceptions.readThroughStandIn`), so the restore and the forecast tell that route apart.
     static func capture<Store: SeriesExceptionsStoreSource>(of series: Store.Event, in store: Store, now: Date = Date(),
+                                                            readThroughStandIn: Bool = false,
                                                             admitPreview: (([DateInterval], [DateInterval]) -> Bool)? = nil) -> SeriesExceptions? {
         let ids = store.identifiers(of: series)
         guard let id = ids.eventIdentifier, !id.isEmpty, store.hasCalendar(series) else { return nil }
@@ -43,6 +46,7 @@ enum SeriesExceptionsUndo {
             exceptions.seriesStartsBeforeWindow = false
             exceptions.seriesContinuesAfterWindow = placed.seriesContinuesAfter
             exceptions.seriesMayContinueAfterWindow = placed.seriesMayContinueAfter
+            exceptions.readThroughStandIn = readThroughStandIn
             return exceptions
         }
         let ranges = SeriesExceptionsPlanner.listingRanges(for: window)
@@ -52,6 +56,7 @@ enum SeriesExceptionsUndo {
         exceptions.seriesStartsBeforeWindow = placed.seriesStartsBefore
         exceptions.seriesContinuesAfterWindow = placed.seriesContinuesAfter
         exceptions.seriesMayContinueAfterWindow = placed.seriesMayContinueAfter
+        exceptions.readThroughStandIn = readThroughStandIn
         return exceptions
     }
 

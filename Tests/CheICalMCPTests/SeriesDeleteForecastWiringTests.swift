@@ -27,6 +27,21 @@ final class SeriesDeleteForecastWiringTests: XCTestCase {
         }
     }
 
+    /// #560 fix round 1: every whole-series delete records the route its series resolved through, on the record itself,
+    /// and the capture helper passes it to the capture: the four call sites, and nothing derives it otherwise.
+    func testEveryWholeSeriesDeleteRecordsWhetherItWasReadThroughAStandIn() throws {
+        let manager = try code("EventKit/EventKitManager.swift")
+        XCTAssertEqual(manager.components(separatedBy: "captureSeriesExceptionsForDelete(").count - 1, 4)
+        XCTAssertEqual(manager.components(separatedBy: "anchor: anchor, readThroughStandIn: resolved.viaStandIn)").count - 1, 3)
+        XCTAssertEqual(manager.components(separatedBy: "anchor: anchor, readThroughStandIn: resolvedRow.viaStandIn)").count - 1, 1)
+        let helper = try body("func captureSeriesExceptionsForDelete(of series: EKEvent, anchor: SeriesDeleteAnchor?, readThroughStandIn: Bool) -> SeriesExceptions? {",
+                              in: "EventKit/EventKitManager+SeriesExceptions.swift")
+        XCTAssertTrue(helper.contains("SeriesExceptionsUndo.capture(of: series, in: store, readThroughStandIn: readThroughStandIn)"), helper)
+        for file in ["EventKit/SeriesExceptionsUndo.swift", "EventKit/SeriesExceptions.swift", "EventKit/DeleteUndo.swift"] {
+            XCTAssertEqual(try code(file).components(separatedBy: "readThroughStandIn = true").count - 1, 0, file)
+        }
+    }
+
     func testTheRealForecastDoesNotQueryTheStoreAgain() throws {
         let source = try code("EventKit/EventKitManager+SeriesExceptions.swift")
         XCTAssertFalse(source.contains("wholeSeriesBaseline("),
@@ -36,13 +51,13 @@ final class SeriesDeleteForecastWiringTests: XCTestCase {
     func testEachCapturePointObservesItsRecordBeforeRemoval() throws {
         let single = try body("func deleteEvent(identifier: String, span: EKSpan = .thisEvent, occurrenceDate: Date? = nil) async throws -> RulesAloneOnUndo? {")
         let futureBatch = try body(Self.batchDeclaration)
-        for path in [single, futureBatch] {
-            assertInOrder(["seriesExceptions: { self.captureSeriesExceptionsForDelete(of: masterEvent, anchor: anchor) })",
+        for (path, resolution) in [(single, "resolved"), (futureBatch, "resolvedRow")] {
+            assertInOrder(["seriesExceptions: { self.captureSeriesExceptionsForDelete(of: masterEvent, anchor: anchor, readThroughStandIn: \(resolution).viaStandIn) })",
                            "try eventStore.remove(occurrence, span: span)"], in: path, "span future")
         }
         for declaration in ["func deleteEventSeries(identifier: String) async throws -> SeriesDeleteRoute {",
                             "func deleteEventSeriesBatch(identifiers: [String]) async throws -> BatchDeleteResult {"] {
-            assertInOrder(["EventSnapshot.recordingSeriesDelete(of: event, capture: { self.captureSeriesExceptionsForDelete(of: event, anchor: anchor) })",
+            assertInOrder(["EventSnapshot.recordingSeriesDelete(of: event, capture: { self.captureSeriesExceptionsForDelete(of: event, anchor: anchor, readThroughStandIn: resolved.viaStandIn) })",
                            "try eventStore.remove(event, span: .futureEvents)"], in: try body(declaration), "span all")
         }
     }
@@ -76,10 +91,10 @@ final class SeriesDeleteForecastWiringTests: XCTestCase {
                        "SeriesExceptionsPlanner.unplacedEdits(", "return RulesAloneOnUndo(edits: edits)"],
                       in: try body("func forecast(for snapshot: EventSnapshot, previewSlots: [Date]? = nil) -> RulesAloneOnUndo? {", in: "EventKit/DeleteUndo.swift"),
                       "the count")
-        let capture = try body("func captureSeriesExceptionsForDelete(of series: EKEvent, anchor: SeriesDeleteAnchor?) -> SeriesExceptions? {",
+        let capture = try body("func captureSeriesExceptionsForDelete(of series: EKEvent, anchor: SeriesDeleteAnchor?, readThroughStandIn: Bool) -> SeriesExceptions? {",
                                in: "EventKit/EventKitManager+SeriesExceptions.swift")
-        assertInOrder(["guard let anchor else { return captureSeriesExceptions(of: series) }", "store.observeForForecast = anchor.observe",
-                       "return SeriesExceptionsUndo.capture(of: series, in: store)"], in: capture, "capture observations only")
+        assertInOrder(["if let anchor { store.observeForForecast = anchor.observe }",
+                       "return SeriesExceptionsUndo.capture(of: series, in: store, readThroughStandIn: readThroughStandIn)"], in: capture, "capture observations only")
         XCTAssertFalse(try code("EventKit/EventKitManager+SeriesUpdateUndo.swift").contains("captureSeriesExceptionsForDelete("))
     }
 

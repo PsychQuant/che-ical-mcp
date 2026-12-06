@@ -29,22 +29,27 @@ struct SeriesExceptions {
     /// Empty for every other series.
     var extraWindows: [DateInterval] = []
 
+    /// #560 fix round 1: the delete reached the series through a stand-in (#326: its object no longer refreshed and
+    /// its first remaining occurrence stood in). Set at capture from the delete's own resolution; never derived.
+    var readThroughStandIn: Bool = false
+
     /// `window` and `extraWindows`: every slot judged, kept or removed is inside one of them.
     var windows: [DateInterval] { [window] + extraWindows }
 
     /// #560: a plain occurrence (`keptSlots`) and an occurrence edited on its own (`detached`) are both recorded
     /// at the series' first slot, inside the windows. A series holds one occurrence per slot, so such a record
-    /// does not match it: after the whole series is moved later by one whole period, the second occurrence's
-    /// stale `/RID=` names the moved series' first slot, and its true slot is in neither list. The first slot
-    /// only (a later plain slot claimed twice is #659). An edit of the first occurrence itself is detached at
-    /// the first slot without that slot being kept, so it does not meet this. Nor does an edited occurrence that
-    /// starts before the series' start: the series was then read through a later stand-in (#326), the edit is
-    /// outside what the delete removed, and dropping its record at the anchor, as `main` does, leaves the
-    /// calendar as it was (the stand-in cells of `FloatingSeriesUndoMatrixTests`).
+    /// does not match it. One way it arises: when an edited occurrence's `/RID=` stays at its old slot while the
+    /// whole series is moved later by n whole periods, the (n+1)-th occurrence's recorded slot is the moved
+    /// series' first slot, and its true slot is in neither list. The recorded slot need not come from a `/RID=`
+    /// (`ruleSlot(of:)` falls back to the occurrence date or start). The first slot only (a later plain slot
+    /// claimed twice is #659). An edit of the first occurrence itself is detached at the first slot without that
+    /// slot being kept, so it does not meet this. A record read through a stand-in (#326) never meets it and keeps
+    /// `main`'s path: what a delete through a stand-in removes is not measured (#662).
     func claimsFirstSlotTwice(seriesStart: Date) -> Bool {
-        SeriesExceptionsPlanner.inWindows(seriesStart, windows)
+        !readThroughStandIn
+            && SeriesExceptionsPlanner.inWindows(seriesStart, windows)
             && keptSlots.contains { UndoPostState.sameInstant($0, seriesStart) }
-            && detached.contains { UndoPostState.sameInstant($0.slot, seriesStart) && $0.snapshot.startDate >= seriesStart }
+            && detached.contains { UndoPostState.sameInstant($0.slot, seriesStart) }
     }
 }
 

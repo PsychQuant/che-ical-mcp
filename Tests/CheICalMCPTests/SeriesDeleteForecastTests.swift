@@ -545,6 +545,7 @@ final class SeriesDeleteForecastTests: XCTestCase {
     }
 
     /// #560: the dry run's preview reads the same record and gives the same reason.
+    // spec-example: undo-history-discard / the dry run forecasts a first slot claimed twice
     func testTheDryRunForecastsAFirstSlotClaimedTwice() throws {
         let (store, rows, moved, _, _) = movedWeekly(edited: 1, in: taipei)
         let preview = SeriesDeleteAnchor(start: moved[0], occurrenceDate: moved[0], isAllDay: false, zone: taipei)
@@ -557,7 +558,9 @@ final class SeriesDeleteForecastTests: XCTestCase {
     }
 
     /// #560: no forecast for this reason where the record does not claim the first slot twice: the first
-    /// occurrence edited itself (its slot not kept), or a stale `/RID=` naming a later plain slot (#659).
+    /// occurrence edited itself (its slot not kept), a stale `/RID=` naming a later plain slot (#659), or a record
+    /// read through a stand-in (fix round 1; a delete through a stand-in has no anchor either).
+    // spec-example: undo-history-discard / no first-slot forecast for an edited first occurrence, a later slot or a stand-in
     func testAnEditedFirstOccurrenceOrALaterSlotClaimedTwiceGivesNoSuchForecast() throws {
         for (edited, move, label) in [(0, 0.0, "edited first occurrence, not moved"), (2, 7 * day, "#659")] {
             let (_, _, moved, capture, anchor) = movedWeekly(edited: edited, move: move, in: taipei)
@@ -567,6 +570,11 @@ final class SeriesDeleteForecastTests: XCTestCase {
             let snapshot = UndoSnapshotFixtures.event(weeklyOccurrences: 6, startDate: moved[0]).withExceptions(exceptions)
             XCTAssertNil(anchor.forecast(for: snapshot), label)
         }
+        let (_, _, moved, capture, anchor) = movedWeekly(edited: 1, in: taipei)
+        var standIn = try XCTUnwrap(capture)
+        standIn.readThroughStandIn = true
+        XCTAssertFalse(standIn.claimsFirstSlotTwice(seriesStart: moved[0]))
+        XCTAssertNil(anchor.forecast(for: UndoSnapshotFixtures.event(weeklyOccurrences: 6, startDate: moved[0]).withExceptions(standIn)))
     }
 
     // MARK: - Texts
@@ -580,8 +588,8 @@ final class SeriesDeleteForecastTests: XCTestCase {
                        "Undo of this row would be expected to bring the series back from its rules alone: 1 recorded occurrence(s) edited on their own have an original time, as recorded from a readable RID or otherwise the occurrence date or start, that is absent from the predicted restore listings. The forecast is computed from the recurrence rule, and the store may list different slots at undo. If those slots are absent, undo applies none of the recorded exceptions.")
     }
 
-    /// #560: the second reason's sentence, word for word, in both notes: no count and no projection hedge, since
-    /// the undo decides it from the same record.
+    /// #560: the second reason's sentence, word for word, in both notes: no count and no projection hedge.
+    // spec-example: undo-history-discard / the first-slot note has no count
     func testTheNotesSayAFirstSlotClaimedTwice() {
         let reason = "a plain occurrence and an occurrence edited on its own are both recorded at the series' first slot (the edited occurrence's identifier still names that slot, as after the whole series is moved later by one whole period), so undo applies none of the recorded exceptions: an occurrence deleted on its own comes back, and one edited on its own comes back without its edit (#560)."
         XCTAssertEqual(CheICalMCPServer.rulesAloneUndoNote(claimedTwice),
