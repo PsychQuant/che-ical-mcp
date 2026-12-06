@@ -276,7 +276,9 @@ final class EditedOccurrenceAddressWiringTests: XCTestCase {
         assertOnce("DetachedOccurrenceSpan.slotMarker", in: address)
         assertOnce("let digits = identifier.unicodeScalars.dropFirst(prefix.unicodeScalars.count)", in: collapsed)
         assertOnce("guard !digits.isEmpty, digits.allSatisfy({ (\"0\"...\"9\").contains($0) }) else { return nil }", in: collapsed)
-        XCTAssertEqual(count("digits", in: address), 3, "digits are used only by the echo's shape check")
+        // #652: counted in code with string literals blanked; the #549 and #550 texts say "digits" in words.
+        XCTAssertEqual(count("digits", in: SourcePins.code(try SourcePins.source("EventKit/EditedOccurrenceAddress.swift"))), 3,
+                       "digits are used only by the echo's shape check")
         // No listing of the series is left for this search in Sources.
         for file in try SourceScan.swiftFiles() {
             let code = SourceScan.strippingComments(try String(contentsOf: file, encoding: .utf8))

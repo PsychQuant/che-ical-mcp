@@ -1213,15 +1213,15 @@ process，不進 session 的 undo stack）；session 上只做 `update_event`、
    - `update_event` span `this` 加原本那一天：找不到（被移走的場次，與有時區的系列相同）；
    - `update_event` span `this` 加它現在開始的那一天：拒絕，給它的 id，訊息裡沒有日期，只有要求的那一天；
    - 同一天的 `delete_event` span `future`：訊息說經那個 id 的刪除從那個場次原本的日期開始、在沒有時區的系列裡從那裡起刪掉什麼沒有量過、
-     這個 server 讀不到那個日期，寫出兩個方向，並說 #549：這種系列裡，場次本身沒有時區、這台 Mac 在那個時間與 UTC 的時差不是 0 時，那個
-     呼叫會被拒絕，只刪那一場用 `delete_event` 的 span `this`，整個系列或從某一場起的部分用行事曆 App；時差是 0 時這個檢查不拒絕，結果
+     這個 server 讀不到那個日期，寫出兩個方向，並說 #549：這種系列裡，計時、本身沒有時區、讀得到 `/RID=` 數字的場次，這台 Mac 在那個時間與 UTC 的時差不是 0 時，
+     那個呼叫會被拒絕（讀不到那些數字時不拒絕），只刪那一場用 `delete_event` 的 span `this`，整個系列或從某一場起的部分用行事曆 App；時差是 0 時這個檢查不拒絕，結果
      沒有量過（#549 修正後的文字；修正前是「已知缺陷 #549」那一句）。
    - 照訊息做一次（另一個同樣的系列，場次移到下一場之後）：經它的 id 帶 span `future` 刪除。#549 修正之後：拒絕，什麼都沒刪（另一次
      `--cli` 的 `list_events` 只列這個日曆，場次數不變）。修正之前，`d4bdfebf` 與 `fc079df7` 的 build 上量到：原本日期之後的場次都刪了
      （它現在那一天之前的那一場也是），被移動的場次本身還在，回應是 `deleted`（#549）。照拒絕訊息走的那一步記在 #549 那一節。
    - 同一天的 `update_event` span `future` 改 `title`：拒絕，訊息有兩個方向與 #550 那一句；在有時區系列的訊息裡接在後面的那條路（`For the rest:`）
-     這裡沒有，改成一句：計時、本身沒有時區的場次，時差不是 0 時那個呼叫會被拒絕，只改這一場用 `update_event` 的 span `this`（不能帶重複規則、
-     `calendar_name` 或 `all_day`），整個系列或從某一場起的部分用行事曆 App（#550 修正後）。照訊息做一次（場次移到下一場之後的那個形狀）：經它的 id 帶 span `future`
+     這裡沒有，改成一句：計時、本身沒有時區、讀得到 `/RID=` 數字的場次，時差不是 0 時那個呼叫會被拒絕（讀不到那些數字時不拒絕），
+     只改這一場用 `update_event` 的 span `this`（不能帶重複規則或 `clear_recurrence`，不能把計時場次改成全天（#564），換成別的日曆的 `calendar_name` 另有一則拒絕），整個系列或從某一場起的部分用行事曆 App（#550 修正後）。照訊息做一次（場次移到下一場之後的那個形狀）：經它的 id 帶 span `future`
      改 `title`。#550 修正之後：拒絕，什麼都沒寫。修正之前，`d4bdfebf` 的 build 上量到（A2）：原本日期之後的場次都改了（它現在那一天之前
      的那一場也是），被移動的場次本身也改了；原本日期之前的兩場沒改。
 9. **L（開始很久的系列，PR #545 verify r1）**：開始於六年多前、沒有結束的每週系列，把今年的一場移到兩天後 → 用系列 id 加
@@ -1780,7 +1780,8 @@ release binary 的 `--cli`，只在名稱含 `#549` 的拋棄式日曆上做，�
 ## Release gate：經 `/RID=` 讀成兩種時刻的修改場次做 span `future` 更新被拒絕（#550）
 
 #550 的拒絕（`DetachedOccurrenceSpan.floatingFollowingUpdateRefusal`，條件與 #549 共用 `readsTwoWays`）只有純函式測試，接到
-`updateEvent` 只用原始碼釘住，沒有在 `EKEvent` 上跑過。拒絕在讀紀錄與寫入之前，不寫入、也不進 undo，是 stateless 的：用剛 build、
+`updateEvent` 只用原始碼釘住，沒有在 `EKEvent` 上跑過。經場次自己的 id 時，拒絕在讀 undo 紀錄的 snapshot 之前；經系列 id 加 `occurrence_date` 時，
+拒絕在從系列讀出那份 snapshot 之後、指定任何欄位與寫入之前。兩條路都不寫入、也不進 undo，是 stateless 的：用剛 build、
 Developer ID 簽章的 release binary 的 `--cli`，只在名稱含 `#550` 的拋棄式日曆上做，在時差不是 0 的 Mac 上。`list_events` 一律只列這個日曆。
 **這一節還沒有在裝置上跑過，不擋 tag**。
 
