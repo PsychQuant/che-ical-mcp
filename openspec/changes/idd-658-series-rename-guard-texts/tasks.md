@@ -6,7 +6,7 @@
 
 ## 2. Tests
 
-- [ ] 2.1 `SeriesRenameTests.testARenameNotedAgainKeepsItsFirstPlace` with marker `spec-example: undo-history-discard / A rename noted again keeps its first place`: note A, B, A, then distinct renames to the cap (A still first) and one past it (A gone, B first). Verify: red under a mutant of `noteRename` that moves a re-noted rename to the end; green after the restore.
+- [x] 2.1 `SeriesRenameTests.testARenameNotedAgainKeepsItsFirstPlace` with marker `spec-example: undo-history-discard / A rename noted again keeps its first place`: note A, B, A, then distinct renames to the cap (A still first) and one past it (A gone, B first). Verify: red under a mutant of `noteRename` that moves a re-noted rename to the end (4 failures, all in this test; `testOnlyASeriesRenameIsNotedAndOnce` stays green under it); green after the restore.
 - [x] 2.2 Pins (exactly once) in `SeriesRenameDocsTests`: in the canonical spec the 512-cap sentence, the refresh parenthesis and the two not-covered premises; in the CHANGELOG the two premises; in the release gate the #435 clause, "同一筆再記一次不會移到最後" and the refresh sentence. `ArchivedChangesDocsTests` lists `idd-537-series-rename-guard` and this change, with #537's requirement superseded by this delta. Verify: the docs tests pass after the archive.
 
 ## 3. Release gate and records
@@ -16,4 +16,4 @@
 
 ## 4. Checks
 
-- [ ] 4.1 `swift build --build-tests`; the docs test classes that read a changed file; the full suite once; removed-test check (none expected).
+- [x] 4.1 `swift build --build-tests`; the docs test classes that read a changed file; the full suite once, after the archive (the canonical spec changes only then); removed-test check (none expected).
