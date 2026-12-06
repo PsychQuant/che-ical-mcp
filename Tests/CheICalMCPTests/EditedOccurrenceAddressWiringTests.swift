@@ -279,6 +279,11 @@ final class EditedOccurrenceAddressWiringTests: XCTestCase {
         // #652: counted in code with string literals blanked; the #549 and #550 texts say "digits" in words.
         XCTAssertEqual(count("digits", in: SourcePins.code(try SourcePins.source("EventKit/EditedOccurrenceAddress.swift"))), 3,
                        "digits are used only by the echo's shape check")
+        // #652 verify round 1: that count blanks interpolations too, so the digits written into a message
+        // are caught here, on the source with its string literals kept.
+        for interpolated in ["\\(digits", "\\(String(digits", "String(digits"] {
+            XCTAssertFalse(address.contains(interpolated), "the digits after /RID= are written into a message: \(interpolated)")
+        }
         // No listing of the series is left for this search in Sources.
         for file in try SourceScan.swiftFiles() {
             let code = SourceScan.strippingComments(try String(contentsOf: file, encoding: .utf8))
