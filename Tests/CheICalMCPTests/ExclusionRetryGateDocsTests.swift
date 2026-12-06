@@ -23,7 +23,11 @@ final class ExclusionRetryGateDocsTests: XCTestCase {
                        "才會回 `skipped`，`id` 是舊系列的識別碼",
                        "兩種回應都不寫入。回 `skipped` 是缺陷",
                        "所以回 `skipped` 時這個版本不打 tag，回報到 #591 與 #544。",
-                       "（`main` 回衝突：推得，沒有量過。PR #582 之前的 `main` `65722b27`",
+                       "（PR #582 之前的 `main`（`65722b27`）：推得，沒有量過。它不讀 `/RID=` 前面那段識別碼，只看比對到的事件自己有沒有重複規則。",
+                       "沒有時回衝突，指名比對到的事件的識別碼與第一個排除日；有時在比對到的事件自己的識別碼下查排除的那一週",
+                       "`main` 回衝突，所以這條路上回 `skipped` 是 PR #582 帶進來的",
+                       "`main` 也回 `skipped`，這條路上的缺陷是 `main` 原本就有的，不是 PR #582 帶進來的。",
+                       "回應分不出是走哪一條，因此照上面的規則，回 `skipped` 就不打 tag。）",
                        "形狀 D 在 +08:00 以外的主機（第 14 列，#591，沒量過）：**需要使用者在場**。",
                        "代理不要自己改（不用 `systemsetup`、不用 `sudo`）",
                        "開始之前記下原本的設定：是自動設定時區就記「自動」，是固定的時區就把那個時區的名稱也記下來",
@@ -39,14 +43,25 @@ final class ExclusionRetryGateDocsTests: XCTestCase {
                        "14. 兩個時區各自：第 10 列的重試回 `skipped`，`id` 是系列的識別碼；第 11 列回衝突",
                        "另外從第 10 列重試之前的那次 `list_events`（帶 `calendar_name`）記下第一場的識別碼裡 `/RID=` 的數字",
                        "不另外跑沒有限定日曆的讀取。",
-                       "第 11 列也會回「沒有檢查」的錯誤，不是衝突：系列的判定排在排除日的檢查之前",
+                       "系列的判定不讀排除日，排在排除日的檢查之前，所以兩次 `--cli` 讀到相同的比對結果與系列物件時，第 11 列也回「沒有檢查」的錯誤，不是衝突。",
+                       "但第 10、11 列是兩個各自的 `--cli` process，各自重新讀 store",
+                       "第 10 列回「沒有檢查」而第 11 列回衝突，或反過來時，記下兩次的回應與各自重試之前那次 `list_events` 讀到的識別碼，回報到 #591，不擋 tag",
                        "後者 `list_events` 看不到。",
                        "記下第一場的識別碼裡 `/RID=` 的數字，看是不是那一天的 00:00 UTC",
-                       "擋不擋 tag：任何一次重試前後的 `list_events` 不同（有寫入）就擋 tag；回「沒有檢查」或衝突只回報到 #591，不擋 tag",
+                       "擋不擋 tag 看四次重試各自的回應，依序對照，第一個符合的就是；只有下面四類，不得依性質相似類推：",
+                       "（1）重試前後的 `list_events` 不同（有寫入，包括建出新的系列）：擋 tag。",
+                       "（2）第 11 列回 `skipped`：擋 tag，回報到 #591 與 #544。",
+                       "（3）第 10 列回 `skipped`、`id` 是系列的識別碼，或第 11 列回衝突、指名系列的識別碼與第三場的日期：預期的結果。",
+                       "（4）不屬於上面三類的回應",
+                       "在 +08:00 以外的主機是推得的，沒有量過",
                        "第 13、14 列是 PR #582 verify 第三輪留下的兩項（#591），還沒做過"] {
             XCTAssertEqual(text.components(separatedBy: phrase).count - 1, 1, phrase)
         }
         XCTAssertNil(text.range(of: "重做下面十一列"))
+        // #656: the sentences these rows replaced are gone.
+        for gone in ["（`main` 回衝突：推得，沒有量過。", "第 11 列也會回「沒有檢查」的錯誤", "回「沒有檢查」或衝突只回報到 #591"] {
+            XCTAssertNil(text.range(of: gone), gone)
+        }
     }
 
     /// The rows name the pure tests that cover the server's side of each shape.
