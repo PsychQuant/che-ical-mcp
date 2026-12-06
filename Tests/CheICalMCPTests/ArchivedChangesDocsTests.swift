@@ -6,8 +6,8 @@ import XCTest
 /// archived metadata carries no e-mail, and a task that was open stays open in the archived `tasks.md`
 /// (the maintainer's decision: nothing is marked done by archiving). Later changes in the list modify
 /// requirements of earlier ones (#621 / #622 two of `setup-window-gui`; #625 one more of it and one of
-/// #621's; #658 and its fix round the series-rename requirement of #537, then of #658): each such
-/// requirement is compared with the latest delta that modifies it (`supersededLater`).
+/// #621's; #658 and its fix round the series-rename requirement of #537, then of #658):
+/// each such requirement is compared with the latest delta that modifies it (`supersededLater`).
 final class ArchivedChangesDocsTests: XCTestCase {
 
     private func repoRoot() throws -> URL {
