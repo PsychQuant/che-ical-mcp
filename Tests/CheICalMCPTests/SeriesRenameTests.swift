@@ -517,6 +517,15 @@ final class SeriesRenameTests: XCTestCase {
         XCTAssertEqual(outcome, mainOutcome)
     }
 
+    /// Round-4 mutant P7: a series recreated twice after a rename is returned at both steps.
+    func testRecreationsAfterARenameAreReturnedAllAlongTheChain() {
+        var table = SeriesRecreations()
+        rename(&table, "S", "G7", "X-G7")
+        table.note(ids("G7", "X-G7"), recreatedAs: ids("E1", "X-E1"))
+        table.note(ids("E1", "X-E1"), recreatedAs: ids("E2", "X-E2"))
+        XCTAssertEqual(table.aliases(of: recorded), [alias("G7", "X-G7", "A"), alias("E1", nil, nil), alias("E2", nil, nil)])
+    }
+
     /// Round 3, LOW 1: with no rename, the walk returns nothing: a recreation `S/U → E1/U` that `main`
     /// leaves out (it shares the origin's UID) is not returned by event identifier either.
     func testWithoutARenameTheWalkReturnsNothing() {
