@@ -12,7 +12,7 @@
 ## 3. Release gate and records
 
 - [x] 3.1 [P] The #537 release gate's stale-read variant: its own run (steps 1–3 with another title, the Calendar app move, then step 4); the deciding answer is the response text plus a fresh `--cli` `list_events` of GA with `is_recurring`; the expectations are marked as derived; the UID lookup's staleness stays unmeasured by it. Verify: `SeriesRenameDocsTests` pins the new wording.
-- [~] 3.2 [P] `tasks.md` entry 1.4 of the archived #537 change: "(and refreshes)" corrected, if the archive path can be edited; otherwise reported as left. Left: the edit was refused by the archive protection of this environment, so entry 1.4 still reads "`seriesHoldsSlot` lists the holders (and refreshes) before the renamed names are looked up"; the maintainer decides whether to unlock it.
+- [x] 3.2 [P] `tasks.md` entry 1.4 of the archived #537 change: "(and refreshes)" corrected, if the archive path can be edited; otherwise reported as left. Done after the maintainer's orchestrator unlocked the archive protection: entry 1.4 now reads "(which asks for a refresh when this server wrote; the refresh runs in the background)".
 
 ## 4. Checks
 
