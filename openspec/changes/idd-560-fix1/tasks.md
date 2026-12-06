@@ -16,8 +16,8 @@
 
 ## 4. 文字
 
-- [ ] 4.1 `Server.swift` 的句子與說明、`mcpb/manifest.json`、`CHANGELOG.md`、兩份 README：說判斷式偵測的是什麼、舊 `/RID=` 是有條件的例子、每週沒有量過、經 stand-in 的紀錄照 `main`（#662）、取捨、預告與 undo 的一致有前提、#665。驗證：`UndoForecastDocsTests` 新 pin 各出現一次、`ManifestParityTests` 綠。
-- [ ] 4.2 release gate：記錄工具實際輸出的欄位、移動的 end date 明確、結果不同時不歸因單一原因、#509 寫成未在此形狀試過。驗證：`UndoForecastDocsTests` pin。
+- [x] 4.1 `Server.swift` 的句子與說明、`mcpb/manifest.json`、`CHANGELOG.md`、兩份 README：說判斷式偵測的是什麼、舊 `/RID=` 是有條件的例子、每週沒有量過、經 stand-in 的紀錄照 `main`（#662）、取捨、預告與 undo 的一致有前提、#665。驗證：`UndoForecastDocsTests` 新 pin 各出現一次、`ManifestParityTests` 綠。
+- [x] 4.2 release gate：記錄工具實際輸出的欄位、移動的 end date 明確、結果不同時不歸因單一原因、#509 寫成未在此形狀試過。驗證：`UndoForecastDocsTests` pin。
 
 ## 5. 檢查
 

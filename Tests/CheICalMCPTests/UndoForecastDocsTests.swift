@@ -80,20 +80,41 @@ final class UndoForecastDocsTests: XCTestCase {
     func testTheDocumentsSayAFirstSlotClaimedTwiceRestoresFromTheRulesAlone() throws {
         try assertOnce(["**A first slot claimed twice (#560):**",
                         "Before this change the undo removed the edited occurrence's slot and counted it as deleted on its own.",
-                        "a dry run gives it only for a row whose forecast capture ran"], in: "README.md")
-        try assertOnce(["**第一個時段被記了兩次（#560）：**", "這個預告直接從紀錄判斷，不經上面的規則推算"], in: "README_zh-TW.md")
+                        "a dry run gives it only for a row whose forecast capture ran",
+                        "since what a delete through a stand-in removes is not measured (#662)",
+                        "weekly series and other stores follow by the same arithmetic and are not measured"], in: "README.md")
+        try assertOnce(["**第一個時段被記了兩次（#560）：**", "這個預告直接從紀錄判斷，不經上面的規則推算",
+                        "因為經替代場次的刪除會移除哪些場次沒有量過（#662）", "這次沒有涵蓋（#665）"], in: "README_zh-TW.md")
         try assertOnce(["**The undo of a whole-series delete whose record claims the series' first slot twice restores from the rules alone** (#560)",
-                        "In `FloatingSeriesUndoMatrixTests` 420 cells change"], in: "CHANGELOG.md")
-        try assertOnce(["## Release gate：整串移動一個週期之後的整個系列刪除 undo（#560）", "**尚未執行。** #560 讓"],
+                        "In `FloatingSeriesUndoMatrixTests` 360 cells change, listed cell by cell",
+                        "a record whose plain first occurrence was deleted on its own (#665)"], in: "CHANGELOG.md")
+        try assertOnce(["## Release gate：整串移動一個週期之後的整個系列刪除 undo（#560）", "**尚未執行。** #560 讓",
+                        "`list_events` 沒有 occurrence date 欄位", "結果與預期不同時，不歸給單一原因",
+                        "不帶 `recurrence` 時 #509 預期會拒絕，這個形狀沒有試過"],
                        in: ".claude/rules/mcp-binary-version-testing.md")
         try assertOnce(["#### Scenario: A plain and an edited occurrence recorded at the first slot", "One exception (#560):",
-                        "##### Example: the delete forecasts a first slot claimed twice"],
+                        "#### Scenario: A record read through a stand-in keeps the earlier path",
+                        "#### Scenario: The delete forecasts a first slot claimed twice",
+                        "##### Example: the delete forecasts a first slot claimed twice", "keep `main`'s path (#665)"],
                        in: "openspec/specs/undo-history-discard/spec.md")
         try assertOnce(["including the first slot claimed twice (#560)"], in: "Sources/CheICalMCP/Server.swift")
         try assertOnce(["a record that claims the series' first slot twice gives the note with no count, #560",
-                        "after the whole series was moved later by one whole period, #560) come back from the rules alone",
+                        "holds a plain and an edited occurrence at the series' first slot, #560; one read through a stand-in keeps the earlier path, #662)",
                         "the undo then applies none of the recorded exceptions, #560."],
                        in: "mcpb/manifest.json")
+    }
+
+    /// #560 (verify r1 row 13): the new text in the `delete_event` and `undo` descriptions, which the release gate's
+    /// behaviour probe reads, occurs once in each.
+    func testTheDeleteAndUndoDescriptionsSayAFirstSlotClaimedTwice() {
+        let declared = CheICalMCPServer.defineTools()
+        let record = "such a record includes one, read through the series object, holding a plain and an edited occurrence at the series' first slot, #560, while one read through a stand-in keeps the earlier path, #662"
+        for name in ["delete_event", "undo"] {
+            let description = declared.first { $0.name == name }?.description ?? ""
+            XCTAssertEqual(description.components(separatedBy: record).count - 1, 1, name)
+        }
+        let delete = declared.first { $0.name == "delete_event" }?.description ?? ""
+        XCTAssertEqual(delete.components(separatedBy: "the undo judges it with the recreated series' start").count - 1, 1)
     }
 
     func testTheDocumentsSayWhenTheDeleteForecastsTheRulesAlone() throws {

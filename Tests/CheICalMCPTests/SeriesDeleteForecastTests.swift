@@ -591,7 +591,7 @@ final class SeriesDeleteForecastTests: XCTestCase {
     /// #560: the second reason's sentence, word for word, in both notes: no count and no projection hedge.
     // spec-example: undo-history-discard / the first-slot note has no count
     func testTheNotesSayAFirstSlotClaimedTwice() {
-        let reason = "a plain occurrence and an occurrence edited on its own are both recorded at the series' first slot (the edited occurrence's identifier still names that slot, as after the whole series is moved later by one whole period), so undo applies none of the recorded exceptions: an occurrence deleted on its own comes back, and one edited on its own comes back without its edit (#560)."
+        let reason = "a plain occurrence and an occurrence edited on its own are both recorded at the series' first slot (for example when an edited occurrence's /RID= stayed at its old slot while the whole series was moved later), so undo applies none of the recorded exceptions: an occurrence deleted on its own comes back, and one edited on its own comes back without its edit (#560)."
         XCTAssertEqual(CheICalMCPServer.rulesAloneUndoNote(claimedTwice),
                        "Undo is expected to bring this series back from its rules alone: " + reason)
         XCTAssertEqual(CheICalMCPServer.batchPreviewRulesAloneNote(claimedTwice),
