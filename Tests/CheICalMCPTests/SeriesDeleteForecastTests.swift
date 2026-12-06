@@ -505,7 +505,8 @@ final class SeriesDeleteForecastTests: XCTestCase {
 
     /// A weekly series with a time zone, moved `move` later (seven days by default) after an occurrence was
     /// retitled at `edited`; the retitled occurrence keeps its `/RID=` at its old slot. Returns the store, its
-    /// occurrences, the moved slots, the capture (read through a plain occurrence) and an anchor that observed it.
+    /// occurrences, the moved slots, the capture (read through the series object, as a delete through the series'
+    /// identifier reads it) and an anchor that observed it.
     private func movedWeekly(edited: Int, move: TimeInterval = 7 * 86_400, in zone: TimeZone) -> (FakeSeriesExceptionsStore, [FakeSeriesExceptionsStore.Event], [Date], SeriesExceptions?, SeriesDeleteAnchor) {
         let slots = weekly(from: date(2027, 1, 11, 10, in: zone), count: 6, in: zone)
         let moved = slots.map { $0.addingTimeInterval(move) }
@@ -514,7 +515,9 @@ final class SeriesDeleteForecastTests: XCTestCase {
         edit(rows[edited], rid: zonedRID(slots[edited]), title: "Edited")
         let anchor = SeriesDeleteAnchor(start: moved[0], occurrenceDate: moved[0], isAllDay: false, zone: zone)
         store.observeForForecast = anchor.observe
-        let capture = SeriesExceptionsUndo.capture(of: rows[edited == 0 ? 1 : 0], in: store, now: moved[0].addingTimeInterval(-30 * day))
+        let series = FakeSeriesExceptionsStore.Event(id: "S", external: "X-S", calendar: "C", title: "Standup", start: moved[0],
+                                                     occurrenceDate: moved[0], hasRules: true)
+        let capture = SeriesExceptionsUndo.capture(of: series, in: store, now: moved[0].addingTimeInterval(-30 * day))
         return (store, rows, moved, capture, anchor)
     }
 
@@ -558,6 +561,7 @@ final class SeriesDeleteForecastTests: XCTestCase {
         for (edited, move, label) in [(0, 0.0, "edited first occurrence, not moved"), (2, 7 * day, "#659")] {
             let (_, _, moved, capture, anchor) = movedWeekly(edited: edited, move: move, in: taipei)
             let exceptions = try XCTUnwrap(capture, label)
+            XCTAssertEqual(exceptions.detached.count, 1, "the edit is recorded, \(label)")
             XCTAssertFalse(exceptions.claimsFirstSlotTwice(seriesStart: moved[0]), label)
             let snapshot = UndoSnapshotFixtures.event(weeklyOccurrences: 6, startDate: moved[0]).withExceptions(exceptions)
             XCTAssertNotEqual(anchor.forecast(for: snapshot)?.firstSlotClaimedTwice, true, label)
