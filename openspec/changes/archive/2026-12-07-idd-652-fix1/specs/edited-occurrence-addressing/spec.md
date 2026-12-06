@@ -88,6 +88,12 @@ The refusal SHALL name #550 and what it measured, SHALL name `update_event` with
 - **WHEN** the same update is called
 - **THEN** it goes on as before; telling its digits apart would need placement on the rule's slots (#557)
 
+#### Scenario: The release gate states the order the code makes
+
+- **GIVEN** the #550 section of the release gate
+- **WHEN** it gives the order of this refusal
+- **THEN** it gives it by whether the resolved object has recurrence rules of its own, not by the kind of identifier
+
 ##### Example: The release gate gives the order of the refusal
 
 - **GIVEN** the release gate section of #550 in `.claude/rules/mcp-binary-version-testing.md`
