@@ -450,4 +450,64 @@ final class SeriesRenameTests: XCTestCase {
         XCTAssertEqual(mainOutcome, .occurrenceOneOff(notCarriedOver: []))
         XCTAssertEqual(outcome, mainOutcome)
     }
+    // MARK: - PR #655 round 3 (Codex)
+
+    /// spec-example: undo-history-discard / A renamed UID stops counting once the series reads back with another UID
+    /// Round 3, MEDIUM 1: `S` was renamed `E1/U` in A, left, and came back as `E1/V`. `E1` is in A, so the
+    /// old UID `U` counted, and an unrelated series with `U` in A held the slot. `main`, which never
+    /// learned `U` for `S`, writes the occurrence.
+    func testARenamedUIDStopsCountingOnceTheSeriesReadsBackWithAnotherUID() throws {
+        let occurrence = UndoSnapshotFixtures.event(title: "Standup", startDate: s1)
+            .withOccurrenceOrigin(OccurrenceOrigin(series: recorded, slot: s1))
+        let calendar = occurrence.calendarIdentifier
+        func store() -> FakeSeriesExceptionsStore {
+            let store = FakeSeriesExceptionsStore()
+            store.addSeries(id: "E1", calendar: calendar, title: "Standup", slots: [s0, s2])
+            store.renameSeries("E1", to: "E1", external: "V")
+            store.addSeries(id: "T", calendar: calendar, title: "Other", slots: [s0, s1])
+            store.renameSeries("T", to: "T", external: "U")
+            return store
+        }
+        let renamed = store()
+        renamed.noteRename(from: "S", to: "E1", externalIdentifier: "U", calendar: calendar)
+        let (_, outcome) = try SeriesExceptionsUndo.undoDeleteOccurrence(occurrence, notCarriedOver: [], calendar: calendar, in: renamed)
+        let onMain = store()
+        let (_, mainOutcome) = try SeriesUndoOnMain.undoDeleteOccurrence(occurrence, notCarriedOver: [], calendar: calendar, in: onMain)
+        XCTAssertEqual(mainOutcome, .occurrenceOneOff(notCarriedOver: []))
+        XCTAssertEqual(outcome, mainOutcome)
+    }
+
+    /// spec-example: undo-history-discard / A series main reaches only by UID does not start the rename walk
+    /// Round 3, MEDIUM 2: the record is of `S/U`. An unrelated `T/U` was recreated as `T2/V` (so `main`
+    /// reaches `T2` by the shared UID `U`), then `T2` was moved into the occurrence's calendar as `T3/W`.
+    /// The walk started at `T2` and followed `T2 → T3`; a `T3` occurrence held the slot. `main` does not
+    /// know `T3` and writes the occurrence.
+    func testASeriesMainReachesOnlyByUIDDoesNotStartTheRenameWalk() throws {
+        let origin = OccurrenceOrigin(series: ids("S", "U"), slot: s1)
+        let occurrence = UndoSnapshotFixtures.event(title: "Standup", startDate: s1).withOccurrenceOrigin(origin)
+        let calendar = occurrence.calendarIdentifier
+        func store() -> FakeSeriesExceptionsStore {
+            let store = FakeSeriesExceptionsStore()
+            store.addSeries(id: "T3", calendar: calendar, title: "Other", slots: [s0, s1])
+            store.renameSeries("T3", to: "T3", external: "W")
+            store.noteRecreation(of: ids("T", "U"), as: ids("T2", "V"))
+            return store
+        }
+        let renamed = store()
+        renamed.noteRename(from: "T2", to: "T3", externalIdentifier: "W", calendar: calendar)
+        let (_, outcome) = try SeriesExceptionsUndo.undoDeleteOccurrence(occurrence, notCarriedOver: [], calendar: calendar, in: renamed)
+        let onMain = store()
+        let (_, mainOutcome) = try SeriesUndoOnMain.undoDeleteOccurrence(occurrence, notCarriedOver: [], calendar: calendar, in: onMain)
+        XCTAssertEqual(mainOutcome, .occurrenceOneOff(notCarriedOver: []))
+        XCTAssertEqual(outcome, mainOutcome)
+    }
+
+    /// Round 3, LOW 1: with no rename, the walk returns nothing: a recreation `S/U → E1/U` that `main`
+    /// leaves out (it shares the origin's UID) is not returned by event identifier either.
+    func testWithoutARenameTheWalkReturnsNothing() {
+        var table = SeriesRecreations()
+        table.note(ids("S", "U"), recreatedAs: ids("E1", "U"))
+        XCTAssertEqual(table.recreations(of: ids("S", "U")), [], "main leaves E1 out")
+        XCTAssertEqual(table.aliases(of: ids("S", "U")), [])
+    }
 }
