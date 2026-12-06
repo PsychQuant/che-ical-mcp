@@ -1378,6 +1378,29 @@ final class UndoBatchRestoreTests: XCTestCase {
         XCTAssertFalse(message.contains(UndoOperation.seriesRulesRestoreNote), "no series came back without a record: \(message)")
     }
 
+    /// #560: a member whose record claims the series' first slot twice (the second occurrence's stale `/RID=` after
+    /// the whole series was moved a week later; its true slot, week 1, in neither list). Through the real arm it
+    /// comes back from its rules alone with all four occurrences, and the batch text says so with no count; on
+    /// `main` week 1 was removed and counted as deleted on its own earlier.
+    func testABatchMemberThatClaimsTheFirstSlotTwiceComesBackFromItsRulesAlone() async throws {
+        let store = FakeSeriesExceptionsStore()
+        store.seriesSlots = (0...3).map(exceptionsSlot)
+        let edited = UndoSnapshotFixtures.event(title: "Standup retitled", startDate: exceptionsSlot(1))
+        let exceptions = SeriesExceptions(
+            window: DateInterval(start: exceptionsStart.addingTimeInterval(-exceptionsDay), end: exceptionsSlot(3).addingTimeInterval(exceptionsDay)),
+            keptSlots: [exceptionsSlot(0), exceptionsSlot(2), exceptionsSlot(3)], detached: [DetachedOccurrence(slot: exceptionsSlot(0), snapshot: edited)])
+        let member = UndoOperation.deleteEvent(id: "", snapshot: UndoSnapshotFixtures.event(title: "Standup", weeklyOccurrences: 4, startDate: exceptionsStart)
+            .withExceptions(exceptions))
+
+        let (_, events) = try await runOnStore([member], store)
+        let message = UndoOperation.batchUndoneMessage(count: 1, events: events)
+
+        XCTAssertEqual(events, [.seriesWithExceptions(.init(stayedDeleted: 0, oneOffs: 0, notApplied: true))])
+        XCTAssertEqual(store.events.filter { $0.title == "Standup" }.map(\.start).sorted(), (0...3).map(exceptionsSlot))
+        XCTAssertTrue(message.contains("1 series was restored from its rules alone: its recorded exceptions did not match"), message)
+        XCTAssertFalse(message.contains("stayed deleted"), message)
+    }
+
     /// An occurrence whose slot its series already holds wrote nothing: the batch text counts it as
     /// already restored and does not claim its absolute-date alarm moved; an occurrence that came
     /// back as a one-off with that loss is still named.
