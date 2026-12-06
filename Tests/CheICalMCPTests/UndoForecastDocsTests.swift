@@ -75,6 +75,26 @@ final class UndoForecastDocsTests: XCTestCase {
         try assertNone(["19ab96dd", "11:02:47 與 11:03:52"], in: ".claude/rules/mcp-binary-version-testing.md")
     }
 
+    /// #560: a record that claims the series' first slot twice is restored from the rules alone, and the delete
+    /// forecasts it; the release gate is written and not yet run.
+    func testTheDocumentsSayAFirstSlotClaimedTwiceRestoresFromTheRulesAlone() throws {
+        try assertOnce(["**A first slot claimed twice (#560):**",
+                        "Before this change the undo removed the edited occurrence's slot and counted it as deleted on its own.",
+                        "a dry run gives it only for a row whose forecast capture ran"], in: "README.md")
+        try assertOnce(["**第一個時段被記了兩次（#560）：**", "這個預告直接從紀錄判斷，不經上面的規則推算"], in: "README_zh-TW.md")
+        try assertOnce(["**The undo of a whole-series delete whose record claims the series' first slot twice restores from the rules alone** (#560)",
+                        "In `FloatingSeriesUndoMatrixTests` 420 cells change"], in: "CHANGELOG.md")
+        try assertOnce(["## Release gate：整串移動一個週期之後的整個系列刪除 undo（#560）", "**尚未執行。** #560 讓"],
+                       in: ".claude/rules/mcp-binary-version-testing.md")
+        try assertOnce(["#### Scenario: A plain and an edited occurrence recorded at the first slot", "One exception (#560):",
+                        "##### Example: the delete forecasts a first slot claimed twice"],
+                       in: "openspec/specs/undo-history-discard/spec.md")
+        try assertOnce(["including the first slot claimed twice (#560)"], in: "Sources/CheICalMCP/Server.swift")
+        try assertOnce(["a record that claims the series' first slot twice gives the note with no count, #560",
+                        "after the whole series was moved later by one whole period, #560) come back from the rules alone"],
+                       in: "mcpb/manifest.json")
+    }
+
     func testTheDocumentsSayWhenTheDeleteForecastsTheRulesAlone() throws {
         try assertOnce(["**The forecast at the delete (#539):**", "the same recurrence time zone at undo",
                         "an offset change or an ambiguous window or rule-end boundary",

@@ -18,8 +18,8 @@
 
 ## 5. 文字
 
-- [ ] 5.1 `Server.swift` 的 `delete_event`、`delete_events_batch`、`undo` 說明與預告說明，`mcpb/manifest.json` 同步；`CHANGELOG.md`、`README.md`、`README_zh-TW.md` 的整個系列 undo 與預告段落。驗證：`ManifestParityTests`、`UndoForecastDocsTests` 新增的 #560 釘選各出現剛好一次。
-- [ ] 5.2 `.claude/rules/mcp-binary-version-testing.md` 新增 #560 的 release gate 一節（尚未執行）。驗證：`UndoForecastDocsTests` 釘選該節標題與「尚未執行」各一次。
+- [x] 5.1 `Server.swift` 的 `delete_event`、`delete_events_batch`、`undo` 說明與預告說明，`mcpb/manifest.json` 同步；`CHANGELOG.md`、`README.md`、`README_zh-TW.md` 的整個系列 undo 與預告段落。驗證：`ManifestParityTests`、`UndoForecastDocsTests` 新增的 #560 釘選各出現剛好一次。
+- [x] 5.2 `.claude/rules/mcp-binary-version-testing.md` 新增 #560 的 release gate 一節（尚未執行）。驗證：`UndoForecastDocsTests` 釘選該節標題與「尚未執行」各一次。
 
 ## 6. 檢查
 

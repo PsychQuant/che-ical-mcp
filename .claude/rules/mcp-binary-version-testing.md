@@ -1843,3 +1843,19 @@ Developer ID 簽章的 release binary 的 `--cli`，只在名稱含 `#550` 的�
 
 結果記在 #537。結束後依 id 刪掉拋棄式日曆（GA、GB 與另一個帳號的那個由使用者刪），隔一分鐘以上 `list_calendars` 兩次，名稱含
 `#537` 的都是 0。
+
+## Release gate：整串移動一個週期之後的整個系列刪除 undo（#560）
+
+**尚未執行。** #560 讓整個系列刪除的紀錄在系列第一個時段同時記了沒改過的場次與單獨改過的場次時（`SeriesExceptions.claimsFirstSlotTwice`，改過的場次不早於系列的開始），undo 只依規則重建、不套用任何例外，刪除時給 `undo_note`（`RulesAloneOnUndo.firstSlotClaimedTwice`，不帶數目）。判斷、restore 與預告只有純函式、記憶體內 store 與原始碼釘選的測試。這個判斷的第二個條件依賴一件只從程式讀出來、沒有在裝置上確認的事：移動之後，store 列出的第一個場次是沒改過的場次，它的 `occurrenceDate` 等於第一個時段；這一步就是要確認它。undo 是 stateful，`--cli` 走不到（見上表），所以**出 #560 的那個版本打 tag 之前**，在重啟後的 session MCP 上做，先做行為探測：session 的 `delete_event` 工具說明含 `(#560)`，沒有就停下，測試表面不是新版。
+
+只用本次建立、名稱含 `#560` 的拋棄式 iCloud 日曆（`list_calendars` 確認來源是 iCloud）。系列的建立、改標題與整串移動都用 `--cli`（不進 session 的 undo stack）；刪除與 undo 在 session MCP 上做；讀回用 `--cli` 的 `list_events`，只列這個拋棄式日曆。
+
+1. **每日 +24 小時**（2026-11-17 在 `main` 量到的形狀）：`--cli` 建 `Asia/Taipei` 06:00 起、每日、有 `end_date` 的系列（十場）→ `--cli` `update_event` span `this` 把第二場改標題 → `--cli` 用系列 ID、span `all`，`start_time` 為第二天 06:00，同一次呼叫帶 `recurrence`（每日、較晚的 `end_date`；不帶時 #509 會拒絕）→ `--cli` 讀回，記下改過的場次的 id（`/RID=` 的數字應仍是舊的第二個時段，也就是移動後的第一個時段）與第一個場次的 `occurrence_date` → session：`delete_event` span `all`：回應有 `undo_note`，句子是 #560 的那句、沒有數目 → `undo`：回應說只依規則重建（`Restored from the series rules alone`），沒有「stayed deleted」的數目 → `--cli` 讀回：十個場次都在，第二天的場次是原本的標題（改過的標題不見）。
+2. **每週 +7 天**：同第 1 步，換成每週、六場、`start_time` 往後七天。預期相同：刪除有 #560 的 `undo_note`，undo 只依規則重建，六個場次都在、改過的標題不見。
+
+結果不同時各自代表什麼：
+- **刪除沒有 `undo_note`、undo 照舊移除第二個場次並說「1 occurrence(s) deleted on their own earlier stayed deleted」**：先確認行為探測；探測通過時，就是 store 沒有把沒改過的第一個場次列在第一個時段（`occurrence_date` 不等於第一個時段，或沒列出），判斷的第二個條件不成立，回報到 #560，附上第 1 步記下的 id 與 `occurrence_date`。
+- **刪除有 `undo_note` 但 undo 套用了例外**（或反過來）：預告與 undo 不一致，回報到 #560。
+- **改過的 `/RID=` 已經跟著移到新時段**：這個形狀在該來源上不會發生，記下來，這一步不算數。
+
+結果記在 #560。結束後依 ID 刪除拋棄式日曆，隔一分鐘以上 `list_calendars` 兩次，名稱含 `#560` 的都是 0。
