@@ -67,7 +67,10 @@ final class SeriesDeleteForecastWiringTests: XCTestCase {
     func testTheCountReadsTheFirstSlotAsTheCheckOf503Does() throws {
         let source = try code("EventKit/DeleteUndo.swift")
         XCTAssertTrue(source.contains("guard !viaStandIn, series.hasRecurrenceRules, !series.isDetached else { return nil }"))
+        // #560: the first slot claimed twice is decided from the record before the first-slot proof and the projection.
         assertInOrder(["guard let exceptions = snapshot.exceptions, !exceptions.detached.isEmpty,",
+                       "if exceptions.claimsFirstSlotTwice(seriesStart: snapshot.startDate) {",
+                       "return RulesAloneOnUndo(edits: 0, firstSlotClaimedTwice: true)",
                        "let first = DeletedOccurrenceCheck.firstSlot(",
                        "guard let first, DeletedOccurrenceCheck.baseline(firstSlot: first, firstIsEdited: firstIsEdited, startDate: start) == .stored,",
                        "SeriesExceptionsPlanner.unplacedEdits(", "return RulesAloneOnUndo(edits: edits)"],

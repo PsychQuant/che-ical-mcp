@@ -121,9 +121,13 @@ struct DeletedEventSnapshots {
 }
 
 /// #539 step 6: how many edited slots the rule model predicts the recreated series will lack.
-/// The inputs come from before removal. The forecast is nil without a positive count.
+/// The inputs come from before removal. The forecast is nil without a positive count, or the reason of #560.
 struct RulesAloneOnUndo: Equatable, Sendable {
     let edits: Int
+    /// #560: the record claims the series' first slot twice (`SeriesExceptions.claimsFirstSlotTwice`), so the
+    /// undo applies none of the recorded exceptions. Decided from the record alone, not projected; `edits` is 0
+    /// then and is not stated.
+    var firstSlotClaimedTwice: Bool = false
 }
 
 /// Evidence of a plain first slot, collected from the series' existing capture. The same
@@ -189,6 +193,11 @@ final class SeriesDeleteAnchor {
     func forecast(for snapshot: EventSnapshot, previewSlots: [Date]? = nil) -> RulesAloneOnUndo? {
         guard let exceptions = snapshot.exceptions, !exceptions.detached.isEmpty,
               UndoPostState.sameInstant(start, snapshot.startDate) else { return nil }
+        // #560: decided from the record and the series' start, which the recreated series starts at; the restore
+        // applies none of the exceptions for it whatever the projection gives, so it comes before the projection.
+        if exceptions.claimsFirstSlotTwice(seriesStart: snapshot.startDate) {
+            return RulesAloneOnUndo(edits: 0, firstSlotClaimedTwice: true)
+        }
         var startMatches = 0
         var firstIsEdited = true
         var startRIDSlot: Date?

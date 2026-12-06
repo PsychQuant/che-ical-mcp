@@ -5,8 +5,8 @@
 
 ## 2. 預告的第二個理由
 
-- [ ] 2.1 先寫測試並看它失敗：`SeriesDeleteForecastTests` 中，每週 +7 天、第二個場次改過的系列，`SeriesDeleteAnchor.forecast(for:)` 回 `firstSlotClaimedTwice`；真的改過第一個場次的系列與 #659 形狀不給這個理由；`RulesAloneForecast` 的批次實際列與 `preview` 的 dry run 列帶這個理由；兩個 note 由 `CheICalMCPServer.rulesAloneUndoNote` / `batchPreviewRulesAloneNote` 產生，用新句子、沒有數目。標記 `spec-example: undo-history-discard / the delete forecasts a first slot claimed twice`。驗證：修改前紅、修改後綠。
-- [ ] 2.2 `RulesAloneOnUndo.firstSlotClaimedTwice`、`forecast(for:)` 在第一個 guard 之後判斷、`Server.rulesAloneReason` 的新句子。驗證：2.1 的測試綠；`SeriesDeleteForecastWiringTests` 綠。
+- [x] 2.1 先寫測試並看它失敗：`SeriesDeleteForecastTests` 中，每週 +7 天、第二個場次改過的系列，`SeriesDeleteAnchor.forecast(for:)` 回 `firstSlotClaimedTwice`；真的改過第一個場次的系列與 #659 形狀不給這個理由；`RulesAloneForecast` 的批次實際列與 `preview` 的 dry run 列帶這個理由；兩個 note 由 `CheICalMCPServer.rulesAloneUndoNote` / `batchPreviewRulesAloneNote` 產生，用新句子、沒有數目。標記 `spec-example: undo-history-discard / the delete forecasts a first slot claimed twice`。驗證：修改前紅、修改後綠。
+- [x] 2.2 `RulesAloneOnUndo.firstSlotClaimedTwice`、`forecast(for:)` 在第一個 guard 之後判斷、`Server.rulesAloneReason` 的新句子。驗證：2.1 的測試綠；`SeriesDeleteForecastWiringTests` 綠。
 
 ## 3. 批次 undo
 

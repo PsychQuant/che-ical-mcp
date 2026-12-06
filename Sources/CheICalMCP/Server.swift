@@ -1679,8 +1679,13 @@ class CheICalMCPServer {
     /// the recorded exceptions when a recorded slot is no slot of the recreated series (verify finding L7:
     /// the count is of the recorded edits). Round 5 (Q9): it says only what that check establishes, the
     /// exceptions not applied, not that every edited or deleted occurrence comes back.
+    /// #560: the record claims the series' first slot twice; decided from the record, so neither a count nor the
+    /// projection's hedge.
     private static func rulesAloneReason(_ forecast: RulesAloneOnUndo) -> String {
-        "\(forecast.edits) recorded occurrence(s) edited on their own have an original time, as recorded from a readable RID or otherwise the occurrence date or start, that is absent from the predicted restore listings. The forecast is computed from the recurrence rule, and the store may list different slots at undo. If those slots are absent, undo applies none of the recorded exceptions."
+        if forecast.firstSlotClaimedTwice {
+            return "a plain occurrence and an occurrence edited on its own are both recorded at the series' first slot (the edited occurrence's identifier still names that slot, as after the whole series is moved later by one whole period), so undo applies none of the recorded exceptions: an occurrence deleted on its own comes back, and one edited on its own comes back without its edit (#560)."
+        }
+        return "\(forecast.edits) recorded occurrence(s) edited on their own have an original time, as recorded from a readable RID or otherwise the occurrence date or start, that is absent from the predicted restore listings. The forecast is computed from the recurrence rule, and the store may list different slots at undo. If those slots are absent, undo applies none of the recorded exceptions."
     }
 
     /// #539 step 6: the rows of `rules_alone_on_undo`, each with its note.
