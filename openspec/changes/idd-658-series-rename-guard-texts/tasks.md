@@ -1,18 +1,18 @@
 ## 1. Texts
 
-- [ ] 1.1 The not-covered clause of the requirement "The occurrence slot check follows a series this server renamed" (this change's delta) and the CHANGELOG #537 entry: the undo's move back kept the series' new identifiers; a move back that gives new identifiers notes a rename in A and is covered. Verify: `SeriesRenameDocsTests` pins the new wording in the CHANGELOG and, after the archive, in the canonical spec; `ArchivedChangesDocsTests` compares the canonical requirement with this delta.
-- [ ] 1.2 [P] Comments of `SeriesExceptionsUndo.seriesHoldsSlot` and the doc of `SeriesExceptionsStoreSource.slotHolders`: a refresh is asked for only after this server wrote and runs in the background; the `storedEvent` lookups behind the renamed names do not refresh. Comments only. Verify: every changed line under `Sources/` is a comment.
-- [ ] 1.3 [P] The doc of `testARecordTiedByTheOldUIDAloneDoesNotReachARenameNotedBeforeTheRecreation`: the walk starts at the record's own event identifier and follows event identifiers only; it does not claim the test runs the other order.
+- [x] 1.1 The not-covered clause of the requirement "The occurrence slot check follows a series this server renamed" (this change's delta) and the CHANGELOG #537 entry: the undo's move back kept the series' new identifiers; a move back that gives new identifiers notes a rename in A and is covered. Verify: `SeriesRenameDocsTests` pins the new wording in the CHANGELOG and, after the archive, in the canonical spec; `ArchivedChangesDocsTests` compares the canonical requirement with this delta.
+- [x] 1.2 [P] Comments of `SeriesExceptionsUndo.seriesHoldsSlot` and the doc of `SeriesExceptionsStoreSource.slotHolders`: a refresh is asked for only after this server wrote and runs in the background; the `storedEvent` lookups behind the renamed names do not refresh. Comments only. Verify: every changed line under `Sources/` is a comment.
+- [x] 1.3 [P] The doc of `testARecordTiedByTheOldUIDAloneDoesNotReachARenameNotedBeforeTheRecreation`: the walk starts at the record's own event identifier and follows event identifiers only; it does not claim the test runs the other order.
 
 ## 2. Tests
 
 - [ ] 2.1 `SeriesRenameTests.testARenameNotedAgainKeepsItsFirstPlace` with marker `spec-example: undo-history-discard / A rename noted again keeps its first place`: note A, B, A, then distinct renames to the cap (A still first) and one past it (A gone, B first). Verify: red under a mutant of `noteRename` that moves a re-noted rename to the end; green after the restore.
-- [ ] 2.2 Pins (exactly once) in `SeriesRenameDocsTests`: in the canonical spec the 512-cap sentence, the refresh parenthesis and the two not-covered premises; in the CHANGELOG the two premises; in the release gate the #435 clause, "同一筆再記一次不會移到最後" and the refresh sentence. `ArchivedChangesDocsTests` lists `idd-537-series-rename-guard` and this change, with #537's requirement superseded by this delta. Verify: the docs tests pass after the archive.
+- [x] 2.2 Pins (exactly once) in `SeriesRenameDocsTests`: in the canonical spec the 512-cap sentence, the refresh parenthesis and the two not-covered premises; in the CHANGELOG the two premises; in the release gate the #435 clause, "同一筆再記一次不會移到最後" and the refresh sentence. `ArchivedChangesDocsTests` lists `idd-537-series-rename-guard` and this change, with #537's requirement superseded by this delta. Verify: the docs tests pass after the archive.
 
 ## 3. Release gate and records
 
-- [ ] 3.1 [P] The #537 release gate's stale-read variant: its own run (steps 1–3 with another title, the Calendar app move, then step 4); the deciding answer is the response text plus a fresh `--cli` `list_events` of GA with `is_recurring`; the expectations are marked as derived; the UID lookup's staleness stays unmeasured by it. Verify: `SeriesRenameDocsTests` pins the new wording.
-- [ ] 3.2 [P] `tasks.md` entry 1.4 of the archived #537 change: "(and refreshes)" corrected, if the archive path can be edited; otherwise reported as left.
+- [x] 3.1 [P] The #537 release gate's stale-read variant: its own run (steps 1–3 with another title, the Calendar app move, then step 4); the deciding answer is the response text plus a fresh `--cli` `list_events` of GA with `is_recurring`; the expectations are marked as derived; the UID lookup's staleness stays unmeasured by it. Verify: `SeriesRenameDocsTests` pins the new wording.
+- [~] 3.2 [P] `tasks.md` entry 1.4 of the archived #537 change: "(and refreshes)" corrected, if the archive path can be edited; otherwise reported as left. Left: the edit was refused by the archive protection of this environment, so entry 1.4 still reads "`seriesHoldsSlot` lists the holders (and refreshes) before the renamed names are looked up"; the maintainer decides whether to unlock it.
 
 ## 4. Checks
 

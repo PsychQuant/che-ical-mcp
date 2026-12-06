@@ -186,6 +186,25 @@ final class SeriesRenameTests: XCTestCase {
         XCTAssertEqual(table.renames.last?.from, "S\(SeriesRecreations.maxRenames)")
     }
 
+    /// spec-example: undo-history-discard / A rename noted again keeps its first place
+    /// #658: noting a rename already in the table changes nothing, so it keeps the place it was first
+    /// noted in and is dropped first, although it just happened again.
+    func testARenameNotedAgainKeepsItsFirstPlace() {
+        var table = SeriesRecreations()
+        rename(&table, "A", "A1", "X-A1")
+        rename(&table, "B", "B1", "X-B1")
+        rename(&table, "A", "A1", "X-A1")
+        XCTAssertEqual(table.renames.map(\.from), ["A", "B"])
+        for index in 0..<(SeriesRecreations.maxRenames - 2) { rename(&table, "S\(index)", "T\(index)", "X-T\(index)") }
+        XCTAssertEqual(table.renames.count, SeriesRecreations.maxRenames)
+        XCTAssertEqual(table.renames.first?.from, "A", "at the cap nothing is dropped yet")
+        rename(&table, "C", "C1", "X-C1")
+        XCTAssertEqual(table.renames.count, SeriesRecreations.maxRenames)
+        XCTAssertFalse(table.renames.contains { $0.from == "A" }, "the rename noted again is dropped first")
+        XCTAssertEqual(table.renames.first?.from, "B")
+        XCTAssertEqual(table.renames.last?.from, "C")
+    }
+
     /// Names are noted without the `/RID=` suffix of an occurrence edited on its own.
     func testTheSlotSuffixIsDropped() {
         var table = SeriesRecreations()
@@ -240,9 +259,10 @@ final class SeriesRenameTests: XCTestCase {
         XCTAssertEqual(table.aliases(of: recorded), [alias("G7", "X-G7", "A"), alias("E1", nil, nil)])
     }
 
-    /// Not covered (as on `main`): the old name is noted by its event identifier only. A record that ties
-    /// its occurrence to the series by the UID alone (an occurrence edited on its own under an unrelated
-    /// identifier, `Z`) reaches neither a rename noted before the whole-series delete nor its recreation.
+    /// Not covered (as on `main`): the walk starts at the record's own event identifier and follows event
+    /// identifiers only. A record that ties its occurrence to the series by the UID alone (an occurrence
+    /// edited on its own under an unrelated identifier, `Z`) reaches neither a rename nor the recreation
+    /// that followed it. This test runs the rename noted before the whole-series delete and its undo.
     func testARecordTiedByTheOldUIDAloneDoesNotReachARenameNotedBeforeTheRecreation() {
         var table = SeriesRecreations()
         rename(&table, "S", "G7", "X-G7")

@@ -54,8 +54,9 @@ protocol SeriesExceptionsStoreSource {
     func markNeedsRefresh()
 
     /// The events in `calendar` from `slot` for `length` (at least a minute), each with its
-    /// identifiers and rule slot, read after a refresh when this server wrote since the last one
-    /// (`OccurrenceSlotGuard`, #321).
+    /// identifiers and rule slot (`OccurrenceSlotGuard`, #321). The production store asks for a refresh
+    /// first when this server wrote since the last one (`refreshIfNeeded`); the refresh runs in the
+    /// background, so the listing is not guaranteed to read after it.
     func slotHolders(at slot: Date, length: TimeInterval, in calendar: Calendar) -> [OccurrenceSlotGuard.SeriesHolder]
     /// #321: notes that undo recreated the series recorded as `recorded` as `recreated`.
     func noteRecreation(of recorded: UndoPostState.OccurrenceIDs, as recreated: UndoPostState.OccurrenceIDs)

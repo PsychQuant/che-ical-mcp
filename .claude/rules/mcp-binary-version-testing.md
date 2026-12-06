@@ -1844,8 +1844,22 @@ Developer ID 簽章的 release binary 的 `--cli`，只在名稱含 `#550` 的�
    或 #511 拒絕時記下訊息，這一形狀不算數。其餘同第 4 步。
 
 沒有量過：檢查讀別名所在的行事曆與 UID 時，用的是本 server 持有的 store。列出 holder 時只在本 server 寫過之後才要求刷新，而且刷新在背景
-執行；查 `storedEvent` 也不刷新。所以外部程式（行事曆 App、同步）搬走系列之後，檢查讀到的可能是舊狀態。要量時：第 4 步之前先在
-行事曆 App 把重建的系列搬到 GB，再做第 4 步，記下回應；本 server 若仍把它讀成在 GA，就是讀到舊狀態，回報到 #537。
+執行；查 `storedEvent` 也不刷新。所以外部程式（行事曆 App、同步）搬走系列之後，檢查讀到的可能是舊狀態。
+
+**列出 holder 的舊狀態（另做一輪）**：這一輪不接在上面的第 4 步之後，因為第 4 步會用掉第 2 步那筆紀錄。重做第 1 到 3 步
+（另一個標題），在行事曆 App 把重建的系列搬到 GB；用 `--cli`（新的 process）的 `list_events` 確認那一天 GA 沒有事件、GB 有
+系列的場次，不是這樣就停下，這一輪不算數。再做第 4 步，記下回應。判定看回應的文字，再用 `--cli` 的 `list_events`（只列 GA，
+範圍含那一天，`detail_level` 用預設的 `standard`）讀一次；session 的 `list_events` 讀的是同一個 store，可能一樣是舊的，不能拿來判定。
+下面兩種結果是從程式推的，沒有量過：
+
+- 回應是「already restored by its series」、什麼都沒寫，`--cli` 讀回那天 GA 沒有事件：列出 GA 的 holder 時讀到的是搬走之前的舊狀態，
+  回報到 #537。
+- 回應寫了一個事件（沒有「already restored by its series」），`--cli` 讀回那天 GA 有一個沒有 `is_recurring` 欄位的事件（一次性事件；
+  系列的場次帶 `is_recurring: true`）：列出時讀到了搬移。
+
+其他回應或讀回記下來回報到 #537。這一輪不必用 #537 之前的 binary 再做：兩版列出 holder 的方式相同。這一輪只量列出 holder：重建的系列
+以 event identifier 就對上了，結果不取決於 `place` 背後的 `storedEvent` 查詢（它只決定改名得到的 UID 算不算）。只能靠 UID 認出的
+holder（store 給了無關 identifier、單獨改過的場次）用工具做不出來，所以查 `storedEvent` 會不會讀到舊狀態，這一輪量不到，維持沒有量過。
 
 結果記在 #537。結束後依 id 刪掉拋棄式日曆（GA、GB 與另一個帳號的那個由使用者刪），隔一分鐘以上 `list_calendars` 兩次，名稱含
 `#537` 的都是 0。

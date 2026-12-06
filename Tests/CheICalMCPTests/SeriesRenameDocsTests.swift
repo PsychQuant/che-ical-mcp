@@ -37,8 +37,25 @@ final class SeriesRenameDocsTests: XCTestCase {
                         "Not measured: whether a whole-series move within a Google account renames the series, and the sequence on any store",
                         "a series moved to another calendar and left there, since the check lists only the occurrence's recorded calendar (#653);",
                         "whether the rename came before or after the whole-series delete and its undo, since the walk starts at the record's own event identifier and follows event identifiers only;",
-                        "where the occurrence holding the slot can be told only by the new UID, since a renamed UID counts only in the calendar the rename was noted in (B). Those records find the series as before, so they can still get the second event."],
+                        "where the occurrence holding the slot can be told only by the new UID, since a renamed UID counts only in the calendar the rename was noted in (B). Those records find the series as before, so they can still get the second event.",
+                        // #658: the premises that define the two misses, and what "moved back" means.
+                        "a record that ties its occurrence to the series by the iCalendar UID alone (an occurrence edited on its own that a store gave an unrelated identifier),",
+                        "and a series moved to calendar B under new identifiers and moved back to A by the undo of that move, which kept those identifiers (a move back that gives the series new identifiers notes a rename in A, and that case is covered),"],
                        in: "CHANGELOG.md")
+        XCTAssertFalse(try text("CHANGELOG.md").contains("without another change"), "#658: the move back is defined by its identifiers")
+    }
+
+    /// #658: the rename requirement of the canonical spec (this change's archived delta is compared with it
+    /// by `ArchivedChangesDocsTests`): the cap, the refresh as it runs and the two misses with their premises.
+    func testTheSpecSaysTheCapTheRefreshAndTheTwoMisses() throws {
+        try assertOnce(["it SHALL keep at most 512 distinct renames, of all series together, dropping the one noted first when another comes (a rename noted again keeps its first place; a chain of renames through a dropped one is cut there);",
+                        "(the listing asks for a refresh only after this server wrote, and the refresh runs in the background, so a change another app made may not be seen yet)",
+                        "a record that ties its occurrence to the series by the external identifier alone, whether the rename came before or after the whole-series delete and its undo, since the walk starts at the record's own event identifier and follows event identifiers only;",
+                        "and a series moved to calendar B under new identifiers and moved back to A by the undo of that move, which kept those identifiers (a move back that gives the series new identifiers notes a rename in A, and that case is covered), where the occurrence holding the slot can be told only by the new external identifier, since that identifier counts only in B.",
+                        "##### Example: A rename noted again keeps its first place"],
+                       in: "openspec/specs/undo-history-discard/spec.md")
+        XCTAssertFalse(try text("openspec/specs/undo-history-discard/spec.md").contains("without another change"),
+                       "#658: the move back is defined by its identifiers")
     }
 
     func testTheReleaseGateSaysItDoesNotBlockATag() throws {
@@ -53,7 +70,19 @@ final class SeriesRenameDocsTests: XCTestCase {
                         "在視窗起點之前約 120 天",
                         "（假設的情況，例如 event identifier 換了、UID 沒換；",
                         "所以外部程式（行事曆 App、同步）搬走系列之後，檢查讀到的可能是舊狀態。",
-                        "所有系列合計最多 512 筆不同的改名，依第一次記下的順序淘汰"],
+                        "所有系列合計最多 512 筆不同的改名，依第一次記下的順序淘汰",
+                        // #658: the phrases round 5 added, and the stale-read variant as its own run.
+                        "#435 在 Google 帳號內對一次性事件量到的是兩者都換",
+                        "同一筆再記一次不會移到最後",
+                        "列出 holder 時只在本 server 寫過之後才要求刷新，而且刷新在背景\n執行；查 `storedEvent` 也不刷新。",
+                        "**列出 holder 的舊狀態（另做一輪）**：這一輪不接在上面的第 4 步之後，因為第 4 步會用掉第 2 步那筆紀錄。",
+                        "不是這樣就停下，這一輪不算數。再做第 4 步，記下回應。判定看回應的文字，再用 `--cli` 的 `list_events`（只列 GA，",
+                        "session 的 `list_events` 讀的是同一個 store，可能一樣是舊的，不能拿來判定。",
+                        "下面兩種結果是從程式推的，沒有量過：",
+                        "`--cli` 讀回那天 GA 有一個沒有 `is_recurring` 欄位的事件（一次性事件；",
+                        "所以查 `storedEvent` 會不會讀到舊狀態，這一輪量不到，維持沒有量過。"],
                        in: ".claude/rules/mcp-binary-version-testing.md")
+        XCTAssertFalse(try text(".claude/rules/mcp-binary-version-testing.md").contains("本 server 若仍把它讀成在 GA"),
+                       "#658: no response shows where the server reads the series")
     }
 }
