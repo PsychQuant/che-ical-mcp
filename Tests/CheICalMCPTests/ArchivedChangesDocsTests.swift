@@ -40,10 +40,9 @@ final class ArchivedChangesDocsTests: XCTestCase {
         ("idd-621-setup-window-fallback-and-texts", ["setup-permission-flow"], nil),
         // #625: archived after both and modifies the two `--setup` requirements that quote the opening lines.
         ("idd-625-noninteractive-lines", ["setup-permission-flow"], nil),
-        // #658: modifies #537's requirement (the move back, an Example for a rename noted again); its 3.2
-        // (#537's own tasks.md) was left, the archive path being protected.
+        // #658: modifies #537's requirement (the move back, an Example for a rename noted again).
         ("idd-537-series-rename-guard", ["undo-history-discard"], nil),
-        ("idd-658-series-rename-guard-texts", ["undo-history-discard"], "- [~] 3.2 "),
+        ("idd-658-series-rename-guard-texts", ["undo-history-discard"], nil),
     ]
 
     /// The requirements of an archived change that a later change in `changes` modifies. The archive
