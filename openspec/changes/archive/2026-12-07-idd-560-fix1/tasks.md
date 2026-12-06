@@ -21,5 +21,5 @@
 
 ## 5. 檢查
 
-- [ ] 5.1 全套測試依序在主機時區、`TZ=UTC`、`TZ=America/Los_Angeles` 跑；確認沒有刪除的測試函式。
-- [ ] 5.2 Mutants：拿掉 restore 的 guard，store 層測試變紅；讓 stand-in 紀錄走新路徑，stand-in 測試或矩陣變紅。
+- [x] 5.1 全套測試依序在主機時區、`TZ=UTC`、`TZ=America/Los_Angeles` 跑；確認沒有刪除的測試函式。
+- [x] 5.2 Mutants：拿掉 restore 的 guard，store 層測試變紅；讓 stand-in 紀錄走新路徑，stand-in 測試或矩陣變紅。

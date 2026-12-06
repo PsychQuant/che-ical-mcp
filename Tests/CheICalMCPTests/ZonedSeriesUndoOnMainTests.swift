@@ -102,6 +102,7 @@ final class ZonedSeriesUndoOnMainTests: XCTestCase {
     /// measured. The whole series deleted and the delete undone: the series comes back from its rules alone with every
     /// occurrence and says so, while `main`'s restore of the same record loses the edited occurrence's slot.
     // spec-example: undo-history-discard / #560 moved one period later
+    // spec-example: undo-history-discard / #560 daily moved one day
     func testTheWholeSeriesUndoAfterAMoveByOnePeriodKeepsEveryOccurrence() throws {
         for zone in zones {
             for step: TimeInterval in [day, 7 * day] {
