@@ -26,7 +26,7 @@ final class SeriesRenameDocsTests: XCTestCase {
         try assertOnce(["**Undoing an occurrence delete no longer writes a second event after a move renamed its series** (#537)",
                         "Those are found from the recorded series' own event identifier by event identifier only, along renames and along recreations, never through a shared UID; only names reached through at least one rename are added.",
                         "and by its external identifier only in the calendar the rename was noted in and only while the renamed series is still there and reads back with that UID",
-                        "the read of the recorded calendar just before the check asks for a refresh only when this server wrote since the last one, or once more when that read missed the calendar, and that refresh runs in the background, so a series another app moved may still read as before;",
+                        "the read of the recorded calendar just before the check asks for a refresh only when this server wrote or attempted a write since the last refresh, or one of its reads marked the store stale, and once more when that read missed the calendar, and that refresh runs in the background, so a series another app moved may still read as before;",
                         "(measured for a one-off event within a Google account, where both changed, #435;",
                         "and a whole-series calendar change made through the stand-in of a series whose first occurrence was deleted: neither moves a record nor notes a rename;",
                         "The check never compares fewer names than before this change, so a slot it read as held stays held.",
@@ -37,55 +37,78 @@ final class SeriesRenameDocsTests: XCTestCase {
                         "Not measured: whether a whole-series move within a Google account renames the series, and the sequence on any store",
                         "a series moved to another calendar and left there, since the check lists only the occurrence's recorded calendar (#653);",
                         "whether the rename came before or after the whole-series delete and its undo, since the walk starts at the record's own event identifier and follows event identifiers only;",
-                        "since a renamed UID counts only in the calendar the rename was noted in (B), or one whose UID alone changed, since a rename is noted only for a new event identifier (a return to A under a new event identifier through one of these writes notes a rename in A and is covered; through another app it notes nothing). Those records find the series as before, so they can still get the second event.",
+                        "since a renamed UID counts only in the calendar the rename was noted in (B), or one whose UID alone changed, since a rename is noted only for a new event identifier (a return to A under a new event identifier through one of these writes notes a rename in A, which is covered while that rename is still kept, not dropped at the cap, and the walk from the record's own event identifier reaches it; through another app it notes nothing). Those records find the series as before, so they can still get the second event.",
                         // #658: the premises that define the two misses, and the second one named by its property.
                         "a record that ties its occurrence to the series by the iCalendar UID alone (an occurrence edited on its own that a store gave an unrelated identifier),",
                         "and a series in the occurrence's calendar A under a UID no rename noted in A, where the occurrence holding the slot can be told only by that UID: one back from calendar B under the UID a rename noted in B, by any path that keeps it (the undo of the move to B is the path read from the code; another move of this server or a move in another app that keeps it is the same),"],
                        in: "CHANGELOG.md")
-        // #658 fix round 1: the earlier wordings of the move back, looked for in the #537 entry only.
-        let entry = try section(of: "CHANGELOG.md", from: "- **Undoing an occurrence delete no longer writes a second event after a move renamed its series** (#537)", to: "\n")
-        for old in ["without another change", "which kept those identifiers (a move back that gives the series new identifiers"] {
+        // #658 fix rounds: the earlier wordings of the move back and of the refresh, looked for in the #537
+        // entry only, from its title through its last sentence.
+        let entry = try section(of: "CHANGELOG.md", from: "- **Undoing an occurrence delete no longer writes a second event after a move renamed its series** (#537)",
+                                to: ["Redo is not involved: no event redo writes."])
+        for old in ["without another change", "which kept those identifiers (a move back that gives the series new identifiers",
+                    "the listing asks for a refresh", "asks for a refresh only when this server wrote since the last one",
+                    "notes a rename in A and is covered;"] {
             XCTAssertFalse(entry.contains(old), "#658: \(old)")
         }
     }
 
-    /// The text of `relative` from the one occurrence of `start` up to the first `end` after it (or the end).
-    private func section(of relative: String, from start: String, to end: String) throws -> String {
+    /// The text of `relative` from the one occurrence of `start` up to the earliest of `ends` after it, or to
+    /// the end of the file when none follows. The slice must be non-empty and shorter than the file, so a
+    /// marker that never matches cannot widen the scope to the whole document unnoticed.
+    private func section(of relative: String, from start: String, to ends: [String], file: StaticString = #filePath,
+                         line: UInt = #line) throws -> String {
         let body = try text(relative)
-        XCTAssertEqual(body.components(separatedBy: start).count - 1, 1, "\(relative): \(start)")
+        XCTAssertEqual(body.components(separatedBy: start).count - 1, 1, "\(relative): \(start)", file: file, line: line)
         guard let lower = body.range(of: start) else { return "" }
         let rest = body[lower.upperBound...]
-        return String(rest[..<(rest.range(of: end)?.lowerBound ?? rest.endIndex)])
+        let stop = ends.compactMap { rest.range(of: $0)?.lowerBound }.min() ?? rest.endIndex
+        let slice = String(rest[..<stop])
+        XCTAssertFalse(slice.isEmpty, "\(relative): empty slice after \(start)", file: file, line: line)
+        XCTAssertLessThan(slice.count + start.count, body.count, "\(relative): the slice is the whole file", file: file, line: line)
+        return slice
     }
 
     /// #658: the rename requirement of the canonical spec (`ArchivedChangesDocsTests` compares it with the
-    /// archived delta of `idd-658-fix1`): the cap, the step that asks for the refresh and the two misses with
+    /// archived delta of `idd-658-fix2`): the cap, the step that asks for the refresh and the two misses with
     /// their premises.
     func testTheSpecSaysTheCapTheRefreshAndTheTwoMisses() throws {
         try assertOnce(["it SHALL keep at most 512 distinct renames, of all series together, dropping the one noted first when another comes (a rename noted again keeps its first place; a chain of renames through a dropped one is cut there);",
-                        "(the read of the recorded calendar just before the check asks for a refresh only when this server wrote since the last one, or once more when that read missed the calendar; the refresh runs in the background, so a change another app made may not be seen yet)",
+                        "(the read of the recorded calendar just before the check asks for a refresh only when this server wrote or attempted a write since the last refresh, or one of its reads marked the store stale, and once more when that read missed the calendar; the refresh runs in the background, so a change another app made may not be seen yet)",
                         "a record that ties its occurrence to the series by the external identifier alone, whether the rename came before or after the whole-series delete and its undo, since the walk starts at the record's own event identifier and follows event identifiers only;",
-                        "and a series in the occurrence's calendar A under an external identifier no rename noted in A, where the occurrence holding the slot can be told only by that external identifier: one back from calendar B under the external identifier a rename noted in B, by any path that keeps it (the undo of the move to B is the path read from the code; another move of this server or a move in another app that keeps it is the same), since that identifier counts only in B, or one whose external identifier alone changed, since a rename is noted only for a new event identifier (a return to A under a new event identifier through one of the writes above notes a rename in A and is covered; through another app it notes nothing).",
+                        "and a series in the occurrence's calendar A under an external identifier no rename noted in A, where the occurrence holding the slot can be told only by that external identifier: one back from calendar B under the external identifier a rename noted in B, by any path that keeps it (the undo of the move to B is the path read from the code; another move of this server or a move in another app that keeps it is the same), since that identifier counts only in B, or one whose external identifier alone changed, since a rename is noted only for a new event identifier (a return to A under a new event identifier through one of the writes above notes a rename in A, which is covered while that rename is still kept, not dropped at the cap, and the walk from the record's own event identifier reaches it; through another app it notes nothing).",
                         "##### Example: A rename noted again keeps its first place"],
                        in: "openspec/specs/undo-history-discard/spec.md")
-        let requirement = try section(of: "openspec/specs/undo-history-discard/spec.md",
-                                      from: "### Requirement: The occurrence slot check follows a series this server renamed", to: "\n---")
-        for old in ["without another change", "which kept those identifiers (a move back that gives the series new identifiers", "(the listing asks for a refresh"] {
+        // The requirement block as `ArchivedChangesDocsTests` cuts it (up to the next requirement, section
+        // header, separator or trace comment; this requirement is the last one, so to the end of the file).
+        let spec = try text("openspec/specs/undo-history-discard/spec.md")
+        let requirement = ArchivedChangesDocsTests.requirementBlocks(spec)["### Requirement: The occurrence slot check follows a series this server renamed"] ?? ""
+        XCTAssertFalse(requirement.isEmpty)
+        XCTAssertLessThan(requirement.count, spec.count)
+        for old in ["without another change", "which kept those identifiers (a move back that gives the series new identifiers", "(the listing asks for a refresh",
+                    "asks for a refresh only when this server wrote since the last one,", "notes a rename in A and is covered;"] {
             XCTAssertFalse(requirement.contains(old), "#658: \(old)")
         }
     }
 
-    /// #658 fix round 1: the superseded deltas keep the text decided then; `ArchivedChangesDocsTests`
-    /// compares the canonical requirement with the latest delta only, so each is pinned by its own phrases.
+    /// #658 fix rounds: the superseded deltas keep the text decided then; `ArchivedChangesDocsTests`
+    /// compares the canonical requirement with the latest delta only, so each is pinned by some of its own
+    /// phrases (not its whole text: an edit elsewhere in a superseded delta is not caught here).
     func testTheSupersededDeltasKeepTheirText() throws {
         try assertOnce(["### Requirement: The occurrence slot check follows a series this server renamed",
                         "(the listing asks for a refresh only after this server wrote, and the refresh runs in the background, so a change another app made may not be seen yet)",
-                        "and a series moved to calendar B under new identifiers and moved back by the undo without another change,"],
+                        "and a series moved to calendar B under new identifiers and moved back by the undo without another change,",
+                        "it SHALL keep at most 512 distinct renames, of all series together, dropping the one noted first when another comes (a rename noted again keeps its first place; a chain of renames through a dropped one is cut there);",
+                        "a record that ties its occurrence to the series by the external identifier alone, whether the rename came before or after the whole-series delete and its undo, since the walk starts at the record's own event identifier and follows event identifiers only;"],
                        in: "\(try ArchivedChangesDocsTests.archived("idd-537-series-rename-guard"))/specs/undo-history-discard/spec.md")
         try assertOnce(["### Requirement: The occurrence slot check follows a series this server renamed",
                         "and moved back to A by the undo of that move, which kept those identifiers (a move back that gives the series new identifiers notes a rename in A, and that case is covered),",
                         "##### Example: A rename noted again keeps its first place"],
                        in: "\(try ArchivedChangesDocsTests.archived("idd-658-series-rename-guard-texts"))/specs/undo-history-discard/spec.md")
+        try assertOnce(["### Requirement: The occurrence slot check follows a series this server renamed",
+                        "(the read of the recorded calendar just before the check asks for a refresh only when this server wrote since the last one, or once more when that read missed the calendar;",
+                        "(a return to A under a new event identifier through one of the writes above notes a rename in A and is covered; through another app it notes nothing)."],
+                       in: "\(try ArchivedChangesDocsTests.archived("idd-658-fix1"))/specs/undo-history-discard/spec.md")
     }
 
     func testTheReleaseGateSaysItDoesNotBlockATag() throws {
@@ -104,22 +127,39 @@ final class SeriesRenameDocsTests: XCTestCase {
                         // #658: the phrases round 5 added, and the stale-read variant as its own run.
                         "#435 在 Google 帳號內對一次性事件量到的是兩者都換",
                         "同一筆再記一次不會移到最後",
-                        // #658 fix round 1: the step that asks for the refresh, and the stale-read run: its own
-                        // calendars, the flag fixed before the undo, the precondition and both results.
-                        "刷新是 undo 讀記錄的行事曆時（就在檢查之前）要求的，只在本 server\n上次刷新之後寫過、或那次讀取沒找到行事曆時才要求；刷新在背景\n執行，列出 holder 與查 `storedEvent` 都不等它。",
+                        // #658 fix rounds: which read asks for the refresh and when, and the stale-read run: its own
+                        // calendars, the flag cleared before the move, the precondition, the stops and both results.
+                        "刷新通常是 undo 讀記錄的行事曆時（就在檢查之前）要求的：",
+                        "本 server 上次刷新之後寫過或試著寫過、或它的某些讀取把 store 標成過時，才要求；那次讀取沒找到行事曆時，不論如何再要求一次。刷新在背景\n執行，列出 holder 與查 `storedEvent` 都不等它。",
                         "**列出 holder 的舊狀態（另做一輪，不需要 Google 帳號）**：這一輪不用 GA、GB，也不接在上面的步驟之後。",
-                        "所以只量列出 holder，而且只量「undo 之前沒有要求刷新」這條路；本 server 剛寫入、undo 讀\n行事曆時才要求刷新的那條路，以及查 `storedEvent` 會不會讀到舊狀態，這一輪都量不到，維持沒有量過。",
+                        "`main` 的重建紀錄以 event identifier 對上，所以只量列出 holder；查 `storedEvent` 會不會讀到舊狀態，這一輪量不到，維持沒有量過。",
+                        "這一輪在搬移之前用掉本 server 寫入留下的刷新要求（第 c 步），再看 undo 列出 holder 時讀到什麼。",
+                        "第 c 步要求的刷新在背景執行，何時跑完這一輪看不到；undo 時有沒有再要求刷新，這一輪也看不到（讀行事曆沒找到時，不論旗標都會再要求一次）。",
                         "下面的結果都是從程式推的，沒有量過。",
+                        "用 `--cli` 的 `list_calendars` 記下 GC\n   所在的來源（只記在本機）。",
                         "這次讀取用掉第 b 步 undo 寫入後留下的刷新要求；從這裡到第 f 步，session 只呼叫第 e、f 步寫的兩個工具。",
-                        "GD 有標題 T、`is_recurring` 為 true 的事件。不是這樣就停下，這一輪不算數。",
-                        "f. session：`undo`，記下回應與從第 d 步到這一步經過的時間。undo 讀 GC 時旗標已被第 c 步用掉，所以不要求刷新，列出 holder 也不要求。",
-                        "- 舊狀態：第 f 步回應是「is already restored by its series, so nothing was written」，第 g 步 GC 沒有標題 T 的事件、GD 仍有標題 T、\n  `is_recurring` 為 true 的事件。GC 裡沒有別的系列，所以這個組合表示 undo 列出 GC 的 holder 時，讀到的是搬走之前的狀態；回報到 #537。",
-                        "第 g 步 GC 有一個標題 T、`is_recurring`\n  不是 true 的事件（一次性事件的輸出沒有這個欄位）",
+                        "等至少 60 秒再做第 d 步，讓這次要求的刷新有時間在搬移之前跑完（是否跑完，這一輪看不到）。",
+                        "d. 使用者本人在 Mac 前做，不可用 AppleScript 或其他腳本代替：在行事曆 App 跳到 T 的第一場（約六年前）那一天，在那一場把行事曆改成 GD，",
+                        "從較晚的場次改會把系列切成兩段，D 那一場留在 GC，第 e 步就過不了。",
+                        "e. `--cli`（新的 process）的 `list_events` 兩次，`calendar_name` 各為 GC、GD，範圍與 `fields` 同第 c 步：GC 沒有標題 T 的事件，\n   GD 有標題 T、`is_recurring` 為 true 的事件。不是這樣就停下，這一輪不算數。",
+                        "session 的 `list_events` 讀的是同一個 store，可能一樣是舊的，不能拿來判定，所以前提與讀回都用 `--cli`。",
+                        "最上面要是第 b 步那筆單一場次刪除；不是就停下，不呼叫 `undo`，這一輪不算數。",
+                        "h. session：`list_events`，同第 c 步。它在 undo 之後才讀，只看得出 session 那時的 store，不改變上面的判定。",
+                        "- 舊狀態：第 f 步回應是「is already restored by its series, so nothing was written」，第 g 步 GC 沒有標題 T 的事件、GD 仍有標題 T、\n  `is_recurring` 為 true 的事件。GC 裡沒有別的系列，所以這個組合表示 undo 列出 GC 的 holder 時，讀到的是搬走之前的狀態；\n  當時有沒有要求刷新這一輪看不到，所以它不表示沒有要求。回報到 #537。",
+                        "第 h 步若仍在 GC 讀到 T 的場次，表示 session 的 store 到那時仍是舊的；讀不到則只表示那時已看到搬移。",
+                        "- 一次性事件：第 f 步回應是「restored the deleted occurrence of 'T' as a one-off event」，第 g 步 GC 有一個標題 T、`is_recurring`\n  不是 true 的事件（一次性事件的輸出沒有這個欄位）",
                         "這只表示列出 GC 時沒有找到對得上的 holder：和「列出時已看到\n  搬移」相符，但不是證明。",
-                        "這個結果只在 #321 第 4 步在同一來源回過「already restored by its series」時解讀",
-                        "寫進 #537 的只有：第 f 步回應去掉 `new ID: …` 括號的部分、標題 T、GC 與 GD 各有幾個標題 T 的事件"],
+                        "這個結果只在 #321 一節「由重建系列的新 id 擋下重複」那一步（同一形狀、沒有外部搬移）\n  做在第 a 步記下的同一個來源、回過「already restored by its series」時解讀；",
+                        // The #321 step that sentence names, by its own heading (not by its number).
+                        "**#321 由重建系列的新 id 擋下重複（id 比對的佔用分支，唯一能在裝置上走到的形狀）**",
+                        "寫進 #537 的只有拋棄式事件的標題 T、第 f 步回應的文字（去掉 `new ID: …` 括號）、依上面判定的結果；\nidentifier、來源、帳號與其他行事曆都不寫。"],
                        in: ".claude/rules/mcp-binary-version-testing.md")
-        XCTAssertFalse(try text(".claude/rules/mcp-binary-version-testing.md").contains("本 server 若仍把它讀成在 GA"),
-                       "#658: no response shows where the server reads the series")
+        let gate = try section(of: ".claude/rules/mcp-binary-version-testing.md",
+                               from: "## Release gate：搬移讓系列換了 identifier 之後，單一場次刪除的復原仍認得它（#537）",
+                               to: ["`#537` 的都是 0。"])
+        for old in ["本 server 若仍把它讀成在 GA", "列出 holder 時只在本 server 寫過之後才要求刷新", "「undo 之前沒有要求刷新」",
+                    "所以不要求刷新，列出 holder 也不要求"] {
+            XCTAssertFalse(gate.contains(old), "#658: \(old)")
+        }
     }
 }

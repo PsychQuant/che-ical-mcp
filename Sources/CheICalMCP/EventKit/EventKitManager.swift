@@ -3960,8 +3960,9 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
     /// #269 verify: the calendars a single event undo restores into, and the batch pre-check's read
     /// too. Calendar access is checked first: without it the store lists no calendar, and every
     /// recorded calendar would be judged missing. Then the store's view, after asking for a refresh
-    /// when this server wrote since the last one (`refreshIfNeeded`: the refresh runs in the
-    /// background and is not waited for), as `reminderListsForRestore` reads the lists.
+    /// when this server wrote or attempted a write since the last refresh, or one of its reads marked
+    /// the store stale (`refreshIfNeeded`: the refresh runs in the background and is not waited for),
+    /// as `reminderListsForRestore` reads the lists.
     func eventCalendarsForRestore() async throws -> [EKCalendar] {
         try await ensureCalendarAccess()
         refreshIfNeeded()

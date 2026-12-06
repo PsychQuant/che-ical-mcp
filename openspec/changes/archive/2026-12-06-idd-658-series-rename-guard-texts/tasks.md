@@ -1,3 +1,5 @@
+> Note (2026-12-07, #658): these entries describe the state of 2026-12-06, before the fix rounds; they are not rewritten. `idd-658-fix1` and `idd-658-fix2` (archived next to this change) replaced what entries 1.1, 2.2, 3.1 and 3.2 describe: the requirement is now compared with the `idd-658-fix2` delta, the stale-read run of the #537 gate is a run of its own in calendars GC and GD, and #537 entry 1.4 was worded again (it keeps its first wording in brackets).
+
 ## 1. Texts
 
 - [x] 1.1 The not-covered clause of the requirement "The occurrence slot check follows a series this server renamed" (this change's delta) and the CHANGELOG #537 entry: the undo's move back kept the series' new identifiers; a move back that gives new identifiers notes a rename in A and is covered. Verify: `SeriesRenameDocsTests` pins the new wording in the CHANGELOG and, after the archive, in the canonical spec; `ArchivedChangesDocsTests` compares the canonical requirement with this delta.

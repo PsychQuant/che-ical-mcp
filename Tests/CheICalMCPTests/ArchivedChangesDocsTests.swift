@@ -6,7 +6,7 @@ import XCTest
 /// archived metadata carries no e-mail, and a task that was open stays open in the archived `tasks.md`
 /// (the maintainer's decision: nothing is marked done by archiving). Later changes in the list modify
 /// requirements of earlier ones (#621 / #622 two of `setup-window-gui`; #625 one more of it and one of
-/// #621's; #658 and its fix round the series-rename requirement of #537, then of #658):
+/// #621's; #658 and its two fix rounds the series-rename requirement of #537, then of #658 and fix1):
 /// each such requirement is compared with the latest delta that modifies it (`supersededLater`).
 final class ArchivedChangesDocsTests: XCTestCase {
 
@@ -42,10 +42,12 @@ final class ArchivedChangesDocsTests: XCTestCase {
         // #625: archived after both and modifies the two `--setup` requirements that quote the opening lines.
         ("idd-625-noninteractive-lines", ["setup-permission-flow"], nil),
         // #658: modifies #537's requirement (the move back, an Example for a rename noted again); its fix
-        // round modifies it again (the step that asks for the refresh, the move-back item by its property).
+        // rounds modify it again (the read that asks for the refresh and when, the move-back item by its
+        // property and when a noted return is covered).
         ("idd-537-series-rename-guard", ["undo-history-discard"], nil),
         ("idd-658-series-rename-guard-texts", ["undo-history-discard"], nil),
         ("idd-658-fix1", ["undo-history-discard"], nil),
+        ("idd-658-fix2", ["undo-history-discard"], nil),
     ]
 
     /// The requirements of an archived change that a later change in `changes` modifies. The archive
@@ -63,6 +65,9 @@ final class ArchivedChangesDocsTests: XCTestCase {
             "### Requirement: The occurrence slot check follows a series this server renamed",
         ],
         "idd-658-series-rename-guard-texts": [
+            "### Requirement: The occurrence slot check follows a series this server renamed",
+        ],
+        "idd-658-fix1": [
             "### Requirement: The occurrence slot check follows a series this server renamed",
         ],
     ]
