@@ -558,6 +558,73 @@ struct SeriesRecreations {
         links.append((recorded, recreated))
     }
 
+    /// #537: the distinct renames noted by `noteRename`, in the order they were first noted, at most
+    /// `maxRenames` (the one noted first goes first; a rename noted again keeps its first place).
+    /// Kept apart from the recreation links, so that `recreations(of:)` stays the walk `main` does and a
+    /// rename can never hide a name it reaches. Dropping an old rename only drops names this table added.
+    private(set) var renames: [SeriesRename] = []
+    /// #537: a series renamed by every calendar change notes one rename per save; a server that runs for
+    /// long keeps this many distinct renames, of all series together, by the order they were first noted.
+    static let maxRenames = 512
+
+    /// #537: a write of this server gave the same series a new identifier (an in-place move and its undo,
+    /// or a whole-series calendar change by `update_event`: the writes `EventKitManager.noteSeriesRename`
+    /// is called from). Noted as a rename from the old event identifier to the new event identifier and
+    /// external identifier, each without its `/RID=` suffix, with the calendar the series is in after
+    /// the save. Only for a series: an event with rules, detached, or whose new identifier carries
+    /// `/RID=` (as `OccurrenceSlotGuard.holder` counts one); a one-off event holds no slot. Nothing is
+    /// noted without a new identifier, for one `CalendarUndoManager.identifierChanged` does not count as
+    /// a change, or when the same rename is already noted. The undo records keep the names they hold.
+    mutating func noteRename(from old: String, to new: String?, externalIdentifier: String?, calendarIdentifier: String?,
+                             hasRecurrenceRules: Bool, isDetached: Bool) {
+        guard let new, CalendarUndoManager.identifierChanged(from: old, to: new),
+              hasRecurrenceRules || isDetached || DetachedOccurrenceSpan.seriesIdentifier(of: new) != nil,
+              let previous = OccurrenceOrigin.seriesIDs(eventIdentifier: old, externalIdentifier: nil)?.eventIdentifier,
+              let renamed = OccurrenceOrigin.seriesIDs(eventIdentifier: new, externalIdentifier: externalIdentifier) else { return }
+        let rename = SeriesRename(from: previous, to: SeriesAlias(ids: renamed, calendarIdentifier: calendarIdentifier))
+        guard !renames.contains(rename) else { return }
+        renames.append(rename)
+        if renames.count > Self.maxRenames { renames.removeFirst(renames.count - Self.maxRenames) }
+    }
+
+    /// #537: the names `series` has under the renames noted, beyond those `recreations(of:)` gives
+    /// (`main`'s walk, untouched, which may also reach a series that only shares a UID). This walk starts
+    /// at the series' own event identifier and moves on only by event identifier: along a rename from
+    /// that identifier, and along a recreation link whose recorded event identifier is that identifier
+    /// (never by UID, so a shared UID does not lead to another series, as a seed or later). It returns only
+    /// names reached through at least one rename: every rename met, also one back to an identifier
+    /// already walked, with its own UID and calendar, and a series recreated after a rename by its event
+    /// identifier alone. Each event identifier is walked from at most twice (before and after a rename).
+    func aliases(of series: UndoPostState.OccurrenceIDs) -> [SeriesAlias] {
+        struct Step: Hashable { let id: String; let renamed: Bool }
+        var walked = Set<Step>(), frontier: [Step] = [], found: [SeriesAlias] = []
+        func walk(_ id: String?, renamed: Bool) {
+            guard let id, !id.isEmpty else { return }
+            let step = Step(id: id, renamed: renamed)
+            guard walked.insert(step).inserted else { return }
+            frontier.append(step)
+        }
+        func emit(_ alias: SeriesAlias) {
+            if !found.contains(alias) { found.append(alias) }
+        }
+        walk(series.eventIdentifier, renamed: false)
+        while !frontier.isEmpty {
+            let current = frontier.removeFirst()
+            for rename in renames where rename.from == current.id {
+                emit(rename.to)
+                walk(rename.to.ids.eventIdentifier, renamed: true)
+            }
+            for link in links where link.recorded.eventIdentifier == current.id {
+                guard let recreated = link.recreated.eventIdentifier, !recreated.isEmpty else { continue }
+                if current.renamed {
+                    emit(SeriesAlias(ids: .init(eventIdentifier: recreated, externalIdentifier: nil), calendarIdentifier: nil))
+                }
+                walk(recreated, renamed: current.renamed)
+            }
+        }
+        return found
+    }
+
     /// The series recreated from `series`, and from those in turn, in the order they were noted.
     func recreations(of series: UndoPostState.OccurrenceIDs) -> [UndoPostState.OccurrenceIDs] {
         var found: [UndoPostState.OccurrenceIDs] = []
@@ -577,6 +644,40 @@ struct SeriesRecreations {
         func same(_ x: String?, _ y: String?) -> Bool { x.map { !$0.isEmpty && $0 == y } ?? false }
         return same(a.eventIdentifier, b.eventIdentifier) || same(a.externalIdentifier, b.externalIdentifier)
     }
+}
+
+/// #537: a series' new name after a rename this server made (`SeriesRecreations.noteRename`).
+struct SeriesAlias: Equatable {
+    let ids: UndoPostState.OccurrenceIDs
+    /// The calendar the series was in after the rename; nil for a series recreated from a renamed one.
+    let calendarIdentifier: String?
+
+    /// The identifiers the check of #321 compares holders listed in `calendarIdentifier` with: the event
+    /// identifier always; the external identifier only while the rename's event identifier is in that
+    /// calendar, the one the rename was noted in, and still reads back with that external identifier
+    /// (without `/RID=`). `place` reads where the event is now and its external identifier; nil when it
+    /// is not found or cannot be read, which counts as not there. A UID ties events within one calendar;
+    /// another calendar, or a series that came into this one after the renamed series left it or took
+    /// another UID, can hold an unrelated series with it.
+    func idsForCheck(listedIn calendarIdentifier: String, place: (String) -> EventPlace?) -> UndoPostState.OccurrenceIDs {
+        let noted = self.calendarIdentifier.map { !$0.isEmpty && $0 == calendarIdentifier } ?? false
+        let now = noted ? ids.eventIdentifier.flatMap(place) : nil
+        let nowExternal = now?.externalIdentifier.map { DetachedOccurrenceSpan.seriesIdentifier(of: $0) ?? $0 }
+        let stillThere = now?.calendarIdentifier == calendarIdentifier && nowExternal != nil && nowExternal == ids.externalIdentifier
+        return .init(eventIdentifier: ids.eventIdentifier, externalIdentifier: stillThere ? ids.externalIdentifier : nil)
+    }
+}
+
+/// #537: where an event is now, read at the check of #321 (`SeriesAlias.idsForCheck`).
+struct EventPlace: Equatable {
+    let calendarIdentifier: String
+    let externalIdentifier: String?
+}
+
+/// #537: one rename: the old event identifier and the new name.
+struct SeriesRename: Equatable {
+    let from: String
+    let to: SeriesAlias
 }
 
 /// #285: whether an occurrence delete's slot is already held by the recreated series. When a

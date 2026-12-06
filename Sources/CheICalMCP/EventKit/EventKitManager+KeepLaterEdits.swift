@@ -55,6 +55,7 @@ extension EventKitManager {
         var newID: String?
         if case .updateEvent(let recordedID, _, _) = operation, let restoredID = event.eventIdentifier,
            CalendarUndoManager.identifierChanged(from: recordedID, to: restoredID) {
+            noteSeriesRename(from: recordedID, to: restoredID, event: event)   // #537
             await CalendarUndoManager.shared.replaceEventIdentifier(recordedID, with: restoredID)
             newID = restoredID
         }

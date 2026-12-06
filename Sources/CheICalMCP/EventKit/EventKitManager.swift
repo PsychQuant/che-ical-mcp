@@ -2030,6 +2030,8 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         if let followed = EventUpdateRecord.identifierToFollow(
             requestedID: identifier, identifierAfterSave: event.eventIdentifier, changedCalendar: changesCalendar,
             wholeEvent: !hadRules || applyToAll, viaStandIn: resolved.viaStandIn, ownOccurrenceID: ownOccurrenceID) {
+            // #537: the check of #321 finds the series under its new name too.
+            noteSeriesRename(from: identifier, to: followed, event: event)
             await CalendarUndoManager.shared.replaceEventIdentifier(identifier, with: followed)
         }
         await CalendarUndoManager.shared.record(EventUpdateRecord.operation(
@@ -2861,6 +2863,9 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
             },
             copy: { try copyOut(false) },
             split: { try copyOut(true) })
+        // #537: the check of #321 finds the series under its new name too (only for an identifier
+        // `identifierChanged` counts, as the rewrite below).
+        if result.method == .inPlace { noteSeriesRename(from: identifier, to: result.eventIdentifier, event: subject) }
         // #435: older records of this event follow it to its new identifier.
         if result.method == .inPlace, CalendarUndoManager.identifierChanged(from: identifier, to: result.eventIdentifier) {
             await CalendarUndoManager.shared.replaceEventIdentifier(identifier, with: result.eventIdentifier)
@@ -3651,6 +3656,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
             // Older records and the redo stack follow it, and the answer names it; without the rewrite
             // the record under this one would still answer not found.
             if let restoredID = event.eventIdentifier, CalendarUndoManager.identifierChanged(from: recordedID, to: restoredID) {
+                noteSeriesRename(from: recordedID, to: restoredID, event: event)   // #537
                 await CalendarUndoManager.shared.replaceEventIdentifier(recordedID, with: restoredID)
                 return EventUpdateRecord.updateUndoneText(title: oldSnapshot.title, newID: restoredID)
             }
@@ -3689,6 +3695,9 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
                 throw error
             }
             markNeedsRefresh()
+            // #537: the check of #321 finds the series under its new name too (only for an identifier
+            // `identifierChanged` counts, as the rewrite below).
+            noteSeriesRename(from: movedID, to: event.eventIdentifier, event: event)
             // #435: on Google a move within one account gave a new identifier, its undo too.
             if let restoredID = event.eventIdentifier, CalendarUndoManager.identifierChanged(from: movedID, to: restoredID) {
                 await CalendarUndoManager.shared.replaceEventIdentifier(movedID, with: restoredID)
