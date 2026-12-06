@@ -565,7 +565,7 @@ final class SeriesDeleteForecastTests: XCTestCase {
             XCTAssertEqual(exceptions.detached.count, 1, "the edit is recorded, \(label)")
             XCTAssertFalse(exceptions.claimsFirstSlotTwice(seriesStart: moved[0]), label)
             let snapshot = UndoSnapshotFixtures.event(weeklyOccurrences: 6, startDate: moved[0]).withExceptions(exceptions)
-            XCTAssertNotEqual(anchor.forecast(for: snapshot)?.firstSlotClaimedTwice, true, label)
+            XCTAssertNil(anchor.forecast(for: snapshot), label)
         }
     }
 

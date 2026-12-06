@@ -453,6 +453,64 @@ With span `all`, a batch dry run SHALL use the existing requested-ID state to an
 - **WHEN** the forecast checks the projected listing
 - **THEN** it excludes that start and can count the missing slot of an edited occurrence within the window
 
+<!-- @trace
+source: idd-539-fix7
+updated: 2026-11-22
+code:
+  - .claude/rules/mcp-binary-version-testing.md
+  - CHANGELOG.md
+  - README.md
+  - README_zh-TW.md
+  - Sources/CheICalMCP/EventBatchDeletionSource.swift
+  - Sources/CheICalMCP/EventDeletionSource.swift
+  - Sources/CheICalMCP/EventKit/DeleteUndo.swift
+  - Sources/CheICalMCP/EventKit/DeletedOccurrenceCheck.swift
+  - Sources/CheICalMCP/EventKit/EventKitManager+SeriesExceptions.swift
+  - Sources/CheICalMCP/EventKit/EventKitManager.swift
+  - Sources/CheICalMCP/EventKit/SeriesExceptions.swift
+  - Sources/CheICalMCP/EventKit/SeriesExceptionsStoreSource.swift
+  - Sources/CheICalMCP/EventKit/SeriesExceptionsUndo.swift
+  - Sources/CheICalMCP/Server.swift
+  - Tests/CheICalMCPTests/DeleteUndoFollowWiringTests.swift
+  - Tests/CheICalMCPTests/DetachedOccurrenceSpanTests.swift
+  - Tests/CheICalMCPTests/EventRangeQueryTests.swift
+  - Tests/CheICalMCPTests/FloatingSeriesUndoMatrixTests.swift
+  - Tests/CheICalMCPTests/Helpers/FakeSeriesExceptionsStore.swift
+  - Tests/CheICalMCPTests/Helpers/SeriesUndoOnMain.swift
+  - Tests/CheICalMCPTests/ManifestParityTests.swift
+  - Tests/CheICalMCPTests/OccurrenceOriginWiringTests.swift
+  - Tests/CheICalMCPTests/SeriesDeleteForecastHandlerTests.swift
+  - Tests/CheICalMCPTests/SeriesDeleteForecastTests.swift
+  - Tests/CheICalMCPTests/SeriesDeleteForecastWiringTests.swift
+  - Tests/CheICalMCPTests/UndoBatchWiringTests.swift
+  - Tests/CheICalMCPTests/UndoForecastDocsTests.swift
+  - Tests/CheICalMCPTests/WholeSeriesUndoChainOnMainTests.swift
+  - Tests/CheICalMCPTests/ZonedSeriesUndoOnMainTests.swift
+  - mcpb/manifest.json
+-->
+
+<!-- @trace
+source: idd-560-first-slot-claimed-twice
+updated: 2026-12-06
+code:
+  - .claude/rules/mcp-binary-version-testing.md
+  - CHANGELOG.md
+  - README.md
+  - README_zh-TW.md
+  - Sources/CheICalMCP/EventKit/DeleteUndo.swift
+  - Sources/CheICalMCP/EventKit/SeriesExceptions.swift
+  - Sources/CheICalMCP/Server.swift
+  - Tests/CheICalMCPTests/FloatingSeriesUndoMatrixTests.swift
+  - Tests/CheICalMCPTests/SeriesDeleteForecastHandlerTests.swift
+  - Tests/CheICalMCPTests/SeriesDeleteForecastTests.swift
+  - Tests/CheICalMCPTests/SeriesDeleteForecastWiringTests.swift
+  - Tests/CheICalMCPTests/SeriesExceptionsRestorerTests.swift
+  - Tests/CheICalMCPTests/UndoBatchRestoreTests.swift
+  - Tests/CheICalMCPTests/UndoForecastDocsTests.swift
+  - Tests/CheICalMCPTests/ZonedSeriesUndoOnMainTests.swift
+  - mcpb/manifest.json
+-->
+
 ---
 ### Requirement: Records follow an item the undo of its delete recreated
 

@@ -48,7 +48,8 @@ import XCTest
 ///   first occurrence plain, applies;
 /// - where the delete's forecast can be read (the series object reached, its first occurrence plain),
 ///   the planner's forecast (`SeriesExceptionsPlanner.unplacedEdits`, from the test's first slot in the
-///   host's zone) says the rules alone exactly when the undo applies nothing.
+///   host's zone) says the rules alone exactly when `main`'s undo applies nothing, and production's forecast
+///   (#560: the first slot claimed twice, or that count) exactly when production's undo applies nothing.
 ///
 /// The two store-level paths share one resolution result and the recreated slots supplied by
 /// the fixture, over six fixed offsets. Of the 15,696 cells, 2,324 fail resolution and run neither
@@ -121,6 +122,8 @@ final class FloatingSeriesUndoMatrixTests: XCTestCase {
         /// #560: the record claims the series' first slot twice (a plain and an edited occurrence there), where
         /// production restores from the rules alone and `main` applies the record (carved out of the parity check).
         var carved560 = false
+        /// #560: production's forecast could be read (first occurrence plain): whether it said the rules alone.
+        var productionForecast: Bool? = nil
     }
 
     // MARK: - building a cell
@@ -289,9 +292,20 @@ final class FloatingSeriesUndoMatrixTests: XCTestCase {
         if firstIsPlain {
             let rule = DeletedOccurrenceCheck.Rule(frequency: frequency, interval: 1, daysOfWeek: [], daysOfMonth: [],
                                                    endDate: nil, occurrenceCount: cell.count, hasOtherParts: false)
-            if let edits = SeriesExceptionsPlanner.unplacedEdits(exceptions, rules: [rule], firstSlot: start, calendar: .gregorian(in: host)) {
+            let edits = SeriesExceptionsPlanner.unplacedEdits(exceptions, rules: [rule], firstSlot: start, calendar: .gregorian(in: host))
+            if let edits {
                 run.forecast = edits > 0
                 if (edits > 0) != restore.notApplied { fail("forecast \(edits) where the undo applied \(restore.notApplied ? "nothing" : "the exceptions")") }
+            }
+            // #560: production's forecast (the first slot claimed twice, decided before the projection, or the count)
+            // against production's undo. The predicate is production's here on purpose: this compares the two.
+            let claimed = exceptions.claimsFirstSlotTwice(seriesStart: start)
+            if claimed || edits != nil, case .seriesWithExceptions(let produced)? = production.outcome {
+                let forecast = claimed || (edits ?? 0) > 0
+                run.productionForecast = forecast
+                if forecast != produced.notApplied {
+                    fail("production forecast \(forecast) where production's undo applied \(produced.notApplied ? "nothing" : "the exceptions")")
+                }
             }
         }
         run.failures = failures
@@ -380,6 +394,7 @@ final class FloatingSeriesUndoMatrixTests: XCTestCase {
         var forecasts: [String: Int] = [:]
         // #560: the cells carved out of the parity check, by `main`'s kind and the cell's shape.
         var carvedBy: [String: Int] = [:]
+        var productionForecasts: [String: Int] = [:]
         // `main`'s rejected and duplicate cells by the edit's `/RID=` kind, the host at offset 0 or not, and
         // whether `main` applied the record (the shape the earlier rounds' 40 and 6 were counted in is
         // floating, offset not 0, applied).
@@ -396,9 +411,13 @@ final class FloatingSeriesUndoMatrixTests: XCTestCase {
             if run.kind == .rejected { rejectedBy[bucket, default: 0] += 1 }
             if run.mainDuplicate { duplicateBy[bucket, default: 0] += 1 }
             if let forecast = run.forecast { forecasts[forecast ? "rulesAlone" : "none", default: 0] += 1 }
+            if let forecast = run.productionForecast { productionForecasts[forecast ? "rulesAlone" : "none", default: 0] += 1 }
             if run.carved560 {
                 carvedBy["main \(run.kind.rawValue)", default: 0] += 1
+                // Whether the delete forecasts it: only where the series object is reached with its first occurrence plain.
+                carvedBy[run.productionForecast == true ? "forecast rules alone" : "no forecast (stand-in)", default: 0] += 1
                 carvedBy["\(cell.rid.rawValue) \(cell.route.label)", default: 0] += 1
+                carvedBy["step \(Int(cell.step / day)) d move \(Int(cell.move / hour)) h edited \(cell.edited)", default: 0] += 1
                 // Every carved cell is a whole-series move later (by whole periods, or by a floating reading of them).
                 if cell.move <= 0 { failures.append("\(cell.label): #560 carve-out on a move that is not later") }
             }
@@ -407,15 +426,25 @@ final class FloatingSeriesUndoMatrixTests: XCTestCase {
         print("MATRIX cells \(all.count) main's kinds \(kinds.sorted { $0.key < $1.key }) main's duplicates \(mainDuplicates) red \(redCells)")
         print("MATRIX by rid \(byRID.sorted { $0.key < $1.key })")
         print("MATRIX forecasts \(forecasts.sorted { $0.key < $1.key })")
-        print("MATRIX #560 carved \(carvedBy.sorted { $0.key < $1.key })")
+        print("MATRIX #560 carved \(carvedBy.sorted { $0.key < $1.key }) production forecasts \(productionForecasts.sorted { $0.key < $1.key })")
         print("MATRIX main rejected by \(rejectedBy.sorted { $0.key < $1.key }) duplicates by \(duplicateBy.sorted { $0.key < $1.key })")
         XCTAssertEqual(redCells, 0, failures.prefix(12).joined(separator: "\n"))
         // #560: the cells whose record claims the series' first slot twice, restored from the rules alone where
         // `main` applied the record. Every one of them is a calendar `main`'s own checks reject (an occurrence lost
         // or false counts); no cell `main` restored as before or kept from the rule is among them.
-        XCTAssertEqual(carvedBy, ["main rejected": 420,
+        // By shape: every one a move later by whole periods (12 h and 36 h are a floating reading of one period on a
+        // host at +12:00 or -12:00), the edited occurrence's stale `/RID=` on the first slot of the series as it is read.
+        XCTAssertEqual(carvedBy, ["main rejected": 420, "forecast rules alone": 360, "no forecast (stand-in)": 60,
                                   "floating object": 24, "floating iCloud/leavesNothing": 30, "floating iCloud/leavesEarlier": 30,
-                                  "zoned object": 96, "zoned iCloud/leavesNothing": 120, "zoned iCloud/leavesEarlier": 120])
+                                  "zoned object": 96, "zoned iCloud/leavesNothing": 120, "zoned iCloud/leavesEarlier": 120,
+                                  "step 1 d move 12 h edited 1": 12, "step 1 d move 12 h edited 2": 4,
+                                  "step 1 d move 24 h edited 1": 84, "step 1 d move 24 h edited 2": 28,
+                                  "step 1 d move 36 h edited 2": 12, "step 1 d move 48 h edited 2": 84,
+                                  "step 7 d move 168 h edited 1": 84, "step 7 d move 168 h edited 2": 28,
+                                  "step 7 d move 336 h edited 2": 84])
+        // #560: production's forecast against production's undo (checked per cell above): main's 4,752 plus the 360
+        // carved cells whose delete reaches the forecast.
+        XCTAssertEqual(productionForecasts, ["none": 2904, "rulesAlone": 5112])
         // `main`'s own outcomes over the matrix, recorded on #539 (PR #558 fix round 4): a change of the
         // undo that moves a cell from one outcome to another shows here, and so does a change of the cells.
         XCTAssertEqual(all.count, 15696)
@@ -426,7 +455,7 @@ final class FloatingSeriesUndoMatrixTests: XCTestCase {
                                "zoned rulesAlone": 2568, "zoned rejected": 2220])
         // Of `main`'s rejected calendars, those with two events at one start (L12: counted by a check, not stated).
         XCTAssertEqual(mainDuplicates, 326)
-        // Where the forecast can be read it agreed with the undo in every cell (checked per cell above).
+        // Where the forecast can be read the planner's count agreed with `main`'s undo in every cell (checked per cell above).
         XCTAssertEqual(forecasts, ["none": 3264, "rulesAlone": 4752])
         XCTAssertEqual(rejectedBy, ["floating offsetN applied": 230, "floating offset0 applied": 382,
                                     "zoned offsetN applied": 1850, "zoned offset0 applied": 370])

@@ -91,7 +91,8 @@ final class UndoForecastDocsTests: XCTestCase {
                        in: "openspec/specs/undo-history-discard/spec.md")
         try assertOnce(["including the first slot claimed twice (#560)"], in: "Sources/CheICalMCP/Server.swift")
         try assertOnce(["a record that claims the series' first slot twice gives the note with no count, #560",
-                        "after the whole series was moved later by one whole period, #560) come back from the rules alone"],
+                        "after the whole series was moved later by one whole period, #560) come back from the rules alone",
+                        "the undo then applies none of the recorded exceptions, #560."],
                        in: "mcpb/manifest.json")
     }
 

@@ -172,6 +172,25 @@ final class SeriesDeleteForecastHandlerTests: XCTestCase {
         XCTAssertEqual(answer["succeeded"] as? Int, 1)
     }
 
+    /// #560: the reason of a record that claims the series' first slot twice reaches `delete_event`'s `undo_note`,
+    /// a real batch's `rules_alone_on_undo` row and a dry-run row, each with its own sentence and no count.
+    func testTheFirstSlotClaimedTwiceReachesEverySurface() async throws {
+        let claimed = RulesAloneOnUndo(edits: 0, firstSlotClaimedTwice: true)
+        let single = try await deleteEvent(ForecastDeletes(route: .series(unplacedEdits: claimed)), ["event_id": .string("S"), "span": .string("all")])
+        XCTAssertEqual(single["undo_note"] as? String, CheICalMCPServer.rulesAloneUndoNote(claimed))
+        var result = BatchDeleteResult(successCount: 1, failedCount: 0, failures: [])
+        result.rulesAloneOnUndo = [.init(identifier: "S", forecast: claimed)]
+        let real = try await batch(ForecastBatch(result: result), ["event_ids": .array([.string("S")]), "span": .string("all"), "dry_run": .bool(false)])
+        XCTAssertEqual(try rows(real, "rules_alone_on_undo").first?["undo_note"] as? String, CheICalMCPServer.rulesAloneUndoNote(claimed))
+        let dry = try await batch(ForecastBatch(forecasts: ["S": claimed]), ["event_ids": .array([.string("S")]), "span": .string("all"), "dry_run": .bool(true)])
+        let note = try rows(dry).first?["undo_note"] as? String
+        XCTAssertEqual(note, CheICalMCPServer.batchPreviewRulesAloneNote(claimed))
+        for text in [single["undo_note"] as? String, note].compactMap({ $0 }) {
+            XCTAssertTrue(text.contains("(#560)"), text)
+            XCTAssertFalse(text.contains("0 recorded"), text)
+        }
+    }
+
     // MARK: - delete_events_batch, the dry run
 
     func testTheDryRunWithSpanAllWritesTheNoteInTheSeriesRow() async throws {
