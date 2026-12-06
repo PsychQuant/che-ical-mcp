@@ -23,5 +23,5 @@
 
 ## 6. 檢查
 
-- [ ] 6.1 全套測試在主機時區、`TZ=UTC`、`TZ=America/Los_Angeles` 各跑一次並記下摘要行；確認沒有刪除的測試函式。
-- [ ] 6.2 Mutants：拿掉判斷的第二個條件，真的改過第一個場次的測試要紅；拿掉 restore 的 guard，store 層測試要紅。
+- [x] 6.1 全套測試在主機時區、`TZ=UTC`、`TZ=America/Los_Angeles` 各跑一次並記下摘要行；確認沒有刪除的測試函式。
+- [x] 6.2 Mutants：拿掉判斷的第二個條件，真的改過第一個場次的測試要紅；拿掉 restore 的 guard，store 層測試要紅。
