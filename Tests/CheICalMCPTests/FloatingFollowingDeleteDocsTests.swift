@@ -39,22 +39,33 @@ final class FloatingFollowingDeleteDocsTests: XCTestCase {
     func testTheChangelogSaysWhatIsRefusedAndWhatIsNot() throws {
         try assertOnce(["**BREAKING (behavior) — a span `future` delete through an edited occurrence whose `/RID=` reads two ways is refused** (#549)",
                         "A right call can now be refused (an occurrence edited while the series had a zone, whose digits are an instant).",
+                        // #652 verify round 3: the #549 entry gives the two-readings condition the #550 texts give.
+                        "With a zone of its own, all-day, where the two readings are one instant (as at offset 0 outside a daylight-saving change), or without `/RID=` digits, this check does not refuse the delete",
                         "Not covered: `delete_events_batch` with span `future` through such an identifier, by `event_ids` or by date range, which still makes that delete (#647).",
                         "that refusal says which occurrence (the first, or the earliest one left after the first was deleted), offers `delete_event` with span `this` for one occurrence (an undo brings it back as a one-off event) and Calendar for the series, and a batch row ends `This row deleted nothing.`",
                         "The #416 refusals that name span `future` through an edited occurrence (`seriesDeleteRoute`, the span `all` update refusal) now say where that call is refused (#549, #550), and that `delete_events_batch` with span `future` has no such guard yet, so not to use it for such a series (#647)."],
                        in: "CHANGELOG.md")
     }
 
+    /// #652 verify round 3: the #549 entry no longer gives offset 0 alone as the condition.
+    func testTheChangelogEntryOf549StatesTheTwoReadings() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let changelog = try String(contentsOf: root.appendingPathComponent("CHANGELOG.md"), encoding: .utf8)
+        for gone in ["(wherever this Mac's offset from UTC is not 0 at that time)", "all-day, at offset 0, or without `/RID=` digits"] {
+            XCTAssertFalse(changelog.contains(gone), gone)
+        }
+    }
+
     func testTheReleaseGateHasTheRefusalAndCellEightSaysIt() throws {
         try assertOnce(["## Release gate：沒有時區的系列經修改場次的 id 做 span `future` 刪除被拒絕（#549）",
                         "（#549 修正後的文字；修正前是「已知缺陷 #549」那一句）",
-                        "在時差為 0 的 Mac 上兩種讀法相同，第 2 步不會被拒絕",
+                        "在時差為 0 的 Mac 上（不在夏令時間切換時）兩種讀法相同，第 2 步不會被拒絕",
                         "經它的 id、span `future` 刪除：拒絕，與第 2 步同一則",
                         "只有第 3 場不在，其他 5 場不變。",
                         "`This series' first occurrence was edited on its own` 開頭",
                         "`This series' first occurrence was deleted and the earliest one left was edited on its own` 開頭",
                         // #652: cell 8's delete bullet says timed and names the readable digits.
-                        "說 #549：這種系列裡，計時、本身沒有時區、`/RID=` 數字在這台 Mac 上讀成兩個不同瞬間的場次（數字直接代表的瞬間時差不是 0 時就是如此，夏令時間跳過的那一小時除外），",
+                        "說 #549：這種系列裡，計時、本身沒有時區、`/RID=` 數字在這台 Mac 上讀成兩個不同瞬間的場次（數字給的牆上時間只出現一次、不被夏令時間切換跳過或重複，而且那時時差不是 0 時，就是如此），",
                         "那個呼叫會被拒絕（沒有那些數字時不拒絕），只刪那一場"],
                        in: ".claude/rules/mcp-binary-version-testing.md")
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()

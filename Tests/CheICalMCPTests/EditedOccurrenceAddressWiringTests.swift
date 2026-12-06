@@ -33,31 +33,6 @@ final class EditedOccurrenceAddressWiringTests: XCTestCase {
 
     private func count(_ needle: String, in text: String) -> Int { text.components(separatedBy: needle).count - 1 }
 
-    /// #652 verify round 2: the scanner the digits pin uses reads each interpolation to its balanced end.
-    func testTheInterpolationScannerReadsBalancedContents() {
-        let source = #"let a = "x \( digits) y \(String(describing: digits)) z \(f(1) + g(2))""#
-        XCTAssertEqual(Self.interpolations(in: source), [" digits", "String(describing: digits)", "f(1) + g(2)"])
-    }
-
-    /// The contents of every `\( … )` interpolation in `source`, each read to its balanced closing
-    /// parenthesis (#652 verify round 2).
-    static func interpolations(in source: String) -> [String] {
-        let chars = Array(source)
-        var found: [String] = []
-        var index = 0
-        while index + 1 < chars.count {
-            guard chars[index] == "\\", chars[index + 1] == "(" else { index += 1; continue }
-            var depth = 1, end = index + 2
-            while end < chars.count, depth > 0 {
-                if chars[end] == "(" { depth += 1 } else if chars[end] == ")" { depth -= 1 }
-                end += 1
-            }
-            found.append(String(chars[(index + 2)..<max(index + 2, end - 1)]))
-            index += 2
-        }
-        return found
-    }
-
     /// `needle` occurs exactly once in `text` (a pin that only asks whether it occurs survives a
     /// second, different call next to it).
     private func assertOnce(_ needle: String, in text: String, _ what: String = "", file: StaticString = #filePath, line: UInt = #line) {
@@ -301,19 +276,13 @@ final class EditedOccurrenceAddressWiringTests: XCTestCase {
         assertOnce("DetachedOccurrenceSpan.slotMarker", in: address)
         assertOnce("let digits = identifier.unicodeScalars.dropFirst(prefix.unicodeScalars.count)", in: collapsed)
         assertOnce("guard !digits.isEmpty, digits.allSatisfy({ (\"0\"...\"9\").contains($0) }) else { return nil }", in: collapsed)
-        // #652: counted in code with string literals blanked; the #549 and #550 texts say "digits" in words.
-        XCTAssertEqual(count("digits", in: SourcePins.code(try SourcePins.source("EventKit/EditedOccurrenceAddress.swift"))), 3,
+        // #652: the word `digits` is counted in `SourceScan.codeOnly`, which strips comments, blanks the
+        // text of every string literal (so the #549 and #550 texts, which say "digits" in words, drop
+        // out) and keeps the code inside each interpolation, `\( )` and `\#…( )` alike. Three is the
+        // count main asserted: the binding and the two uses in the echo's shape check. Any other
+        // reference in code, including one inside an interpolation, raises it.
+        XCTAssertEqual(count("digits", in: SourceScan.codeOnly(try SourcePins.source("EventKit/EditedOccurrenceAddress.swift"))), 3,
                        "digits are used only by the echo's shape check")
-        // #652 verify rounds 1 and 2: that count blanks interpolations too. Here, on the source with its
-        // string literals kept (comments stripped), every interpolation `\( … )` is read to its balanced
-        // closing parenthesis, and none may hold the word `digits` (`\( digits)`,
-        // `\(String(describing: digits))` and the like). What is checked is that word inside an
-        // interpolation, not what such an interpolation would print.
-        let named = try NSRegularExpression(pattern: "\\bdigits\\b")
-        for interpolation in Self.interpolations(in: address) {
-            XCTAssertEqual(named.numberOfMatches(in: interpolation, range: NSRange(interpolation.startIndex..., in: interpolation)), 0,
-                           "an interpolation names the digits after /RID=: \\(\(interpolation))")
-        }
         // No listing of the series is left for this search in Sources.
         for file in try SourceScan.swiftFiles() {
             let code = SourceScan.strippingComments(try String(contentsOf: file, encoding: .utf8))

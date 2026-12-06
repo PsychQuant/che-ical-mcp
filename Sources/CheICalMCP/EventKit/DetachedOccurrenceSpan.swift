@@ -431,8 +431,10 @@ enum DetachedOccurrenceSpan {
     /// remove there; what the store keeps is its own. Such an occurrence's `/RID=` holds an instant
     /// or its slot's wall-clock time written as UTC (#539), which cannot be told apart, so by the rule
     /// of #557 (PR #641) the delete is refused where the two readings are two instants: a timed
-    /// occurrence with no time zone of its own, on a Mac whose offset at that time is not 0. With a
-    /// zone of its own, all-day, at offset 0 or with no `/RID=` digits, it goes ahead as before.
+    /// occurrence with no time zone of its own whose digits give two instants on this Mac (usually
+    /// because the offset at the wall-clock time they give is not 0; #652). With a zone of its own,
+    /// all-day, where the two readings are one instant (as at offset 0 outside a daylight-saving
+    /// change) or with no `/RID=` digits, it goes ahead as before.
     /// `eventIdentifier` and `externalIdentifier` are the resolved object's, the one removed, whose
     /// digits the store holds; `identifier` is the caller's. A series' identifier resolves to the
     /// series or to a stand-in, neither detached (`FirstRemainingOccurrence.pick` takes only an
