@@ -182,13 +182,15 @@ enum SeriesExceptionsUndo {
 
     /// #321: whether `calendar` (the snapshot's own, resolved by the caller) already holds an
     /// occurrence of the recorded series, or of a series undo recreated from it, at the recorded
-    /// rule slot (`OccurrenceSlotGuard`). Listing the holders asks the store for a refresh when this
-    /// server wrote since the last one (`refreshIfNeeded`); that refresh runs in the background, so the
-    /// listing is not guaranteed to see it, nor a change another app made.
+    /// rule slot (`OccurrenceSlotGuard`). Both callers read the recorded calendar just before
+    /// (`restoreCalendar(for:kind:)`), and that read asks the store for a refresh when this server wrote
+    /// since the last one, or once more after it missed the calendar; the listing's own
+    /// `refreshIfNeeded` then finds nothing to ask. The refresh runs in the background, so the listing is
+    /// not guaranteed to see it, nor a change another app made.
     static func seriesHoldsSlot<Store: SeriesExceptionsStoreSource>(_ origin: OccurrenceOrigin, length: TimeInterval,
                                                                     calendar: Store.Calendar, in store: Store) -> Bool {
-        // #537: the holders first (the listing asks for a refresh when this server wrote; the refresh
-        // runs in the background, and the `storedEvent` lookups of the renamed names below ask for none,
+        // #537: the holders first (the refresh was asked for by the caller's calendar read, if at all,
+        // and runs in the background; the `storedEvent` lookups of the renamed names below ask for none,
         // so neither is guaranteed to read after it). Then `main`'s names, unchanged,
         // and the names renames gave the series (a UID only in the calendar the rename was noted in,
         // while the renamed series is there with that UID); the check only gains names, so a slot held

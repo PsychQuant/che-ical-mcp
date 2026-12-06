@@ -8,7 +8,7 @@ PR #655's round-5 verify left LOW findings on #537's texts (#658): two code comm
 - Comments only under `Sources/`: `seriesHoldsSlot` and the `slotHolders` protocol doc say that a refresh is asked for only after this server wrote, that it runs in the background, and that the `storedEvent` lookups behind the renamed names do not refresh.
 - The doc of `testARecordTiedByTheOldUIDAloneDoesNotReachARenameNotedBeforeTheRecreation` gives the walk reason.
 - A test, `testARenameNotedAgainKeepsItsFirstPlace`, seen red under a mutant that moves a re-noted rename to the end.
-- Pins in `SeriesRenameDocsTests` (canonical spec, CHANGELOG premises, release gate) and this change listed in `ArchivedChangesDocsTests`, with #537's requirement compared with this delta.
+- Pins in `SeriesRenameDocsTests` (canonical spec, CHANGELOG premises, release gate) and this change listed in `ArchivedChangesDocsTests`, which compares the canonical requirement with this change's delta and records #537's delta of the same requirement as superseded (since #658's fix round, the canonical requirement is compared with `idd-658-fix1`'s delta instead).
 - The #537 release gate's stale-read variant becomes its own run, decided by the response text and a fresh `--cli` read of `is_recurring`; it says the UID lookup's staleness stays unmeasured.
 - `tasks.md` entry 1.4 of the archived #537 change: "(and refreshes)" corrected, if that path can be edited.
 

@@ -17,6 +17,18 @@ final class RecurrenceReadFormatTests: XCTestCase {
         XCTAssertNil(server.formatEventDict(event, detailLevel: "summary")["event_recurrence_rules"])
         XCTAssertNil(server.formatEventDict(FakeFormattableEvent(recurrenceRulesFragment: nil))["event_recurrence_rules"])
     }
+    /// #658: the #537 release gate tells a one-off event from a series occurrence in a `list_events`
+    /// read-back by `is_recurring`: true for an occurrence, absent (not false) for a one-off, also when
+    /// `fields` asks for it.
+    func testAOneOffEventHasNoIsRecurringKey() async throws {
+        let server = try await TestServer.make()
+        let oneOff = FakeFormattableEvent(recurrenceRulesFragment: nil)
+        XCTAssertNil(server.formatEventDict(oneOff)["is_recurring"])
+        XCTAssertNil(server.formatEventDict(oneOff, fields: ["title", "calendar", "is_recurring"])["is_recurring"])
+        let occurrence = FakeFormattableEvent()
+        XCTAssertEqual(server.formatEventDict(occurrence)["is_recurring"] as? Bool, true)
+        XCTAssertEqual(server.formatEventDict(occurrence, fields: ["title", "calendar", "is_recurring"])["is_recurring"] as? Bool, true)
+    }
     func testReminderAliasPreservesEveryRuleAndMissingStates() throws {
         let rule = ReminderRecurrenceRuleValue(from: EKRecurrenceRule(recurrenceWith: .weekly, interval: 2, end: nil))
         for (recurring, rules) in [(false, Optional<[ReminderRecurrenceRuleValue]>.none), (true, nil), (true, []), (true, [rule, rule])] {

@@ -190,6 +190,7 @@ final class SeriesRenameTests: XCTestCase {
     /// #658: noting a rename already in the table changes nothing, so it keeps the place it was first
     /// noted in and is dropped first, although it just happened again.
     func testARenameNotedAgainKeepsItsFirstPlace() {
+        XCTAssertEqual(SeriesRecreations.maxRenames, 512, "the cap the spec, the CHANGELOG and the release gate state")
         var table = SeriesRecreations()
         rename(&table, "A", "A1", "X-A1")
         rename(&table, "B", "B1", "X-B1")

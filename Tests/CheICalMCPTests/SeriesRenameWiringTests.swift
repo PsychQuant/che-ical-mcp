@@ -63,7 +63,7 @@ final class SeriesRenameWiringTests: XCTestCase {
     func testTheCheckAddsTheRenamedNamesAfterMainsAndScopesThem() throws {
         let undo = try code("EventKit/SeriesExceptionsUndo.swift")
         assertOnce("let holders = store.slotHolders(at: origin.slot, length: length, in: calendar) return OccurrenceSlotGuard.isHeld(origin, recreatedAs: store.recreations(of: origin.series) + store.renamedAliases(of: origin.series, in: calendar), by: holders)",
-                   in: undo, "seriesHoldsSlot: the holders (and their refresh) before the renamed names are looked up")
+                   in: undo, "seriesHoldsSlot: the holders are listed before the renamed names are looked up")
         let adapter = try code("EventKit/SeriesExceptionsStoreSource.swift")
         assertOnce("func renamedAliases(of recorded: UndoPostState.OccurrenceIDs, in calendar: EKCalendar) -> [UndoPostState.OccurrenceIDs] { readAliases(recorded).map { $0.idsForCheck(listedIn: calendar.calendarIdentifier, place: place) } }",
                    in: adapter, "the production store")
