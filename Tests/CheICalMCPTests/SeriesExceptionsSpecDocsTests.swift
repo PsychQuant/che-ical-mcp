@@ -56,7 +56,7 @@ final class SeriesExceptionsSpecDocsTests: XCTestCase {
         "Edited occurrence moved across the window edge (#285)",
         "Restoring the exceptions fails part-way (#285)",
         "Recorded exceptions do not match the recreated series (#285)",
-        "A colliding record whose slot the recreated series does not have (#560)",
+        "A colliding record the recreated series does not match (#560)",
         "Cleanup fails after restoring the exceptions fails (#285)",
         "Occurrence delete whose slot the series already holds (#285, #321)",
         "Occurrence record that does not name its series (#321)",
