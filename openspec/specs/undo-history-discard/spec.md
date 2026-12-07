@@ -256,8 +256,6 @@ code:
   - Tests/CheICalMCPTests/SeriesExceptionsRestorerTests.swift
 -->
 
----
-
 <!-- @trace
 source: idd-560-fix3
 updated: 2026-12-07
@@ -271,7 +269,6 @@ code:
   - Sources/CheICalMCP/EventKit/SeriesExceptionsUndo.swift
   - Sources/CheICalMCP/Server.swift
   - mcpb/manifest.json
-tests:
   - Tests/CheICalMCPTests/FloatingSeriesUndoMatrixTests.swift
   - Tests/CheICalMCPTests/Helpers/FloatingSeriesUndoMatrix560Cells.swift
   - Tests/CheICalMCPTests/ManifestParityTests.swift
@@ -282,6 +279,8 @@ tests:
   - Tests/CheICalMCPTests/UndoForecastDocsTests.swift
   - Tests/CheICalMCPTests/ZonedSeriesUndoOnMainTests.swift
 -->
+
+---
 
 ### Requirement: Records follow an identifier this server's calendar change gave
 
@@ -693,8 +692,6 @@ code:
   - mcpb/manifest.json
 -->
 
----
-
 <!-- @trace
 source: idd-560-fix3
 updated: 2026-12-07
@@ -708,7 +705,6 @@ code:
   - Sources/CheICalMCP/EventKit/SeriesExceptionsUndo.swift
   - Sources/CheICalMCP/Server.swift
   - mcpb/manifest.json
-tests:
   - Tests/CheICalMCPTests/FloatingSeriesUndoMatrixTests.swift
   - Tests/CheICalMCPTests/Helpers/FloatingSeriesUndoMatrix560Cells.swift
   - Tests/CheICalMCPTests/ManifestParityTests.swift
@@ -719,6 +715,8 @@ tests:
   - Tests/CheICalMCPTests/UndoForecastDocsTests.swift
   - Tests/CheICalMCPTests/ZonedSeriesUndoOnMainTests.swift
 -->
+
+---
 
 ### Requirement: Records follow an item the undo of its delete recreated
 
