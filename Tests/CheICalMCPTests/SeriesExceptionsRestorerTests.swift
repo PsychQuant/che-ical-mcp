@@ -330,7 +330,8 @@ final class SeriesExceptionsRestorerTests: XCTestCase {
 
     /// #560: the safety net after the write. With a write-back decided, the restore goes on only when the recreated series
     /// lists every recorded slot, still collides with exactly one edited record at its first slot, and leaves at least one
-    /// slot unaccounted for; and a colliding record without a decided write-back is not restored either. Otherwise it
+    /// slot unaccounted for, and when the record still passes the premise checks of `CollisionYield.premiseRefusal` (verify
+    /// r7 row 2); and a colliding record without a decided write-back is not restored either. Otherwise it
     /// deletes the recreated series again and throws, writing nothing else (mapped to a kept refusal,
     /// `CollisionYield.unresolvedRefusal`).
     // spec-example: undo-history-discard / #285 a colliding record the recreated series does not match is deleted again
@@ -343,12 +344,20 @@ final class SeriesExceptionsRestorerTests: XCTestCase {
                                         detached: one.detached)
         let heldByD = SeriesExceptions(window: window, keptSlots: [at(slots[0]), at(slots[2]), at(slots[3])],
                                        detached: one.detached + [detached("D edited", slot: slots[1], startingAt: slots[3])])
+        let outside = SeriesExceptions(window: window, keptSlots: one.keptSlots,
+                                       detached: [detached("C edited", slot: slots[0], startingAt: window.end.addingTimeInterval(3600))])
+        var offSlot = SeriesExceptions(window: window, keptSlots: one.keptSlots,
+                                       detached: [detached("C edited", slot: slots[0], startingAt: slots[1].addingTimeInterval(7200))])
+        offSlot.readThroughStandIn = true
         let cases: [(String, SeriesExceptions, Bool, [Date]?)] = [
             ("no write-back decided", one, false, nil),
             ("two colliding records", two, true, nil),
             ("no slot unaccounted for", noneLeft, true, nil),
             ("the only missing slot is another edited record's", heldByD, true, nil),
             ("a kept slot the recreated series lacks", one, true, [at(slots[0]), at(slots[1]), at(slots[3])]),
+            // Verify r7 row 2: the premise checks again, against the recreated series' slots.
+            ("the edited occurrence starts outside the windows", outside, true, nil),
+            ("read through a stand-in, the edited occurrence not at an unaccounted slot", offSlot, true, nil),
         ]
         for (label, exceptions, writingBack, generated) in cases {
             let log = Log()
