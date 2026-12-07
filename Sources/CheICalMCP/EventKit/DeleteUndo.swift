@@ -450,9 +450,14 @@ extension UndoOperation {
     /// #285: what a restore that put the series' exceptions back says, with counts. The window
     /// limit is stated because an exception outside it was never listed. #319: by its instants, with
     /// the side(s) on which the series has occurrences outside it, when the record holds them.
+    /// #560 fix round 4: what a series recreated from a stand-in brings back, after "the series was", "it was" or "each was".
+    static let recreatedFromStandInClause = "recreated from its first remaining occurrence: an occurrence deleted on its own earlier comes back where the recreated rule gives its slot, those before the first remaining occurrence stay deleted, and one edited on its own comes back without its edit"
+
     static func seriesExceptionsRestoredNote(_ outcome: SeriesExceptionsRestorer.Outcome, exceptions: SeriesExceptions? = nil) -> String {
         if outcome.notApplied {
-            return "Restored from the series rules alone: the recorded exceptions did not match the occurrences of the recreated series, so none was applied (an occurrence deleted on its own earlier comes back, one edited on its own comes back without its edit)"
+            // #560 fix round 4: a series recreated from a stand-in starts at it, so what lies before it stays deleted.
+            return "Restored from the series rules alone: the recorded exceptions did not match the occurrences of the recreated series, so none was applied ("
+                + (outcome.recreatedFromStandIn ? "the series was " + recreatedFromStandInClause : "an occurrence deleted on its own earlier comes back, one edited on its own comes back without its edit") + ")"
         }
         let window = exceptions.map { "\(windowRanges($0.windows)); \(seriesExceptionsWindowRule)" } ?? seriesExceptionsWindowRule
         let checked = (exceptions?.extraWindows.isEmpty ?? true) ? "the checked window" : "the checked windows"

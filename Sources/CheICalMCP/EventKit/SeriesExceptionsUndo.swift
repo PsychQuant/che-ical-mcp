@@ -125,7 +125,7 @@ enum SeriesExceptionsUndo {
             }
         }
         do {
-            return try SeriesExceptionsRestorer.restore(
+            var outcome = try SeriesExceptionsRestorer.restore(
                 exceptions: exceptions, seriesStart: store.startDate(of: restored), generated: generated,
                 remove: { try store.remove($0, span: .thisEvent) },
                 createOneOff: { detached in
@@ -148,6 +148,9 @@ enum SeriesExceptionsUndo {
                     try store.remove(oneOff, span: .thisEvent)
                 },
                 rollbackSeries: { try store.remove(restored, span: .futureEvents) })
+            // #560 fix round 4: for the answer: a series recreated from a stand-in leaves what precedes it deleted.
+            if outcome.notApplied, exceptions.readThroughStandIn { outcome.recreatedFromStandIn = true }
+            return outcome
         } catch let error as SeriesExceptionsRestoreError {
             store.markNeedsRefresh()
             throw restoreFailure(error)

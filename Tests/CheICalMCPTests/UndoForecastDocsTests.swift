@@ -84,14 +84,15 @@ final class UndoForecastDocsTests: XCTestCase {
                         "whether a delete through a stand-in removes occurrences before the stand-in is not measured (#662)",
                         "weekly series and other stores follow by the same arithmetic and are not measured",
                         "Every slot the recreated rule gives comes back, which is not the calendar as it was before the delete",
-                        "The note is not announced for a delete that went through a stand-in; when its undo restores from the rules alone, the undo's answer says so.",
+                        "A delete that went through a stand-in gives the note too, decided the same way from its record; a dry run does not, because its capture does not run through a stand-in.",
                         "a slot exactly at a window end is left out and the projection goes on",
                         "What was measured, on iCloud and on the code before this change, was a daily series of ten occurrences with an end date",
-                        "a daily series whose end date is on its last occurrence's day or the next gets no note in a dry run",
-                        "A record read through a stand-in also keeps it when the series ends by count"], in: "README.md")
+                        "for a series that repeats every day that is every such end date (one any later would have given another occurrence), and for a weekly series it is those two days only.",
+                        "A record read through a stand-in also keeps it when a rule of the series ends by count (an open rule beside it included)",
+                        "A series recreated through a stand-in starts at its first remaining occurrence, so occurrences before that one stay deleted; the undo's answer says so."], in: "README.md")
         try assertOnce(["**第一個時段被記了兩次（#560）：**", "這個預告直接從紀錄判斷，不經上面的規則推算",
                         "因為經替代場次的刪除會不會移除替代場次之前的場次沒有量過（#662）", "這次沒有涵蓋（#665）",
-                        "在系列以次數結束時也是", "剛好落在視窗結束的時段不列入、推算繼續", "經替代場次（stand-in）的刪除不預告"], in: "README_zh-TW.md")
+                        "在系列有一條規則以次數結束時也是（旁邊另有沒有結束的規則也算）", "剛好落在視窗結束的時段不列入、推算繼續", "經替代場次（stand-in）的刪除也會給這個 note，同樣從紀錄判斷"], in: "README_zh-TW.md")
         try assertOnce(["**The undo of a whole-series delete whose record claims the series' first slot twice restores from the rules alone** (#560)",
                         "In `FloatingSeriesUndoMatrixTests` 360 cells change, listed cell by cell, all read through the series object",
                         "the matrix's checks reject the calendar it left", "or the edited occurrence starts before the series' start (#662)",
@@ -99,19 +100,20 @@ final class UndoForecastDocsTests: XCTestCase {
         try assertOnce(["## Release gate：整串移動一個週期之後的整個系列刪除 undo（#560）", "**尚未執行。** #560 讓",
                         "`list_events` 沒有 occurrence date", "結果與預期不同時，不歸給單一原因",
                         "不帶 `recurrence` 時 #509 預期會拒絕，這個形狀沒有試過", "**每次 `undo` 之前**",
-                        "3. **每日 +24 小時、經 stand-in**（沒有量過）", "**公開回報（#560 是公開 repo）只寫三樣**", "4. **每日 +24 小時、經 stand-in、以次數結束**（沒有量過）", "`whose series ends by count`"],
+                        "3. **每日 +24 小時、經 stand-in、以結束日結束**（沒有量過）", "5. **清理**（每次都做，前面任何一步停下也做）", "**每一步用自己的拋棄式 iCloud 日曆**", "**`undo` 被拒絕時**，這一步的最後一個動作是 `undo` 帶那筆紀錄的 `discard_id` 移除它", "**公開回報（#560 是公開 repo）只寫三樣**", "4. **每日 +24 小時、經 stand-in、以次數結束**（沒有量過）", "`whose series has a rule that ends by count`"],
                        in: ".claude/rules/mcp-binary-version-testing.md")
         try assertOnce(["#### Scenario: A plain and an edited occurrence recorded at the first slot", "One exception (#560):",
                         "#### Scenario: A record read through a stand-in with an edit before the stand-in keeps the earlier path",
                         "#### Scenario: The delete forecasts a first slot claimed twice",
                         "##### Example: the delete forecasts a first slot claimed twice", "which the record cannot tell apart from such an edit (#665)",
                         "#### Scenario: A count-ended series read through a stand-in keeps the earlier path",
-                        "A record read through a stand-in SHALL meet the exception only when the series does not end by count"],
+                        "A record read through a stand-in SHALL meet the exception only when no rule of the series ends by count",
+                        "##### Example: the rules-alone answer names a stand-in", "##### Example: a delete through a stand-in forecasts a first slot claimed twice"],
                        in: "openspec/specs/undo-history-discard/spec.md")
         try assertOnce(["including the first slot claimed twice (#560)"], in: "Sources/CheICalMCP/Server.swift")
-        try assertOnce(["a record that claims the series' first slot twice can give the note with no count, not announced through a stand-in and in a dry run only where its preview capture ran, #560",
-                        "unless read through a stand-in of a series that ends by count or with the edited one starting before the series' start, #662)",
-                        "if the recreated series starts at the recorded start, the undo then applies none of the recorded exceptions, #560."],
+        try assertOnce(["a record that claims the series' first slot twice can give the note with no count, decided from the record (through a stand-in too) and in a dry run only where its preview capture ran, never through a stand-in, #560",
+                        "unless read through a stand-in of a series with a rule that ends by count or with the edited one starting before the series' start, #662)",
+                        "if the recreated series starts at the recorded start, the undo then applies none of the recorded exceptions when it restores from the rules alone, #560."],
                        in: "mcpb/manifest.json")
     }
 
@@ -119,15 +121,15 @@ final class UndoForecastDocsTests: XCTestCase {
     /// behaviour probe reads, occurs once in each.
     func testTheDeleteAndUndoDescriptionsSayAFirstSlotClaimedTwice() {
         let declared = CheICalMCPServer.defineTools()
-        let record = "such a record includes one holding a plain and an edited occurrence at the series' first slot, #560, except one read through a stand-in whose series ends by count or whose edited occurrence starts before the series' start, which keeps the earlier path, #662"
+        let record = "such a record includes one holding a plain and an edited occurrence at the series' first slot, #560, except one read through a stand-in whose series has a rule that ends by count or whose edited occurrence starts before the series' start, which keeps the earlier path, #662"
         for name in ["delete_event", "undo"] {
             let description = declared.first { $0.name == name }?.description ?? ""
             XCTAssertEqual(description.components(separatedBy: record).count - 1, 1, name)
         }
         let delete = declared.first { $0.name == "delete_event" }?.description ?? ""
         XCTAssertEqual(delete.components(separatedBy: "the undo judges it with the recreated series' start").count - 1, 1)
-        // #560 fix round 3: the release gate's behaviour probe reads this phrase, new in this round.
-        XCTAssertEqual(delete.components(separatedBy: "whose series ends by count").count - 1, 1)
+        // #560 fix round 4: the release gate's behaviour probe reads this phrase, new in this round.
+        XCTAssertEqual(delete.components(separatedBy: "whose series has a rule that ends by count").count - 1, 1)
     }
 
     func testTheDocumentsSayWhenTheDeleteForecastsTheRulesAlone() throws {

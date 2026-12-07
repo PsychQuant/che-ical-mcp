@@ -444,6 +444,10 @@ enum SeriesExceptionsRestorer {
         /// slot the series does not generate, or no slot at the series' own start), so none was
         /// applied and the series stands as the rules made it (round 2, B).
         var notApplied: Bool = false
+        /// #560 fix round 4: with `notApplied`, the record was read through a stand-in (#326), so the series was
+        /// recreated from its first remaining occurrence and the occurrences before that one stay deleted. Set by
+        /// `SeriesExceptionsUndo.restore`, for the answer only.
+        var recreatedFromStandIn: Bool = false
     }
 
     /// The sanitized code of a failed write (#398): `eventkit_error_<N>`, `error_<domain>_<N>` for

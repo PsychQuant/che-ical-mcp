@@ -123,10 +123,20 @@ final class FloatingSeriesUndoMatrixTests: XCTestCase {
         var forecast: Bool? = nil
         /// `main`'s restore applied the recorded exceptions (its answer is not "not applied").
         var mainApplied = false
-        /// #560: the record claims the series' first slot twice (a plain and an edited occurrence there; through a stand-in,
-        /// the edited one not starting before it), and production restores from the rules alone where `main` applies the
-        /// record (carved out of the parity check).
+        /// #560: the record claims the series' first slot twice (a plain and an edited occurrence there, read through the
+        /// series object: every series here ends by count, so no stand-in record claims it), and production restores from
+        /// the rules alone where `main` applies the record (carved out of the parity check).
         var carved560 = false
+        /// #560 fix round 4: the second pass of a stand-in cell, its record as a series that ends by an end date (no rule
+        /// ends by count), claims the first slot twice, and production restores it from the rules alone where `main` applies
+        /// the record.
+        var carvedEndDated560 = false
+        /// #560 fix round 4: production's forecast of that second pass (`RulesAloneOnUndo.forecast(for:anchor:viaStandIn:)`,
+        /// no anchor through a stand-in): none or the first slot claimed twice.
+        var standInForecast: String? = nil
+        /// #560 fix round 4: production's rules-alone answer named the stand-in (`recreatedFromStandIn`), which `main`'s does
+        /// not; compared with `main` after that clause is mapped back.
+        var standInAnswerQualified = false
         /// #560: production's own forecast (`SeriesDeleteAnchor.forecast`), where the delete has an anchor: none, a
         /// count, or the first slot claimed twice.
         var productionForecast: String? = nil
@@ -176,6 +186,16 @@ final class FloatingSeriesUndoMatrixTests: XCTestCase {
         }
         return (undone.outcome, undone.text, (after.events.map { key($0.start, $0.title) } + left).sorted(),
                 after.calendarProjection)
+    }
+
+    /// #560 fix round 4: production's answer with the stand-in clause mapped back to `main`'s (the outcome's
+    /// `recreatedFromStandIn` cleared, the text's clause replaced), and whether there was one to map.
+    private func asOnMain(_ outcome: UndoEventOutcome?, _ text: String) -> (outcome: UndoEventOutcome?, text: String, mapped: Bool) {
+        guard case .seriesWithExceptions(var restore)? = outcome, restore.recreatedFromStandIn else { return (outcome, text, false) }
+        restore.recreatedFromStandIn = false
+        let mapped = text.replacingOccurrences(of: "the series was " + UndoOperation.recreatedFromStandInClause,
+                                               with: "an occurrence deleted on its own earlier comes back, one edited on its own comes back without its edit")
+        return (.seriesWithExceptions(restore), mapped, true)
     }
 
     /// Runs one cell.
@@ -258,7 +278,11 @@ final class FloatingSeriesUndoMatrixTests: XCTestCase {
             && mainExceptions.keptSlots.contains { UndoPostState.sameInstant($0, start) }
             && mainExceptions.detached.contains { UndoPostState.sameInstant($0.slot, start) }
         var carved560 = false
-        if claimsFirstSlotTwice, production.outcome != main.outcome {
+        // #560 fix round 4: a stand-in record that production restores from the rules alone names the stand-in; `main`
+        // does not. Its parity is checked with that clause mapped back, and the clause only on the stand-in route.
+        let comparable = asOnMain(production.outcome, production.text)
+        if comparable.mapped, !resolved.viaStandIn { fail("the stand-in answer on the series-object route") }
+        if claimsFirstSlotTwice, comparable.outcome != main.outcome {
             carved560 = true
             if production.outcome != .seriesWithExceptions(.init(stayedDeleted: 0, oneOffs: 0, notApplied: true)) {
                 fail("#560: answer \(String(describing: production.outcome)) where the rules alone are expected")
@@ -266,15 +290,16 @@ final class FloatingSeriesUndoMatrixTests: XCTestCase {
             if production.calendar != rulesAlone { fail("#560: left \(production.calendar) where the rules alone leave \(rulesAlone)") }
             // The same record with one kept slot off the rule, which the consistency check refuses on its own: a
             // rules-alone run that does not go through the #560 predicate. Production's projection and text must equal it.
-            let offRule = SeriesExceptions(window: exceptions.window, keptSlots: exceptions.keptSlots + [start.addingTimeInterval(1800)],
+            var offRule = SeriesExceptions(window: exceptions.window, keptSlots: exceptions.keptSlots + [start.addingTimeInterval(1800)],
                                            detached: exceptions.detached, extraWindows: exceptions.extraWindows)
+            offRule.readThroughStandIn = exceptions.readThroughStandIn
             let reference = try undo(offRule, slots: ruleSlots, host: host, left: left,
                                      frequency: frequency, seriesZone: seriesZone, onMain: false)
             if production.text != reference.text { fail("#560: text \(production.text) where the rules alone say \(reference.text)") }
             if production.projection != reference.projection { fail("#560: left \(production.projection) where the rules alone leave \(reference.projection)") }
         } else {
-            if production.outcome != main.outcome { fail("answer \(String(describing: production.outcome)) where main \(String(describing: main.outcome))") }
-            if production.text != main.text { fail("text \(production.text) where main \(main.text)") }
+            if comparable.outcome != main.outcome { fail("answer \(String(describing: production.outcome)) where main \(String(describing: main.outcome))") }
+            if comparable.text != main.text { fail("text \(production.text) where main \(main.text)") }
             if production.projection != main.projection {
                 fail("left \(production.projection) where main left \(main.projection)")
             }
@@ -288,6 +313,55 @@ final class FloatingSeriesUndoMatrixTests: XCTestCase {
         let starts = main.calendar.map { $0.split(separator: " ")[0] }
         var run = Run(kind: .rejected)
         run.carved560 = carved560
+        run.standInAnswerQualified = comparable.mapped
+        // #560 fix round 4: the stand-in cells once more, as a series that ends by an end date: the capture's own record
+        // (the fake store reports no count). A record that claims the first slot twice with the edit at or after the
+        // stand-in is restored from the rules alone, its answer naming the stand-in, against the off-rule reference; the
+        // others are as on `main`. The recreated series gives the same `ruleSlots` (an end date gives no slot past the end).
+        if resolved.viaStandIn, var endDated = capture {
+            XCTAssertFalse(endDated.anyRuleEndsByCount, cell.label)
+            endDated.anyRuleEndsByCount = false
+            let second = try undo(endDated, slots: ruleSlots, host: host, left: left,
+                                  frequency: frequency, seriesZone: seriesZone, onMain: false)
+            let secondComparable = asOnMain(second.outcome, second.text)
+            let claims = mainExceptions.windows.contains { start >= $0.start && start < $0.end }
+                && mainExceptions.keptSlots.contains { UndoPostState.sameInstant($0, start) }
+                && mainExceptions.detached.contains { claiming in
+                    UndoPostState.sameInstant(claiming.slot, start) && claiming.snapshot.startDate.timeIntervalSince(start) > -1
+                }
+            if claims, secondComparable.outcome != main.outcome {
+                run.carvedEndDated560 = true
+                var expected = SeriesExceptionsRestorer.Outcome(stayedDeleted: 0, oneOffs: 0, notApplied: true)
+                expected.recreatedFromStandIn = true
+                if second.outcome != .seriesWithExceptions(expected) { fail("#560 end-dated: answer \(String(describing: second.outcome))") }
+                if second.calendar != rulesAlone { fail("#560 end-dated: left \(second.calendar) where the rules alone leave \(rulesAlone)") }
+                var offRule = SeriesExceptions(window: endDated.window, keptSlots: endDated.keptSlots + [start.addingTimeInterval(1800)],
+                                               detached: endDated.detached, extraWindows: endDated.extraWindows)
+                offRule.readThroughStandIn = true
+                let reference = try undo(offRule, slots: ruleSlots, host: host, left: left,
+                                         frequency: frequency, seriesZone: seriesZone, onMain: false)
+                if second.text != reference.text { fail("#560 end-dated: text \(second.text) where the rules alone say \(reference.text)") }
+                if second.projection != reference.projection { fail("#560 end-dated: left \(second.projection) where the rules alone leave \(reference.projection)") }
+            } else {
+                if secondComparable.outcome != main.outcome { fail("end-dated: answer \(String(describing: second.outcome)) where main \(String(describing: main.outcome))") }
+                if secondComparable.text != main.text { fail("end-dated: text \(second.text) where main \(main.text)") }
+                if second.projection != main.projection { fail("end-dated: left \(second.projection) where main left \(main.projection)") }
+            }
+            // Production's forecast through the stand-in, from the record (no anchor), against the second undo.
+            let recurrence = EKRecurrenceRule(recurrenceWith: frequency, interval: 1, end: EKRecurrenceEnd(occurrenceCount: ruleSlots.count))
+            let recorded = UndoSnapshotFixtures.event(title: "Standup", startDate: start, recurrence: recurrence, timeZone: seriesZone)
+                .withExceptions(endDated)
+            let note = RulesAloneOnUndo.forecast(for: recorded, anchor: nil, viaStandIn: true)
+            run.standInForecast = note.map { $0.firstSlotClaimedTwice ? "firstSlotClaimedTwice" : "count" } ?? "none"
+            if note != nil, case .seriesWithExceptions(let produced)? = second.outcome, !produced.notApplied {
+                fail("stand-in forecast \(String(describing: note)) where the undo applied the exceptions")
+            }
+            if run.carvedEndDated560, note?.firstSlotClaimedTwice != true { fail("#560 end-dated: carved without the forecast") }
+            // The count pass forecasts nothing through the stand-in (the record keeps the earlier path).
+            if RulesAloneOnUndo.forecast(for: recorded.withExceptions(exceptions), anchor: nil, viaStandIn: true) != nil {
+                fail("a forecast through the stand-in for a record whose rule ends by count")
+            }
+        }
         run.label = cell.label
         run.mainDuplicate = Set(starts).count != starts.count
         run.mainApplied = !restore.notApplied
@@ -429,6 +503,9 @@ final class FloatingSeriesUndoMatrixTests: XCTestCase {
         var carvedBy: [String: Int] = [:]
         var productionForecasts: [String: Int] = [:]
         var carvedLabels: [String] = []
+        var carvedEndDatedLabels: [String] = []
+        var standInForecasts: [String: Int] = [:]
+        var standInAnswersQualified = 0
         // `main`'s rejected and duplicate cells by the edit's `/RID=` kind, the host at offset 0 or not, and
         // whether `main` applied the record (the shape the earlier rounds' 40 and 6 were counted in is
         // floating, offset not 0, applied).
@@ -446,6 +523,12 @@ final class FloatingSeriesUndoMatrixTests: XCTestCase {
             if run.mainDuplicate { duplicateBy[bucket, default: 0] += 1 }
             if let forecast = run.forecast { forecasts[forecast ? "rulesAlone" : "none", default: 0] += 1 }
             if let forecast = run.productionForecast { productionForecasts[forecast, default: 0] += 1 }
+            if let forecast = run.standInForecast { standInForecasts[forecast, default: 0] += 1 }
+            if run.standInAnswerQualified { standInAnswersQualified += 1 }
+            if run.carvedEndDated560 {
+                carvedEndDatedLabels.append(run.label)
+                if cell.move <= 0 { failures.append("\(cell.label): #560 end-dated carve-out on a move that is not later") }
+            }
             if run.carved560 {
                 carvedLabels.append(run.label)
                 carvedBy["main \(run.kind.rawValue)", default: 0] += 1
@@ -463,17 +546,20 @@ final class FloatingSeriesUndoMatrixTests: XCTestCase {
         print("MATRIX #560 carved \(carvedBy.sorted { $0.key < $1.key }) production forecasts \(productionForecasts.sorted { $0.key < $1.key })")
         if ProcessInfo.processInfo.environment["MATRIX_PRINT_560_CELLS"] != nil {
             for label in carvedLabels.sorted() { print("MATRIX560CELL \(label)") }
+            for label in carvedEndDatedLabels.sorted() { print("MATRIX560STANDIN \(label)") }
         }
+        print("MATRIX #560 end-dated stand-in carved \(carvedEndDatedLabels.count) stand-in forecasts \(standInForecasts.sorted { $0.key < $1.key }) stand-in answers qualified \(standInAnswersQualified)")
         print("MATRIX main rejected by \(rejectedBy.sorted { $0.key < $1.key }) duplicates by \(duplicateBy.sorted { $0.key < $1.key })")
         XCTAssertEqual(redCells, 0, failures.prefix(12).joined(separator: "\n"))
         // #560: the cells whose record claims the series' first slot twice, restored from the rules alone where
         // `main` applied the record. In every one of them the matrix's checks reject the calendar `main` left (an occurrence
         // lost or false counts); no cell `main` restored as before or kept from the rule is among them. All 360 resolved
         // through the series object (their first occurrence plain, whatever the route label says). Every series of the
-        // matrix ends by count, so a record read through a stand-in keeps `main`'s path (fix round 3; fix round 2 had carved
-        // 60 later-move stand-in cells, #662). The matrix shows parity for those cells, not the slot past the series' end
-        // that a recreated series starting at the stand-in would get: `ruleSlots` supplies the slots here, and that slot is
-        // `ZonedSeriesUndoOnMainTests.testACountReadThroughAStandInKeepsMainsPath`'s.
+        // matrix ends by count, so a record read through a stand-in keeps `main`'s path (fix round 3, #662). The matrix shows
+        // parity for those cells, not the slots past the series' end that a recreated series starting at the stand-in would
+        // get: `ruleSlots` supplies the slots here, and those slots are
+        // `ZonedSeriesUndoOnMainTests.testACountReadThroughAStandInKeepsMainsPath`'s. The second pass below covers the
+        // stand-in cells as end-dated series (fix round 4).
         // By shape: every one a move later by whole periods (12 h and 36 h are a floating reading of one period on a
         // host at +12:00 or -12:00), the edited occurrence's stale `/RID=` on the first slot of the series as it is read.
         XCTAssertEqual(carvedBy, ["main rejected": 360, "through the series object": 360,
@@ -487,6 +573,15 @@ final class FloatingSeriesUndoMatrixTests: XCTestCase {
         // #560: production's own forecast (`SeriesDeleteAnchor.forecast`) in every cell whose delete has an anchor (not
         // through a stand-in), checked per cell against production's undo above.
         XCTAssertEqual(productionForecasts, ["none": 5696, "count": 4584, "firstSlotClaimedTwice": 360])
+        // #560 fix round 4: the second pass over the stand-in cells, as series that end by an end date. It carves exactly
+        // these 60 cells (fix round 2's stand-in cells), each restored from the rules alone with the answer that names
+        // the stand-in, checked against the off-rule reference, and forecast from the record without an anchor
+        // (`RulesAloneOnUndo.forecast(for:anchor:viaStandIn:)`); every other stand-in cell is as on `main` in that pass.
+        XCTAssertEqual(carvedEndDatedLabels.sorted(), FloatingSeriesUndoMatrix560StandInCells.labels)
+        XCTAssertEqual(standInForecasts, ["none": 2672, "firstSlotClaimedTwice": 60])
+        // Production's rules-alone answers through a stand-in in the first pass, compared with `main`'s after the stand-in
+        // clause is mapped back (`asOnMain`): `main` says such a series' occurrences deleted on their own come back.
+        XCTAssertEqual(standInAnswersQualified, 1428)
         // `main`'s own outcomes over the matrix, recorded on #539 (PR #558 fix round 4): a change of the
         // undo that moves a cell from one outcome to another shows here, and so does a change of the cells.
         XCTAssertEqual(all.count, 15696)

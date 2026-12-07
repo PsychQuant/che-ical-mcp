@@ -326,6 +326,11 @@ final class SeriesExceptionsRestorerTests: XCTestCase {
         XCTAssertEqual(outcome, SeriesExceptionsRestorer.Outcome(stayedDeleted: 0, oneOffs: 0, firstOccurrenceKeptFromRule: true))
         XCTAssertEqual(log.removed, [])
         XCTAssertEqual(log.created, [])
+        // #560 fix round 4: the report the Example promises, as the undo renders it: the first occurrence kept from the
+        // rule, without its edit, and no count of anything removed or written.
+        let report = UndoOperation.seriesExceptionsRestoredNote(outcome, exceptions: exceptions)
+        XCTAssertTrue(report.contains("0 occurrence(s) deleted on their own earlier stayed deleted, 0 occurrence(s) edited on their own came back"), report)
+        XCTAssertTrue(report.hasSuffix(". The series' first occurrence was edited or deleted on its own; it is kept from the rule and not restored as an exception, because removing it would remove the series' anchor"), report)
     }
 
     /// #560: a record read through a stand-in (#326) whose claiming edited occurrence starts before the series' start keeps

@@ -247,7 +247,12 @@ final class ZonedSeriesUndoOnMainTests: XCTestCase {
                 after.seriesSlots = ruleSlots
                 let (text, outcome) = try SeriesExceptionsUndo.undoDeleteEvent(recorded, calendar: recorded.calendarIdentifier, in: after)
 
-                XCTAssertEqual(outcome, .seriesWithExceptions(.init(stayedDeleted: 0, oneOffs: 0, notApplied: true)), label)
+                var expected = SeriesExceptionsRestorer.Outcome(stayedDeleted: 0, oneOffs: 0, notApplied: true)
+                expected.recreatedFromStandIn = true
+                XCTAssertEqual(outcome, .seriesWithExceptions(expected), label)
+                // #560 fix round 4: the first occurrence was deleted on its own and lies before the stand-in; the answer
+                // says such occurrences stay deleted.
+                XCTAssertTrue(text.contains("those before the first remaining occurrence stay deleted"), text)
                 XCTAssertEqual(after.starts(of: "E1"), ruleSlots, "every slot the rule gives from the stand-in on, \(label)")
                 XCTAssertFalse(text.contains("stayed deleted"), text)
                 let main = restore(exceptions, slots: ruleSlots, zone: zone, onMain: true)
@@ -376,9 +381,9 @@ final class ZonedSeriesUndoOnMainTests: XCTestCase {
                         let is560Cell = zone == utc && move == day && step == day && edited == 1
                         if is560Cell {
                             divergedFor560 += 1
-                            XCTAssertEqual(main.answer, "Outcome(stayedDeleted: 1, oneOffs: 0, firstOccurrenceKeptFromRule: true, notApplied: false)", label)
+                            XCTAssertEqual(main.answer, "Outcome(stayedDeleted: 1, oneOffs: 0, firstOccurrenceKeptFromRule: true, notApplied: false, recreatedFromStandIn: false)", label)
                             XCTAssertEqual(main.left.count, 5, "main loses the second slot, \(label)")
-                            XCTAssertEqual(answer, "Outcome(stayedDeleted: 0, oneOffs: 0, firstOccurrenceKeptFromRule: false, notApplied: true)", label)
+                            XCTAssertEqual(answer, "Outcome(stayedDeleted: 0, oneOffs: 0, firstOccurrenceKeptFromRule: false, notApplied: true, recreatedFromStandIn: false)", label)
                             XCTAssertEqual(left, moved.map { "Standup@\($0.timeIntervalSinceReferenceDate)" }, "every slot is back, \(label)")
                             continue
                         }
