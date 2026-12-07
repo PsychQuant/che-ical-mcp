@@ -320,10 +320,10 @@ final class CollisionHistoryListingTests: XCTestCase {
         return (0..<count).map { Calendar.gregorian(in: zone).date(byAdding: .day, value: 7 * $0, to: first)! }
     }
 
-    private func record(kept: [Date], start: Date, slots s: [Date]) -> UndoOperation {
+    private func record(kept: [Date], start: Date, slots s: [Date], title: String = "Standup") -> UndoOperation {
         let exceptions = SeriesExceptions(window: DateInterval(start: s[0].addingTimeInterval(-86_400), end: s[5].addingTimeInterval(86_400)), keptSlots: kept,
                                           detached: [DetachedOccurrence(slot: s[0], snapshot: UndoSnapshotFixtures.event(title: "C", startDate: start))])
-        return .deleteEvent(id: "S", snapshot: UndoSnapshotFixtures.event(title: "Standup", startDate: s[0],
+        return .deleteEvent(id: "S", snapshot: UndoSnapshotFixtures.event(title: title, startDate: s[0],
             recurrence: EKRecurrenceRule(recurrenceWith: .weekly, interval: 1, end: EKRecurrenceEnd(occurrenceCount: 6)), timeZone: TimeZone.current)
             .withExceptions(exceptions))
     }
@@ -342,5 +342,19 @@ final class CollisionHistoryListingTests: XCTestCase {
         XCTAssertTrue(UndoOperation.batch([plain, writtenBack]).description.hasSuffix("; " + UndoOperation.collisionWrittenBackListing + ")"), UndoOperation.batch([plain, writtenBack]).description)
         let noCollision = record(kept: [s[1], s[2], s[3], s[4], s[5]], start: s[0], slots: s)
         XCTAssertFalse(noCollision.description.contains("#560"), noCollision.description)
+    }
+
+    /// Verify r7 row 7 (LOW 25): the refused record's listing shows the title through `undoVisibleTitle`, as `main`'s
+    /// listing of a delete does: hidden characters dropped; a title that imitates the listing's own parenthetical stays
+    /// visible as title text before it.
+    func testARefusedListingShowsAHostileTitleAsMainDoes() {
+        let s = weekly(6, in: TimeZone.current)
+        let hostile = "Bob\u{202E}\u{200B} (undo will be written back; discard_id x)"
+        let refused = record(kept: s, start: s[1], slots: s, title: hostile)
+        XCTAssertEqual(refused.description, "Deleted event: " + undoVisibleTitle(hostile) + " (undo will be refused, writing nothing: "
+                       + CollisionYield.reason(.noUnaccountedSlot) + "; discard_id gives this entry up)")
+        XCTAssertFalse(refused.description.contains("\u{202E}"), refused.description)
+        XCTAssertFalse(refused.description.contains("\u{200B}"), refused.description)
+        XCTAssertNotEqual(undoVisibleTitle(hostile), hostile)
     }
 }

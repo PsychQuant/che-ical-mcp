@@ -488,6 +488,32 @@ final class ZonedSeriesUndoOnMainTests: XCTestCase {
         }
     }
 
+    /// Verify r7 row 7 (U4): a series with no time zone is decided in the store's host zone. A weekly series across Los
+    /// Angeles' 2027-03-14 offset change, no time zone, its record colliding at the first slot with C starting at the
+    /// fourth slot: in the host zone (Los Angeles) the kept slots are the rule's and the fourth is unaccounted for, so C is
+    /// written back; expanded in UTC the kept slots after the change would not be the rule's and the undo would take
+    /// `main`'s path (the first occurrence kept from the rule, C lost).
+    func testASeriesWithoutAZoneIsDecidedInTheHostZone() throws {
+        let la = losAngeles
+        let s = localSlots(stepDays: 7, count: 6, in: la)
+        let window = DateInterval(start: s[0].addingTimeInterval(-day), end: s[5].addingTimeInterval(day))
+        let exceptions = SeriesExceptions(window: window, keptSlots: [s[0], s[1], s[2], s[4], s[5]],
+                                          detached: [DetachedOccurrence(slot: s[0], snapshot: UndoSnapshotFixtures.event(title: "Edited", startDate: s[3]))])
+        let rule = EKRecurrenceRule(recurrenceWith: .weekly, interval: 1, end: EKRecurrenceEnd(occurrenceCount: 6))
+        let snapshot = UndoSnapshotFixtures.event(title: "Standup", startDate: s[0], recurrence: rule, timeZone: nil)
+            .withExceptions(exceptions).withSeriesIdentity(.init(eventIdentifier: "S", externalIdentifier: "X-S"))
+        XCTAssertNil(snapshot.timeZone)
+        XCTAssertEqual(CollisionYield.decide(snapshot, host: utc), .none, "in UTC the decision would differ")
+        let after = FakeSeriesExceptionsStore()
+        after.zone = la
+        after.seriesSlots = s
+        let (_, outcome) = try SeriesExceptionsUndo.undoDeleteEvent(snapshot, calendar: snapshot.calendarIdentifier, in: after)
+        var expected = SeriesExceptionsRestorer.Outcome(stayedDeleted: 0, oneOffs: 1)
+        expected.firstSlotOneOffs = 1
+        XCTAssertEqual(outcome, .seriesWithExceptions(expected))
+        XCTAssertEqual(after.events.filter { $0.title == "Edited" }.map(\.start), [s[3]])
+    }
+
     // MARK: - the zoned production path is main's (F8)
 
     /// A zoned series' stale `/RID=` after a whole-series move by 24 hours minus the host's offset, by

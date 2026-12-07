@@ -63,13 +63,15 @@ final class SeriesDeleteForecastWiringTests: XCTestCase {
         XCTAssertTrue(collision.contains("let decision = CollisionYield.decide(snapshot, host: host)"), collision)
     }
 
-    /// #560: a batch member whose record the undo refuses refuses the whole batch before any member writes: the check runs
-    /// in `verifyHistoryTarget`, which `UndoBatchExecution.run` calls for every member before the first write (#236 D4).
+    /// #560: a batch member whose record the undo refuses refuses the whole batch before any member writes: `undoBatch`
+    /// checks the whole batch (`collisionUndoRefusal(ofBatch:)`, nested members included) before the restore destinations,
+    /// `restore_available` and the per-member pre-check (#236 D4). Verify r7 row 7: the per-member check that duplicated it
+    /// in `verifyHistoryTarget` could not be reached and is gone.
     func testABatchRefusalPrecedesEveryWrite() throws {
         let verify = try body("func verifyHistoryTarget(of operation: UndoOperation, verb: UndoHistoryVerb) async throws {", in: "EventKit/EventKitManager+UndoGuard.swift")
         assertInOrder(["try verifyBatchMemberRestorable(operation, verb: verb)",
-                       "if verb == .undo, let refusal = operation.collisionUndoRefusal(host: TimeZone.current) { throw refusal }",
                        "_ = try await verifiedHistoryTarget(of: operation, verb: verb)"], in: verify, "the batch pre-check")
+        XCTAssertFalse(verify.contains("collisionUndoRefusal"), verify)
         let undoBatch = try body("func undoBatch(_ ops: [UndoOperation], restoreAvailable: Bool = false) async throws -> (message: String, differing: [UndoRestoredDifference], events: [UndoEventOutcome], notFollowed: [Int]) {")
         assertInOrder(["try verifyBatchMemberRestorable(.batch(ops), verb: .undo)",
                        "if let refusal = UndoOperation.collisionUndoRefusal(ofBatch: ops, host: TimeZone.current) { throw refusal }",

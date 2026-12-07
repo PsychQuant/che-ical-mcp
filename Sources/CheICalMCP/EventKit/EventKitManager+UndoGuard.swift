@@ -270,9 +270,9 @@ extension EventKitManager {
             return
         }
         try verifyBatchMemberRestorable(operation, verb: verb)
-        // #560: a member whose record the undo refuses (`CollisionYield`) refuses the whole batch here, before any member
-        // writes; the entry is kept (#236 D4).
-        if verb == .undo, let refusal = operation.collisionUndoRefusal(host: TimeZone.current) { throw refusal }
+        // #560 (verify r7 row 7): a member whose record the undo refuses (`CollisionYield`) is refused by `undoBatch` for the
+        // whole batch before this pre-check runs (and before the restore destinations and `restore_available`), so no
+        // per-member collision check is made here; it could not be reached.
         _ = try await verifiedHistoryTarget(of: operation, verb: verb)
     }
 
