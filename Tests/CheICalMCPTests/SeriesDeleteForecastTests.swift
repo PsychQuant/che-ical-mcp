@@ -465,7 +465,7 @@ final class SeriesDeleteForecastTests: XCTestCase {
         let refused = UndoOperation.deleteEvent(id: "R", snapshot: UndoSnapshotFixtures.event(title: "Standup", startDate: s[0],
             recurrence: EKRecurrenceRule(recurrenceWith: .weekly, interval: 1, end: EKRecurrenceEnd(occurrenceCount: 6)), timeZone: utc)
             .withExceptions(exceptions))
-        XCTAssertEqual(refused.collisionDecision(host: .current), .refuse(.slotNotIdentified))
+        XCTAssertEqual(refused.collisionDecision(host: .current), .refuse(.noUnaccountedSlot))
         let (a, anchorA) = candidate(edits: 2, identifier: "A")
         let (b, anchorB) = candidate(edits: 1, identifier: "B")
         var before = RulesAloneForecast()
@@ -474,12 +474,12 @@ final class SeriesDeleteForecastTests: XCTestCase {
         before.recorded(refused, identifier: "R", anchor: nil, viaStandIn: true)
         before.recorded(b, identifier: "B", anchor: anchorB)
         XCTAssertEqual(before.expected, [])
-        XCTAssertEqual(before.collisionRefusal, .slotNotIdentified)
+        XCTAssertEqual(before.collisionRefusal, .noUnaccountedSlot)
         var first = RulesAloneForecast()
         first.recorded(refused, identifier: "R", anchor: nil, viaStandIn: true)
         first.recorded(a, identifier: "A", anchor: anchorA)
         XCTAssertEqual(first.expected, [])
-        XCTAssertEqual(first.collisionRefusal, .slotNotIdentified)
+        XCTAssertEqual(first.collisionRefusal, .noUnaccountedSlot)
     }
 
     /// `delete_event`: the forecast of the one record it made, nil unless that record is a whole-series delete.
@@ -698,7 +698,7 @@ final class SeriesDeleteForecastTests: XCTestCase {
             let exceptions = try XCTUnwrap(SeriesExceptionsUndo.capture(of: series560, in: store, now: moved[0].addingTimeInterval(-30 * day)), zone.identifier)
             XCTAssertEqual(exceptions.claimingFirstSlot(seriesStart: moved[0]).count, 2, zone.identifier)
             let snapshot = series(from: moved[0], end: EKRecurrenceEnd(occurrenceCount: 6), zone: zone).withExceptions(exceptions)
-            XCTAssertEqual(anchor.forecast(for: snapshot), refusing(.slotNotIdentified), zone.identifier)
+            XCTAssertEqual(anchor.forecast(for: snapshot), refusing(.twoRecordsAtFirstSlot), zone.identifier)
             assertAgree(anchor.forecast(for: snapshot), undoAnswer(snapshot, slots: moved, zone: zone), zone.identifier)
         }
     }
@@ -820,8 +820,8 @@ final class SeriesDeleteForecastTests: XCTestCase {
                        "Undo is expected to restore this series with its recorded exceptions: an occurrence edited on its own is recorded at the series' first slot, which the series' own first occurrence holds, so that occurrence is expected to come back as a separate one-off event at its start, with its edit, no longer part of the series, while the series' first occurrence comes back from the rule; if the recreated series does not start at the recorded start or does not list the slots the record holds, the undo deletes it again and is refused, keeping its entry (#560).")
         XCTAssertEqual(CheICalMCPServer.batchPreviewRulesAloneNote(writingBack),
                        "Undo would be expected to restore this row's series with its recorded exceptions: an occurrence edited on its own is recorded at the series' first slot, which the series' own first occurrence holds, so that occurrence is expected to come back as a separate one-off event at its start, with its edit, no longer part of the series, while the series' first occurrence comes back from the rule; if the recreated series does not start at the recorded start or does not list the slots the record holds, the undo deletes it again and is refused, keeping its entry (#560).")
-        XCTAssertEqual(CheICalMCPServer.rulesAloneUndoNote(refusing(.slotNotIdentified)),
-                       "Undo of this series is refused, writing nothing and keeping its entry: " + CollisionYield.reason(.slotNotIdentified) + ".")
+        XCTAssertEqual(CheICalMCPServer.rulesAloneUndoNote(refusing(.noUnaccountedSlot)),
+                       "Undo of this series is refused, writing nothing and keeping its entry: " + CollisionYield.reason(.noUnaccountedSlot) + ".")
         XCTAssertEqual(CheICalMCPServer.batchPreviewRulesAloneNote(refusing(.countRuleThroughStandIn)),
                        "Undo of this row's series would be refused, writing nothing and keeping its entry: an occurrence edited on its own is recorded at the series' first slot, which the series' own first occurrence holds, and the series was deleted through its first remaining occurrence while one of its rules ends after a count, so the recreated series would get occurrences past the series' end that the record cannot tell apart from ones deleted on their own (#560, #662).")
         XCTAssertEqual(CheICalMCPServer.rulesAloneUndoNote(refusing(.editBeforeStandIn)),

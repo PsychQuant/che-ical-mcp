@@ -8,30 +8,47 @@ import Foundation
 /// writes no one-off for C, removes C's own slot as "deleted on its own" and counts it so, losing C.
 ///
 /// Decided from the record alone, before the undo writes anything, and in the same way by the delete's advance note
-/// (decision of 2026-12-08, strategy W; the earlier yield is on the local branch `idd/560-yield-02d48bcb`):
+/// (strategy W, the maintainer's decision of 2026-12-08):
 /// - `.writeBack`: C is written back as a separate one-off event at its start, with its edit, as `main` writes every
 ///   other occurrence edited on its own; the first occurrence comes back from the rule; every slot the record does not
-///   account for is removed as on `main`. No slot has to be identified: C's own slot is one of the slots the record does
-///   not account for, so the count of occurrences deleted on their own is `main`'s minus one, whichever it was.
+///   account for is removed as on `main`, and the count of occurrences deleted on their own is `main`'s minus one. That
+///   count, and the calendar coming back as it was, rest on one premise: C's own slot is one of the unaccounted slots
+///   (a rule slot inside the windows that the recreated series has), so no slot has to be identified. The record holds
+///   C's start, not its own slot, so the premise is checked through the start (`premiseRefusal`): C starts inside the
+///   windows, and, read through a stand-in, at an unaccounted slot. Not told apart: an edit that moved C across a window
+///   edge, or, after a whole move earlier read through a stand-in, onto another slot deleted on its own.
 /// - `.refuse`: the undo writes nothing and keeps the entry (`SeriesCollisionUndoRefusal`): a record read through a
 ///   stand-in (#326) where some rule ends by count, or where C starts before the series' start; more than one edited
-///   record at the first slot; a rule the expansion does not follow; or no slot of the rule the record does not account
-///   for (C's own slot cannot be anywhere then).
+///   record at the first slot; a rule the expansion does not follow; no slot of the rule the record does not account for
+///   (C's own slot cannot be among them then); or a premise check that fails.
 ///
-/// The order: the stand-in refusals, then more than one edited record at the first slot or a rule the expansion cannot
-/// follow (both refuse), then `main`'s path for a recorded slot off the rule, then the write-back (or the refusal for no
-/// unaccounted slot). Every refusal comes before `main`'s path because, in those records, `main`'s restore from the
-/// rules alone can write something wrong (occurrences past the series' end through a stand-in with a count) or lose an
-/// edited occurrence, while a refusal writes nothing and keeps the entry; and `main`'s first check needs the rule's
-/// expansion, which a refused rule does not give.
+/// The order: the stand-in refusals, then more than one edited record at the first slot, then a rule the expansion
+/// cannot follow, then `main`'s path for a recorded slot off the rule, then no unaccounted slot, then the premise checks,
+/// then the write-back. Every refusal but the last two comes before `main`'s path because, in those records, `main`'s
+/// restore from the rules alone can write something wrong (occurrences past the series' end through a stand-in with a
+/// count) or lose an edited occurrence, while a refusal writes nothing and keeps the entry; and `main`'s first check
+/// needs the rule's expansion, which a refused rule does not give.
 /// - `.none`: no such collision, or a recorded kept or edited slot the rule does not give (`main`'s restore then applies
 ///   none of the recorded exceptions, so nothing is lost); the undo is `main`'s.
 enum CollisionYield {
     enum Refusal: Equatable, Sendable {
-        /// The record cannot be restored as it stands: more than one edited record claims the first slot, or the rule
-        /// cannot be expanded (a rule the expansion does not follow, more than one rule, too many slots), or no slot the
-        /// rule gives in the windows is unaccounted for by the record.
-        case slotNotIdentified
+        /// No slot the rule gives inside the windows is unaccounted for by the record (each is kept or another edited
+        /// record's recorded slot), so the slot C left is not among the slots the undo would remove.
+        case noUnaccountedSlot
+        /// More than one edited record claims the first slot: which of them is the first occurrence's own edit is not
+        /// known.
+        case twoRecordsAtFirstSlot
+        /// The undo cannot expand the series' rules (a rule the expansion does not follow, more than one rule, too many
+        /// slots), so it cannot tell which slots the record leaves unaccounted for.
+        case ruleNotFollowed
+        /// Verify r7 row 2: C starts outside the windows (past their end, or between a count rule's two windows). The
+        /// slot C left may be outside them too, where the undo leaves the rule's occurrence in place, so a write-back
+        /// could put C beside it and miscount.
+        case editedStartOutsideWindows
+        /// Verify r7 row 2 (the devil's advocate's shape): read through a stand-in, and C does not start at a slot the
+        /// record leaves unaccounted for. After a whole move earlier the slot C left is before the stand-in, which the
+        /// recreated series does not have, so a write-back would count one occurrence deleted on its own too few.
+        case standInEditOffMissingSlot
         /// Read through a stand-in, and some rule ends by count: the recreated series, starting at the stand-in, gets
         /// as many slots past the series' end as occurrences precede the stand-in, which the record cannot tell apart
         /// from an original last occurrence deleted on its own.
@@ -60,12 +77,13 @@ enum CollisionYield {
             if exceptions.anyRuleEndsByCount { return .refuse(.countRuleThroughStandIn) }
             if claiming.contains(where: { startsBefore($0.snapshot.startDate, seriesStart) }) { return .refuse(.editBeforeStandIn) }
         }
-        guard claiming.count == 1, rules.count == 1, let rule = rules.first,
+        guard claiming.count == 1 else { return .refuse(.twoRecordsAtFirstSlot) }
+        guard rules.count == 1, let rule = rules.first,
               let end = exceptions.windows.map(\.end).max(),
               case .slots(let slots) = DeletedOccurrenceCheck.expansion(
                   of: DeletedOccurrenceCheck.forecastRule(from: rule), firstStart: seriesStart,
                   until: end.addingTimeInterval(1), calendar: .gregorian(in: zone)) else {
-            return .refuse(.slotNotIdentified)
+            return .refuse(.ruleNotFollowed)
         }
         // `main`'s first check, against the rule's slots: a recorded slot the rule does not give makes the restore apply
         // none of the recorded exceptions, which loses nothing, so the undo is `main`'s.
@@ -73,12 +91,31 @@ enum CollisionYield {
         // (The series start needs no clause: the expansion takes it as its first slot or is not followed.)
         guard exceptions.keptSlots.allSatisfy(given.contains),
               exceptions.detached.allSatisfy({ given.contains($0.slot) }) else { return .none }
-        return unaccountedSlots(exceptions, seriesStart: seriesStart, slots: slots).isEmpty ? .refuse(.slotNotIdentified) : .writeBack
+        let unaccounted = unaccountedSlots(exceptions, seriesStart: seriesStart, slots: slots)
+        if unaccounted.isEmpty { return .refuse(.noUnaccountedSlot) }
+        return premiseRefusal(exceptions, claiming: claiming, unaccounted: unaccounted).map(Decision.refuse) ?? .writeBack
+    }
+
+    /// Verify r7 row 2: the write-back counts the slots it removes less one, the one C left, which holds only when C's
+    /// own slot is among them: a slot the rule gives inside the windows that the recreated series has. The record does not
+    /// hold C's own slot, only C's start, so these are the checks it allows:
+    /// - C starts inside the windows (not past their end, not between a count rule's two windows);
+    /// - read through a stand-in, C starts at a slot the record leaves unaccounted for (within a second), the one shape a
+    ///   later move gives; after a move earlier the slot C left is before the stand-in and C starts elsewhere.
+    /// The checks read C's start, not its own slot: an edit that moved C across a window edge, or (through a stand-in,
+    /// after a move earlier) onto another slot deleted on its own, is not told apart (stated as not covered).
+    static func premiseRefusal(_ exceptions: SeriesExceptions, claiming: [DetachedOccurrence], unaccounted: [Date]) -> Refusal? {
+        guard let start = claiming.first?.snapshot.startDate else { return .twoRecordsAtFirstSlot }
+        if !SeriesExceptionsPlanner.inWindows(start, exceptions.windows) { return .editedStartOutsideWindows }
+        if exceptions.readThroughStandIn, !unaccounted.contains(where: { UndoPostState.sameInstant($0, start) }) {
+            return .standInEditOffMissingSlot
+        }
+        return nil
     }
 
     /// The rule's slots inside the windows that the record does not account for: not kept and not an edited record's
     /// recorded slot (the anchor is kept in every colliding record). These are the slots `main`'s restore removes and
-    /// counts as deleted on their own; with a collision, C's own slot is one of them.
+    /// counts as deleted on their own; when the premise holds (`premiseRefusal`), C's own slot is one of them.
     static func unaccountedSlots(_ exceptions: SeriesExceptions, seriesStart: Date, slots: [Date]) -> [Date] {
         let accounted = InstantSet(exceptions.keptSlots + exceptions.detached.map(\.slot))
         return slots.filter { SeriesExceptionsPlanner.inWindows($0, exceptions.windows) && !accounted.contains($0) }
@@ -103,8 +140,16 @@ enum CollisionYield {
 
     static func reason(_ refusal: Refusal) -> String {
         switch refusal {
-        case .slotNotIdentified:
-            return collisionClause + ", and the record does not show which slot that occurrence really had (more than one slot of the series is missing from it, or none, or more than one occurrence is recorded at the first slot, or the series has a rule the undo does not follow), so restoring the series could lose it or bring back an occurrence deleted on its own (#560)"
+        case .noUnaccountedSlot:
+            return collisionClause + ", and the record leaves no slot of the series inside the checked window unaccounted for (each is kept or recorded for another edited occurrence), so the slot that occurrence left is not among those the undo removes, and writing it back could bring it back twice (#560)"
+        case .twoRecordsAtFirstSlot:
+            return collisionClause + ", and more than one occurrence edited on its own is recorded there, so which of them is the first occurrence's own edit is not known (#560)"
+        case .ruleNotFollowed:
+            return collisionClause + ", and the series has a rule the undo does not follow (more than one rule, a rule it cannot expand, or too many occurrences), so it cannot tell which slots the record leaves unaccounted for (#560)"
+        case .editedStartOutsideWindows:
+            return collisionClause + ", and that occurrence starts outside the window the delete checked, so the slot it left may be outside it too, where the recreated series would have a plain occurrence beside it (#560)"
+        case .standInEditOffMissingSlot:
+            return collisionClause + ", and the series was deleted through its first remaining occurrence while that edited occurrence does not start at a slot missing from the record, so the slot it left may be before the first remaining occurrence, where the recreated series has none, and the count of occurrences deleted on their own could be one too low (#560, #662)"
         case .countRuleThroughStandIn:
             return collisionClause + ", and the series was deleted through its first remaining occurrence while one of its rules ends after a count, so the recreated series would get occurrences past the series' end that the record cannot tell apart from ones deleted on their own (#560, #662)"
         case .editBeforeStandIn:

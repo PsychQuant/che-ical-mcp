@@ -1418,7 +1418,7 @@ final class UndoBatchRestoreTests: XCTestCase {
                                                  execute: { _ in "written" }, describe: { _ in "failed" })
             XCTFail("the batch must be refused")
         } catch let refusal as SeriesCollisionUndoRefusal {
-            XCTAssertEqual(refusal.message, CollisionYield.refusal(.slotNotIdentified, title: "Standup").message)
+            XCTAssertEqual(refusal.message, CollisionYield.refusal(.noUnaccountedSlot, title: "Standup").message)
         }
         XCTAssertEqual(fresh.events.count, 0)
     }

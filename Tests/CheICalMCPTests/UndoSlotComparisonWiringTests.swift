@@ -41,7 +41,8 @@ final class UndoSlotComparisonWiringTests: XCTestCase {
         XCTAssertEqual(count("let generatedIndex = InstantIndex(generatedSlots)", in: body), 1)
         XCTAssertEqual(count("resolve: { slot in generatedIndex.firstPosition(sameInstantAs: slot).map { generated[$0].occurrence } },", in: body), 1)
         XCTAssertEqual(count("let detachedSet = InstantSet(exceptions.detached.map(\\.slot))", in: body), 1)
-        XCTAssertEqual(count("let unaccounted = surplus.filter { !detachedSet.contains($0) }.count", in: body), 1)
+        XCTAssertEqual(count("let unaccountedSlots = surplus.filter { !detachedSet.contains($0) }", in: body), 1)
+        XCTAssertEqual(count("let unaccounted = unaccountedSlots.count", in: body), 1)
         // #560 (strategy W): `main`'s count less the colliding occurrence's own slot when it is written back; no
         // comparison per slot is added.
         XCTAssertEqual(count("let stayedDeleted = unaccounted - (writingBack ? 1 : 0)", in: body), 1)

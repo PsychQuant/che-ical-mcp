@@ -78,7 +78,7 @@ final class CollisionRefusalHandlerTests: XCTestCase {
         // Read through a stand-in, the colliding edit an hour before it, a rule ending by date.
         var before = SeriesExceptions(window: window, keptSlots: [s[1], s[2], s[3], s[4], s[5]], detached: [edited(s[1], startingAt: s[1].addingTimeInterval(-3600))])
         before.readThroughStandIn = true
-        return [(.slotNotIdentified, ambiguous, s[0], EKRecurrenceEnd(occurrenceCount: 6), Array(s[0..<6])),
+        return [(.noUnaccountedSlot, ambiguous, s[0], EKRecurrenceEnd(occurrenceCount: 6), Array(s[0..<6])),
                 (.countRuleThroughStandIn, count, s[1], EKRecurrenceEnd(occurrenceCount: 5), Array(s[1..<6])),
                 (.editBeforeStandIn, before, s[1], EKRecurrenceEnd(end: s[5].addingTimeInterval(3600)), Array(s[1..<6]))]
     }
@@ -245,7 +245,7 @@ final class CollisionRefusalHandlerTests: XCTestCase {
                     describe: { _ in "failed" })
                 XCTFail("the batch must be refused")
             } catch let refusal as SeriesCollisionUndoRefusal {
-                XCTAssertEqual(refusal.message, CollisionYield.refusal(.slotNotIdentified, title: "Standup").message)
+                XCTAssertEqual(refusal.message, CollisionYield.refusal(.noUnaccountedSlot, title: "Standup").message)
                 XCTAssertEqual(UndoFailureDisposition.of(refusal), .restore)
             }
             XCTAssertEqual(writes, 0)
@@ -262,10 +262,10 @@ final class CollisionRefusalHandlerTests: XCTestCase {
         let member = UndoOperation.deleteEvent(id: seriesID, snapshot: snapshot)
         let plain = UndoOperation.createEvent(id: "other", title: "Other", created: UndoSnapshotFixtures.event(title: "Other"))
         XCTAssertEqual(UndoOperation.batch([plain, member]).collisionUndoRefusal(host: zone)?.message,
-                       CollisionYield.batchRefusal(.slotNotIdentified, title: "Standup", items: 2).message)
+                       CollisionYield.batchRefusal(.noUnaccountedSlot, title: "Standup", items: 2).message)
         XCTAssertEqual(UndoOperation.batch([.batch([member]), plain]).collisionUndoRefusal(host: zone)?.message,
-                       CollisionYield.batchRefusal(.slotNotIdentified, title: "Standup", items: 2).message)
-        XCTAssertEqual(member.collisionUndoRefusal(host: zone)?.message, CollisionYield.refusal(.slotNotIdentified, title: "Standup").message)
+                       CollisionYield.batchRefusal(.noUnaccountedSlot, title: "Standup", items: 2).message)
+        XCTAssertEqual(member.collisionUndoRefusal(host: zone)?.message, CollisionYield.refusal(.noUnaccountedSlot, title: "Standup").message)
         XCTAssertNil(UndoOperation.batch([plain]).collisionUndoRefusal(host: zone))
         // A one-off delete record (no rules) is never refused for this.
         XCTAssertNil(UndoOperation.deleteEvent(id: "x", snapshot: UndoSnapshotFixtures.event(title: "One").withExceptions(refused.1)).collisionUndoRefusal(host: zone))

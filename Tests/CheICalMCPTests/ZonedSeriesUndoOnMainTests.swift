@@ -267,7 +267,7 @@ final class ZonedSeriesUndoOnMainTests: XCTestCase {
             let s = localSlots(stepDays: 7, count: 6, in: zone)
             let allKept = SeriesExceptions(window: DateInterval(start: s[0].addingTimeInterval(-day), end: s[5].addingTimeInterval(day)), keptSlots: s,
                                            detached: [DetachedOccurrence(slot: s[0], snapshot: UndoSnapshotFixtures.event(title: "Edited", startDate: s[1].addingTimeInterval(1800)))])
-            assertRefused(recorded(allKept, stepDays: 7, start: s[0], zone: zone), slots: s, zone: zone, reason: .slotNotIdentified, "\(zone.identifier), none unaccounted")
+            assertRefused(recorded(allKept, stepDays: 7, start: s[0], zone: zone), slots: s, zone: zone, reason: .noUnaccountedSlot, "\(zone.identifier), none unaccounted")
         }
     }
 
@@ -387,6 +387,68 @@ final class ZonedSeriesUndoOnMainTests: XCTestCase {
                 XCTAssertFalse(main.left.contains("Edited@\(moved[1].timeIntervalSinceReferenceDate)"), "main loses C, \(label)")
                 _ = try assertWrittenBack(snapshot, slots: moved, zone: zone, before: calendar(of: store),
                                           stayedDeleted: deleteFifth ? 1 : 0, oneOffs: 2, label)
+            }
+        }
+    }
+
+    // MARK: - #560 verify round 7: the premise of the write-back
+
+    /// #560 verify r7 row 2 (a): a weekly series moved later by 209 whole periods (1463 days), so the stale `/RID=` of the
+    /// occurrence that was 210th (C) names the moved first slot while C's own slot, and its start, are 1463 days after it,
+    /// past the window the delete checks; the fourth occurrence deleted on its own. The recreated series brings C's own
+    /// slot back plain (it is outside the windows, so the undo leaves it to the rule): a write-back would put C beside it and
+    /// count the fourth's slot as the one C left. Refused: C starts outside the windows. Not measured on a device; the move
+    /// by span all of a series this long is not measured either.
+    // spec-example: undo-history-discard / #560 an edited occurrence that starts outside the windows refuses
+    func testAnEditedOccurrenceStartingOutsideTheWindowsRefuses() throws {
+        for zone in zones {
+            let label = zone.identifier
+            let (store, occurrences, _, moved) = movedByPeriods(stepDays: 7, count: 215, periods: 209, edited: 209, in: zone)
+            store.drop(occurrences[3])
+            let exceptions = try XCTUnwrap(SeriesExceptionsUndo.capture(of: occurrences[0], in: store, now: moved[0].addingTimeInterval(-30 * day)), label)
+            XCTAssertEqual(exceptions.detached.map(\.slot), [moved[0]], "the stale /RID= names the first slot, \(label)")
+            XCTAssertFalse(SeriesExceptionsPlanner.inWindows(moved[209], exceptions.windows), "C's own slot is outside, \(label)")
+            XCTAssertEqual(exceptions.detached.first?.snapshot.startDate, moved[209], label)
+            let snapshot = recorded(exceptions, stepDays: 7, start: moved[0], zone: zone, count: 215)
+            assertRefused(snapshot, slots: moved, zone: zone, reason: .editedStartOutsideWindows, label)
+        }
+    }
+
+    /// #560 verify r7 row 2 (b), the devil's advocate's shape: a series ending on a date, its second occurrence (C) moved
+    /// later by its own edit to two hours after the third's slot, then the whole series moved one period EARLIER, so C's
+    /// stale `/RID=` names the moved third slot; the first deleted on its own (the moved third, plain, is the first remaining
+    /// occurrence, the stand-in), then the fourth deleted on its own; the series deleted through the stand-in. C's own slot
+    /// (the moved second) is before the stand-in, which the recreated series does not have, so it is not among the slots the
+    /// record leaves unaccounted for: the fourth's is the only one, and a write-back would count 0 deleted on their own where
+    /// 1 stayed deleted (and, if the delete through the stand-in left C, #662, would put it in the calendar twice). Refused:
+    /// read through a stand-in, C does not start at a slot missing from the record. Not measured on a device.
+    // spec-example: undo-history-discard / #560 an earlier move read through a stand-in refuses
+    func testAnEarlierMoveReadThroughAStandInRefuses() throws {
+        for zone in zones {
+            for stepDays in [1, 7] {
+                let label = "\(zone.identifier), step \(stepDays) d"
+                let all = localSlots(stepDays: stepDays, count: 8, in: zone)
+                let moved = Array(all[0..<6]), original = Array(all[1..<7])   // moved one period earlier
+                let store = FakeSeriesExceptionsStore()
+                let occurrences = store.addSeries(id: "S", calendar: "C", title: "Standup", slots: moved)
+                let end = moved[5].addingTimeInterval(3600)
+                store.seriesEnd = .endsAt(end)
+                occurrences[1].id = "S" + zonedRID(original[1])          // = moved[2]
+                occurrences[1].external = "X-S" + zonedRID(original[1])
+                occurrences[1].detached = true
+                occurrences[1].title = "Edited"
+                occurrences[1].start = moved[2].addingTimeInterval(2 * 3600)
+                store.drop(occurrences[0])
+                store.drop(occurrences[3])
+                let standIn = occurrences[2]
+                let exceptions = try XCTUnwrap(SeriesExceptionsUndo.capture(of: standIn, in: store, now: moved[0].addingTimeInterval(-30 * day),
+                                                                            readThroughStandIn: true), label)
+                XCTAssertEqual(exceptions.detached.map(\.slot), [moved[2]], label)
+                XCTAssertTrue(exceptions.collidesAtFirstSlot(seriesStart: moved[2]), label)
+                let rule = EKRecurrenceRule(recurrenceWith: stepDays == 1 ? .daily : .weekly, interval: 1, end: EKRecurrenceEnd(end: end))
+                let snapshot = UndoSnapshotFixtures.event(title: "Standup", startDate: moved[2], recurrence: rule, timeZone: zone)
+                    .withExceptions(exceptions).withSeriesIdentity(.init(eventIdentifier: "S", externalIdentifier: "X-S"))
+                assertRefused(snapshot, slots: Array(moved[2...]), zone: zone, reason: .standInEditOffMissingSlot, label)
             }
         }
     }

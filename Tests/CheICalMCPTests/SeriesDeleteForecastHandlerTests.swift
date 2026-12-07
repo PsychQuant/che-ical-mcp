@@ -179,7 +179,7 @@ final class SeriesDeleteForecastHandlerTests: XCTestCase {
     func testTheCollisionNotesReachEverySurface() async throws {
         let slot = Date(timeIntervalSinceReferenceDate: 0)
         let writingBack = RulesAloneOnUndo(edits: 0, collision: .writeBack)
-        let refusing = RulesAloneOnUndo(edits: 0, collision: .refuse(.slotNotIdentified))
+        let refusing = RulesAloneOnUndo(edits: 0, collision: .refuse(.noUnaccountedSlot))
         for forecast in [writingBack, refusing] {
             let single = try await deleteEvent(ForecastDeletes(route: .series(unplacedEdits: forecast)), ["event_id": .string("S"), "span": .string("all")])
             XCTAssertEqual(single["undo_note"] as? String, CheICalMCPServer.rulesAloneUndoNote(forecast))
@@ -217,14 +217,14 @@ final class SeriesDeleteForecastHandlerTests: XCTestCase {
         XCTAssertEqual(both["undo_note"] as? String,
                        CheICalMCPServer.batchSeriesDeletedThroughOccurrenceNote + " " + CheICalMCPServer.batchCollisionRefusedNote(.countRuleThroughStandIn))
         let forecasts: [String: RulesAloneOnUndo] = ["A": RulesAloneOnUndo(edits: 0, collision: .writeBack),
-                                                      "B": RulesAloneOnUndo(edits: 0, collision: .refuse(.slotNotIdentified)),
+                                                      "B": RulesAloneOnUndo(edits: 0, collision: .refuse(.noUnaccountedSlot)),
                                                       "C": forecastOf(2)]
         for order in [["A", "B", "C"], ["B", "C", "A"]] {
             let dry = try await batch(ForecastBatch(forecasts: forecasts), ["event_ids": .array(order.map { .string($0) }), "span": .string("all"), "dry_run": .bool(true)])
-            XCTAssertEqual(dry["undo_note"] as? String, CheICalMCPServer.batchPreviewCollisionRefusedNote(.slotNotIdentified), "\(order)")
+            XCTAssertEqual(dry["undo_note"] as? String, CheICalMCPServer.batchPreviewCollisionRefusedNote(.noUnaccountedSlot), "\(order)")
             XCTAssertTrue(try rows(dry).allSatisfy { $0["undo_note"] == nil }, "\(order)")
         }
-        XCTAssertTrue(CheICalMCPServer.batchPreviewCollisionRefusedNote(.slotNotIdentified).hasPrefix("The undo of this call would be refused, writing nothing and restoring none of its rows"))
+        XCTAssertTrue(CheICalMCPServer.batchPreviewCollisionRefusedNote(.noUnaccountedSlot).hasPrefix("The undo of this call would be refused, writing nothing and restoring none of its rows"))
     }
 
     /// The manager side of row 2: `RulesAloneForecast` with a refused record among a write-back and a count clears every row and
@@ -243,12 +243,12 @@ final class SeriesDeleteForecastHandlerTests: XCTestCase {
         let writtenBack = record([s[0], s[2], s[3], s[4], s[5]], startingAt: s[1])
         let refused = record(s, startingAt: s[1])
         XCTAssertEqual(writtenBack.collisionDecision(host: zone), .writeBack)
-        XCTAssertEqual(refused.collisionDecision(host: zone), .refuse(.slotNotIdentified))
+        XCTAssertEqual(refused.collisionDecision(host: zone), .refuse(.noUnaccountedSlot))
         for members in [[refused, writtenBack], [writtenBack, refused]] {
             var forecast = RulesAloneForecast()
             for (index, member) in members.enumerated() { forecast.recorded(member, identifier: "R\(index)", anchor: nil, viaStandIn: true) }
             XCTAssertEqual(forecast.expected, [])
-            XCTAssertEqual(forecast.collisionRefusal, .slotNotIdentified)
+            XCTAssertEqual(forecast.collisionRefusal, .noUnaccountedSlot)
         }
     }
 

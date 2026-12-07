@@ -405,11 +405,12 @@ enum SeriesExceptionsRestoreError: Error, Equatable {
     /// The recreated series was deleted again, but a one-off event created for an exception could
     /// not be removed: it remains in the calendar (round 2, C). `code` is the save's.
     case strayOneOffs(Date, code: String)
+    /// #560: the recreated series does not match what the undo decided before writing for the edited record that
+    /// collides with the series' first slot (the rule's expansion and the store disagree); it was deleted again, and
+    /// nothing else had been written.
+    case collisionUnresolved
     /// The recreated series was deleted again; a one-off whose save threw may or may not have been
     /// written and could not be removed, so it may remain. `code` is the save's.
-    /// #560: the recreated series does not match what the undo decided before writing for the edited record that
-    /// collides with the series' first slot (the rule's expansion and the store disagree); it was deleted again.
-    case collisionUnresolved
     case oneOffMaybeLeft(Date, code: String)
 }
 
@@ -496,11 +497,12 @@ enum SeriesExceptionsRestorer {
         func isAnchor(_ slot: Date) -> Bool { UndoPostState.sameInstant(seriesStart, slot) }
         // #560 (strategy W): the edited record that collides with the first slot is written back as a one-off at its
         // start, with its edit, through `createOneOff` as every other edited record is; the first occurrence stays as the
-        // rule makes it; every slot the record does not account for is removed as on `main`, C's own slot among them, so
-        // it is not counted as deleted on its own. A write-back decided before the write takes precedence over the
-        // ordinary mismatch below: a recreated series that lacks a recorded slot, no longer collides with one edited
-        // record, or leaves no unaccounted slot is deleted again and the entry kept (the advance note promised the
-        // write-back), instead of standing from its rules alone.
+        // rule makes it; every slot the record does not account for is removed as on `main`, C's own slot among them
+        // when the premise holds (`CollisionYield.premiseRefusal`, checked again below), so it is not counted as deleted
+        // on its own. A write-back decided before the write takes precedence over the ordinary mismatch below: a
+        // recreated series that lacks a recorded slot, no longer collides with one edited record, leaves no unaccounted
+        // slot or fails a premise check is deleted again and the entry kept (the advance note promised the write-back),
+        // instead of standing from its rules alone.
         let claiming = exceptions.claimingFirstSlot(seriesStart: seriesStart)
         func unresolved() throws -> Never {
             do { try rollbackSeries() } catch { throw SeriesExceptionsRestoreError.rollbackFailed(exclusionsApplied: 0) }
@@ -509,9 +511,12 @@ enum SeriesExceptionsRestorer {
         let detachedSet = InstantSet(exceptions.detached.map(\.slot))
         let allSurplus = SeriesExceptionsPlanner.surplusSlots(generated: generatedSlots, exceptions: exceptions)
         let surplus = allSurplus.filter { !isAnchor($0) }
-        let unaccounted = surplus.filter { !detachedSet.contains($0) }.count
+        let unaccountedSlots = surplus.filter { !detachedSet.contains($0) }
+        let unaccounted = unaccountedSlots.count
         if writingBack {
-            guard matches, claiming.count == 1, unaccounted >= 1 else { try unresolved() }
+            // Verify r7 row 2: the premise checks of the decision again, against the slots the recreated series has.
+            guard matches, claiming.count == 1, unaccounted >= 1,
+                  CollisionYield.premiseRefusal(exceptions, claiming: claiming, unaccounted: unaccountedSlots) == nil else { try unresolved() }
         }
         guard matches else { return Outcome(stayedDeleted: 0, oneOffs: 0, notApplied: true) }
         // A collision the decision before the write did not show (the recreated series starts elsewhere than recorded, or
