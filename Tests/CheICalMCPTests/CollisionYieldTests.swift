@@ -102,6 +102,55 @@ final class CollisionYieldTests: XCTestCase {
         }
     }
 
+    /// `main`'s first check, clause by clause: an edited record recorded at a slot the rule does not give makes the decision
+    /// `main`'s path (a kept slot the rule does not give: `testNoCollisionOrARecordedSlotOutsideTheRuleIsMains`).
+    func testEachClauseOfMainsFirstCheckGivesMainsPath() {
+        for zone in zones {
+            let s = weekly(6, in: zone)
+            let r = rules(start: s[0], zone: zone)
+            let detachedOff = SeriesExceptions(window: window(s), keptSlots: [s[0], s[3], s[4], s[5]],
+                                               detached: [edited("C", recordedAt: s[0], startingAt: s[1]),
+                                                          edited("D", recordedAt: s[2].addingTimeInterval(1800), startingAt: s[2].addingTimeInterval(3600))])
+            XCTAssertEqual(CollisionYield.decide(detachedOff, seriesStart: s[0], rules: r, zone: zone), .none, "an edited slot off the rule, \(zone.identifier)")
+            let tuesday = EKRecurrenceRule(recurrenceWith: .weekly, interval: 1, daysOfTheWeek: [EKRecurrenceDayOfWeek(.tuesday)],
+                                           daysOfTheMonth: nil, monthsOfTheYear: nil, weeksOfTheYear: nil, daysOfTheYear: nil, setPositions: nil,
+                                           end: EKRecurrenceEnd(occurrenceCount: 6))
+            let one = SeriesExceptions(window: window(s), keptSlots: [s[0], s[2], s[3], s[4], s[5]], detached: [edited("C", recordedAt: s[0], startingAt: s[1])])
+            // A start the rule does not give is a rule the expansion does not follow (`DeletedOccurrenceCheck.expansion` takes
+            // the first start as its first slot or answers not followed), so the series start needs no clause of its own.
+            XCTAssertEqual(CollisionYield.decide(one, seriesStart: s[0], rules: rules(tuesday, start: s[0], zone: zone), zone: zone),
+                           .refuse(.slotNotIdentified), "a start the rule does not give, \(zone.identifier)")
+        }
+    }
+
+    /// Read through a stand-in, an edit less than a second before a series start that is not on a whole second counts as at
+    /// the start (`UndoPostState.sameInstant`), so it is not refused as an edit before the stand-in.
+    func testAnEditWithinASecondBeforeTheStartIsNotBeforeIt() {
+        for zone in zones {
+            let s = weekly(6, in: zone)
+            let start = s[0].addingTimeInterval(0.5)
+            let shifted = s.map { $0.addingTimeInterval(0.5) }
+            var within = SeriesExceptions(window: window(s), keptSlots: [s[0], s[2], s[3], s[4], s[5]], detached: [edited("C", recordedAt: s[0], startingAt: s[0])])
+            within.readThroughStandIn = true
+            XCTAssertLessThan(within.detached[0].snapshot.startDate, start)
+            XCTAssertEqual(CollisionYield.decide(within, seriesStart: start, rules: rules(start: s[0], zone: zone), zone: zone),
+                           .yield(trueSlot: shifted[1]), zone.identifier)
+        }
+    }
+
+    /// A record over two windows: the rule's slots in the gap between them are not candidates (nothing there was recorded).
+    func testSlotsBetweenTheWindowsAreNotCandidates() {
+        for zone in zones {
+            let s = weekly(6, in: zone)
+            let first = DateInterval(start: s[0].addingTimeInterval(-86_400), end: s[1].addingTimeInterval(86_400))
+            let second = DateInterval(start: s[4].addingTimeInterval(-86_400), end: s[5].addingTimeInterval(86_400))
+            let exceptions = SeriesExceptions(window: first, keptSlots: [s[0], s[4], s[5]],
+                                              detached: [edited("C", recordedAt: s[0], startingAt: s[1].addingTimeInterval(3600))], extraWindows: [second])
+            XCTAssertEqual(CollisionYield.decide(exceptions, seriesStart: s[0], rules: rules(start: s[0], zone: zone), zone: zone),
+                           .yield(trueSlot: s[1]), zone.identifier)
+        }
+    }
+
     /// Two edited records at the first slot, no rule, two rules, or a rule the expansion does not follow (an nth weekday):
     /// the slot cannot be identified, so the undo refuses.
     func testWhatTheRecordCannotDecideRefuses() throws {

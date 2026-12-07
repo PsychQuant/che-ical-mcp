@@ -313,6 +313,18 @@ final class SeriesExceptionsRestorerTests: XCTestCase {
     }
 
     // spec-example: undo-history-discard / #285 a colliding record without an identified slot is deleted again
+    /// #560: a batch's answer sums the occurrences whose record yielded, as its other counts are, after the window sentence.
+    func testTheBatchAnswerSumsTheYieldedOccurrences() {
+        var one = SeriesExceptionsRestorer.Outcome(stayedDeleted: 1, oneOffs: 0)
+        one.cameBackWithoutEdit = 1
+        let note = UndoOperation.seriesExceptionsBatchNote([one, one])
+        XCTAssertTrue(note.hasSuffix(". " + UndoOperation.collisionYieldedNote(2)), note)
+        XCTAssertTrue(note.contains("2 occurrence(s) deleted on their own earlier stayed deleted, 0 occurrence(s) edited on their own came back"), note)
+        XCTAssertFalse(UndoOperation.seriesExceptionsBatchNote([.init(stayedDeleted: 1, oneOffs: 0)]).contains("(#560)"))
+        let total = UndoOperation.batchLossNote(events: [.seriesWithExceptions(one)]) ?? ""
+        XCTAssertTrue(total.contains(UndoOperation.collisionYieldedNote(1)), total)
+    }
+
     /// #560: the safety net after the write. The restore yields only to a slot the recreated series has that the record
     /// holds as neither kept nor the anchor, for exactly one colliding record; otherwise it deletes the recreated series
     /// again and throws, writing nothing else (mapped to a kept refusal, `CollisionYield.unresolvedRefusal`).
@@ -321,12 +333,15 @@ final class SeriesExceptionsRestorerTests: XCTestCase {
                                    detached: [detached("C edited", slot: slots[0], startingAt: slots[1])])
         let two = SeriesExceptions(window: window, keptSlots: one.keptSlots,
                                    detached: one.detached + [detached("D edited", slot: slots[0], startingAt: slots[3])])
+        let startsThere = SeriesExceptions(window: window, keptSlots: one.keptSlots,
+                                           detached: one.detached + [detached("D edited", slot: slots[3], startingAt: slots[1])])
         let cases: [(String, SeriesExceptions, Date?)] = [
             ("no slot given", one, nil),
             ("a slot the recreated series lacks", one, at("2028-04-11T10:00:00+08:00")),
             ("a kept slot", one, at(slots[2])),
             ("the anchor", one, at(slots[0])),
             ("two colliding records", two, at(slots[1])),
+            ("a slot where another edited occurrence starts", startsThere, at(slots[1])),
         ]
         for (label, exceptions, slot) in cases {
             let log = Log()

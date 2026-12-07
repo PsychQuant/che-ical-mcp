@@ -17,7 +17,7 @@ import Foundation
 /// - `.refuse`: the undo writes nothing and keeps the entry (`SeriesCollisionUndoRefusal`), for a slot that cannot be
 ///   identified, a record read through a stand-in (#326) where some rule ends by count, and one read through a stand-in
 ///   where C starts before the series' start.
-/// - `.none`: no such collision, or a recorded slot the rule does not give (`main`'s restore then applies none of the
+/// - `.none`: no such collision, or a recorded kept or edited slot the rule does not give (`main`'s restore then applies none of the
 ///   recorded exceptions, so nothing is lost); the undo is `main`'s.
 enum CollisionYield {
     enum Refusal: Equatable, Sendable {
@@ -63,7 +63,8 @@ enum CollisionYield {
         // `main`'s first check, against the rule's slots: a recorded slot the rule does not give makes the restore apply
         // none of the recorded exceptions, which loses nothing, so the undo is `main`'s.
         let given = InstantSet(slots)
-        guard given.contains(seriesStart), exceptions.keptSlots.allSatisfy(given.contains),
+        // (The series start needs no clause: the expansion takes it as its first slot or is not followed.)
+        guard exceptions.keptSlots.allSatisfy(given.contains),
               exceptions.detached.allSatisfy({ given.contains($0.slot) }) else { return .none }
         let kept = InstantSet(exceptions.keptSlots)
         let othersStart = InstantSet(exceptions.detached.filter { !UndoPostState.sameInstant($0.slot, seriesStart) }.map(\.snapshot.startDate))

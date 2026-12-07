@@ -498,11 +498,12 @@ enum SeriesExceptionsRestorer {
         func isAnchor(_ slot: Date) -> Bool { UndoPostState.sameInstant(seriesStart, slot) }
         // #560: the edited record that collides with the first slot yields. Its true slot, identified before the
         // write, stays as the rule makes it, and the record is neither written nor counted; the rest is `main`'s.
-        // Where the recreated series does not have that slot, nothing is applied: the series is deleted again.
+        // Where the recreated series does not have that slot, nothing is applied: the series is deleted again. (The anchor
+        // is kept in every colliding record, so the kept check excludes it.)
         let claiming = exceptions.claimingFirstSlot(seriesStart: seriesStart)
         var yielded: Date?
         if !claiming.isEmpty {
-            guard claiming.count == 1, let slot = yielding, isGenerated(slot), !isAnchor(slot),
+            guard claiming.count == 1, let slot = yielding, isGenerated(slot),
                   !InstantSet(exceptions.keptSlots).contains(slot),
                   !exceptions.detached.contains(where: { !isAnchor($0.slot) && UndoPostState.sameInstant($0.snapshot.startDate, slot) }) else {
                 do { try rollbackSeries() } catch { throw SeriesExceptionsRestoreError.rollbackFailed(exclusionsApplied: 0) }
