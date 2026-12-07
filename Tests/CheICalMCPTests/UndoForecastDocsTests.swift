@@ -83,8 +83,8 @@ final class UndoForecastDocsTests: XCTestCase {
                         "Where exactly one such slot is left, only that record yields: the occurrence comes back as a plain occurrence at its own slot, without its edit, and every other recorded exception is applied as before",
                         "also when the occurrence starts at one of them (the record cannot tell its own slot from an occurrence deleted on its own",
                         "Where it cannot, the undo is refused: nothing is written, the entry is kept, and the answer gives the reason and the way to give it up with `discard_id`.",
-                        "Followed: a daily rule with no weekdays or days of the month; a weekly rule on the first occurrence's weekday, or on several weekdays that include it with an interval of 1;",
-                        "Refused: an nth weekday, months, weeks or days of the year, set positions, a monthly day after the 28th, a weekly rule on several weekdays with an interval above 1",
+                        "Followed, at any interval unless stated: a daily rule with no weekdays or days of the month; a weekly rule with no days of the month on the first occurrence's weekday alone, or on several weekdays that include it at an interval of 1;",
+                        "a monthly rule on a day after the 28th (also one with no days given whose first occurrence is on the 29th to 31st)",
                         "(whether a delete through a stand-in removes occurrences before it is not measured, #662, #673)",
                         "In a `delete_events_batch` undo such a member refuses the whole batch before any calendar is read or any of its events restored, `restore_available` included",
                         "`undo_history` lists such an entry as one whose undo will be refused",
@@ -100,7 +100,7 @@ final class UndoForecastDocsTests: XCTestCase {
                         "a weekly rule with weekdays and a monthly rule with days of the month are followed", "the one it starts at, or else the only one"], in: "README.md")
         try assertOnce(["**記在第一個時段的單獨修改場次（#560）：**", "undo 在寫入任何東西之前，從紀錄判斷那個場次的時段",
                         "只有這時，這筆紀錄讓步", "找不到時，undo 被拒絕：什麼都不寫、紀錄保留", "（#662、#673）",
-                        "整批在讀任何日曆、還原任何事件之前就被拒絕", "會處理的：沒有星期幾或日期的每日規則", "這次沒有涵蓋（#665）", "剛好落在視窗結束的時段不列入、推算繼續"], in: "README_zh-TW.md")
+                        "整批在讀任何日曆、還原任何事件之前就被拒絕", "會處理的（除了註明的以外，間隔不限）：沒有星期幾或日期的每日規則", "也包括沒給日期、第一場在 29 到 31 日的每月規則", "這次沒有涵蓋（#665）", "剛好落在視窗結束的時段不列入、推算繼續"], in: "README_zh-TW.md")
         try assertOnce(["**The undo of a whole-series delete whose record has an edited occurrence at the series' first slot brings that occurrence back, or is refused** (#560)",
                         "In `FloatingSeriesUndoMatrixTests` 600 cells collide, listed cell by cell with their decision",
                         "This replaces the branch's earlier restore of such a record from the rules alone.",

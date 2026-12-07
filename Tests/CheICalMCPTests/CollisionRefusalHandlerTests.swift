@@ -51,7 +51,7 @@ final class CollisionRefusalHandlerTests: XCTestCase {
         func runBatchThroughTheArm(_ members: [UndoOperation]) async throws {
             _ = try await UndoBatchExecution.run(members, verb: .undo, check: { _ in },
                                                  restore: { try await self.manager.undoBatchMember($0) },
-                                                 describe: { EventKitErrorSanitizer.writeFailureLog(handler: "undo", identifier: "batch", error: $0) })
+                                                 describe: { EventKitErrorSanitizer.writeFailureLog(handler: "undo", identifier: "batch member", error: $0) })
         }
     }
 
@@ -159,7 +159,10 @@ final class CollisionRefusalHandlerTests: XCTestCase {
     /// Verify r6 row 1: the manager's own `undoBatch`, plain and with `restore_available`, on a mixed batch: a restorable
     /// one-off member and the refused member, whose calendar is missing. The collision refusal is the answer in both, before
     /// any calendar is read or anything written (the store logs no calendar read, no save, no remove), and the entry is
-    /// kept: the handler leaves it on top.
+    /// kept: the handler leaves it on top. What this shows is the order: with the refusal moved below the split (mutant
+    /// G5), the `restore_available` half answers the access gate of this manager's denied probe, which the destination
+    /// read and the split meet first; it does not show what `restore_available` would have written past a real missing
+    /// calendar, which needs a live store (the fake's missing calendar is read only by the delete-undo arm).
     // spec-example: undo-history-discard / #560 a refused member refuses the batch before the destinations and restore_available
     func testAMixedBatchIsRefusedBeforeTheDestinationsAndRestoreAvailable() async throws {
         for zone in zones {

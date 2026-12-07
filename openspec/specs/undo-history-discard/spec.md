@@ -362,10 +362,21 @@ tests:
 source: idd-560-yield-c
 updated: 2026-12-08
 code:
-  - Tests/CheICalMCPTests/SeriesExceptionsRestorerTests.swift
-  - Tests/CheICalMCPTests/SeriesDeleteForecastTests.swift
+  - Sources/CheICalMCP/EventKit/CollisionYield.swift
+  - Sources/CheICalMCP/EventKit/SeriesExceptions.swift
+  - Sources/CheICalMCP/EventKit/EventKitManager.swift
+  - Sources/CheICalMCP/EventKit/DeleteUndo.swift
+  - Sources/CheICalMCP/EventKit/UndoManager.swift
+  - Sources/CheICalMCP/EventKit/EventKitErrorSanitizer.swift
+  - Sources/CheICalMCP/Server.swift
+tests:
+  - Tests/CheICalMCPTests/CollisionYieldTests.swift
   - Tests/CheICalMCPTests/CollisionChainUndoTests.swift
   - Tests/CheICalMCPTests/CollisionRefusalHandlerTests.swift
+  - Tests/CheICalMCPTests/SeriesExceptionsRestorerTests.swift
+  - Tests/CheICalMCPTests/SeriesDeleteForecastTests.swift
+  - Tests/CheICalMCPTests/SeriesDeleteForecastHandlerTests.swift
+  - Tests/CheICalMCPTests/ZonedSeriesUndoOnMainTests.swift
 -->
 
 ---
@@ -960,10 +971,21 @@ tests:
 source: idd-560-yield-c
 updated: 2026-12-08
 code:
-  - Tests/CheICalMCPTests/SeriesExceptionsRestorerTests.swift
-  - Tests/CheICalMCPTests/SeriesDeleteForecastTests.swift
+  - Sources/CheICalMCP/EventKit/CollisionYield.swift
+  - Sources/CheICalMCP/EventKit/SeriesExceptions.swift
+  - Sources/CheICalMCP/EventKit/EventKitManager.swift
+  - Sources/CheICalMCP/EventKit/DeleteUndo.swift
+  - Sources/CheICalMCP/EventKit/UndoManager.swift
+  - Sources/CheICalMCP/EventKit/EventKitErrorSanitizer.swift
+  - Sources/CheICalMCP/Server.swift
+tests:
+  - Tests/CheICalMCPTests/CollisionYieldTests.swift
   - Tests/CheICalMCPTests/CollisionChainUndoTests.swift
   - Tests/CheICalMCPTests/CollisionRefusalHandlerTests.swift
+  - Tests/CheICalMCPTests/SeriesExceptionsRestorerTests.swift
+  - Tests/CheICalMCPTests/SeriesDeleteForecastTests.swift
+  - Tests/CheICalMCPTests/SeriesDeleteForecastHandlerTests.swift
+  - Tests/CheICalMCPTests/ZonedSeriesUndoOnMainTests.swift
 -->
 
 ---

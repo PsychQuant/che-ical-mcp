@@ -3269,8 +3269,13 @@ class CheICalMCPServer {
                 response["undo_note"] = result.successCount > result.throughFirstOccurrence.count
                     ? Self.batchSeriesDeletedThroughOccurrenceNote : Self.batchOnlySeriesDeletedThroughOccurrenceNote
             }
-            // #560 (verify r6 row 2): a recorded row whose undo is refused refuses this call's undo; one note says so.
-            if let refusal = result.undoRefusedByCollision { response["undo_note"] = Self.batchCollisionRefusedNote(refusal) }
+            // #560 (verify r6 row 2): a recorded row whose undo is refused refuses this call's undo; one note says so,
+            // after #436's note on the rows deleted through their first occurrence (which cannot be undone either), so
+            // its "restores only the other rows" is followed by why those are not restored.
+            if let refusal = result.undoRefusedByCollision {
+                let note = Self.batchCollisionRefusedNote(refusal)
+                response["undo_note"] = (response["undo_note"] as? String).map { $0 + " " + note } ?? note
+            }
             // #539 step 6: per row, beside the call's own undo_note.
             if !result.rulesAloneOnUndo.isEmpty { response["rules_alone_on_undo"] = Self.rulesAloneRows(result.rulesAloneOnUndo) }
             return try formatJSON(response)

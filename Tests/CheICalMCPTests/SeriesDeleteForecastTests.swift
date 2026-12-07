@@ -454,6 +454,34 @@ final class SeriesDeleteForecastTests: XCTestCase {
         XCTAssertEqual(forecast.expected, [])
     }
 
+    /// #560 (verify r6 row 2): a record whose undo the collision refuses clears the count forecasts recorded before it and
+    /// stops those after it, wherever it sits, and the queue keeps its refusal for the call's note.
+    // spec-example: undo-history-discard / a refused row clears the batch's forecasts
+    func testACollisionRefusalClearsTheCountForecastsOfTheBatch() {
+        let s = weekly(from: date(2027, 3, 1, 10, in: utc), count: 6)
+        let window = DateInterval(start: s[0].addingTimeInterval(-day), end: s[5].addingTimeInterval(day))
+        let exceptions = SeriesExceptions(window: window, keptSlots: [s[0], s[2], s[4], s[5]],
+                                          detached: [DetachedOccurrence(slot: s[0], snapshot: UndoSnapshotFixtures.event(title: "C", startDate: s[1]))])
+        let refused = UndoOperation.deleteEvent(id: "R", snapshot: UndoSnapshotFixtures.event(title: "Standup", startDate: s[0],
+            recurrence: EKRecurrenceRule(recurrenceWith: .weekly, interval: 1, end: EKRecurrenceEnd(occurrenceCount: 6)), timeZone: utc)
+            .withExceptions(exceptions))
+        XCTAssertEqual(refused.collisionDecision(host: .current), .refuse(.slotNotIdentified))
+        let (a, anchorA) = candidate(edits: 2, identifier: "A")
+        let (b, anchorB) = candidate(edits: 1, identifier: "B")
+        var before = RulesAloneForecast()
+        before.recorded(a, identifier: "A", anchor: anchorA)
+        XCTAssertEqual(before.expected, [.init(identifier: "A", forecast: edits(2))], "the count row forecasts on its own")
+        before.recorded(refused, identifier: "R", anchor: nil, viaStandIn: true)
+        before.recorded(b, identifier: "B", anchor: anchorB)
+        XCTAssertEqual(before.expected, [])
+        XCTAssertEqual(before.collisionRefusal, .slotNotIdentified)
+        var first = RulesAloneForecast()
+        first.recorded(refused, identifier: "R", anchor: nil, viaStandIn: true)
+        first.recorded(a, identifier: "A", anchor: anchorA)
+        XCTAssertEqual(first.expected, [])
+        XCTAssertEqual(first.collisionRefusal, .slotNotIdentified)
+    }
+
     /// `delete_event`: the forecast of the one record it made, nil unless that record is a whole-series delete.
     func testASingleDeleteForecastsOnlyForAWholeSeriesRecord() {
         XCTAssertEqual(RulesAloneForecast.expected(of: wholeSeries(), unplacedEdits: { edits(2) }), edits(2))

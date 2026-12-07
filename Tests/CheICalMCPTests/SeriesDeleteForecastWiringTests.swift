@@ -77,7 +77,11 @@ final class SeriesDeleteForecastWiringTests: XCTestCase {
                        "try await verifyRestoreDestinations(of: ops, verb: .undo)",
                        "let outcome = try await UndoBatchExecution.run(",
                        "check: { try await self.verifyHistoryTarget(of: $0, verb: .undo) },",
-                       "restore: { try await self.undoBatchMember($0) },"], in: undoBatch, "undoBatch checks every member through verifyHistoryTarget")
+                       "restore: { try await self.undoBatchMember($0) },",
+                       // Verify r6 finding 18: the partial answer's member error is `writeFailureLog`, which gives a
+                       // trusted error's message verbatim (the #560 refusal is one), as the net test assumes.
+                       "describe: { EventKitErrorSanitizer.writeFailureLog(handler: \"undo\", identifier: \"batch member\", error: $0) })"],
+                      in: undoBatch, "undoBatch checks every member through verifyHistoryTarget")
         // With restore_available, the members run through `undoBatch` itself, so the same check applies.
         let partial = try body("func undoBatchRestoringAvailable(_ ops: [UndoOperation]) async throws -> (message: String, differing: [UndoRestoredDifference], events: [UndoEventOutcome], notFollowed: [Int]) {")
         XCTAssertTrue(partial.contains("runMembers: { members in try await self.undoBatch(members) })"), partial)

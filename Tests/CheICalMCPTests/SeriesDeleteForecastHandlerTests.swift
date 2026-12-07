@@ -210,6 +210,12 @@ final class SeriesDeleteForecastHandlerTests: XCTestCase {
             XCTAssertEqual(real["undo_note"] as? String, CheICalMCPServer.batchCollisionRefusedNote(.countRuleThroughStandIn), span)
             XCTAssertNil(real["rules_alone_on_undo"], span)
         }
+        // With a row deleted through its first occurrence (#436), its note comes first and the refusal follows it.
+        var through = result
+        through.throughFirstOccurrence = [(identifier: "T", occurrenceID: "T/RID=1")]
+        let both = try await batch(ForecastBatch(result: through), ["event_ids": .array([.string("A"), .string("T")]), "span": .string("all"), "dry_run": .bool(false)])
+        XCTAssertEqual(both["undo_note"] as? String,
+                       CheICalMCPServer.batchSeriesDeletedThroughOccurrenceNote + " " + CheICalMCPServer.batchCollisionRefusedNote(.countRuleThroughStandIn))
         let forecasts: [String: RulesAloneOnUndo] = ["A": RulesAloneOnUndo(edits: 0, collision: .yield(trueSlot: slot)),
                                                       "B": RulesAloneOnUndo(edits: 0, collision: .refuse(.slotNotIdentified)),
                                                       "C": forecastOf(2)]
