@@ -173,11 +173,14 @@ final class CollisionYieldTests: XCTestCase {
             // Not refused as an edit before the stand-in; C does not start at the unaccounted slot (verify r7 row 2).
             XCTAssertEqual(CollisionYield.decide(within, seriesStart: start, rules: rules(start: s[0], zone: zone), zone: zone),
                            .refuse(.standInEditOffMissingSlot), zone.identifier)
-            // Starting within a second of the unaccounted slot counts as starting at it.
-            var atSecond = SeriesExceptions(window: window(s), keptSlots: [s[0], s[2], s[3], s[4], s[5]],
-                                            detached: [edited("C", recordedAt: s[0], startingAt: s[1].addingTimeInterval(0.4))])
+            // Starting within a second of the unaccounted slot counts as starting at it: a series start half a second past
+            // a whole second gives slots half a second past, while an event's start is a whole second.
+            let half = s.map { $0.addingTimeInterval(0.5) }
+            var atSecond = SeriesExceptions(window: window(half), keptSlots: [half[0], half[2], half[3], half[4], half[5]],
+                                            detached: [edited("C", recordedAt: half[0], startingAt: s[1])])
             atSecond.readThroughStandIn = true
-            XCTAssertEqual(CollisionYield.decide(atSecond, seriesStart: s[0], rules: rules(start: s[0], zone: zone), zone: zone),
+            XCTAssertEqual(atSecond.detached[0].snapshot.startDate, s[1])
+            XCTAssertEqual(CollisionYield.decide(atSecond, seriesStart: half[0], rules: rules(start: s[0], zone: zone), zone: zone),
                            .writeBack, zone.identifier)
         }
     }
