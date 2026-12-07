@@ -637,8 +637,8 @@ final class SeriesDeleteForecastTests: XCTestCase {
                        "Undo of this row would be expected to bring the series back from its rules alone: 1 recorded occurrence(s) edited on their own have an original time, as recorded from a readable RID or otherwise the occurrence date or start, that is absent from the predicted restore listings. The forecast is computed from the recurrence rule, and the store may list different slots at undo. If those slots are absent, undo applies none of the recorded exceptions.")
     }
 
-    /// #560: the second reason's sentence, word for word, in both notes: no count and no projection hedge.
-    // spec-example: undo-history-discard / the first-slot note has no count
+    /// #560: the second reason's sentence, word for word, in both note builders: no count, and the condition that the
+    /// recreated series starts at the recorded start. The tool surfaces are `SeriesDeleteForecastHandlerTests`.
     func testTheNotesSayAFirstSlotClaimedTwice() {
         let reason = "a plain occurrence and an occurrence edited on its own are both recorded at the series' first slot (for example when an edited occurrence's /RID= stayed at its old slot while the whole series was moved later). If the recreated series starts at the recorded start, undo applies none of the recorded exceptions: every slot its rule gives comes back, an occurrence deleted on its own comes back, and one edited on its own comes back at its rule slot without its edit (#560)."
         XCTAssertEqual(CheICalMCPServer.rulesAloneUndoNote(claimedTwice),
