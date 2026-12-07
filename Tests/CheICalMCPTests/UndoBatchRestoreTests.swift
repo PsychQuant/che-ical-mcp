@@ -1383,7 +1383,7 @@ final class UndoBatchRestoreTests: XCTestCase {
     /// the record is written back (strategy W): week 1 is removed and the edited occurrence comes back as a one-off at its
     /// start with its edit, nothing counted as deleted, and the batch text counts it and says so; on `main` week 1 was
     /// removed and counted as deleted on its own earlier, and the edit dropped. With every slot kept, the record cannot be
-    /// restored as it stands: the batch's check refuses before any write.
+    /// restored as it stands: the real arm refuses before any write to its store.
     func testABatchMemberWithAnEditedOccurrenceAtTheFirstSlotIsWrittenBackOrRefusesTheBatch() async throws {
         let store = FakeSeriesExceptionsStore()
         store.seriesSlots = (0...3).map(exceptionsSlot)
@@ -1408,19 +1408,26 @@ final class UndoBatchRestoreTests: XCTestCase {
         let ambiguous = SeriesExceptions(window: window, keptSlots: (0...3).map(exceptionsSlot),
                                          detached: [DetachedOccurrence(slot: exceptionsSlot(0), snapshot: UndoSnapshotFixtures.event(
                                              title: "Standup retitled", startDate: exceptionsSlot(1).addingTimeInterval(1800)))])
-        let refused = UndoOperation.deleteEvent(id: "", snapshot: UndoSnapshotFixtures.event(title: "Standup", weeklyOccurrences: 4, startDate: exceptionsStart)
-            .withExceptions(ambiguous))
+        let refusedSnapshot = UndoSnapshotFixtures.event(title: "Standup", weeklyOccurrences: 4, startDate: exceptionsStart).withExceptions(ambiguous)
+        let refused = UndoOperation.deleteEvent(id: "", snapshot: refusedSnapshot)
+        // Verify r7 row 6: through the same real arm, on the store the arm writes to: refused before anything is written.
+        // (The whole batch refused before any member writes, `restore_available` included, is the handler's test,
+        // CollisionRefusalHandlerTests, through the manager's own `undoBatch`.)
         let fresh = FakeSeriesExceptionsStore()
         fresh.seriesSlots = (0...3).map(exceptionsSlot)
         do {
-            _ = try await UndoBatchExecution.run([deleted("Review"), refused], verb: .undo,
-                                                 check: { if let refusal = $0.collisionUndoRefusal(host: fresh.zone) { throw refusal } },
-                                                 execute: { _ in "written" }, describe: { _ in "failed" })
-            XCTFail("the batch must be refused")
-        } catch let refusal as SeriesCollisionUndoRefusal {
-            XCTAssertEqual(refusal.message, CollisionYield.refusal(.noUnaccountedSlot, title: "Standup").message)
+            _ = try await runOnStore([refused], fresh)
+            XCTFail("the member's undo must be refused")
+        } catch let partial as UndoBatchPartiallyUndoneError {
+            XCTAssertEqual(partial.restoredCount, 0)
+            XCTAssertEqual(partial.remaining.count, 1, "the member is kept")
+        }
+        // The arm itself throws the kept refusal, on the same store.
+        XCTAssertThrowsError(try SeriesExceptionsUndo.undoDeleteEvent(refusedSnapshot, calendar: refusedSnapshot.calendarIdentifier, in: fresh)) { error in
+            XCTAssertEqual((error as? SeriesCollisionUndoRefusal)?.message, CollisionYield.refusal(.noUnaccountedSlot, title: "Standup").message)
         }
         XCTAssertEqual(fresh.events.count, 0)
+        XCTAssertFalse(fresh.log.contains { $0.hasPrefix("save") || $0.hasPrefix("remove") }, "\(fresh.log)")
     }
 
     /// An occurrence whose slot its series already holds wrote nothing: the batch text counts it as

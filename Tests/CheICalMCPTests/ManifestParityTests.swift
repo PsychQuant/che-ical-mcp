@@ -769,7 +769,7 @@ final class ManifestParityTests: XCTestCase {
         let packageSummary = manifest?["long_description"] as? String ?? ""
         let deletePhrase = "For delete_event, a whole-series delete can add undo_note (a forecast, not given in every case) when the undo's check is expected to apply none of the recorded exceptions: an occurrence edited on its own whose original time, read as undo reads it, is absent from the predicted restore listings, #539. The count forecast is computed from the recurrence rule. The store may list different slots at undo. A delete without the note can still come back from its rules alone."
         XCTAssertEqual(packageSummary.components(separatedBy: deletePhrase).count - 1, 1, "mcpb/manifest.json long_description")
-        // #560 (colliding exception yields): the package summary says what the note says, the yield or the refusal and when,
+        // #560 (strategy W): the package summary says what the note says, the write-back or the refusal and when,
         // as Server.swift does.
         XCTAssertEqual(packageSummary.components(separatedBy: "the edited occurrence back as a separate one-off event at its start, with its edit, and the other exceptions applied (where a slot of the series is missing from the record), or the undo refused with nothing written and the entry kept (no slot missing, two edited occurrences at the first slot or a rule the undo does not follow, or the record was read through a stand-in of a series with a rule that ends by count or with the edited one starting before the stand-in); a refusal can leave a series deleted that the earlier undo would have restored as before, #560.").count - 1, 1,
                        "mcpb/manifest.json long_description: the #560 conditions")

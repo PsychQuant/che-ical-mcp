@@ -4,7 +4,7 @@ import MCP
 import XCTest
 @testable import CheICalMCP
 
-/// #560 (colliding exception yields; decision of 2026-12-07): the three refused shapes through the `undo` tool and the undo
+/// #560 (strategy W; refusals kept from the decision of 2026-12-07): the three refused shapes through the `undo` tool and the undo
 /// history. The executor runs the production undo arm (`SeriesExceptionsUndo.undoDeleteEvent`) on an in-memory store, in
 /// three host zones. Each refusal writes nothing, keeps the entry on top of the history, names its reason without a
 /// calendar name or an identifier, ends with the repo's way on, and `discard_id` then removes the entry.

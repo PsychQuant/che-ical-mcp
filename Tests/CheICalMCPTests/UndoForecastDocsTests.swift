@@ -75,19 +75,22 @@ final class UndoForecastDocsTests: XCTestCase {
         try assertNone(["19ab96dd", "11:02:47 與 11:03:52"], in: ".claude/rules/mcp-binary-version-testing.md")
     }
 
-    /// #560 (colliding exception yields, decided 2026-12-07): the colliding record yields where its slot is identified and
-    /// the undo is refused otherwise, the delete says which; the release gate is written and not yet run.
+    /// #560 (strategy W, the maintainer's decision of 2026-12-08): the colliding record is written back as a one-off with
+    /// its edit, under the premise checks of its start, or the undo is refused; the delete says which; the release gate is
+    /// written and not yet run.
     func testTheDocumentsSayTheCollidingRecordIsWrittenBackOrRefused() throws {
         try assertOnce(["**An edited occurrence recorded at the first slot (#560):**",
                         "Now, the undo writes that occurrence back as every other edited occurrence comes back: as a separate one-off event at its start, with its edit, no longer part of the series",
-                        "The undo does not need to know which of those slots was the edited occurrence's own: it is one of them, and all are removed",
-                        "That is when no slot is unaccounted for (the occurrence's own slot cannot be anywhere)",
+                        "The undo does not need to know which of those slots was the edited occurrence's own, provided it is one of them",
+                        "the undo checks the start instead: it must lie inside the windows, and, for a record read through a stand-in, at one of the slots the record does not account for",
+                        "The same record can also come from a second occurrence edited, not deleted, whose stale `/RID=` fell before the windows (#665)",
+                        "That is when no slot is unaccounted for (the occurrence's own slot cannot be among them), when the edited occurrence starts outside the windows",
                         "Followed, at any interval unless stated: a daily rule with no weekdays or days of the month; a weekly rule with no days of the month on the first occurrence's weekday alone, or on several weekdays that include it at an interval of 1;",
                         "a monthly rule on a day after the 28th (also one with no days given whose first occurrence is on the 29th to 31st)",
-                        "(whether a delete through a stand-in removes occurrences before it is not measured, #662, #673)",
+                        "(whether a delete through a stand-in removes occurrences before it is not measured, #662)",
                         "In a `delete_events_batch` undo such a member refuses the whole batch before any calendar is read or any of its events restored, `restore_available` included",
                         "`undo_history` lists such an entry as one whose undo will be refused",
-                        "lacks a recorded slot or leaves no slot unaccounted for, the recreated series is deleted again",
+                        "lacks a recorded slot, leaves no slot unaccounted for or fails the checks of the edited occurrence's start against its own slots, the recreated series is deleted again",
                         "the note is still listed under `rules_alone_on_undo`, a name from #539",
                         "That is the trade-off: in the refused cases the earlier undo wrote something, and in some of them the calendar as before",
                         "The decision is checked once more after the write, against the recreated series",
@@ -100,19 +103,23 @@ final class UndoForecastDocsTests: XCTestCase {
                         "only that record yields", "comes back as a plain occurrence at its own slot"], in: "README.md")
         // Strategy W: no yield wording is left on any surface that says what the undo does now.
         for document in ["README.md", "CHANGELOG.md", "mcpb/manifest.json"] {
-            try assertNone(["only that record yields", "only it yields", "as a plain occurrence at its own slot", "back plain at its own slot"], in: document)
+            try assertNone(["only that record yields", "only it yields", "as a plain occurrence at its own slot", "back plain at its own slot",
+                            "restores it plain", "a default pending the maintainer's confirmation", "the branch's earlier version",
+                            "idd/560-yield-02d48bcb", "the measurement is #673", "#662, #673", "it is one of them, and all are removed",
+                            "whichever it was"], in: document)
         }
-        try assertNone(["這筆紀錄讓步", "以沒改過的場次回到自己的時段"], in: "README_zh-TW.md")
+        try assertNone(["這筆紀錄讓步", "以沒改過的場次回到自己的時段", "維護者確認前的預設", "這個分支先前的版本", "（#662、#673）",
+                        "它是其中之一，而這些時段都會移除"], in: "README_zh-TW.md")
         try assertOnce(["**記在第一個時段的單獨修改場次（#560）：**", "現在，undo 把那個場次照其他改過的場次一樣寫回",
-                        "undo 不需要知道哪一個時段是那個場次自己的", "無法照原樣還原時拒絕：什麼都不寫、紀錄保留", "（#662、#673）",
-                        "整批在讀任何日曆、還原任何事件之前就被拒絕", "會處理的（除了註明的以外，間隔不限）：沒有星期幾或日期的每日規則", "也包括沒給日期、第一場在 29 到 31 日的每月規則", "這次沒有涵蓋（#665）", "剛好落在視窗結束的時段不列入、推算繼續"], in: "README_zh-TW.md")
+                        "undo 不需要知道哪一個時段是那個場次自己的", "無法照原樣還原時拒絕：什麼都不寫、紀錄保留", "沒有量過（#662）",
+                        "整批在讀任何日曆、還原任何事件之前就被拒絕", "紀錄裡只有那個場次的開始時間，沒有它離開的時段，所以 undo 改查開始時間", "會處理的（除了註明的以外，間隔不限）：沒有星期幾或日期的每日規則", "也包括沒給日期、第一場在 29 到 31 日的每月規則", "這次沒有涵蓋（#665）", "剛好落在視窗結束的時段不列入、推算繼續"], in: "README_zh-TW.md")
         try assertOnce(["**The undo of a whole-series delete whose record has an edited occurrence at the series' first slot brings that occurrence back, or is refused** (#560)",
                         "In `FloatingSeriesUndoMatrixTests` 600 cells collide, listed cell by cell with their decision",
-                        "This replaces the branch's earlier restore of such a record from the rules alone and its later yield.",
+                        "That holds when the slot the edited occurrence left is one of them, a rule slot inside the windows that the recreated series has",
                         "a record whose plain first occurrence was deleted or edited on its own (#665)",
                         "360 are written back (all read through the series object; the calendar after the undo is the calendar before the delete in every one",
                         "now says that the series was recreated from its first remaining occurrence"], in: "CHANGELOG.md")
-        try assertOnce(["## Release gate：整串移動一個週期之後的整個系列刪除 undo（#560）", "**尚未執行。** #560（2026-12-08 的決定，策略 W，維護者確認前的預設）",
+        try assertOnce(["## Release gate：整串移動一個週期之後的整個系列刪除 undo（#560）", "**尚未執行。** #560（策略 W，維護者 2026-12-08 的決定）",
                         "`list_events` 沒有 occurrence date", "結果與預期不同時，不歸給單一原因",
                         "不帶 `recurrence` 時 #509 預期會拒絕，這個形狀沒有試過",
                         "3. **每日 +24 小時、經 stand-in、以結束日結束**（沒有量過）", "5. **清理**（每次都做，前面任何一步停下也做）", "**每一步用自己的拋棄式 iCloud 日曆**",
@@ -135,7 +142,7 @@ final class UndoForecastDocsTests: XCTestCase {
         try assertOnce(["including the note on an edited occurrence recorded at the series' first slot (#560)",
                         "the #560 note is decided from the record as the undo decides it"], in: "Sources/CheICalMCP/Server.swift")
         try assertOnce(["it also gives a note with no count saying what the undo will do, decided from the record before anything is written",
-                        "saying whether the undo restores it plain or is refused",
+                        "saying whether the undo writes that occurrence back as a one-off with its edit or is refused",
                         "a record holding a plain and an edited occurrence at the series' first slot brings that edited occurrence back as a separate one-off event at its start, with its edit"],
                        in: "mcpb/manifest.json")
     }

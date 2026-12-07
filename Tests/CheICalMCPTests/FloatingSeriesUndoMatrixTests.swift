@@ -124,7 +124,7 @@ final class FloatingSeriesUndoMatrixTests: XCTestCase {
         var forecast: Bool? = nil
         /// `main`'s restore applied the recorded exceptions (its answer is not "not applied").
         var mainApplied = false
-        /// #560: what production decided for the record before writing (`CollisionYield.decide`): `none`, `yield`, or
+        /// #560: what production decided for the record before writing (`CollisionYield.decide`): `none`, `writeBack`, or
         /// `refuse <reason>`. Checked against `main` cell by cell (`compare560`).
         var decision560 = "none"
         /// #560: the second pass of a stand-in cell, its record as a series that ends by an end date (no rule ends by
@@ -583,8 +583,8 @@ final class FloatingSeriesUndoMatrixTests: XCTestCase {
         // lost it; 180 of them have the fourth occurrence also deleted on its own, which stays deleted. 240 refuse, read
         // through a stand-in with a rule ending by count (every series of the matrix ends by count), nothing written; in 90 of
         // them (all in the model where a delete through a stand-in leaves the occurrences before it) `main` restored the
-        // series as before, and in the other 150 `main`'s calendar is rejected. Whether that delete leaves them is what #673
-        // measures.
+        // series as before, and in the other 150 `main`'s calendar is rejected. Whether that delete leaves them is not
+        // measured (#662).
         XCTAssertEqual(collisionBy, [
                                      "refuse countRuleThroughStandIn, floating iCloud/leavesEarlier": 24,
                                      "refuse countRuleThroughStandIn, floating iCloud/leavesNothing": 24,

@@ -41,7 +41,7 @@ final class CollisionChainUndoTests: XCTestCase {
         var before: [(day: Int, title: String)]
     }
 
-    private func run(onMain: Bool, zone: TimeZone, deleteB: Bool = true) throws -> Chain {
+    private func run(onMain: Bool, zone: TimeZone, deleteB: Bool = true, unfollowedRule: Bool = false) throws -> Chain {
         let all = weekly(7, in: zone)
         let original = Array(all[0..<6]), moved = Array(all[1..<7])
         let store = FakeSeriesExceptionsStore()
@@ -62,7 +62,12 @@ final class CollisionChainUndoTests: XCTestCase {
         let now = moved[0].addingTimeInterval(-30 * day)
         let exceptions = try XCTUnwrap(onMain ? SeriesUndoOnMain.capture(of: occurrences[0], in: store, now: now)
                                               : SeriesExceptionsUndo.capture(of: occurrences[0], in: store, now: now))
-        let rule = EKRecurrenceRule(recurrenceWith: .weekly, interval: 1, end: EKRecurrenceEnd(occurrenceCount: 6))
+        // A weekly rule on the first Monday of each week of the month is one the undo does not follow (an nth weekday).
+        let rule = unfollowedRule
+            ? EKRecurrenceRule(recurrenceWith: .weekly, interval: 1, daysOfTheWeek: [EKRecurrenceDayOfWeek(.monday, weekNumber: 1)],
+                               daysOfTheMonth: nil, monthsOfTheYear: nil, weeksOfTheYear: nil, daysOfTheYear: nil, setPositions: nil,
+                               end: EKRecurrenceEnd(occurrenceCount: 6))
+            : EKRecurrenceRule(recurrenceWith: .weekly, interval: 1, end: EKRecurrenceEnd(occurrenceCount: 6))
         let series = UndoSnapshotFixtures.event(title: "Standup", startDate: moved[0], recurrence: rule, timeZone: zone)
             .withExceptions(exceptions).withSeriesIdentity(.init(eventIdentifier: "S", externalIdentifier: "X-S"))
         let after = FakeSeriesExceptionsStore()
@@ -112,6 +117,21 @@ final class CollisionChainUndoTests: XCTestCase {
             XCTAssertEqual(main.calendar.map { "\($0.day) \($0.title)" },
                            ["0 Standup", "14 Standup", "21 B edited", "28 Standup", "35 Standup"], label)
             XCTAssertEqual(main.seriesOutcome, .seriesWithExceptions(.init(stayedDeleted: 2, oneOffs: 0, firstOccurrenceKeptFromRule: true)), label)
+        }
+    }
+
+    /// Verify r7 row 4: the series' undo refused (here a rule the undo does not follow), nothing written; B's own undo,
+    /// reached after the series' entry is given up, writes B back as a one-off with its edit, the series still deleted.
+    // spec-example: undo-history-discard / #560 a refused series undo and the occurrence's own undo
+    func testWithTheSeriesUndoRefusedBComesBackAloneAsAOneOff() throws {
+        for zone in zones {
+            let label = zone.identifier
+            let chain = try run(onMain: false, zone: zone, unfollowedRule: true)
+            XCTAssertEqual(chain.seriesRefusal, CollisionYield.refusal(.ruleNotFollowed, title: "Standup").message, label)
+            XCTAssertNil(chain.seriesOutcome, label)
+            XCTAssertEqual(chain.occurrenceOutcome, .occurrenceOneOff(notCarriedOver: []), label)
+            XCTAssertTrue(chain.occurrenceText.hasPrefix("Undone: restored the deleted occurrence of 'B edited' as a one-off event"), chain.occurrenceText)
+            XCTAssertEqual(chain.calendar.map { "\($0.day) \($0.title)" }, ["21 B edited"], "only B, the series still deleted, \(label)")
         }
     }
 

@@ -227,7 +227,9 @@ final class ZonedSeriesUndoOnMainTests: XCTestCase {
     ///   its own. X and Y leave the same record (two slots unaccounted for, C starting at the later one);
     /// - (c): C moved an hour off its own slot, one slot unaccounted for.
     /// Each is written back: the calendar is as before the delete, C as a one-off at its start with its edit, and the
-    /// count of occurrences deleted on their own is true (X: the third's; Y: the second's; (c): none).
+    /// count of occurrences deleted on their own is true (X: the third's; Y: the second's; (c): none). Y' (verify r7 row 5):
+    /// Y's record from a history where the second was edited, not deleted, with its stale `/RID=` before the window: the
+    /// second is lost and counted as deleted on its own, which is not true there (#665; `main` loses it too).
     // spec-example: undo-history-discard / #560 shapes the record cannot tell apart come back as before
     func testShapesTheRecordCannotTellApartComeBackAsBefore() throws {
         for zone in zones {
@@ -253,6 +255,39 @@ final class ZonedSeriesUndoOnMainTests: XCTestCase {
                 XCTAssertEqual(Set(exceptions.keptSlots), Set([moved[0], moved[3], moved[4], moved[5]]), label)
                 let snapshot = recorded(exceptions, stepDays: 7, start: moved[0], zone: zone)
                 _ = try assertWrittenBack(snapshot, slots: moved, zone: zone, before: calendar(of: store), stayedDeleted: 1, oneOffs: 1, label)
+            }
+            // Y', verify r7 row 5: Y's record from another history. The second occurrence (E) retitled instead of deleted, and
+            // the third (C) retitled, then the series moved two weeks later: E's stale `/RID=` is before the window, so the
+            // capture leaves E out and the record is Y's. The undo writes C back and removes the slots the record does not
+            // account for, E's own among them: E is lost and its slot counted as deleted on its own, which is not true
+            // (it was edited); the calendar is as before the delete but for E. `main` loses E and C and counts 2.
+            do {
+                let label = "\(zone.identifier), Y'"
+                let (store, occurrences, original, moved) = movedByPeriods(stepDays: 7, periods: 2, edited: 2, in: zone)
+                occurrences[1].id = "S" + zonedRID(original[1])
+                occurrences[1].external = "X-S" + zonedRID(original[1])
+                occurrences[1].detached = true
+                occurrences[1].title = "E edited"
+                let exceptions = try XCTUnwrap(SeriesExceptionsUndo.capture(of: occurrences[0], in: store, now: original[0].addingTimeInterval(-30 * day)), label)
+                XCTAssertFalse(SeriesExceptionsPlanner.inWindows(original[1], exceptions.windows), "E's stale /RID= is before the window, \(label)")
+                XCTAssertEqual(exceptions.detached.map(\.slot), [moved[0]], "E is not in the record, \(label)")
+                XCTAssertEqual(Set(exceptions.keptSlots), Set([moved[0], moved[3], moved[4], moved[5]]), "Y's record, \(label)")
+                let snapshot = recorded(exceptions, stepDays: 7, start: moved[0], zone: zone)
+                XCTAssertEqual(CollisionYield.decide(snapshot, host: zone), .writeBack, label)
+                let after = FakeSeriesExceptionsStore()
+                after.zone = zone
+                after.seriesSlots = moved
+                let (text, outcome) = try SeriesExceptionsUndo.undoDeleteEvent(snapshot, calendar: snapshot.calendarIdentifier, in: after)
+                var expected = SeriesExceptionsRestorer.Outcome(stayedDeleted: 1, oneOffs: 1)
+                expected.firstSlotOneOffs = 1
+                XCTAssertEqual(outcome, .seriesWithExceptions(expected), "the count says 1 deleted on its own, \(label)")
+                XCTAssertTrue(text.contains("1 occurrence(s) deleted on their own earlier stayed deleted"), text)
+                var expectedCalendar = calendar(of: store)
+                expectedCalendar.remove("E edited@\(moved[1].timeIntervalSinceReferenceDate)")
+                XCTAssertEqual(calendar(of: after), expectedCalendar, "as before but for E, \(label)")
+                let main = restore(exceptions, slots: moved, zone: zone, onMain: true)
+                XCTAssertFalse(main.left.contains { $0.hasPrefix("E edited@") || $0.hasPrefix("Edited@") }, "\(label): \(main.left)")
+                XCTAssertTrue(main.answer.contains("stayedDeleted: 2"), "\(label): \(main.answer)")
             }
             // (c)
             do {
