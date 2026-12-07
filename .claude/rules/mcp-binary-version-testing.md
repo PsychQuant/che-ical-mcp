@@ -1846,7 +1846,7 @@ Developer ID 簽章的 release binary 的 `--cli`，只在名稱含 `#550` 的�
 
 ## Release gate：整串移動一個週期之後的整個系列刪除 undo（#560）
 
-**尚未執行。** #560 讓整個系列刪除的紀錄在系列第一個時段同時記了沒改過的場次與單獨改過的場次時（`SeriesExceptions.claimsFirstSlotTwice`），undo 只依規則重建、不套用任何例外；經 stand-in 讀到的紀錄，在系列以次數結束、或那個改過的場次開始於系列開始之前時照原本的路徑（#662）。經系列物件的刪除給 `undo_note`（`RulesAloneOnUndo.firstSlotClaimedTwice`，不帶數目）；經 stand-in 的刪除不預告（它沒有預告 anchor），undo 的回答會說。判斷、restore 與預告只有純函式、記憶體內 store 與原始碼釘選的測試。結果依賴三件只從程式讀出來、工具也看不到的事：移動之後 store 把沒改過的第一個場次記在第一個時段；undo 重建的系列讀回時開始時間等於記錄的開始時間；刪除走的是系列物件還是 stand-in。工具的輸出看不到這三件事（`list_events` 沒有 occurrence date，刪除與 undo 的回應也不說走哪條路），所以這個 gate 只比對看得到的結果，不判定內部原因。
+**尚未執行。** #560 讓整個系列刪除的紀錄在系列第一個時段同時記了沒改過的場次與單獨改過的場次時（`SeriesExceptions.claimsFirstSlotTwice`），undo 只依規則重建、不套用任何例外；經 stand-in 讀到的紀錄，在系列以次數結束、或那個改過的場次開始於系列開始之前時照原本的路徑（#662）。經系列物件的刪除給 `undo_note`（`RulesAloneOnUndo.firstSlotClaimedTwice`，不帶數目）；經 stand-in 的刪除不預告，undo 的回答會說。判斷、restore 與預告只有純函式、記憶體內 store 與原始碼釘選的測試。結果依賴三件只從程式讀出來、工具也看不到的事：移動之後 store 把沒改過的第一個場次記在第一個時段；undo 重建的系列讀回時開始時間等於記錄的開始時間；刪除走的是系列物件還是 stand-in。工具的輸出看不到這三件事（`list_events` 沒有 occurrence date，刪除與 undo 的回應也不說走哪條路），所以這個 gate 只比對看得到的結果，不判定內部原因。
 
 路徑由步驟決定：第 1、2 步沒有刪過任何場次，系列物件照常可讀，預期走系列物件；第 3 步先單獨刪掉移動後的第一個場次，依 #326、#335（第一場被刪除的系列，經第一個剩下的場次讀取；#335 的 release gate 第 2 步就是這個刪除）預期走 stand-in。工具不顯示路徑，所以路徑是依步驟預期的，不是觀察到的。
 
