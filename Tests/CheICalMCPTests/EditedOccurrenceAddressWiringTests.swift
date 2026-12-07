@@ -276,7 +276,13 @@ final class EditedOccurrenceAddressWiringTests: XCTestCase {
         assertOnce("DetachedOccurrenceSpan.slotMarker", in: address)
         assertOnce("let digits = identifier.unicodeScalars.dropFirst(prefix.unicodeScalars.count)", in: collapsed)
         assertOnce("guard !digits.isEmpty, digits.allSatisfy({ (\"0\"...\"9\").contains($0) }) else { return nil }", in: collapsed)
-        XCTAssertEqual(count("digits", in: address), 3, "digits are used only by the echo's shape check")
+        // #652: the word `digits` is counted in `SourceScan.codeOnly`, which strips comments, blanks the
+        // text of every string literal (so the #549 and #550 texts, which say "digits" in words, drop
+        // out) and keeps the code inside each interpolation, `\( )` and `\#…( )` alike. Three is the
+        // count main asserted: the binding and the two uses in the echo's shape check. Any other
+        // reference in code, including one inside an interpolation, raises it.
+        XCTAssertEqual(count("digits", in: SourceScan.codeOnly(try SourcePins.source("EventKit/EditedOccurrenceAddress.swift"))), 3,
+                       "digits are used only by the echo's shape check")
         // No listing of the series is left for this search in Sources.
         for file in try SourceScan.swiftFiles() {
             let code = SourceScan.strippingComments(try String(contentsOf: file, encoding: .utf8))
