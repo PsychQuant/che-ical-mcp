@@ -569,8 +569,8 @@ enum UndoOperation {
                     " (undo recreates the series and its exceptions within the checked window\($0.extraWindows.isEmpty ? "" : "s") (\(UndoOperation.windowRanges($0.windows))): \(UndoOperation.seriesExceptionsListingNote))"
                 } ?? " (undo recreates the series from its rules: \(UndoOperation.seriesRulesListingNote))"
             }
-            if case .yield = collisionDecision(host: TimeZone.current), restore.hasSuffix(")") {
-                restore = String(restore.dropLast()) + "; " + UndoOperation.collisionYieldedListing + ")"
+            if case .writeBack = collisionDecision(host: TimeZone.current), restore.hasSuffix(")") {
+                restore = String(restore.dropLast()) + "; " + UndoOperation.collisionWrittenBackListing + ")"
             }
             return "Deleted event: \(undoVisibleTitle(snapshot.title))\(restore)"
         case .deleteOccurrence(let snapshot, _):
@@ -625,8 +625,8 @@ enum UndoOperation {
             if withExceptions > 0 {
                 parts.append("undo recreates \(withExceptions) series and \(withExceptions == 1 ? "its" : "their") exceptions within the checked window or windows: \(UndoOperation.seriesExceptionsListingNote)")
             }
-            let yields = ops.filter { if case .yield = $0.collisionDecision(host: TimeZone.current) { return true }; return false }.count
-            if yields > 0 { parts.append(UndoOperation.collisionYieldedListing) }
+            let writtenBack = ops.filter { if case .writeBack = $0.collisionDecision(host: TimeZone.current) { return true }; return false }.count
+            if writtenBack > 0 { parts.append(UndoOperation.collisionWrittenBackListing) }
             return "Batch (\(operations); \(parts.joined(separator: "; ")))"
         }
     }

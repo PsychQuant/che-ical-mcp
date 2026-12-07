@@ -2,20 +2,16 @@ import EventKit
 import XCTest
 @testable import CheICalMCP
 
-/// #560 (colliding exception yields; verify r5 row 1): two linked undos on one store. A weekly series of six with a
-/// time zone. C, its second occurrence, is retitled; the whole series is then moved one week later, so C's `/RID=`
-/// names the moved first slot while C sits at its true slot (day 7). B, its fourth occurrence, is retitled after the
-/// move (its slot recorded correctly) and deleted on its own; then the whole series is deleted; then the series'
-/// delete is undone, and then B's.
+/// #560 (verify r5 row 1; strategy W): two linked undos on one store. A weekly series of six with a time zone. C, its
+/// second occurrence, is retitled; the whole series is then moved one week later, so C's `/RID=` names the moved first
+/// slot while C sits at its own slot (day 7). B, its fourth occurrence, is retitled after the move (its slot recorded
+/// correctly) and deleted on its own; then the whole series is deleted; then the series' delete is undone, and then B's.
 ///
-/// Verify r6 row 3: B's slot and C's true slot are both missing from the record, so the record cannot say which is C's
-/// (the same record arises when C was moved onto B's slot by its own edit and C's own slot was the deleted one). The
-/// series' undo is refused: nothing is written and the entry is kept. Once it is given up with `discard_id`, B's own
-/// undo writes B back with its edit as a one-off; the series stays deleted. `main` (`SeriesUndoOnMain`) restores the
-/// series without C's occurrence, says two occurrences deleted on their own stayed deleted, and writes B back.
-///
-/// The yielding chain: the same sequence with B edited and not deleted (B recorded at its slot) leaves one candidate,
-/// C's: the series' undo brings C back plain and B as a one-off.
+/// Strategy W: the series' undo writes C back as a one-off with its edit and removes the slots the record does not
+/// account for (C's and B's), counting one deleted on its own (B's); B's own undo then finds its slot free (#321) and
+/// writes B back with its edit. The calendar ends as it was before B's delete, both edits back. `main`
+/// (`SeriesUndoOnMain`) restores the series without C, says two occurrences deleted on their own stayed deleted, and
+/// writes B back. With B kept (not deleted), C and B both come back as one-offs from the series' undo.
 final class CollisionChainUndoTests: XCTestCase {
     private let day: TimeInterval = 86_400
     private let zones = [TimeZone(identifier: "Asia/Taipei")!, TimeZone(identifier: "America/Los_Angeles")!, TimeZone(identifier: "UTC")!]
@@ -41,6 +37,8 @@ final class CollisionChainUndoTests: XCTestCase {
         var occurrenceOutcome: UndoEventOutcome?
         var occurrenceText: String
         var calendar: [(day: Int, title: String)]
+        /// The calendar before B's delete and the series' delete.
+        var before: [(day: Int, title: String)]
     }
 
     private func run(onMain: Bool, zone: TimeZone, deleteB: Bool = true) throws -> Chain {
@@ -59,6 +57,7 @@ final class CollisionChainUndoTests: XCTestCase {
         let origin = try XCTUnwrap(OccurrenceOrigin.of(eventIdentifier: b.id, externalIdentifier: b.external,
                                                        occurrenceDate: b.occurrenceDate, isAllDay: false, isDetached: true, zone: zone))
         let record = UndoSnapshotFixtures.event(title: b.title, startDate: b.start).withOccurrenceOrigin(origin)
+        let before = store.events.map { (day: Int(($0.start.timeIntervalSince(moved[0]) / day).rounded()), title: $0.title) }.sorted { $0.day < $1.day }
         if deleteB { store.drop(b) }
         let now = moved[0].addingTimeInterval(-30 * day)
         let exceptions = try XCTUnwrap(onMain ? SeriesUndoOnMain.capture(of: occurrences[0], in: store, now: now)
@@ -88,19 +87,25 @@ final class CollisionChainUndoTests: XCTestCase {
         let rows = after.calendarProjection.map { (day: Int(($0.start.timeIntervalSince(moved[0]) / day).rounded()), title: $0.title) }
             .sorted { $0.day < $1.day }
         return Chain(seriesRefusal: seriesRefusal, seriesOutcome: seriesUndone.outcome, seriesText: seriesUndone.text, occurrenceOutcome: occurrenceUndone.outcome,
-                     occurrenceText: occurrenceUndone.text, calendar: rows)
+                     occurrenceText: occurrenceUndone.text, calendar: rows, before: before)
     }
 
-    // spec-example: undo-history-discard / #560 with the edited occurrence's own delete recorded the series undo is refused
-    func testWithBDeletedTheSeriesUndoIsRefusedAndBIsRecoveredAfterTheDiscard() throws {
+    // spec-example: undo-history-discard / #560 the colliding edited occurrence written back and its own delete undone
+    func testWithBDeletedBothEditsComeBackAsBefore() throws {
         for zone in zones {
             let label = zone.identifier
             let chain = try run(onMain: false, zone: zone)
-            XCTAssertEqual(chain.seriesRefusal, CollisionYield.refusal(.slotNotIdentified, title: "Standup").message, label)
-            XCTAssertNil(chain.seriesOutcome, label)
-            XCTAssertEqual(chain.calendar.map { "\($0.day) \($0.title)" }, ["21 B edited"], "the series stays deleted, B back with its edit, \(label)")
+            XCTAssertNil(chain.seriesRefusal, label)
+            var expected = SeriesExceptionsRestorer.Outcome(stayedDeleted: 1, oneOffs: 1)
+            expected.firstSlotOneOffs = 1
+            XCTAssertEqual(chain.seriesOutcome, .seriesWithExceptions(expected), label)
+            XCTAssertTrue(chain.seriesText.contains("1 occurrence(s) deleted on their own earlier stayed deleted, 1 occurrence(s) edited on their own came back as separate one-off events"), chain.seriesText)
+            XCTAssertTrue(chain.seriesText.hasSuffix(". " + UndoOperation.collisionWrittenBackNote(1)), chain.seriesText)
             XCTAssertEqual(chain.occurrenceOutcome, .occurrenceOneOff(notCarriedOver: []), label)
             XCTAssertTrue(chain.occurrenceText.hasPrefix("Undone: restored the deleted occurrence of 'B edited' as a one-off event"), chain.occurrenceText)
+            XCTAssertEqual(chain.calendar.map { "\($0.day) \($0.title)" },
+                           ["0 Standup", "7 C edited", "14 Standup", "21 B edited", "28 Standup", "35 Standup"], label)
+            XCTAssertEqual(chain.calendar.map { "\($0.day) \($0.title)" }, chain.before.map { "\($0.day) \($0.title)" }, "as before, \(label)")
 
             // `main`: C's slot is gone and the counts are false; B comes back with its edit.
             let main = try run(onMain: true, zone: zone)
@@ -110,19 +115,18 @@ final class CollisionChainUndoTests: XCTestCase {
         }
     }
 
-    /// The yielding chain: B edited after the move and not deleted, so only C's slot is missing from the record.
-    // spec-example: undo-history-discard / #560 the colliding record yields beside another edited occurrence
-    func testWithBKeptOnlyTheCollidingRecordYields() throws {
+    /// B edited and kept: C and B come back as one-offs from the series' undo, nothing counted as deleted.
+    // spec-example: undo-history-discard / #560 the colliding record written back beside another edited occurrence
+    func testWithBKeptBothComeBackAsOneOffs() throws {
         for zone in zones {
             let label = zone.identifier
             let chain = try run(onMain: false, zone: zone, deleteB: false)
             XCTAssertNil(chain.seriesRefusal, label)
-            var expected = SeriesExceptionsRestorer.Outcome(stayedDeleted: 0, oneOffs: 1)
-            expected.cameBackWithoutEdit = 1
+            var expected = SeriesExceptionsRestorer.Outcome(stayedDeleted: 0, oneOffs: 2)
+            expected.firstSlotOneOffs = 1
             XCTAssertEqual(chain.seriesOutcome, .seriesWithExceptions(expected), label)
-            XCTAssertTrue(chain.seriesText.hasSuffix(". " + UndoOperation.collisionYieldedNote(1)), chain.seriesText)
-            XCTAssertEqual(chain.calendar.map { "\($0.day) \($0.title)" },
-                           ["0 Standup", "7 Standup", "14 Standup", "21 B edited", "28 Standup", "35 Standup"], label)
+            XCTAssertTrue(chain.seriesText.hasSuffix(". " + UndoOperation.collisionWrittenBackNote(1)), chain.seriesText)
+            XCTAssertEqual(chain.calendar.map { "\($0.day) \($0.title)" }, chain.before.map { "\($0.day) \($0.title)" }, "as before, \(label)")
             let main = try run(onMain: true, zone: zone, deleteB: false)
             XCTAssertFalse(main.calendar.contains { $0.day == 7 }, "main loses C, \(label)")
         }

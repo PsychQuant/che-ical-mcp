@@ -41,16 +41,13 @@ final class UndoSlotComparisonWiringTests: XCTestCase {
         XCTAssertEqual(count("let generatedIndex = InstantIndex(generatedSlots)", in: body), 1)
         XCTAssertEqual(count("resolve: { slot in generatedIndex.firstPosition(sameInstantAs: slot).map { generated[$0].occurrence } },", in: body), 1)
         XCTAssertEqual(count("let detachedSet = InstantSet(exceptions.detached.map(\\.slot))", in: body), 1)
-        XCTAssertEqual(count("let stayedDeleted = surplus.filter { !detachedSet.contains($0) }.count", in: body), 1)
-        // #560 (colliding exception yields) adds, once per restore and not per generated slot: one set over the kept slots
-        // and the other edited records' recorded slots and starts, and one comparison per surplus slot against the single
-        // yielded slot.
-        XCTAssertEqual(count("InstantSet(", in: body), 3)
-        XCTAssertEqual(count("!InstantSet(exceptions.keptSlots + others.map(\\.slot) + others.map(\\.snapshot.startDate)).contains(slot)", in: body), 1)
+        XCTAssertEqual(count("let unaccounted = surplus.filter { !detachedSet.contains($0) }.count", in: body), 1)
+        // #560 (strategy W): `main`'s count less the colliding occurrence's own slot when it is written back; no
+        // comparison per slot is added.
+        XCTAssertEqual(count("let stayedDeleted = unaccounted - (writingBack ? 1 : 0)", in: body), 1)
+        XCTAssertEqual(count("InstantSet(", in: body), 2)
         XCTAssertEqual(count("InstantIndex(", in: body), 1)
-        XCTAssertEqual(count("sameInstant", in: body), 3,
-                       "the anchor's one comparison, the lookup's argument label, and #560's one against the yielded slot")
-        XCTAssertEqual(count(".filter { slot in yielded.map { !UndoPostState.sameInstant($0, slot) } ?? true }", in: body), 1)
+        XCTAssertEqual(count("sameInstant", in: body), 2, "the anchor's one comparison and the lookup's argument label")
         XCTAssertEqual(count("func isAnchor(_ slot: Date) -> Bool { UndoPostState.sameInstant(seriesStart, slot) }", in: body), 1)
         XCTAssertFalse(body.contains("generated.first"))
         XCTAssertFalse(body.contains("generatedSlots.contains"))

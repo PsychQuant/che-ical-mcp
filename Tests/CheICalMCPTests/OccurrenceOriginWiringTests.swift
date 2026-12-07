@@ -62,7 +62,7 @@ final class OccurrenceOriginWiringTests: XCTestCase {
         let source = SourcePins.code(try SourcePins.source("EventKit/SeriesExceptionsUndo.swift"))
         let body = try XCTUnwrap(SourcePins.body(of: "static func recreateDeletedEvent<", in: source))
         let save = try XCTUnwrap(body.range(of: "try store.save(event)"))
-        let restore = try XCTUnwrap(body.range(of: "outcome = try restore(exceptions, of: event, yielding: yielding, in: store)"))
+        let restore = try XCTUnwrap(body.range(of: "outcome = try restore(exceptions, of: event, writingBack: writingBack, in: store)"))
         let note = try XCTUnwrap(body.range(of: "store.noteRecreation(of: recorded, as: store.identifiers(of: event))"))
         XCTAssertLessThan(save.lowerBound, note.lowerBound)
         XCTAssertLessThan(note.lowerBound, restore.lowerBound)

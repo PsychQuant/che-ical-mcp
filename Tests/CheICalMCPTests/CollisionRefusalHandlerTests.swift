@@ -68,8 +68,8 @@ final class CollisionRefusalHandlerTests: XCTestCase {
     private func shapes(in zone: TimeZone) -> [(CollisionYield.Refusal, SeriesExceptions, Date, EKRecurrenceEnd, [Date])] {
         let s = weekly(7, in: zone)
         let window = DateInterval(start: s[0].addingTimeInterval(-86_400), end: s[6].addingTimeInterval(86_400))
-        // C off its slot (half an hour after the second) and the fourth deleted on its own: two candidates.
-        let ambiguous = SeriesExceptions(window: window, keptSlots: [s[0], s[2], s[4], s[5]],
+        // Every slot of the rule kept: C's own slot cannot be anywhere, so the record cannot be restored as it stands.
+        let ambiguous = SeriesExceptions(window: window, keptSlots: Array(s[0..<6]),
                                          detached: [edited(s[0], startingAt: s[1].addingTimeInterval(1800))])
         // Read through a stand-in (the second; the first deleted on its own) with a rule ending by count.
         var count = SeriesExceptions(window: window, keptSlots: [s[1], s[3], s[4], s[5]], detached: [edited(s[1], startingAt: s[2])])
@@ -192,8 +192,8 @@ final class CollisionRefusalHandlerTests: XCTestCase {
         }
     }
 
-    /// Verify r6 row 18: inside a batch, a yielding member whose recreated series does not list the decided slot is deleted
-    /// again after a member that ran before it was written. The batch answer is the partial undo (#282), and the failed
+    /// Verify r6 row 18: inside a batch, a member decided to be written back whose recreated series leaves no slot
+    /// unaccounted for is deleted again after a member that ran before it was written. The batch answer is the partial undo (#282), and the failed
     /// item's error it carries is the #560 refusal verbatim, not a sanitized code; the entry is narrowed to that member.
     // spec-example: undo-history-discard / #560 a refusal after the write inside a batch
     func testInABatchTheNetAfterTheWriteNamesTheRefusalInThePartialAnswer() async throws {
@@ -204,7 +204,7 @@ final class CollisionRefusalHandlerTests: XCTestCase {
         let snapshot = UndoSnapshotFixtures.event(title: "Standup", startDate: s[0],
                                                   recurrence: EKRecurrenceRule(recurrenceWith: .weekly, interval: 1, end: EKRecurrenceEnd(occurrenceCount: 6)), timeZone: zone)
             .withExceptions(exceptions)
-        XCTAssertEqual(CollisionYield.decide(snapshot, host: zone), .yield(trueSlot: s[1]))
+        XCTAssertEqual(CollisionYield.decide(snapshot, host: zone), .writeBack)
         let series = UndoOperation.deleteEvent(id: seriesID, snapshot: snapshot)
         let lunch = UndoOperation.deleteEvent(id: "lunch", snapshot: UndoSnapshotFixtures.event(title: "Lunch", startDate: s[0].addingTimeInterval(7200)))
         let arm = StoreExecutor(zone: zone, history: CalendarUndoManager())

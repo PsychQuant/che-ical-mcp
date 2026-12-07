@@ -46,16 +46,16 @@ final class SeriesDeleteForecastWiringTests: XCTestCase {
     /// by the undo (`recreateDeletedEvent`, before `store.makeEvent()`) and by the delete's forecast, the same call; the
     /// restorer checks the collision again with the recreated series' start (the safety net).
     func testTheUndoDecidesBeforeTheWriteAndTheRestoreChecksWithTheRecreatedStart() throws {
-        let restore = try body("static func restore<Store: SeriesExceptionsStoreSource>(_ exceptions: SeriesExceptions, of restored: Store.Event, yielding: Date? = nil, in store: Store) throws -> SeriesExceptionsRestorer.Outcome {",
+        let restore = try body("static func restore<Store: SeriesExceptionsStoreSource>(_ exceptions: SeriesExceptions, of restored: Store.Event, writingBack: Bool = false, in store: Store) throws -> SeriesExceptionsRestorer.Outcome {",
                                in: "EventKit/SeriesExceptionsUndo.swift")
-        XCTAssertEqual(restore.components(separatedBy: "exceptions: exceptions, seriesStart: store.startDate(of: restored), yielding: yielding, generated: generated,").count - 1, 1, restore)
+        XCTAssertEqual(restore.components(separatedBy: "exceptions: exceptions, seriesStart: store.startDate(of: restored), writingBack: writingBack, generated: generated,").count - 1, 1, restore)
         let recreate = try body("static func recreateDeletedEvent<Store: SeriesExceptionsStoreSource>(_ snapshot: EventSnapshot, calendar: Store.Calendar, in store: Store) throws -> (text: String, outcome: UndoEventOutcome?, newID: String?) {",
                                 in: "EventKit/SeriesExceptionsUndo.swift")
         assertInOrder(["if snapshot.restoresFromRules {", "switch CollisionYield.decide(snapshot, host: store.hostZone) {",
                        "case .refuse(let refusal): throw CollisionYield.refusal(refusal, title: snapshot.title)",
-                       "case .yield(let slot): yielding = slot",
+                       "case .writeBack: writingBack = true",
                        "let event = store.makeEvent()", "try store.save(event)",
-                       "outcome = try restore(exceptions, of: event, yielding: yielding, in: store)"], in: recreate, "the decision precedes the first write")
+                       "outcome = try restore(exceptions, of: event, writingBack: writingBack, in: store)"], in: recreate, "the decision precedes the first write")
         XCTAssertEqual(recreate.components(separatedBy: "try store.save(").count - 1, 1, "the one save, after the decision")
         let forecast = try body("func forecast(for snapshot: EventSnapshot, previewSlots: [Date]? = nil) -> RulesAloneOnUndo? {", in: "EventKit/DeleteUndo.swift")
         XCTAssertEqual(forecast.components(separatedBy: "if let collision = RulesAloneOnUndo.collisionForecast(of: snapshot, host: zone) { return collision }").count - 1, 1)

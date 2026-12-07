@@ -126,7 +126,8 @@ struct RulesAloneOnUndo: Equatable, Sendable {
     let edits: Int
     /// #560: the record's edited occurrence collides with the series' first slot, and what the undo will do about it,
     /// decided from the record before anything is written (`CollisionYield.decide`, the same call the undo makes):
-    /// the colliding record yields, or the undo refuses. `edits` is 0 then and is not stated. Nil otherwise.
+    /// the colliding record is written back as a one-off (strategy W), or the undo refuses. `edits` is 0 then and is not
+    /// stated. Nil otherwise.
     var collision: CollisionYield.Decision? = nil
 }
 
@@ -460,18 +461,19 @@ extension UndoOperation {
     /// #285: what a restore that put the series' exceptions back says, with counts. The window
     /// limit is stated because an exception outside it was never listed. #319: by its instants, with
     /// the side(s) on which the series has occurrences outside it, when the record holds them.
-    /// #560 (colliding exception yields): what the answer adds for occurrences whose record yielded.
-    static func collisionYieldedNote(_ count: Int) -> String {
+    /// #560 (strategy W): what the answer adds for occurrences whose record named the series' first slot and that were
+    /// written back as one-off events (counted among the one-off events above).
+    static func collisionWrittenBackNote(_ count: Int) -> String {
         count == 1
-            ? "1 occurrence edited on its own came back " + yieldedPlace + ": " + CollisionYield.collisionClause + " (#560)"
-            : "\(count) occurrences edited on their own came back " + yieldedPlace + ": in each of their series, " + CollisionYield.collisionClause + " (#560)"
+            ? "Of those one-off events, 1 is an occurrence edited on its own whose record named the series' first slot, which the series' own first occurrence holds; it came back " + writtenBackPlace + ", and the slot it had left is not counted as deleted on its own (#560)"
+            : "Of those one-off events, \(count) are occurrences edited on their own whose record named their series' first slot, which the series' own first occurrence holds; each came back " + writtenBackPlace + ", and the slot each had left is not counted as deleted on its own (#560)"
     }
 
-    /// #560 (verify r6 row 5): what undo_history adds for a record whose colliding occurrence yields.
-    static let collisionYieldedListing = "an occurrence edited on its own recorded at the series' first slot comes back from the rule as a plain occurrence at its own slot, without its edit (#560)"
+    /// #560 (strategy W): what undo_history adds for a record whose colliding occurrence is written back.
+    static let collisionWrittenBackListing = "an occurrence edited on its own whose record names the series' first slot comes back as a separate one-off event at its start, with its edit (#560)"
 
-    /// #560: where a yielding occurrence comes back, in the undo's answer and the delete's advance note.
-    static let yieldedPlace = "from the rule as a plain occurrence at its own slot, without its edit"
+    /// #560 (strategy W): how such an occurrence comes back, in the undo's answer and the delete's advance note.
+    static let writtenBackPlace = "as a separate one-off event at its start, with its edit, no longer part of the series, while the series' first occurrence comes back from the rule"
 
     /// #560 fix round 4: what a series recreated from a stand-in brings back, after "the series was", "it was" or "each was".
     static let recreatedFromStandInClause = "recreated from its first remaining occurrence: an occurrence deleted on its own earlier comes back where the recreated rule gives its slot, those before the first remaining occurrence stay deleted, and one edited on its own comes back without its edit"
@@ -489,7 +491,7 @@ extension UndoOperation {
         if outcome.firstOccurrenceKeptFromRule {
             note += ". The series' first occurrence was edited or deleted on its own; it is kept from the rule and not restored as an exception, because removing it would remove the series' anchor"
         }
-        if outcome.cameBackWithoutEdit > 0 { note += ". " + collisionYieldedNote(outcome.cameBackWithoutEdit) }
+        if outcome.firstSlotOneOffs > 0 { note += ". " + collisionWrittenBackNote(outcome.firstSlotOneOffs) }
         return note
     }
 

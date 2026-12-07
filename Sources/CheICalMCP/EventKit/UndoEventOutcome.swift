@@ -100,9 +100,9 @@ extension UndoOperation {
                 : ". In \(firstKept) of them the first occurrence was edited or deleted on its own; it is kept from the rule and not restored as an exception, because removing it would remove the series' anchor"
         }
         note += ". Exceptions outside the checked window or windows (\(seriesExceptionsWindowRule)) are not restored; those occurrences come back from the rules, and an occurrence edited on its own that was moved more than a year outside them is neither restored nor listed, so its slot counts as deleted"
-        // #560: occurrences whose record yielded, summed as the other counts are.
-        let yielded = applied.map(\.cameBackWithoutEdit).reduce(0, +)
-        if yielded > 0 { note += ". " + collisionYieldedNote(yielded) }
+        // #560: occurrences whose record named the first slot and that were written back, summed as the other counts are.
+        let writtenBack = applied.map(\.firstSlotOneOffs).reduce(0, +)
+        if writtenBack > 0 { note += ". " + collisionWrittenBackNote(writtenBack) }
         return note
     }
 }

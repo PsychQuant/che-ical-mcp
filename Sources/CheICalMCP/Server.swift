@@ -1667,7 +1667,7 @@ class CheICalMCPServer {
     /// recorded exceptions (`RulesAloneOnUndo`): a forecast, read at the delete; the restore decides. In
     /// `delete_event`'s answer and in a row of `rules_alone_on_undo` of `delete_events_batch`.
     /// #560: a collision of an edited record with the series' first slot has its own note, in the words the undo uses
-    /// (`CollisionYield.reason`, `UndoOperation.yieldedPlace`).
+    /// (`CollisionYield.reason`, `UndoOperation.writtenBackPlace`).
     static func rulesAloneUndoNote(_ forecast: RulesAloneOnUndo) -> String {
         if let collision = forecast.collision { return collisionNote(collision, subject: "this series") }
         return "Undo is expected to bring this series back from its rules alone: " + rulesAloneReason(forecast)
@@ -1691,15 +1691,15 @@ class CheICalMCPServer {
     }
 
     /// #560: the advance note of a collision. A refusal is decided as the undo decides it before it writes, so it is
-    /// stated without a condition; a yield is checked again after the write against the recreated series' start.
+    /// stated without a condition; a write-back is checked again after the write against the recreated series.
     static func collisionNote(_ decision: CollisionYield.Decision, subject: String, dryRun: Bool = false) -> String {
         let will = dryRun ? "would be" : "is"
         switch decision {
         case .refuse(let refusal):
             return "Undo of \(subject) \(will) refused, writing nothing and keeping its entry: " + CollisionYield.reason(refusal) + "."
-        case .yield, .none:
-            return "Undo \(will) expected to restore \(subject) with its recorded exceptions except one: " + CollisionYield.collisionClause
-                + ", so that occurrence is expected to come back " + UndoOperation.yieldedPlace
+        case .writeBack, .none:
+            return "Undo \(will) expected to restore \(subject) with its recorded exceptions: " + CollisionYield.collisionClause
+                + ", so that occurrence is expected to come back " + UndoOperation.writtenBackPlace
                 + "; if the recreated series does not start at the recorded start or does not list the slots the record holds, the undo deletes it again and is refused, keeping its entry (#560)."
         }
     }

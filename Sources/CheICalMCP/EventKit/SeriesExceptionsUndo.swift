@@ -104,7 +104,7 @@ enum SeriesExceptionsUndo {
     /// before the delete) and recreates each occurrence edited on its own as a one-off event.
     /// All or nothing: a failure deletes `restored` and the one-off events again.
     static func restore<Store: SeriesExceptionsStoreSource>(_ exceptions: SeriesExceptions, of restored: Store.Event,
-                                                            yielding: Date? = nil,
+                                                            writingBack: Bool = false,
                                                             in store: Store) throws -> SeriesExceptionsRestorer.Outcome {
         let restoredIDs = store.identifiers(of: restored)
         guard let id = restoredIDs.eventIdentifier, !id.isEmpty, store.hasCalendar(restored) else {
@@ -127,7 +127,7 @@ enum SeriesExceptionsUndo {
         }
         do {
             var outcome = try SeriesExceptionsRestorer.restore(
-                exceptions: exceptions, seriesStart: store.startDate(of: restored), yielding: yielding, generated: generated,
+                exceptions: exceptions, seriesStart: store.startDate(of: restored), writingBack: writingBack, generated: generated,
                 remove: { try store.remove($0, span: .thisEvent) },
                 createOneOff: { detached in
                     let oneOff = store.makeEvent()
@@ -260,12 +260,12 @@ enum SeriesExceptionsUndo {
             return (answer.text, answer.outcome, nil)
         }
         // #560: decided from the record before anything is written: a refused record writes nothing and keeps its entry,
-        // and a yielding one carries the true slot of its colliding edited occurrence into the restore.
-        var yielding: Date?
+        // and one written back (strategy W) tells the restore to write its colliding edited occurrence as a one-off.
+        var writingBack = false
         if snapshot.restoresFromRules {
             switch CollisionYield.decide(snapshot, host: store.hostZone) {
             case .refuse(let refusal): throw CollisionYield.refusal(refusal, title: snapshot.title)
-            case .yield(let slot): yielding = slot
+            case .writeBack: writingBack = true
             case .none: break
             }
         }
@@ -281,7 +281,7 @@ enum SeriesExceptionsUndo {
         }
         var outcome: SeriesExceptionsRestorer.Outcome?
         if snapshot.restoresFromRules, let exceptions = snapshot.exceptions {
-            outcome = try restore(exceptions, of: event, yielding: yielding, in: store)
+            outcome = try restore(exceptions, of: event, writingBack: writingBack, in: store)
         }
         let readID = store.identifiers(of: event).eventIdentifier
         let text = UndoOperation.eventRestoredMessage(snapshot: snapshot, newID: readID ?? "unknown",

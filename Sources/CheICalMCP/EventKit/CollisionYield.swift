@@ -1,36 +1,36 @@
 import CheMCPKit
 import Foundation
 
-/// #560 (colliding exception yields): a whole-series delete's record can hold a plain occurrence and an occurrence
-/// edited on its own (C) at the same instant as the series' first slot, inside its windows. One way it arises: C's
-/// `/RID=` stayed at its old slot while the whole series was moved later by whole periods, so C's recorded slot is the
-/// moved first slot and its true slot is in neither list. `main` removes C's true slot as "deleted on its own" and
-/// drops C's edit at the anchor, losing C.
+/// #560: a whole-series delete's record can hold a plain occurrence and an occurrence edited on its own (C) at the same
+/// instant as the series' first slot, inside its windows. One way it arises: C's `/RID=` stayed at its old slot while
+/// the whole series was moved later by whole periods, so C's recorded slot is the moved first slot and its own slot is
+/// in neither list. `main` treats C as an edit of the first occurrence: it keeps the first occurrence from the rule,
+/// writes no one-off for C, removes C's own slot as "deleted on its own" and counts it so, losing C.
 ///
-/// Decided from the record alone, before the undo writes anything, and in the same way by the delete's advance note:
-/// - `.yield(trueSlot:)`: C's slot is identified as the only candidate: the slots the recorded rule gives inside the
-///   windows that the record does not keep, that no other edited record is recorded at and where no other edited record
-///   starts. Verify r6 row 3: with two or more candidates the record cannot say which is C's and which is an occurrence
-///   deleted on its own (C may have been moved by its own edit onto a deleted occurrence's slot; the record keeps no
-///   `occurrenceDate`, #673), so C's start is not evidence then, and the undo refuses. The restore applies every recorded
-///   exception as `main` does except C, which comes back from the rule at that slot without its edit.
-/// - `.refuse`: the undo writes nothing and keeps the entry (`SeriesCollisionUndoRefusal`), for a slot that cannot be
-///   identified, a record read through a stand-in (#326) where some rule ends by count, and one read through a stand-in
-///   where C starts before the series' start.
+/// Decided from the record alone, before the undo writes anything, and in the same way by the delete's advance note
+/// (decision of 2026-12-08, strategy W; the earlier yield is on the local branch `idd/560-yield-02d48bcb`):
+/// - `.writeBack`: C is written back as a separate one-off event at its start, with its edit, as `main` writes every
+///   other occurrence edited on its own; the first occurrence comes back from the rule; every slot the record does not
+///   account for is removed as on `main`. No slot has to be identified: C's own slot is one of the slots the record does
+///   not account for, so the count of occurrences deleted on their own is `main`'s minus one, whichever it was.
+/// - `.refuse`: the undo writes nothing and keeps the entry (`SeriesCollisionUndoRefusal`): a record read through a
+///   stand-in (#326) where some rule ends by count, or where C starts before the series' start; more than one edited
+///   record at the first slot; a rule the expansion does not follow; or no slot of the rule the record does not account
+///   for (C's own slot cannot be anywhere then).
 ///
-/// The order (verify r6 row 4): the stand-in refusals, then more than one edited record at the first slot or a rule the
-/// expansion cannot follow (both refuse), then `main`'s path for a recorded slot off the rule, then the yield. Every
-/// refusal comes before `main`'s path because, in those records, `main`'s restore from the rules alone can write
-/// something wrong (occurrences past the series' end through a stand-in with a count) or lose an edited occurrence the
-/// record cannot place, while a refusal writes nothing and keeps the entry; and `main`'s first check needs the rule's
+/// The order: the stand-in refusals, then more than one edited record at the first slot or a rule the expansion cannot
+/// follow (both refuse), then `main`'s path for a recorded slot off the rule, then the write-back (or the refusal for no
+/// unaccounted slot). Every refusal comes before `main`'s path because, in those records, `main`'s restore from the
+/// rules alone can write something wrong (occurrences past the series' end through a stand-in with a count) or lose an
+/// edited occurrence, while a refusal writes nothing and keeps the entry; and `main`'s first check needs the rule's
 /// expansion, which a refused rule does not give.
-/// - `.none`: no such collision, or a recorded kept or edited slot the rule does not give (`main`'s restore then applies none of the
-///   recorded exceptions, so nothing is lost); the undo is `main`'s.
+/// - `.none`: no such collision, or a recorded kept or edited slot the rule does not give (`main`'s restore then applies
+///   none of the recorded exceptions, so nothing is lost); the undo is `main`'s.
 enum CollisionYield {
     enum Refusal: Equatable, Sendable {
-        /// C's start is not such a slot and the rule gives more than one in the windows, or the rule cannot be
-        /// expanded (a rule the expansion does not follow, more than one rule, too many slots), or more than one
-        /// edited record claims the first slot.
+        /// The record cannot be restored as it stands: more than one edited record claims the first slot, or the rule
+        /// cannot be expanded (a rule the expansion does not follow, more than one rule, too many slots), or no slot the
+        /// rule gives in the windows is unaccounted for by the record.
         case slotNotIdentified
         /// Read through a stand-in, and some rule ends by count: the recreated series, starting at the stand-in, gets
         /// as many slots past the series' end as occurrences precede the stand-in, which the record cannot tell apart
@@ -43,7 +43,7 @@ enum CollisionYield {
 
     enum Decision: Equatable, Sendable {
         case none
-        case yield(trueSlot: Date)
+        case writeBack
         case refuse(Refusal)
     }
 
@@ -73,15 +73,14 @@ enum CollisionYield {
         // (The series start needs no clause: the expansion takes it as its first slot or is not followed.)
         guard exceptions.keptSlots.allSatisfy(given.contains),
               exceptions.detached.allSatisfy({ given.contains($0.slot) }) else { return .none }
-        let candidates = candidateSlots(exceptions, seriesStart: seriesStart, slots: slots)
-        return candidates.count == 1 ? .yield(trueSlot: candidates[0]) : .refuse(.slotNotIdentified)
+        return unaccountedSlots(exceptions, seriesStart: seriesStart, slots: slots).isEmpty ? .refuse(.slotNotIdentified) : .writeBack
     }
 
-    /// The rule's slots inside the windows that are not accounted for by the record: not kept, not the recorded slot of
-    /// another edited record, and not where another edited record starts.
-    static func candidateSlots(_ exceptions: SeriesExceptions, seriesStart: Date, slots: [Date]) -> [Date] {
-        let others = exceptions.detached.filter { !UndoPostState.sameInstant($0.slot, seriesStart) }
-        let accounted = InstantSet(exceptions.keptSlots + others.map(\.slot) + others.map(\.snapshot.startDate))
+    /// The rule's slots inside the windows that the record does not account for: not kept and not an edited record's
+    /// recorded slot (the anchor is kept in every colliding record). These are the slots `main`'s restore removes and
+    /// counts as deleted on their own; with a collision, C's own slot is one of them.
+    static func unaccountedSlots(_ exceptions: SeriesExceptions, seriesStart: Date, slots: [Date]) -> [Date] {
+        let accounted = InstantSet(exceptions.keptSlots + exceptions.detached.map(\.slot))
         return slots.filter { SeriesExceptionsPlanner.inWindows($0, exceptions.windows) && !accounted.contains($0) }
     }
 
@@ -128,9 +127,9 @@ enum CollisionYield {
             + SeriesUpdateUndo.wayOn)
     }
 
-    /// The safety net after the write (verify r6 rows 4, 20): the recreated series' occurrences do not match what the
-    /// undo decided from the record before writing (the yielded slot, a recorded slot, or a collision the record did not
-    /// show), because the rule's expansion and the store disagree, so the recreated series was deleted again.
+    /// The safety net after the write: the recreated series' occurrences do not match what the undo decided from the
+    /// record before writing (a recorded slot missing, no unaccounted slot, or a collision the record did not show),
+    /// because the rule's expansion and the store disagree, so the recreated series was deleted again.
     static let unresolvedRefusal = SeriesCollisionUndoRefusal(message: "Cannot undo the deletion of the recurring event: "
         + collisionClause + ", and the occurrences of the recreated series do not match what the undo decided from the record before writing, so the recreated series was deleted again and nothing else was written (#560). This history entry was kept. "
         + SeriesUpdateUndo.wayOn)
