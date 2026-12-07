@@ -176,8 +176,9 @@ final class CollisionYieldTests: XCTestCase {
         }
     }
 
-    /// A record over two windows: the rule's slots in the gap between them are not candidates (nothing there was recorded).
-    func testSlotsBetweenTheWindowsAreNotCandidates() {
+    /// A record over two windows: the rule's slots in the gap between them are not unaccounted for (nothing there was
+    /// recorded).
+    func testSlotsBetweenTheWindowsAreNotUnaccounted() {
         for zone in zones {
             let s = weekly(6, in: zone)
             let first = DateInterval(start: s[0].addingTimeInterval(-86_400), end: s[1].addingTimeInterval(86_400))
@@ -186,6 +187,13 @@ final class CollisionYieldTests: XCTestCase {
                                               detached: [edited("C", recordedAt: s[0], startingAt: s[1].addingTimeInterval(3600))], extraWindows: [second])
             XCTAssertEqual(CollisionYield.decide(exceptions, seriesStart: s[0], rules: rules(start: s[0], zone: zone), zone: zone),
                            .writeBack, zone.identifier)
+            // Every slot inside the windows accounted for: the slots in the gap are not unaccounted (nothing there was
+            // recorded), so no slot is left and the record is refused.
+            let gapOnly = SeriesExceptions(window: first, keptSlots: [s[0], s[1], s[4], s[5]],
+                                           detached: [edited("C", recordedAt: s[0], startingAt: s[1].addingTimeInterval(3600))], extraWindows: [second])
+            XCTAssertEqual(CollisionYield.unaccountedSlots(gapOnly, seriesStart: s[0], slots: s), [], zone.identifier)
+            XCTAssertEqual(CollisionYield.decide(gapOnly, seriesStart: s[0], rules: rules(start: s[0], zone: zone), zone: zone),
+                           .refuse(.slotNotIdentified), zone.identifier)
         }
     }
 
