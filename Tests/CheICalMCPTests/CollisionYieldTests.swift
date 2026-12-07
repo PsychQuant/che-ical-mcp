@@ -203,6 +203,27 @@ final class CollisionYieldTests: XCTestCase {
         }
     }
 
+    /// Verify r7 row 2: C starting outside the windows, past their end or in the gap between a count rule's two windows,
+    /// refuses: the slot C left may be outside them too. Its start at a window's start or inside is not refused.
+    // spec-example: undo-history-discard / #560 an edited occurrence that starts outside the windows refuses
+    func testAnEditedStartOutsideTheWindowsRefuses() {
+        for zone in zones {
+            let s = weekly(6, in: zone)
+            let r = rules(start: s[0], zone: zone)
+            let past = SeriesExceptions(window: window(s), keptSlots: [s[0], s[2], s[3], s[4], s[5]],
+                                        detached: [edited("C", recordedAt: s[0], startingAt: window(s).end.addingTimeInterval(3600))])
+            XCTAssertEqual(CollisionYield.decide(past, seriesStart: s[0], rules: r, zone: zone), .refuse(.editedStartOutsideWindows), zone.identifier)
+            let first = DateInterval(start: s[0].addingTimeInterval(-86_400), end: s[1].addingTimeInterval(86_400))
+            let second = DateInterval(start: s[4].addingTimeInterval(-86_400), end: s[5].addingTimeInterval(86_400))
+            let inGap = SeriesExceptions(window: first, keptSlots: [s[0], s[4], s[5]],
+                                         detached: [edited("C", recordedAt: s[0], startingAt: s[2])], extraWindows: [second])
+            XCTAssertEqual(CollisionYield.decide(inGap, seriesStart: s[0], rules: r, zone: zone), .refuse(.editedStartOutsideWindows), zone.identifier)
+            let inSecond = SeriesExceptions(window: first, keptSlots: [s[0], s[4], s[5]],
+                                            detached: [edited("C", recordedAt: s[0], startingAt: second.start)], extraWindows: [second])
+            XCTAssertEqual(CollisionYield.decide(inSecond, seriesStart: s[0], rules: r, zone: zone), .writeBack, zone.identifier)
+        }
+    }
+
     /// Two edited records at the first slot, no rule, two rules, or a rule the expansion does not follow (an nth weekday):
     /// the slot cannot be identified, so the undo refuses.
     func testWhatTheRecordCannotDecideRefuses() throws {

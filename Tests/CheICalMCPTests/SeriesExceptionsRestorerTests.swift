@@ -345,9 +345,9 @@ final class SeriesExceptionsRestorerTests: XCTestCase {
         let heldByD = SeriesExceptions(window: window, keptSlots: [at(slots[0]), at(slots[2]), at(slots[3])],
                                        detached: one.detached + [detached("D edited", slot: slots[1], startingAt: slots[3])])
         let outside = SeriesExceptions(window: window, keptSlots: one.keptSlots,
-                                       detached: [detached("C edited", slot: slots[0], startingAt: window.end.addingTimeInterval(3600))])
+                                       detached: [detached("C edited", slot: slots[0], startingAt: "2028-04-25T11:00:00+08:00")])
         var offSlot = SeriesExceptions(window: window, keptSlots: one.keptSlots,
-                                       detached: [detached("C edited", slot: slots[0], startingAt: slots[1].addingTimeInterval(7200))])
+                                       detached: [detached("C edited", slot: slots[0], startingAt: "2028-04-10T12:00:00+08:00")])
         offSlot.readThroughStandIn = true
         let cases: [(String, SeriesExceptions, Bool, [Date]?)] = [
             ("no write-back decided", one, false, nil),
