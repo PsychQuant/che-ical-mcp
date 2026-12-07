@@ -108,6 +108,8 @@ final class FakeSeriesExceptionsStore: SeriesExceptionsStoreSource {
 
     func anyRuleEndsByCount(of series: Event) -> Bool { anyRuleEndsByCountOverride ?? seriesEnd.isCount }
 
+    var hostZone: TimeZone { zone }
+
     func startDate(of event: Event) -> Date { event.start }
 
     func slot(of occurrence: Event) -> Date { occurrence.occurrenceDate ?? occurrence.start }

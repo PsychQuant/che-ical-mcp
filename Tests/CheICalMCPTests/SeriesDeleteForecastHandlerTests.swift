@@ -172,25 +172,26 @@ final class SeriesDeleteForecastHandlerTests: XCTestCase {
         XCTAssertEqual(answer["succeeded"] as? Int, 1)
     }
 
-    /// #560: the reason of a record that claims the series' first slot twice reaches `delete_event`'s `undo_note`,
-    /// a real batch's `rules_alone_on_undo` row and a dry-run row, each with its own sentence and no count.
-    // spec-example: undo-history-discard / the first-slot note has no count
-    func testTheFirstSlotClaimedTwiceReachesEverySurface() async throws {
-        let claimed = RulesAloneOnUndo(edits: 0, firstSlotClaimedTwice: true)
-        let single = try await deleteEvent(ForecastDeletes(route: .series(unplacedEdits: claimed)), ["event_id": .string("S"), "span": .string("all")])
-        XCTAssertEqual(single["undo_note"] as? String, CheICalMCPServer.rulesAloneUndoNote(claimed))
-        var result = BatchDeleteResult(successCount: 1, failedCount: 0, failures: [])
-        result.rulesAloneOnUndo = [.init(identifier: "S", forecast: claimed)]
-        let real = try await batch(ForecastBatch(result: result), ["event_ids": .array([.string("S")]), "span": .string("all"), "dry_run": .bool(false)])
-        XCTAssertEqual(try rows(real, "rules_alone_on_undo").first?["undo_note"] as? String, CheICalMCPServer.rulesAloneUndoNote(claimed))
-        let dry = try await batch(ForecastBatch(forecasts: ["S": claimed]), ["event_ids": .array([.string("S")]), "span": .string("all"), "dry_run": .bool(true)])
-        let note = try rows(dry).first?["undo_note"] as? String
-        XCTAssertEqual(note, CheICalMCPServer.batchPreviewRulesAloneNote(claimed))
-        // The sentence, word for word, on all three surfaces: no count.
-        let reason = "a plain occurrence and an occurrence edited on its own are both recorded at the series' first slot (for example when an edited occurrence's /RID= stayed at its old slot while the whole series was moved later). If the recreated series starts at the recorded start, undo applies none of the recorded exceptions: every slot its rule gives comes back, an occurrence deleted on its own comes back, and one edited on its own comes back at its rule slot without its edit (#560)."
-        XCTAssertEqual(single["undo_note"] as? String, "Undo is expected to bring this series back from its rules alone: " + reason)
-        XCTAssertEqual(try rows(real, "rules_alone_on_undo").first?["undo_note"] as? String, "Undo is expected to bring this series back from its rules alone: " + reason)
-        XCTAssertEqual(note, "Undo of this row would be expected to bring the series back from its rules alone: " + reason)
+    /// #560: the collision's notes reach `delete_event`'s `undo_note`, a real batch's `rules_alone_on_undo` row and a dry-run
+    /// row, each in its own words and with no count: a yield and a refusal.
+    // spec-example: undo-history-discard / the collision note has no count
+    func testTheCollisionNotesReachEverySurface() async throws {
+        let slot = Date(timeIntervalSinceReferenceDate: 0)
+        for forecast in [RulesAloneOnUndo(edits: 0, collision: .yield(trueSlot: slot)), RulesAloneOnUndo(edits: 0, collision: .refuse(.slotNotIdentified))] {
+            let single = try await deleteEvent(ForecastDeletes(route: .series(unplacedEdits: forecast)), ["event_id": .string("S"), "span": .string("all")])
+            XCTAssertEqual(single["undo_note"] as? String, CheICalMCPServer.rulesAloneUndoNote(forecast))
+            var result = BatchDeleteResult(successCount: 1, failedCount: 0, failures: [])
+            result.rulesAloneOnUndo = [.init(identifier: "S", forecast: forecast)]
+            let real = try await batch(ForecastBatch(result: result), ["event_ids": .array([.string("S")]), "span": .string("all"), "dry_run": .bool(false)])
+            XCTAssertEqual(try rows(real, "rules_alone_on_undo").first?["undo_note"] as? String, CheICalMCPServer.rulesAloneUndoNote(forecast))
+            let dry = try await batch(ForecastBatch(forecasts: ["S": forecast]), ["event_ids": .array([.string("S")]), "span": .string("all"), "dry_run": .bool(true)])
+            let note = try rows(dry).first?["undo_note"] as? String
+            XCTAssertEqual(note, CheICalMCPServer.batchPreviewRulesAloneNote(forecast))
+            for text in [single["undo_note"] as? String, note] {
+                XCTAssertFalse(text?.contains("recorded occurrence(s)") ?? true, "no count: \(String(describing: text))")
+                XCTAssertTrue(text?.contains(CollisionYield.collisionClause) ?? false, "\(String(describing: text))")
+            }
+        }
     }
 
     // MARK: - delete_events_batch, the dry run

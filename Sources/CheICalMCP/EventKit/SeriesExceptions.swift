@@ -40,32 +40,23 @@ struct SeriesExceptions {
     /// `window` and `extraWindows`: every slot judged, kept or removed is inside one of them.
     var windows: [DateInterval] { [window] + extraWindows }
 
-    /// #560: a plain occurrence (`keptSlots`) and an occurrence edited on its own (`detached`) are both recorded
-    /// at the series' first slot, inside the windows. A series holds one occurrence per slot, so such a record
-    /// does not match it. One way it arises: when an edited occurrence's `/RID=` stays at its old slot while the
-    /// whole series is moved later by n whole periods, and the recorded instants line up, the (n+1)-th occurrence's
-    /// recorded slot is the moved series' first slot and its true slot is in neither list. The recorded slot need not
-    /// come from a `/RID=` (`ruleSlot(of:)` falls back to the occurrence date or start). The first slot only (a later
-    /// plain slot claimed twice is #659). An edit of the first occurrence itself is detached at the first slot without
-    /// that slot being kept, so it does not meet this.
-    ///
-    /// A record read through a stand-in (#326) meets it only when (1) no rule of the series ends by count
-    /// (`anyRuleEndsByCount`, an open rule beside a count included): the stand-in's snapshot keeps the count and the
-    /// recreated series starts at the stand-in, so the rule would give as many slots past the series' end as occurrences
-    /// precede the stand-in, which the rules alone would leave; such a record keeps the earlier path; and (2) the claiming edited occurrence
-    /// starts at or after the series' start (to the second): one before it lies before the stand-in, and whether a delete
-    /// through a stand-in removes occurrences before the stand-in is not measured. Otherwise the record keeps `main`'s
-    /// path (#662). A record read through the series object has neither question: the recreated series starts at the
-    /// series' original first slot.
-    func claimsFirstSlotTwice(seriesStart: Date) -> Bool {
+    /// #560: a plain occurrence (`keptSlots`) and an occurrence edited on its own (`detached`) are both recorded at the
+    /// series' first slot, inside the windows (to the second). A series holds one occurrence per slot, so the edited
+    /// record's true slot is elsewhere: when an edited occurrence's `/RID=` stays at its old slot while the whole series
+    /// is moved later by n whole periods, the (n+1)-th occurrence's recorded slot is the moved series' first slot. The
+    /// recorded slot need not come from a `/RID=` (`ruleSlot(of:)` falls back to the occurrence date or start). The
+    /// first slot only (a later plain slot claimed twice is #659). An edit of the first occurrence itself is detached at
+    /// the first slot without that slot being kept, so it does not collide. What the undo does is `CollisionYield`'s.
+    func collidesAtFirstSlot(seriesStart: Date) -> Bool {
         SeriesExceptionsPlanner.inWindows(seriesStart, windows)
             && keptSlots.contains { UndoPostState.sameInstant($0, seriesStart) }
-            && detached.contains { claiming in
-                UndoPostState.sameInstant(claiming.slot, seriesStart)
-                    && (!readThroughStandIn
-                        || (!anyRuleEndsByCount && (claiming.snapshot.startDate >= seriesStart
-                                                   || UndoPostState.sameInstant(claiming.snapshot.startDate, seriesStart))))
-            }
+            && detached.contains { UndoPostState.sameInstant($0.slot, seriesStart) }
+    }
+
+    /// #560: the edited records at the series' first slot (empty unless `collidesAtFirstSlot`).
+    func claimingFirstSlot(seriesStart: Date) -> [DetachedOccurrence] {
+        guard collidesAtFirstSlot(seriesStart: seriesStart) else { return [] }
+        return detached.filter { UndoPostState.sameInstant($0.slot, seriesStart) }
     }
 }
 
@@ -416,6 +407,9 @@ enum SeriesExceptionsRestoreError: Error, Equatable {
     case strayOneOffs(Date, code: String)
     /// The recreated series was deleted again; a one-off whose save threw may or may not have been
     /// written and could not be removed, so it may remain. `code` is the save's.
+    /// #560: the edited record that collides with the series' first slot had no slot of the recreated series to yield
+    /// to (the rule's expansion and the store disagree); the recreated series was deleted again.
+    case collisionUnresolved
     case oneOffMaybeLeft(Date, code: String)
 }
 
@@ -448,6 +442,10 @@ enum SeriesExceptionsRestorer {
         /// recreated from its first remaining occurrence and the occurrences before that one stay deleted. Set by
         /// `SeriesExceptionsUndo.restore`, for the answer only.
         var recreatedFromStandIn: Bool = false
+        /// #560 (colliding exception yields): occurrences edited on their own whose record named the series' first
+        /// slot, which the series' own first occurrence holds; they came back from the rule at their true slot, without
+        /// their edit (`CollisionYield`).
+        var cameBackWithoutEdit: Int = 0
     }
 
     /// The sanitized code of a failed write (#398): `eventkit_error_<N>`, `error_<domain>_<N>` for
@@ -466,10 +464,13 @@ enum SeriesExceptionsRestorer {
 
     /// `generated` lists the recreated series' occurrences inside `exceptions.windows`, as
     /// EventKit expanded the rules; `seriesStart` is the start of the recreated series itself.
+    /// `yielding`: #560, the true slot `CollisionYield.decide` identified for the edited record that collides with the
+    /// series' first slot, before the series was written.
     /// Throws `SeriesExceptionsRestoreError`.
     static func restore<Occurrence, OneOff>(
         exceptions: SeriesExceptions,
         seriesStart: Date,
+        yielding: Date? = nil,
         generated: [(slot: Date, occurrence: Occurrence)],
         remove: (Occurrence) throws -> Void,
         createOneOff: (DetachedOccurrence) throws -> OneOff,
@@ -489,20 +490,33 @@ enum SeriesExceptionsRestorer {
         // #319: the window may start after the series' first occurrence (a series begun more than a
         // few years before the delete), where the listing cannot show it; it is required only inside.
         let firstSlotChecked = SeriesExceptionsPlanner.inWindows(seriesStart, exceptions.windows)
-        // #560: a record that claims the first slot twice does not match the series either; applying it
-        // dropped the edit at the anchor and removed the edited occurrence's true slot as surplus.
         guard !firstSlotChecked || isGenerated(seriesStart), exceptions.keptSlots.allSatisfy(isGenerated),
-              exceptions.detached.allSatisfy({ isGenerated($0.slot) }),
-              !exceptions.claimsFirstSlotTwice(seriesStart: seriesStart) else {
+              exceptions.detached.allSatisfy({ isGenerated($0.slot) }) else {
             return Outcome(stayedDeleted: 0, oneOffs: 0, notApplied: true)
         }
         // The series' first occurrence is its anchor: never removed.
         func isAnchor(_ slot: Date) -> Bool { UndoPostState.sameInstant(seriesStart, slot) }
+        // #560: the edited record that collides with the first slot yields. Its true slot, identified before the
+        // write, stays as the rule makes it, and the record is neither written nor counted; the rest is `main`'s.
+        // Where the recreated series does not have that slot, nothing is applied: the series is deleted again.
+        let claiming = exceptions.claimingFirstSlot(seriesStart: seriesStart)
+        var yielded: Date?
+        if !claiming.isEmpty {
+            guard claiming.count == 1, let slot = yielding, isGenerated(slot), !isAnchor(slot),
+                  !InstantSet(exceptions.keptSlots).contains(slot),
+                  !exceptions.detached.contains(where: { !isAnchor($0.slot) && UndoPostState.sameInstant($0.snapshot.startDate, slot) }) else {
+                do { try rollbackSeries() } catch { throw SeriesExceptionsRestoreError.rollbackFailed(exclusionsApplied: 0) }
+                throw SeriesExceptionsRestoreError.collisionUnresolved
+            }
+            yielded = slot
+        }
+        let applied = claiming.isEmpty ? exceptions.detached : exceptions.detached.filter { !isAnchor($0.slot) }
         let allSurplus = SeriesExceptionsPlanner.surplusSlots(generated: generatedSlots, exceptions: exceptions)
+            .filter { slot in yielded.map { !UndoPostState.sameInstant($0, slot) } ?? true }
         let surplus = allSurplus.filter { !isAnchor($0) }
-        let oneOffsToCreate = exceptions.detached.filter { !isAnchor($0.slot) }
+        let oneOffsToCreate = applied.filter { !isAnchor($0.slot) }
         let firstKept = allSurplus.contains(where: isAnchor)
-            || exceptions.detached.contains { isAnchor($0.slot) }
+            || applied.contains { isAnchor($0.slot) }
 
         var exclusionsApplied = 0
         // The executor reports which slot failed, not why; the removal's error is kept here (#398).
@@ -551,7 +565,9 @@ enum SeriesExceptionsRestorer {
 
         let detachedSet = InstantSet(exceptions.detached.map(\.slot))
         let stayedDeleted = surplus.filter { !detachedSet.contains($0) }.count
-        return Outcome(stayedDeleted: stayedDeleted, oneOffs: created.count, firstOccurrenceKeptFromRule: firstKept)
+        var outcome = Outcome(stayedDeleted: stayedDeleted, oneOffs: created.count, firstOccurrenceKeptFromRule: firstKept)
+        outcome.cameBackWithoutEdit = yielded == nil ? 0 : 1
+        return outcome
     }
 }
 

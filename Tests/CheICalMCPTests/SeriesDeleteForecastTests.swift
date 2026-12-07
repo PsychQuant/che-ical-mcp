@@ -500,9 +500,10 @@ final class SeriesDeleteForecastTests: XCTestCase {
         XCTAssertNil(unproven.forecast(for: snapshot), "the first slot must have been observed")
     }
 
-    // MARK: - #560: a first slot claimed twice
+    // MARK: - #560: an edited record that collides with the first slot
 
-    private var claimedTwice: RulesAloneOnUndo { RulesAloneOnUndo(edits: 0, firstSlotClaimedTwice: true) }
+    private func yielding(_ slot: Date) -> RulesAloneOnUndo { RulesAloneOnUndo(edits: 0, collision: .yield(trueSlot: slot)) }
+    private func refusing(_ refusal: CollisionYield.Refusal) -> RulesAloneOnUndo { RulesAloneOnUndo(edits: 0, collision: .refuse(refusal)) }
 
     /// A weekly series with a time zone, moved `move` later (seven days by default) after an occurrence was
     /// retitled at `edited`; the retitled occurrence keeps its `/RID=` at its old slot. Returns the store, its
@@ -522,91 +523,152 @@ final class SeriesDeleteForecastTests: XCTestCase {
         return (store, rows, moved, capture, anchor)
     }
 
-    /// #560: the second occurrence's stale `/RID=` names the moved series' first slot, where the plain first
-    /// occurrence is also recorded. The forecast says so from the record, before the projection (which places
-    /// every recorded slot and counts nothing), as a single delete and as a row of a real batch.
-    // spec-example: undo-history-discard / the delete forecasts a first slot claimed twice
-    func testTheDeleteForecastsAFirstSlotClaimedTwice() throws {
-        for zone in [taipei, losAngeles, utc] {
-            let (_, _, moved, capture, anchor) = movedWeekly(edited: 1, in: zone)
-            let exceptions = try XCTUnwrap(capture, zone.identifier)
-            XCTAssertTrue(exceptions.claimsFirstSlotTwice(seriesStart: moved[0]), zone.identifier)
-            XCTAssertEqual(SeriesExceptionsPlanner.unplacedEdits(exceptions, rules: [rule(count: 6)], firstSlot: moved[0],
-                                                                calendar: .gregorian(in: zone)), 0, "the projection places it, \(zone.identifier)")
-            let snapshot = UndoSnapshotFixtures.event(weeklyOccurrences: 6, startDate: moved[0]).withExceptions(exceptions)
-            XCTAssertEqual(anchor.forecast(for: snapshot), claimedTwice, zone.identifier)
+    /// The recorded series: weekly, with `end` (by count or by date, as the store's series ends), in `zone`.
+    private func series(from start: Date, end: EKRecurrenceEnd, zone: TimeZone) -> EventSnapshot {
+        UndoSnapshotFixtures.event(title: "Standup", startDate: start,
+                                   recurrence: EKRecurrenceRule(recurrenceWith: .weekly, interval: 1, end: end), timeZone: zone)
+            .withSeriesIdentity(.init(eventIdentifier: "S", externalIdentifier: "X-S"))
+    }
 
-            let record = UndoOperation.deleteEvent(id: "S", snapshot: snapshot)
-            XCTAssertEqual(RulesAloneForecast.expected(of: record) { anchor.forecast(for: snapshot) }, claimedTwice, zone.identifier)
-            var batch = RulesAloneForecast()
-            batch.recorded(record, identifier: "S", anchor: anchor, viaStandIn: false)
-            XCTAssertEqual(batch.expected, [.init(identifier: "S", forecast: claimedTwice)], zone.identifier)
+    /// The undo's answer for `snapshot`, recreated on a store whose series generates `slots`: its text, or its refusal.
+    private func undoAnswer(_ snapshot: EventSnapshot, slots: [Date], zone: TimeZone) -> String {
+        let after = FakeSeriesExceptionsStore()
+        after.zone = zone
+        after.seriesSlots = slots
+        do { return try SeriesExceptionsUndo.undoDeleteEvent(snapshot, calendar: snapshot.calendarIdentifier, in: after).text }
+        catch { return "refused: " + error.localizedDescription }
+    }
+
+    /// #560: the advance note and the undo's answer of one record agree. A yield: the note says the colliding occurrence
+    /// is expected back plain, and the answer says it came back so, in the same words (`UndoOperation.yieldedPlace`). A
+    /// refusal: the note says the undo is refused, for the reason the refusal gives (`CollisionYield.reason`).
+    private func assertAgree(_ forecast: RulesAloneOnUndo?, _ answer: String, dryRun: Bool = false, _ label: String) {
+        guard let forecast, let collision = forecast.collision else { return XCTFail("no collision forecast, \(label)") }
+        let note = dryRun ? CheICalMCPServer.batchPreviewRulesAloneNote(forecast) : CheICalMCPServer.rulesAloneUndoNote(forecast)
+        switch collision {
+        case .yield:
+            XCTAssertTrue(note.contains("that occurrence is expected to come back " + UndoOperation.yieldedPlace), note)
+            XCTAssertTrue(answer.contains(UndoOperation.collisionYieldedNote(1)), answer)
+            XCTAssertFalse(answer.hasPrefix("refused"), label)
+        case .refuse(let refusal):
+            XCTAssertTrue(note.contains(" refused, writing nothing and keeping its entry: " + CollisionYield.reason(refusal) + "."), note)
+            XCTAssertEqual(answer, "refused: " + CollisionYield.refusal(refusal, title: "Standup").message, label)
+        case .none:
+            XCTFail(label)
         }
     }
 
-    /// #560 fix round 4: a delete through a stand-in (#326) has no forecast anchor, and the #560 reason needs none: it is
-    /// decided from the record and the recorded start, which is the stand-in's, the start the recreated series is built
-    /// from. The third occurrence retitled, the series moved a week later, its first occurrence deleted on its own, read
-    /// through the stand-in: the single delete and a real batch row give the first slot claimed twice. A count rule, an
-    /// edit before the stand-in, or no stand-in and no anchor give nothing.
-    // spec-example: undo-history-discard / a delete through a stand-in forecasts a first slot claimed twice
-    func testADeleteThroughAStandInForecastsAFirstSlotClaimedTwiceFromTheRecord() throws {
+    /// #560: the second occurrence's stale `/RID=` names the moved series' first slot, where the plain first occurrence is
+    /// also recorded. The forecast decides from the record what the undo will (`CollisionYield.decide`), before the
+    /// projection (which places every recorded slot and counts nothing): the colliding record yields to the second slot,
+    /// as a single delete and as a row of a real batch; the note agrees with the undo's answer.
+    // spec-example: undo-history-discard / the delete forecasts the colliding record yielding
+    func testTheDeleteForecastsTheCollidingRecordYielding() throws {
+        for zone in [taipei, losAngeles, utc] {
+            let (_, _, moved, capture, anchor) = movedWeekly(edited: 1, in: zone)
+            let exceptions = try XCTUnwrap(capture, zone.identifier)
+            XCTAssertTrue(exceptions.collidesAtFirstSlot(seriesStart: moved[0]), zone.identifier)
+            XCTAssertEqual(SeriesExceptionsPlanner.unplacedEdits(exceptions, rules: [rule(count: 6)], firstSlot: moved[0],
+                                                                calendar: .gregorian(in: zone)), 0, "the projection places it, \(zone.identifier)")
+            let snapshot = series(from: moved[0], end: EKRecurrenceEnd(occurrenceCount: 6), zone: zone).withExceptions(exceptions)
+            XCTAssertEqual(anchor.forecast(for: snapshot), yielding(moved[1]), zone.identifier)
+
+            let record = UndoOperation.deleteEvent(id: "S", snapshot: snapshot)
+            XCTAssertEqual(RulesAloneForecast.expected(of: record) { anchor.forecast(for: snapshot) }, yielding(moved[1]), zone.identifier)
+            var batch = RulesAloneForecast()
+            batch.recorded(record, identifier: "S", anchor: anchor, viaStandIn: false)
+            XCTAssertEqual(batch.expected, [.init(identifier: "S", forecast: yielding(moved[1]))], zone.identifier)
+            assertAgree(anchor.forecast(for: snapshot), undoAnswer(snapshot, slots: moved, zone: zone), zone.identifier)
+        }
+    }
+
+    /// #560: a delete through a stand-in (#326) has no forecast anchor; the collision needs none, it is decided from the
+    /// record and the recorded start, the stand-in's, the start the recreated series is built from. The third occurrence
+    /// retitled, the series moved a week later, its first occurrence deleted on its own, read through the stand-in: with
+    /// an end date the record yields, with a count it refuses, with the edit before the stand-in it refuses; each note
+    /// agrees with the undo's answer. No stand-in and no anchor give nothing; a batch whose undo refuses gives no forecast.
+    // spec-example: undo-history-discard / a delete through a stand-in forecasts what the undo does with the collision
+    func testADeleteThroughAStandInForecastsWhatTheUndoDoesWithTheCollision() throws {
         for zone in [taipei, losAngeles, utc] {
             let (store, rows, moved, _, _) = movedWeekly(edited: 2, in: zone)
+            let end = moved[5].addingTimeInterval(3600)
+            store.seriesEnd = .endsAt(end)
             store.drop(rows[0])
             let standIn = try XCTUnwrap(SeriesExceptionsUndo.capture(of: rows[1], in: store, now: moved[0].addingTimeInterval(-30 * day),
                                                                      readThroughStandIn: true), zone.identifier)
-            let snapshot = UndoSnapshotFixtures.event(weeklyOccurrences: 5, startDate: moved[1]).withExceptions(standIn)
-            XCTAssertEqual(RulesAloneOnUndo.forecast(for: snapshot, anchor: nil, viaStandIn: true), claimedTwice, zone.identifier)
+            XCTAssertFalse(standIn.anyRuleEndsByCount, zone.identifier)
+            let snapshot = series(from: moved[1], end: EKRecurrenceEnd(end: end), zone: zone).withExceptions(standIn)
+            let ruleSlots = Array(moved.dropFirst())
+            let forecast = RulesAloneOnUndo.forecast(for: snapshot, anchor: nil, viaStandIn: true)
+            XCTAssertEqual(forecast, yielding(moved[2]), zone.identifier)
+            assertAgree(forecast, undoAnswer(snapshot, slots: ruleSlots, zone: zone), "\(zone.identifier), yield")
             let record = UndoOperation.deleteEvent(id: "S", snapshot: snapshot)
-            XCTAssertEqual(RulesAloneForecast.expected(of: record) { RulesAloneOnUndo.forecast(for: snapshot, anchor: nil, viaStandIn: true) },
-                           claimedTwice, zone.identifier)
             var batch = RulesAloneForecast()
             batch.recorded(record, identifier: "S", anchor: nil, viaStandIn: true)
-            XCTAssertEqual(batch.expected, [.init(identifier: "S", forecast: claimedTwice)], zone.identifier)
+            XCTAssertEqual(batch.expected, [.init(identifier: "S", forecast: yielding(moved[2]))], zone.identifier)
             var suppressed = RulesAloneForecast()
             suppressed.recorded(.deleteFollowingOccurrences(title: "Standup"), identifier: "F", anchor: nil, viaStandIn: true)
             suppressed.recorded(record, identifier: "S", anchor: nil, viaStandIn: true)
             XCTAssertEqual(suppressed.expected, [], "a batch whose undo refuses gives no forecast, \(zone.identifier)")
-
-            // No stand-in and no anchor: nothing (a series that is not recurring or is detached).
             XCTAssertNil(RulesAloneOnUndo.forecast(for: snapshot, anchor: nil, viaStandIn: false), zone.identifier)
-            var noRoute = RulesAloneForecast()
-            noRoute.recorded(record, identifier: "S", anchor: nil, viaStandIn: false)
-            XCTAssertEqual(noRoute.expected, [], zone.identifier)
-            // A rule that ends by count: the record keeps the earlier path, and no note.
+
+            // A rule that ends by count (the record's flag and the snapshot's rule agree): refused.
             var count = standIn
             count.anyRuleEndsByCount = true
-            XCTAssertNil(RulesAloneOnUndo.forecast(for: snapshot.withExceptions(count), anchor: nil, viaStandIn: true), zone.identifier)
-            // The claiming edit an hour before the stand-in's start: the earlier path, and no note.
+            let counted = series(from: moved[1], end: EKRecurrenceEnd(occurrenceCount: 5), zone: zone).withExceptions(count)
+            let countForecast = RulesAloneOnUndo.forecast(for: counted, anchor: nil, viaStandIn: true)
+            XCTAssertEqual(countForecast, refusing(.countRuleThroughStandIn), zone.identifier)
+            assertAgree(countForecast, undoAnswer(counted, slots: ruleSlots, zone: zone), "\(zone.identifier), count")
+            // The colliding edit an hour before the stand-in's start: refused.
             var before = SeriesExceptions(window: standIn.window, keptSlots: standIn.keptSlots,
                                           detached: standIn.detached.map { DetachedOccurrence(slot: $0.slot, snapshot: UndoSnapshotFixtures.event(
                                               title: "Edited", startDate: moved[1].addingTimeInterval(-3600))) },
                                           extraWindows: standIn.extraWindows)
             before.readThroughStandIn = true
-            XCTAssertNil(RulesAloneOnUndo.forecast(for: snapshot.withExceptions(before), anchor: nil, viaStandIn: true), zone.identifier)
+            let beforeSnapshot = snapshot.withExceptions(before)
+            let beforeForecast = RulesAloneOnUndo.forecast(for: beforeSnapshot, anchor: nil, viaStandIn: true)
+            XCTAssertEqual(beforeForecast, refusing(.editBeforeStandIn), zone.identifier)
+            assertAgree(beforeForecast, undoAnswer(beforeSnapshot, slots: ruleSlots, zone: zone), "\(zone.identifier), before")
         }
     }
 
-    /// #560: the dry run's preview reads the same record and gives the same reason.
-    // spec-example: undo-history-discard / the dry run forecasts a first slot claimed twice
-    func testTheDryRunForecastsAFirstSlotClaimedTwice() throws {
+    /// #560: two candidate slots and the colliding edit at neither: the delete forecasts the refusal, and the undo refuses.
+    // spec-example: undo-history-discard / the delete forecasts a refused undo
+    func testTheDeleteForecastsARefusalWhereTheSlotCannotBeIdentified() throws {
+        for zone in [taipei, losAngeles, utc] {
+            let (store, rows, moved, _, anchor) = movedWeekly(edited: 1, in: zone)
+            rows[1].start = moved[1].addingTimeInterval(1800)
+            store.drop(rows[3])
+            let series560 = FakeSeriesExceptionsStore.Event(id: "S", external: "X-S", calendar: "C", title: "Standup", start: moved[0],
+                                                            occurrenceDate: moved[0], hasRules: true)
+            let exceptions = try XCTUnwrap(SeriesExceptionsUndo.capture(of: series560, in: store, now: moved[0].addingTimeInterval(-30 * day)), zone.identifier)
+            let snapshot = series(from: moved[0], end: EKRecurrenceEnd(occurrenceCount: 6), zone: zone).withExceptions(exceptions)
+            XCTAssertEqual(anchor.forecast(for: snapshot), refusing(.slotNotIdentified), zone.identifier)
+            assertAgree(anchor.forecast(for: snapshot), undoAnswer(snapshot, slots: moved, zone: zone), zone.identifier)
+        }
+    }
+
+    /// #560: the dry run's preview reads the same record and gives the same forecast, in the dry run's words.
+    // spec-example: undo-history-discard / the dry run forecasts the colliding record yielding
+    func testTheDryRunForecastsTheCollidingRecordYielding() throws {
         let (store, rows, moved, _, _) = movedWeekly(edited: 1, in: taipei)
         let preview = SeriesDeleteAnchor(start: moved[0], occurrenceDate: moved[0], isAllDay: false, zone: taipei)
         store.observeForForecast = preview.observe
-        let snapshot = UndoSnapshotFixtures.event(weeklyOccurrences: 6, startDate: moved[0])
+        let snapshot = series(from: moved[0], end: EKRecurrenceEnd(occurrenceCount: 6), zone: taipei)
         let result = preview.preview(of: rows[0], in: store, snapshot: snapshot, remainingListings: 16,
                                      now: moved[0].addingTimeInterval(-30 * day))
         XCTAssertGreaterThan(result.listings, 0)
-        XCTAssertEqual(result.note, claimedTwice)
+        XCTAssertEqual(result.note, yielding(moved[1]))
+        let capture = try XCTUnwrap(SeriesExceptionsUndo.capture(of: rows[0], in: store, now: moved[0].addingTimeInterval(-30 * day)))
+        assertAgree(result.note, undoAnswer(snapshot.withExceptions(capture), slots: moved, zone: taipei), dryRun: true, "dry run")
+        XCTAssertTrue(CheICalMCPServer.batchPreviewRulesAloneNote(yielding(moved[1])).hasPrefix("Undo would be expected to restore this row's series"))
     }
 
     /// #560 fix round 2 (verify r2 row 7): a daily series of ten occurrences with an end date on its last occurrence's
-    /// day, moved one day later (the device measurement on `main` was a daily series of ten with an end date; where its
-    /// end date fell is not recorded, so this test reads the dry-run conclusion from the code). The real delete forecasts the first slot claimed twice (decided before the projection);
-    /// the dry run's preview capture does not run, because the projection abstains on the local day of the rule's end,
-    /// so a dry run gives no note for it.
-    func testADryRunOfADailySeriesEndingOnItsLastDayGivesNoFirstSlotNote() throws {
+    /// day, moved one day later. The real delete forecasts the yield (decided before the projection); the dry run's
+    /// preview capture does not run, because the projection abstains on the local day of the rule's end, so a dry run
+    /// gives no note for it.
+    func testADryRunOfADailySeriesEndingOnItsLastDayGivesNoCollisionNote() throws {
         let slots = (0..<10).map { date(2027, 2, 11, 6, in: taipei).addingTimeInterval(Double($0) * day) }
         let moved = slots.map { $0.addingTimeInterval(day) }
         let end = moved[9].addingTimeInterval(17 * 3600)   // 23:00 local on the last occurrence's day
@@ -621,7 +683,7 @@ final class SeriesDeleteForecastTests: XCTestCase {
         let real = SeriesDeleteAnchor(start: moved[0], occurrenceDate: moved[0], isAllDay: false, zone: taipei)
         store.observeForForecast = real.observe
         let capture = try XCTUnwrap(SeriesExceptionsUndo.capture(of: rows[0], in: store, now: now))
-        XCTAssertEqual(real.forecast(for: snapshot.withExceptions(capture)), claimedTwice, "the real delete")
+        XCTAssertEqual(real.forecast(for: snapshot.withExceptions(capture)), yielding(moved[1]), "the real delete")
         let preview = SeriesDeleteAnchor(start: moved[0], occurrenceDate: moved[0], isAllDay: false, zone: taipei)
         store.observeForForecast = preview.observe
         let dryRun = preview.preview(of: rows[0], in: store, snapshot: snapshot, remainingListings: 16, now: now)
@@ -669,33 +731,19 @@ final class SeriesDeleteForecastTests: XCTestCase {
         XCTAssertTrue(capture.anyRuleEndsByCount, "a count rule beside an open rule")
     }
 
-    /// #560: no forecast for this reason where the record does not claim the first slot twice: the first occurrence
-    /// edited itself (its slot not kept), or a stale `/RID=` naming a later plain slot (#659). A record read through a
-    /// stand-in is checked here with the predicate alone: whether it meets it depends on where the claiming edited
-    /// occurrence starts and on a count ending; a delete through a stand-in gives no note for a separate reason (it has
-    /// no forecast anchor, `SeriesDeleteAnchor(of:viaStandIn:)`).
-    // spec-example: undo-history-discard / no first-slot forecast for an edited first occurrence, a later slot or a stand-in
-    func testAnEditedFirstOccurrenceOrALaterSlotClaimedTwiceGivesNoSuchForecast() throws {
+    /// #560: no collision forecast where the record does not collide with the first slot: the first occurrence edited
+    /// itself (its slot not kept), or a stale `/RID=` naming a later plain slot (#659).
+    // spec-example: undo-history-discard / no collision forecast for an edited first occurrence or a later slot
+    func testAnEditedFirstOccurrenceOrALaterSlotClaimedTwiceGivesNoCollisionForecast() throws {
         for (edited, move, label) in [(0, 0.0, "edited first occurrence, not moved"), (2, 7 * day, "#659")] {
             let (_, _, moved, capture, anchor) = movedWeekly(edited: edited, move: move, in: taipei)
             let exceptions = try XCTUnwrap(capture, label)
             XCTAssertEqual(exceptions.detached.count, 1, "the edit is recorded, \(label)")
-            XCTAssertFalse(exceptions.claimsFirstSlotTwice(seriesStart: moved[0]), label)
-            let snapshot = UndoSnapshotFixtures.event(weeklyOccurrences: 6, startDate: moved[0]).withExceptions(exceptions)
-            XCTAssertNil(anchor.forecast(for: snapshot), label)
+            XCTAssertFalse(exceptions.collidesAtFirstSlot(seriesStart: moved[0]), label)
+            let snapshot = series(from: moved[0], end: EKRecurrenceEnd(occurrenceCount: 6), zone: taipei).withExceptions(exceptions)
+            XCTAssertNil(anchor.forecast(for: snapshot)?.collision, label)
+            XCTAssertNil(RulesAloneOnUndo.collisionForecast(of: snapshot, host: taipei), label)
         }
-        // #560's shape with the edited second occurrence starting an hour before the moved first slot, marked as read
-        // through a stand-in (fix round 2: the stand-in exclusion is for such an edit only). A delete through a stand-in has
-        // no forecast anchor at all (`SeriesDeleteAnchor(of:viaStandIn:)`), so it gives no note either way.
-        let (_, _, moved, capture, anchor) = movedWeekly(edited: 1, in: taipei)
-        let captured = try XCTUnwrap(capture)
-        var standIn = SeriesExceptions(window: captured.window, keptSlots: captured.keptSlots,
-                                       detached: captured.detached.map { DetachedOccurrence(slot: $0.slot, snapshot: UndoSnapshotFixtures.event(
-                                           title: "Edited", startDate: moved[0].addingTimeInterval(-3600))) },
-                                       extraWindows: captured.extraWindows)
-        standIn.readThroughStandIn = true
-        XCTAssertFalse(standIn.claimsFirstSlotTwice(seriesStart: moved[0]))
-        XCTAssertNil(anchor.forecast(for: UndoSnapshotFixtures.event(weeklyOccurrences: 6, startDate: moved[0]).withExceptions(standIn)))
     }
 
     // MARK: - Texts
@@ -709,13 +757,19 @@ final class SeriesDeleteForecastTests: XCTestCase {
                        "Undo of this row would be expected to bring the series back from its rules alone: 1 recorded occurrence(s) edited on their own have an original time, as recorded from a readable RID or otherwise the occurrence date or start, that is absent from the predicted restore listings. The forecast is computed from the recurrence rule, and the store may list different slots at undo. If those slots are absent, undo applies none of the recorded exceptions.")
     }
 
-    /// #560: the second reason's sentence, word for word, in both note builders: no count, and the condition that the
-    /// recreated series starts at the recorded start. The tool surfaces are `SeriesDeleteForecastHandlerTests`.
-    func testTheNotesSayAFirstSlotClaimedTwice() {
-        let reason = "a plain occurrence and an occurrence edited on its own are both recorded at the series' first slot (for example when an edited occurrence's /RID= stayed at its old slot while the whole series was moved later). If the recreated series starts at the recorded start, undo applies none of the recorded exceptions: every slot its rule gives comes back, an occurrence deleted on its own comes back, and one edited on its own comes back at its rule slot without its edit (#560)."
-        XCTAssertEqual(CheICalMCPServer.rulesAloneUndoNote(claimedTwice),
-                       "Undo is expected to bring this series back from its rules alone: " + reason)
-        XCTAssertEqual(CheICalMCPServer.batchPreviewRulesAloneNote(claimedTwice),
-                       "Undo of this row would be expected to bring the series back from its rules alone: " + reason)
+    /// #560: the collision notes, word for word, in both note builders: a yield with its condition, and each refusal
+    /// without one (it is decided as the undo decides it before it writes).
+    func testTheNotesSayWhatTheUndoWillDoWithACollision() {
+        let slot = Date(timeIntervalSinceReferenceDate: 0)
+        XCTAssertEqual(CheICalMCPServer.rulesAloneUndoNote(yielding(slot)),
+                       "Undo is expected to restore this series with its recorded exceptions except one: an occurrence edited on its own is recorded at the series' first slot, which the series' own first occurrence holds, so if the recreated series starts at the recorded start, that occurrence is expected to come back from the rule as a plain occurrence at its own slot, without its edit (#560).")
+        XCTAssertEqual(CheICalMCPServer.batchPreviewRulesAloneNote(yielding(slot)),
+                       "Undo would be expected to restore this row's series with its recorded exceptions except one: an occurrence edited on its own is recorded at the series' first slot, which the series' own first occurrence holds, so if the recreated series starts at the recorded start, that occurrence is expected to come back from the rule as a plain occurrence at its own slot, without its edit (#560).")
+        XCTAssertEqual(CheICalMCPServer.rulesAloneUndoNote(refusing(.slotNotIdentified)),
+                       "Undo of this series is refused, writing nothing and keeping its entry: an occurrence edited on its own is recorded at the series' first slot, which the series' own first occurrence holds, and the record does not show which slot that occurrence really had, so restoring the series could lose it or bring back an occurrence deleted on its own (#560).")
+        XCTAssertEqual(CheICalMCPServer.batchPreviewRulesAloneNote(refusing(.countRuleThroughStandIn)),
+                       "Undo of this row's series would be refused, writing nothing and keeping its entry: an occurrence edited on its own is recorded at the series' first slot, which the series' own first occurrence holds, and the series was deleted through its first remaining occurrence while one of its rules ends after a count, so the recreated series would get occurrences past the series' end that the record cannot tell apart from ones deleted on their own (#560, #662).")
+        XCTAssertEqual(CheICalMCPServer.rulesAloneUndoNote(refusing(.editBeforeStandIn)),
+                       "Undo of this series is refused, writing nothing and keeping its entry: an occurrence edited on its own is recorded at the series' first slot, which the series' own first occurrence holds, and the series was deleted through its first remaining occurrence while that edited occurrence starts before it, and whether that delete removed it is not known (#560, #662).")
     }
 }

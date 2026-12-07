@@ -124,11 +124,10 @@ struct DeletedEventSnapshots {
 /// The inputs come from before removal. The forecast is nil without a positive count, or the reason of #560.
 struct RulesAloneOnUndo: Equatable, Sendable {
     let edits: Int
-    /// #560: the record claims the series' first slot twice (`SeriesExceptions.claimsFirstSlotTwice`) with the recorded
-    /// series start, so the undo is expected to apply none of the recorded exceptions. A forecast: the undo decides the
-    /// same check with the recreated series' start, and the two agree when that series reads back with the recorded
-    /// start (not measured). Decided from the record, not projected; `edits` is 0 then and is not stated.
-    var firstSlotClaimedTwice: Bool = false
+    /// #560: the record's edited occurrence collides with the series' first slot, and what the undo will do about it,
+    /// decided from the record before anything is written (`CollisionYield.decide`, the same call the undo makes):
+    /// the colliding record yields, or the undo refuses. `edits` is 0 then and is not stated. Nil otherwise.
+    var collision: CollisionYield.Decision? = nil
 }
 
 extension RulesAloneOnUndo {
@@ -139,9 +138,14 @@ extension RulesAloneOnUndo {
     /// built from. A delete with neither gets nothing.
     static func forecast(for snapshot: EventSnapshot, anchor: SeriesDeleteAnchor?, viaStandIn: Bool) -> RulesAloneOnUndo? {
         if let anchor { return anchor.forecast(for: snapshot) }
-        guard viaStandIn, let exceptions = snapshot.exceptions, !exceptions.detached.isEmpty,
-              exceptions.claimsFirstSlotTwice(seriesStart: snapshot.startDate) else { return nil }
-        return RulesAloneOnUndo(edits: 0, firstSlotClaimedTwice: true)
+        guard viaStandIn, snapshot.exceptions?.detached.isEmpty == false else { return nil }
+        return collisionForecast(of: snapshot, host: TimeZone.current)
+    }
+
+    /// #560: the collision's forecast of `snapshot`, decided as the undo decides it (`CollisionYield.decide(_:host:)`).
+    static func collisionForecast(of snapshot: EventSnapshot, host: TimeZone) -> RulesAloneOnUndo? {
+        let decision = CollisionYield.decide(snapshot, host: host)
+        return decision == .none ? nil : RulesAloneOnUndo(edits: 0, collision: decision)
     }
 }
 
@@ -208,12 +212,10 @@ final class SeriesDeleteAnchor {
     func forecast(for snapshot: EventSnapshot, previewSlots: [Date]? = nil) -> RulesAloneOnUndo? {
         guard let exceptions = snapshot.exceptions, !exceptions.detached.isEmpty,
               UndoPostState.sameInstant(start, snapshot.startDate) else { return nil }
-        // #560: decided from the record and the recorded series start, before the projection. The restore decides the
-        // same check with the recreated series' start (`SeriesExceptionsUndo.restore`), so this is a forecast: the two
-        // agree when the recreated series reads back with the recorded start, which is not measured.
-        if exceptions.claimsFirstSlotTwice(seriesStart: snapshot.startDate) {
-            return RulesAloneOnUndo(edits: 0, firstSlotClaimedTwice: true)
-        }
+        // #560: decided from the record and the recorded series start, before the projection, by the call the undo makes
+        // before it writes (`CollisionYield.decide`), so a refusal is announced exactly. A yield is checked once more
+        // after the write with the recreated series' start (`SeriesExceptionsRestorer.restore`).
+        if let collision = RulesAloneOnUndo.collisionForecast(of: snapshot, host: zone) { return collision }
         var startMatches = 0
         var firstIsEdited = true
         var startRIDSlot: Date?
@@ -450,6 +452,16 @@ extension UndoOperation {
     /// #285: what a restore that put the series' exceptions back says, with counts. The window
     /// limit is stated because an exception outside it was never listed. #319: by its instants, with
     /// the side(s) on which the series has occurrences outside it, when the record holds them.
+    /// #560 (colliding exception yields): what the answer adds for occurrences whose record yielded.
+    static func collisionYieldedNote(_ count: Int) -> String {
+        count == 1
+            ? "1 occurrence edited on its own came back " + yieldedPlace + ": " + CollisionYield.collisionClause + " (#560)"
+            : "\(count) occurrences edited on their own came back " + yieldedPlace + ": in each of their series, " + CollisionYield.collisionClause + " (#560)"
+    }
+
+    /// #560: where a yielding occurrence comes back, in the undo's answer and the delete's advance note.
+    static let yieldedPlace = "from the rule as a plain occurrence at its own slot, without its edit"
+
     /// #560 fix round 4: what a series recreated from a stand-in brings back, after "the series was", "it was" or "each was".
     static let recreatedFromStandInClause = "recreated from its first remaining occurrence: an occurrence deleted on its own earlier comes back where the recreated rule gives its slot, those before the first remaining occurrence stay deleted, and one edited on its own comes back without its edit"
 
@@ -466,6 +478,7 @@ extension UndoOperation {
         if outcome.firstOccurrenceKeptFromRule {
             note += ". The series' first occurrence was edited or deleted on its own; it is kept from the rule and not restored as an exception, because removing it would remove the series' anchor"
         }
+        if outcome.cameBackWithoutEdit > 0 { note += ". " + collisionYieldedNote(outcome.cameBackWithoutEdit) }
         return note
     }
 

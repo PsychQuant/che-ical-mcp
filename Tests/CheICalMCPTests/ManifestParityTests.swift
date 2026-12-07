@@ -769,16 +769,17 @@ final class ManifestParityTests: XCTestCase {
         let packageSummary = manifest?["long_description"] as? String ?? ""
         let deletePhrase = "For delete_event, a whole-series delete can add undo_note (a forecast, not given in every case) when the undo's check is expected to apply none of the recorded exceptions: an occurrence edited on its own whose original time, read as undo reads it, is absent from the predicted restore listings, #539. The count forecast is computed from the recurrence rule. The store may list different slots at undo. A delete without the note can still come back from its rules alone."
         XCTAssertEqual(packageSummary.components(separatedBy: deletePhrase).count - 1, 1, "mcpb/manifest.json long_description")
-        // #560 fix round 4: the package summary gives the stand-in conditions and the dry run's limit, as Server.swift does.
-        XCTAssertEqual(packageSummary.components(separatedBy: "read through a stand-in, only when no rule of the series ends by count and the edited one does not start before the series' start, and never in a dry run; if the recreated series starts at the recorded start, the undo then applies none of the recorded exceptions when it restores from the rules alone, #560.").count - 1, 1,
+        // #560 (colliding exception yields): the package summary says what the note says, the yield or the refusal and when,
+        // as Server.swift does.
+        XCTAssertEqual(packageSummary.components(separatedBy: "the edited occurrence back plain at its own slot without its edit and the other exceptions applied, or the undo refused with nothing written and the entry kept (the slot cannot be identified, or the record was read through a stand-in of a series with a rule that ends by count or with the edited one starting before the stand-in), #560.").count - 1, 1,
                        "mcpb/manifest.json long_description: the #560 conditions")
         let tools = manifest?["tools"] as? [[String: Any]] ?? []
         let batchSummary = tools.first { $0["name"] as? String == "delete_events_batch" }?["description"] as? String ?? ""
         let batchPhrase = "series rows whose undo's check is forecast to apply none of the recorded exceptions can be listed in rules_alone_on_undo with an undo_note (not in every case), and an eligible span all dry-run row can give the note with up to 16 additional store listings per call, #539. The count forecast is computed from the recurrence rule. The store may list different slots at undo. A delete without the note can still come back from its rules alone"
         XCTAssertEqual(batchSummary.components(separatedBy: batchPhrase).count - 1, 1, "mcpb/manifest.json delete_events_batch")
-        // #560 (verify r2 row 7, fix round 4): the summary keeps the limit of the first-slot note (decided from the record,
-        // through a stand-in too; in a dry run only where its capture ran, never through a stand-in).
-        XCTAssertEqual(batchSummary.components(separatedBy: "decided from the record (through a stand-in too) and in a dry run only where its preview capture ran, never through a stand-in, #560").count - 1, 1,
+        // #560: the summary keeps the limit of the collision note (decided from the record, through a stand-in too; in a dry
+        // run only where its capture ran, never through a stand-in) and the batch refusal.
+        XCTAssertEqual(batchSummary.components(separatedBy: "decided from the record (through a stand-in too) and in a dry run only where its preview capture ran, never through a stand-in; a refused member refuses the whole batch's undo before any row is restored, #560").count - 1, 1,
                        "mcpb/manifest.json delete_events_batch: the #560 limit")
     }
 

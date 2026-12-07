@@ -104,6 +104,7 @@ enum SeriesExceptionsUndo {
     /// before the delete) and recreates each occurrence edited on its own as a one-off event.
     /// All or nothing: a failure deletes `restored` and the one-off events again.
     static func restore<Store: SeriesExceptionsStoreSource>(_ exceptions: SeriesExceptions, of restored: Store.Event,
+                                                            yielding: Date? = nil,
                                                             in store: Store) throws -> SeriesExceptionsRestorer.Outcome {
         let restoredIDs = store.identifiers(of: restored)
         guard let id = restoredIDs.eventIdentifier, !id.isEmpty, store.hasCalendar(restored) else {
@@ -126,7 +127,7 @@ enum SeriesExceptionsUndo {
         }
         do {
             var outcome = try SeriesExceptionsRestorer.restore(
-                exceptions: exceptions, seriesStart: store.startDate(of: restored), generated: generated,
+                exceptions: exceptions, seriesStart: store.startDate(of: restored), yielding: yielding, generated: generated,
                 remove: { try store.remove($0, span: .thisEvent) },
                 createOneOff: { detached in
                     let oneOff = store.makeEvent()
@@ -184,6 +185,8 @@ enum SeriesExceptionsUndo {
         case .oneOffMaybeLeft(let date, let code):
             return EventKitError.seriesExceptionsRestoreFailed(
                 reason: "Undo could not recreate the occurrence edited on its own on \(day(date)) (\(code)). The recreated series was deleted again, but that occurrence's save failed in a way that may have written it and it could not be removed: check Calendar for a stray event on that day before retrying undo.")
+        case .collisionUnresolved:
+            return CollisionYield.unresolvedRefusal
         case .rollbackFailed(let applied):
             return UnrecoverableUndoError(
                 message: "Undo recreated the series but could not finish restoring its exceptions, and deleting it again failed too: the series exists with \(applied) occurrence(s) removed, and any occurrences edited on their own that were recreated before the failure may remain (they were removed first where possible). Check Calendar; this undo entry is discarded because a retry would create a second series.")
@@ -256,6 +259,16 @@ enum SeriesExceptionsUndo {
             let answer = held(snapshot, origin)
             return (answer.text, answer.outcome, nil)
         }
+        // #560: decided from the record before anything is written: a refused record writes nothing and keeps its entry,
+        // and a yielding one carries the true slot of its colliding edited occurrence into the restore.
+        var yielding: Date?
+        if snapshot.restoresFromRules {
+            switch CollisionYield.decide(snapshot, host: store.hostZone) {
+            case .refuse(let refusal): throw CollisionYield.refusal(refusal, title: snapshot.title)
+            case .yield(let slot): yielding = slot
+            case .none: break
+            }
+        }
         let event = store.makeEvent()
         store.apply(snapshot, to: event, calendar: calendar)
         try store.save(event)
@@ -268,7 +281,7 @@ enum SeriesExceptionsUndo {
         }
         var outcome: SeriesExceptionsRestorer.Outcome?
         if snapshot.restoresFromRules, let exceptions = snapshot.exceptions {
-            outcome = try restore(exceptions, of: event, in: store)
+            outcome = try restore(exceptions, of: event, yielding: yielding, in: store)
         }
         let readID = store.identifiers(of: event).eventIdentifier
         let text = UndoOperation.eventRestoredMessage(snapshot: snapshot, newID: readID ?? "unknown",

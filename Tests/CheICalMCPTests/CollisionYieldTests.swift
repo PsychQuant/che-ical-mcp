@@ -1,0 +1,181 @@
+import EventKit
+import XCTest
+@testable import CheICalMCP
+
+/// #560 (colliding exception yields): `CollisionYield.decide`, the pure decision made from a whole-series delete's record
+/// before the undo writes anything, and again by the delete's advance note. A weekly series of six at 10:00 local time
+/// in each zone; the record's colliding edited occurrence C is recorded at the series' first slot.
+final class CollisionYieldTests: XCTestCase {
+    private let zones = [TimeZone(identifier: "Asia/Taipei")!, TimeZone(identifier: "America/Los_Angeles")!, TimeZone(identifier: "UTC")!]
+
+    /// Weekly 10:00 local slots in `zone` from 2027-03-01, by calendar day (across an offset change the wall time holds).
+    private func weekly(_ count: Int, in zone: TimeZone) -> [Date] {
+        let first = Calendar.gregorian(in: zone).date(from: DateComponents(year: 2027, month: 3, day: 1, hour: 10))!
+        return (0..<count).map { Calendar.gregorian(in: zone).date(byAdding: .day, value: 7 * $0, to: first)! }
+    }
+
+    private func edited(_ title: String, recordedAt slot: Date, startingAt start: Date) -> DetachedOccurrence {
+        DetachedOccurrence(slot: slot, snapshot: UndoSnapshotFixtures.event(title: title, startDate: start))
+    }
+
+    private func window(_ slots: [Date]) -> DateInterval {
+        DateInterval(start: slots[0].addingTimeInterval(-86_400), end: slots[slots.count - 1].addingTimeInterval(86_400))
+    }
+
+    private func rules(_ rule: EKRecurrenceRule = EKRecurrenceRule(recurrenceWith: .weekly, interval: 1, end: EKRecurrenceEnd(occurrenceCount: 6)),
+                       start: Date, zone: TimeZone) -> [RecurrenceRuleSnapshot] {
+        UndoSnapshotFixtures.event(title: "Standup", startDate: start, recurrence: rule, timeZone: zone).recurrenceRules ?? []
+    }
+
+    /// C starts at its true slot, the second, which the record holds in neither list: it yields to it.
+    func testAnEditStartingAtAnUnkeptSlotYieldsToIt() {
+        for zone in zones {
+            let s = weekly(6, in: zone)
+            let exceptions = SeriesExceptions(window: window(s), keptSlots: [s[0], s[2], s[3], s[4], s[5]],
+                                              detached: [edited("C", recordedAt: s[0], startingAt: s[1])])
+            XCTAssertEqual(CollisionYield.decide(exceptions, seriesStart: s[0], rules: rules(start: s[0], zone: zone), zone: zone),
+                           .yield(trueSlot: s[1]), zone.identifier)
+            // A later occurrence deleted on its own does not change it: C starts at a candidate.
+            let deleted = SeriesExceptions(window: window(s), keptSlots: [s[0], s[2], s[4], s[5]],
+                                           detached: [edited("C", recordedAt: s[0], startingAt: s[1])])
+            XCTAssertEqual(CollisionYield.decide(deleted, seriesStart: s[0], rules: rules(start: s[0], zone: zone), zone: zone),
+                           .yield(trueSlot: s[1]), zone.identifier)
+        }
+    }
+
+    /// C moved off its slot by its own edit (an hour later): the only candidate is its slot.
+    func testAnEditOffItsSlotYieldsToTheOnlyCandidate() {
+        for zone in zones {
+            let s = weekly(6, in: zone)
+            let exceptions = SeriesExceptions(window: window(s), keptSlots: [s[0], s[2], s[3], s[4], s[5]],
+                                              detached: [edited("C", recordedAt: s[0], startingAt: s[1].addingTimeInterval(3600))])
+            XCTAssertEqual(CollisionYield.decide(exceptions, seriesStart: s[0], rules: rules(start: s[0], zone: zone), zone: zone),
+                           .yield(trueSlot: s[1]), zone.identifier)
+        }
+    }
+
+    /// C off its slot and another occurrence deleted on its own: two candidates, the record does not say which is C's.
+    // spec-example: undo-history-discard / #560 the colliding occurrence's slot cannot be identified
+    func testTwoCandidatesAndAnEditOffItsSlotRefuse() {
+        for zone in zones {
+            let s = weekly(6, in: zone)
+            let exceptions = SeriesExceptions(window: window(s), keptSlots: [s[0], s[2], s[4], s[5]],
+                                              detached: [edited("C", recordedAt: s[0], startingAt: s[1].addingTimeInterval(3600))])
+            XCTAssertEqual(CollisionYield.decide(exceptions, seriesStart: s[0], rules: rules(start: s[0], zone: zone), zone: zone),
+                           .refuse(.slotNotIdentified), zone.identifier)
+        }
+    }
+
+    /// The second and third occurrences retitled, nothing deleted, the whole series moved one period later: C is recorded at
+    /// the first slot and starts at the second; D, its `/RID=` stale too, is recorded at the second and starts at the third.
+    /// C's slot is the second, though D's record names it; the third, where D starts, is no candidate (a plain occurrence
+    /// there beside D's one-off would be a duplicate).
+    func testAChainOfStaleRecordsYieldsToTheSlotWhereTheCollidingEditStarts() {
+        for zone in zones {
+            let s = weekly(6, in: zone)
+            let exceptions = SeriesExceptions(window: window(s), keptSlots: [s[0], s[3], s[4], s[5]],
+                                              detached: [edited("C", recordedAt: s[0], startingAt: s[1]), edited("D", recordedAt: s[1], startingAt: s[2])])
+            XCTAssertEqual(CollisionYield.decide(exceptions, seriesStart: s[0], rules: rules(start: s[0], zone: zone), zone: zone),
+                           .yield(trueSlot: s[1]), zone.identifier)
+            // With C off its slot, the second is still the only candidate.
+            let off = SeriesExceptions(window: window(s), keptSlots: [s[0], s[3], s[4], s[5]],
+                                       detached: [edited("C", recordedAt: s[0], startingAt: s[1].addingTimeInterval(3600)), edited("D", recordedAt: s[1], startingAt: s[2])])
+            XCTAssertEqual(CollisionYield.decide(off, seriesStart: s[0], rules: rules(start: s[0], zone: zone), zone: zone),
+                           .yield(trueSlot: s[1]), zone.identifier)
+        }
+    }
+
+    /// No collision (an edit of the first occurrence itself, or a later plain slot claimed twice, #659), or a recorded slot
+    /// the rule does not give (`main` then applies none of the exceptions): `.none`, the undo is `main`'s.
+    func testNoCollisionOrARecordedSlotOutsideTheRuleIsMains() {
+        for zone in zones {
+            let s = weekly(6, in: zone)
+            let r = rules(start: s[0], zone: zone)
+            let firstEdited = SeriesExceptions(window: window(s), keptSlots: Array(s[1...]), detached: [edited("First", recordedAt: s[0], startingAt: s[0])])
+            XCTAssertEqual(CollisionYield.decide(firstEdited, seriesStart: s[0], rules: r, zone: zone), .none, zone.identifier)
+            let later = SeriesExceptions(window: window(s), keptSlots: [s[0], s[1], s[3], s[4], s[5]], detached: [edited("C", recordedAt: s[1], startingAt: s[2])])
+            XCTAssertEqual(CollisionYield.decide(later, seriesStart: s[0], rules: r, zone: zone), .none, zone.identifier)
+            let off = s[2].addingTimeInterval(1800)
+            let outsideRule = SeriesExceptions(window: window(s), keptSlots: [s[0], off, s[3], s[4], s[5]],
+                                               detached: [edited("C", recordedAt: s[0], startingAt: s[1])])
+            XCTAssertEqual(CollisionYield.decide(outsideRule, seriesStart: s[0], rules: r, zone: zone), .none, zone.identifier)
+        }
+    }
+
+    /// Two edited records at the first slot, no rule, two rules, or a rule the expansion does not follow (an nth weekday):
+    /// the slot cannot be identified, so the undo refuses.
+    func testWhatTheRecordCannotDecideRefuses() throws {
+        for zone in zones {
+            let s = weekly(6, in: zone)
+            let r = rules(start: s[0], zone: zone)
+            let two = SeriesExceptions(window: window(s), keptSlots: [s[0], s[3], s[4], s[5]],
+                                       detached: [edited("C", recordedAt: s[0], startingAt: s[1]), edited("D", recordedAt: s[0], startingAt: s[2])])
+            XCTAssertEqual(CollisionYield.decide(two, seriesStart: s[0], rules: r, zone: zone), .refuse(.slotNotIdentified), zone.identifier)
+            let one = SeriesExceptions(window: window(s), keptSlots: [s[0], s[2], s[3], s[4], s[5]], detached: [edited("C", recordedAt: s[0], startingAt: s[1])])
+            XCTAssertEqual(CollisionYield.decide(one, seriesStart: s[0], rules: [], zone: zone), .refuse(.slotNotIdentified), zone.identifier)
+            XCTAssertEqual(CollisionYield.decide(one, seriesStart: s[0], rules: r + r, zone: zone), .refuse(.slotNotIdentified), zone.identifier)
+            let nth = EKRecurrenceRule(recurrenceWith: .monthly, interval: 1, daysOfTheWeek: [EKRecurrenceDayOfWeek(.monday, weekNumber: 1)],
+                                       daysOfTheMonth: nil, monthsOfTheYear: nil, weeksOfTheYear: nil, daysOfTheYear: nil, setPositions: nil,
+                                       end: EKRecurrenceEnd(occurrenceCount: 6))
+            XCTAssertEqual(CollisionYield.decide(one, seriesStart: s[0], rules: rules(nth, start: s[0], zone: zone), zone: zone),
+                           .refuse(.slotNotIdentified), zone.identifier)
+            // A weekly rule with its weekday listed is followed (`days_of_week` without a week number).
+            let monday = EKRecurrenceRule(recurrenceWith: .weekly, interval: 1, daysOfTheWeek: [EKRecurrenceDayOfWeek(.monday)],
+                                          daysOfTheMonth: nil, monthsOfTheYear: nil, weeksOfTheYear: nil, daysOfTheYear: nil, setPositions: nil,
+                                          end: EKRecurrenceEnd(occurrenceCount: 6))
+            XCTAssertEqual(CollisionYield.decide(one, seriesStart: s[0], rules: rules(monday, start: s[0], zone: zone), zone: zone),
+                           .yield(trueSlot: s[1]), zone.identifier)
+        }
+    }
+
+    /// Read through a stand-in (#326): a rule ending by count refuses before anything else; an edit that starts before the
+    /// series' start (by a second or more; an event's start is whole seconds, so a second before is the nearest case)
+    /// refuses. Through the series object neither does.
+    // spec-example: undo-history-discard / #560 a count read through a stand-in refuses
+    // spec-example: undo-history-discard / #560 an edit before the start read through a stand-in refuses
+    func testAStandInRefusesACountRuleAndAnEditBeforeTheStart() {
+        for zone in zones {
+            let s = weekly(6, in: zone)
+            let r = rules(start: s[0], zone: zone)
+            var count = SeriesExceptions(window: window(s), keptSlots: [s[0], s[2], s[3], s[4], s[5]], detached: [edited("C", recordedAt: s[0], startingAt: s[1])])
+            count.anyRuleEndsByCount = true
+            XCTAssertEqual(CollisionYield.decide(count, seriesStart: s[0], rules: r, zone: zone), .yield(trueSlot: s[1]), "through the series object")
+            count.readThroughStandIn = true
+            XCTAssertEqual(CollisionYield.decide(count, seriesStart: s[0], rules: r, zone: zone), .refuse(.countRuleThroughStandIn), zone.identifier)
+            for (offset, decision) in [(-3600.0, CollisionYield.Decision.refuse(.editBeforeStandIn)), (-1.0, .refuse(.editBeforeStandIn)),
+                                       (0.0, .yield(trueSlot: s[1])), (1.0, .yield(trueSlot: s[1]))] {
+                var before = SeriesExceptions(window: window(s), keptSlots: [s[0], s[2], s[3], s[4], s[5]],
+                                              detached: [edited("C", recordedAt: s[0], startingAt: s[0].addingTimeInterval(offset))])
+                // Off-slot starts are identified by the only candidate, the second.
+                XCTAssertEqual(CollisionYield.decide(before, seriesStart: s[0], rules: r, zone: zone), .yield(trueSlot: s[1]), "series object, \(offset)")
+                before.readThroughStandIn = true
+                XCTAssertEqual(CollisionYield.decide(before, seriesStart: s[0], rules: r, zone: zone), decision, "\(zone.identifier), \(offset)")
+            }
+        }
+    }
+
+    /// The rule is expanded in the series' own zone (a timed series) or the host's (an all-day series, or one without a
+    /// zone): across Los Angeles' offset change a weekly slot keeps its local time, which an expansion in UTC would miss.
+    func testTheRuleIsExpandedInTheSeriesZone() {
+        let la = TimeZone(identifier: "America/Los_Angeles")!
+        let s = weekly(6, in: la)   // 2027-03-14 starts daylight time: the third slot on is an hour earlier in UTC
+        let exceptions = SeriesExceptions(window: window(s), keptSlots: [s[0], s[1], s[2], s[4], s[5]],
+                                          detached: [edited("C", recordedAt: s[0], startingAt: s[3])])
+        XCTAssertEqual(CollisionYield.decide(exceptions, seriesStart: s[0], rules: rules(start: s[0], zone: la), zone: la), .yield(trueSlot: s[3]))
+        XCTAssertEqual(CollisionYield.decide(exceptions, seriesStart: s[0], rules: rules(start: s[0], zone: la), zone: TimeZone(identifier: "UTC")!), .none,
+                       "in UTC the kept slots after the change are not the rule's, so main's first check applies")
+        XCTAssertEqual(CollisionYield.zone(isAllDay: false, timeZone: la, host: TimeZone(identifier: "Asia/Taipei")!), la)
+        XCTAssertEqual(CollisionYield.zone(isAllDay: true, timeZone: la, host: TimeZone(identifier: "Asia/Taipei")!), TimeZone(identifier: "Asia/Taipei")!)
+        XCTAssertEqual(CollisionYield.zone(isAllDay: false, timeZone: nil, host: la), la)
+    }
+
+    /// The refusal text: the reason, no calendar name or identifier, nothing written, the entry kept, the standard way on.
+    func testTheRefusalTextNamesTheReasonAndTheWayOn() {
+        for refusal in [CollisionYield.Refusal.slotNotIdentified, .countRuleThroughStandIn, .editBeforeStandIn] {
+            let message = CollisionYield.refusal(refusal, title: "Standup").message
+            XCTAssertTrue(message.hasPrefix("Cannot undo the deletion of the recurring event 'Standup': " + CollisionYield.collisionClause), message)
+            XCTAssertTrue(message.contains(CollisionYield.reason(refusal)), message)
+            XCTAssertTrue(message.hasSuffix(". Nothing was written, and this history entry was kept. " + SeriesUpdateUndo.wayOn), message)
+        }
+    }
+}

@@ -42,14 +42,36 @@ final class SeriesDeleteForecastWiringTests: XCTestCase {
         }
     }
 
-    /// #560 fix round 2 (verify r2 row 2): the undo judges the record with the recreated series' start, not the recorded one;
-    /// the delete's forecast judges it with the recorded start (`snapshot.startDate`), so the note is a forecast.
-    func testTheUndoJudgesTheRecordWithTheRecreatedSeriesStart() throws {
-        let restore = try body("static func restore<Store: SeriesExceptionsStoreSource>(_ exceptions: SeriesExceptions, of restored: Store.Event, in store: Store) throws -> SeriesExceptionsRestorer.Outcome {",
+    /// #560: the decision is made from the record with the recorded start (`snapshot.startDate`) before anything is written,
+    /// by the undo (`recreateDeletedEvent`, before `store.makeEvent()`) and by the delete's forecast, the same call; the
+    /// restorer checks the collision again with the recreated series' start (the safety net).
+    func testTheUndoDecidesBeforeTheWriteAndTheRestoreChecksWithTheRecreatedStart() throws {
+        let restore = try body("static func restore<Store: SeriesExceptionsStoreSource>(_ exceptions: SeriesExceptions, of restored: Store.Event, yielding: Date? = nil, in store: Store) throws -> SeriesExceptionsRestorer.Outcome {",
                                in: "EventKit/SeriesExceptionsUndo.swift")
-        XCTAssertEqual(restore.components(separatedBy: "exceptions: exceptions, seriesStart: store.startDate(of: restored), generated: generated,").count - 1, 1, restore)
+        XCTAssertEqual(restore.components(separatedBy: "exceptions: exceptions, seriesStart: store.startDate(of: restored), yielding: yielding, generated: generated,").count - 1, 1, restore)
+        let recreate = try body("static func recreateDeletedEvent<Store: SeriesExceptionsStoreSource>(_ snapshot: EventSnapshot, calendar: Store.Calendar, in store: Store) throws -> (text: String, outcome: UndoEventOutcome?, newID: String?) {",
+                                in: "EventKit/SeriesExceptionsUndo.swift")
+        assertInOrder(["if snapshot.restoresFromRules {", "switch CollisionYield.decide(snapshot, host: store.hostZone) {",
+                       "case .refuse(let refusal): throw CollisionYield.refusal(refusal, title: snapshot.title)",
+                       "case .yield(let slot): yielding = slot",
+                       "let event = store.makeEvent()", "try store.save(event)",
+                       "outcome = try restore(exceptions, of: event, yielding: yielding, in: store)"], in: recreate, "the decision precedes the first write")
+        XCTAssertEqual(recreate.components(separatedBy: "try store.save(").count - 1, 1, "the one save, after the decision")
         let forecast = try body("func forecast(for snapshot: EventSnapshot, previewSlots: [Date]? = nil) -> RulesAloneOnUndo? {", in: "EventKit/DeleteUndo.swift")
-        XCTAssertEqual(forecast.components(separatedBy: "if exceptions.claimsFirstSlotTwice(seriesStart: snapshot.startDate) {").count - 1, 1)
+        XCTAssertEqual(forecast.components(separatedBy: "if let collision = RulesAloneOnUndo.collisionForecast(of: snapshot, host: zone) { return collision }").count - 1, 1)
+        let collision = try body("static func collisionForecast(of snapshot: EventSnapshot, host: TimeZone) -> RulesAloneOnUndo? {", in: "EventKit/DeleteUndo.swift")
+        XCTAssertTrue(collision.contains("let decision = CollisionYield.decide(snapshot, host: host)"), collision)
+    }
+
+    /// #560: a batch member whose record the undo refuses refuses the whole batch before any member writes: the check runs
+    /// in `verifyHistoryTarget`, which `UndoBatchExecution.run` calls for every member before the first write (#236 D4).
+    func testABatchRefusalPrecedesEveryWrite() throws {
+        let verify = try body("func verifyHistoryTarget(of operation: UndoOperation, verb: UndoHistoryVerb) async throws {", in: "EventKit/EventKitManager+UndoGuard.swift")
+        assertInOrder(["try verifyBatchMemberRestorable(operation, verb: verb)",
+                       "if verb == .undo, let refusal = operation.collisionUndoRefusal(host: TimeZone.current) { throw refusal }",
+                       "_ = try await verifiedHistoryTarget(of: operation, verb: verb)"], in: verify, "the batch pre-check")
+        let refusal = try body("func collisionUndoRefusal(host: TimeZone) -> SeriesCollisionUndoRefusal? {", in: "EventKit/CollisionYield.swift")
+        XCTAssertTrue(refusal.contains("case .batch(let members):"), refusal)
     }
 
     func testTheRealForecastDoesNotQueryTheStoreAgain() throws {
@@ -94,10 +116,9 @@ final class SeriesDeleteForecastWiringTests: XCTestCase {
     func testTheCountReadsTheFirstSlotAsTheCheckOf503Does() throws {
         let source = try code("EventKit/DeleteUndo.swift")
         XCTAssertTrue(source.contains("guard !viaStandIn, series.hasRecurrenceRules, !series.isDetached else { return nil }"))
-        // #560: the first slot claimed twice is decided from the record before the first-slot proof and the projection.
+        // #560: the collision is decided from the record before the first-slot proof and the projection.
         assertInOrder(["guard let exceptions = snapshot.exceptions, !exceptions.detached.isEmpty,",
-                       "if exceptions.claimsFirstSlotTwice(seriesStart: snapshot.startDate) {",
-                       "return RulesAloneOnUndo(edits: 0, firstSlotClaimedTwice: true)",
+                       "if let collision = RulesAloneOnUndo.collisionForecast(of: snapshot, host: zone) { return collision }",
                        "let first = DeletedOccurrenceCheck.firstSlot(",
                        "guard let first, DeletedOccurrenceCheck.baseline(firstSlot: first, firstIsEdited: firstIsEdited, startDate: start) == .stored,",
                        "SeriesExceptionsPlanner.unplacedEdits(", "return RulesAloneOnUndo(edits: edits)"],
