@@ -91,6 +91,7 @@ final class CollisionRefusalHandlerTests: XCTestCase {
     }
 
     // spec-example: undo-history-discard / #560 a refused undo keeps its entry and discard_id removes it
+    // spec-example: undo-history-discard / #560 no unaccounted slot is refused
     func testEachRefusedShapeWritesNothingKeepsTheEntryAndDiscardIdRemovesIt() async throws {
         for zone in zones {
             for (refusal, exceptions, start, end, slots) in shapes(in: zone) {
@@ -163,7 +164,7 @@ final class CollisionRefusalHandlerTests: XCTestCase {
     /// G5), the `restore_available` half answers the access gate of this manager's denied probe, which the destination
     /// read and the split meet first; it does not show what `restore_available` would have written past a real missing
     /// calendar, which needs a live store (the fake's missing calendar is read only by the delete-undo arm).
-    // spec-example: undo-history-discard / #560 a refused member refuses the batch before the destinations and restore_available
+    // spec-example: undo-history-discard / #560 a refused member refuses the batch before any calendar read and restore_available
     func testAMixedBatchIsRefusedBeforeTheDestinationsAndRestoreAvailable() async throws {
         for zone in zones {
             let (refusal, exceptions, start, end, slots) = shapes(in: zone)[0]
@@ -215,6 +216,9 @@ final class CollisionRefusalHandlerTests: XCTestCase {
         } catch let partial as UndoBatchPartiallyUndoneError {
             XCTAssertEqual(partial.restoredCount, 1)
             XCTAssertEqual(partial.remaining.count, 1)
+            // Verify r7 row 6: the member kept is the series member (the handler narrows the entry to `remaining`, #248).
+            guard case .deleteEvent(let id, _) = partial.remaining.first else { return XCTFail("\(partial.remaining)") }
+            XCTAssertEqual(id, seriesID)
             XCTAssertEqual(partial.memberError, CollisionYield.unresolvedRefusal.message)
             XCTAssertTrue(partial.message.hasSuffix(CollisionYield.unresolvedRefusal.message), partial.message)
         }

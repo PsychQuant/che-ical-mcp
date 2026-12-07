@@ -480,6 +480,24 @@ final class SeriesDeleteForecastTests: XCTestCase {
         first.recorded(a, identifier: "A", anchor: anchorA)
         XCTAssertEqual(first.expected, [])
         XCTAssertEqual(first.collisionRefusal, .noUnaccountedSlot)
+        // Verify r7 row 6: with a written-back row too, in either order, no row keeps a forecast.
+        let written = UndoOperation.deleteEvent(id: "W", snapshot: UndoSnapshotFixtures.event(title: "Standup", startDate: s[0],
+            recurrence: EKRecurrenceRule(recurrenceWith: .weekly, interval: 1, end: EKRecurrenceEnd(occurrenceCount: 6)), timeZone: utc)
+            .withExceptions(SeriesExceptions(window: window, keptSlots: [s[0], s[2], s[3], s[4], s[5]],
+                                             detached: [DetachedOccurrence(slot: s[0], snapshot: UndoSnapshotFixtures.event(title: "C", startDate: s[1]))])))
+        XCTAssertEqual(written.collisionDecision(host: .current), .writeBack)
+        for order in [[0, 1, 2], [2, 1, 0], [1, 0, 2]] {
+            var queue = RulesAloneForecast()
+            for index in order {
+                switch index {
+                case 0: queue.recorded(written, identifier: "W", anchor: nil, viaStandIn: true)
+                case 1: queue.recorded(refused, identifier: "R", anchor: nil, viaStandIn: true)
+                default: queue.recorded(a, identifier: "A", anchor: anchorA)
+                }
+            }
+            XCTAssertEqual(queue.expected, [], "\(order)")
+            XCTAssertEqual(queue.collisionRefusal, .noUnaccountedSlot, "\(order)")
+        }
     }
 
     /// `delete_event`: the forecast of the one record it made, nil unless that record is a whole-series delete.

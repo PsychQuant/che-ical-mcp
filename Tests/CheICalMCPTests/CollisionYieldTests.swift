@@ -59,8 +59,8 @@ final class CollisionYieldTests: XCTestCase {
         }
     }
 
-    /// No slot unaccounted for: C's own slot cannot be anywhere (every slot is kept, or held by another edited record), so
-    /// the record cannot be restored as it stands; refused.
+    /// No slot unaccounted for: C's own slot cannot be among them (every slot is kept, or held by another edited record),
+    /// so the record cannot be restored as it stands; refused. (The store half is the handler test with the same marker.)
     // spec-example: undo-history-discard / #560 no unaccounted slot is refused
     func testNoUnaccountedSlotRefuses() {
         for zone in zones {
@@ -232,6 +232,7 @@ final class CollisionYieldTests: XCTestCase {
     /// Read through a stand-in (#326): a rule ending by count refuses before anything else; an edit that starts before the
     /// series' start (by a second or more; an event's start is whole seconds, so a second before is the nearest case)
     /// refuses. Through the series object neither does.
+    // spec-example: undo-history-discard / #560 an edit before the start read through a stand-in refuses
     func testAStandInRefusesACountRuleAndAnEditBeforeTheStart() {
         for zone in zones {
             let s = weekly(6, in: zone)
