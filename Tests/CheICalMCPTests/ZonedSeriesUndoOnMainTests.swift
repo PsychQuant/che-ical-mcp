@@ -234,7 +234,7 @@ final class ZonedSeriesUndoOnMainTests: XCTestCase {
                 let standIn = occurrences[1]
                 let exceptions = try XCTUnwrap(SeriesExceptionsUndo.capture(of: standIn, in: store, now: original[0].addingTimeInterval(-30 * day),
                                                                             readThroughStandIn: true), label)
-                XCTAssertFalse(exceptions.seriesEndsByCount, label)
+                XCTAssertFalse(exceptions.anyRuleEndsByCount, label)
                 XCTAssertEqual(exceptions.detached.map(\.slot), [moved[1]], label)
                 XCTAssertTrue(exceptions.keptSlots.contains(moved[1]), label)
 
@@ -268,27 +268,33 @@ final class ZonedSeriesUndoOnMainTests: XCTestCase {
         for zone in zones {
             for stepDays in [1, 7] {
                 let label = "\(zone.identifier), step \(stepDays) d"
-                let (store, occurrences, _, moved) = movedByPeriods(stepDays: stepDays, edited: 2, in: zone)
-                let ruleFromStandIn = Array(localSlots(stepDays: stepDays, count: 8, in: zone)[2..<8])   // 6 slots from the stand-in
-                XCTAssertEqual(Array(ruleFromStandIn.prefix(5)), Array(moved.dropFirst()), label)
-                store.seriesEnd = .endsBy(ruleFromStandIn[5])
-                store.drop(occurrences[0])
-                let exceptions = try XCTUnwrap(SeriesExceptionsUndo.capture(of: occurrences[1], in: store, now: moved[0].addingTimeInterval(-30 * day),
-                                                                            readThroughStandIn: true), label)
-                XCTAssertTrue(exceptions.seriesEndsByCount, label)
-                XCTAssertFalse(exceptions.claimsFirstSlotTwice(seriesStart: moved[1]), label)
+                for mixed in [false, true] {
+                    let label = "\(label)\(mixed ? ", a count rule beside an open rule" : "")"
+                    let (store, occurrences, _, moved) = movedByPeriods(stepDays: stepDays, edited: 2, in: zone)
+                    let ruleFromStandIn = Array(localSlots(stepDays: stepDays, count: 8, in: zone)[2..<8])   // 6 slots from the stand-in
+                    XCTAssertEqual(Array(ruleFromStandIn.prefix(5)), Array(moved.dropFirst()), label)
+                    // #560 fix round 4: with an open rule beside the count the series reads as open; the count rule still
+                    // gives the recreated series its slot past the end (the open rule's slots are not modelled here).
+                    store.seriesEnd = mixed ? .open : .endsBy(ruleFromStandIn[5])
+                    store.anyRuleEndsByCountOverride = mixed ? true : nil
+                    store.drop(occurrences[0])
+                    let exceptions = try XCTUnwrap(SeriesExceptionsUndo.capture(of: occurrences[1], in: store, now: moved[0].addingTimeInterval(-30 * day),
+                                                                                readThroughStandIn: true), label)
+                    XCTAssertTrue(exceptions.anyRuleEndsByCount, label)
+                    XCTAssertFalse(exceptions.claimsFirstSlotTwice(seriesStart: moved[1]), label)
 
-                let rule = EKRecurrenceRule(recurrenceWith: stepDays == 1 ? .daily : .weekly, interval: 1, end: EKRecurrenceEnd(occurrenceCount: 6))
-                let recorded = UndoSnapshotFixtures.event(title: "Standup", startDate: moved[1], recurrence: rule, timeZone: zone)
-                    .withExceptions(exceptions).withSeriesIdentity(.init(eventIdentifier: "S", externalIdentifier: "X-S"))
-                let after = FakeSeriesExceptionsStore()
-                after.zone = zone
-                after.seriesSlots = ruleFromStandIn
-                let (_, outcome) = try SeriesExceptionsUndo.undoDeleteEvent(recorded, calendar: recorded.calendarIdentifier, in: after)
-                // `main`'s path: the edited third occurrence's slot and the extra slot removed, both counted as deleted on
-                // their own (false), the anchor kept from the rule; no occurrence past the series' end.
-                XCTAssertEqual(outcome, .seriesWithExceptions(.init(stayedDeleted: 2, oneOffs: 0, firstOccurrenceKeptFromRule: true)), label)
-                XCTAssertEqual(after.starts(of: "E1"), [moved[1], moved[3], moved[4], moved[5]], label)
+                    let rule = EKRecurrenceRule(recurrenceWith: stepDays == 1 ? .daily : .weekly, interval: 1, end: EKRecurrenceEnd(occurrenceCount: 6))
+                    let recorded = UndoSnapshotFixtures.event(title: "Standup", startDate: moved[1], recurrence: rule, timeZone: zone)
+                        .withExceptions(exceptions).withSeriesIdentity(.init(eventIdentifier: "S", externalIdentifier: "X-S"))
+                    let after = FakeSeriesExceptionsStore()
+                    after.zone = zone
+                    after.seriesSlots = ruleFromStandIn
+                    let (_, outcome) = try SeriesExceptionsUndo.undoDeleteEvent(recorded, calendar: recorded.calendarIdentifier, in: after)
+                    // `main`'s path: the edited third occurrence's slot and the extra slot removed, both counted as deleted on
+                    // their own (false), the anchor kept from the rule; no occurrence past the series' end.
+                    XCTAssertEqual(outcome, .seriesWithExceptions(.init(stayedDeleted: 2, oneOffs: 0, firstOccurrenceKeptFromRule: true)), label)
+                    XCTAssertEqual(after.starts(of: "E1"), [moved[1], moved[3], moved[4], moved[5]], label)
+                }
             }
         }
     }

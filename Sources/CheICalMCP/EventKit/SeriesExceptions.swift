@@ -32,8 +32,10 @@ struct SeriesExceptions {
     /// #560 fix round 1: the delete reached the series through a stand-in (#326: its object no longer refreshed and
     /// its first remaining occurrence stood in). Set at capture from the delete's own resolution; never derived.
     var readThroughStandIn: Bool = false
-    /// #560 fix round 3: the series ends by count (`SeriesEnd.isCount`), as the capture read it. Set at capture.
-    var seriesEndsByCount: Bool = false
+    /// #560 fix round 4: some rule of the series ends by count (`SeriesExceptionsStoreSource.anyRuleEndsByCount`), as the
+    /// capture read it; an open rule beside it does not change this (fix round 3 read the aggregate `SeriesEnd.isCount`,
+    /// which is open then). Set at capture.
+    var anyRuleEndsByCount: Bool = false
 
     /// `window` and `extraWindows`: every slot judged, kept or removed is inside one of them.
     var windows: [DateInterval] { [window] + extraWindows }
@@ -47,9 +49,10 @@ struct SeriesExceptions {
     /// plain slot claimed twice is #659). An edit of the first occurrence itself is detached at the first slot without
     /// that slot being kept, so it does not meet this.
     ///
-    /// A record read through a stand-in (#326) meets it only when (1) the series does not end by count: the stand-in's
-    /// snapshot keeps the count and the recreated series starts at the stand-in, so the rule would give one slot past the
-    /// series' end, which the rules alone would leave and the earlier path removes; and (2) the claiming edited occurrence
+    /// A record read through a stand-in (#326) meets it only when (1) no rule of the series ends by count
+    /// (`anyRuleEndsByCount`, an open rule beside a count included): the stand-in's snapshot keeps the count and the
+    /// recreated series starts at the stand-in, so the rule would give as many slots past the series' end as occurrences
+    /// precede the stand-in, which the rules alone would leave; such a record keeps the earlier path; and (2) the claiming edited occurrence
     /// starts at or after the series' start (to the second): one before it lies before the stand-in, and whether a delete
     /// through a stand-in removes occurrences before the stand-in is not measured. Otherwise the record keeps `main`'s
     /// path (#662). A record read through the series object has neither question: the recreated series starts at the
@@ -60,7 +63,7 @@ struct SeriesExceptions {
             && detached.contains { claiming in
                 UndoPostState.sameInstant(claiming.slot, seriesStart)
                     && (!readThroughStandIn
-                        || (!seriesEndsByCount && (claiming.snapshot.startDate >= seriesStart
+                        || (!anyRuleEndsByCount && (claiming.snapshot.startDate >= seriesStart
                                                    || UndoPostState.sameInstant(claiming.snapshot.startDate, seriesStart))))
             }
     }

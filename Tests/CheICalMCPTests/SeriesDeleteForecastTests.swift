@@ -597,7 +597,7 @@ final class SeriesDeleteForecastTests: XCTestCase {
             let capture = try XCTUnwrap(SeriesExceptionsUndo.capture(of: occurrences[0], in: store, now: now, readThroughStandIn: route))
             XCTAssertEqual(capture.windows.count, 2)
             XCTAssertEqual(capture.readThroughStandIn, route)
-            XCTAssertTrue(capture.seriesEndsByCount, "#560 fix round 3: the two-window branch records the count ending")
+            XCTAssertTrue(capture.anyRuleEndsByCount, "#560 fix round 3: the two-window branch records the count ending")
         }
     }
 
@@ -612,8 +612,17 @@ final class SeriesDeleteForecastTests: XCTestCase {
             let capture = try XCTUnwrap(SeriesExceptionsUndo.capture(of: occurrences[0], in: store, now: first.addingTimeInterval(-30 * day),
                                                                      readThroughStandIn: true), "\(end)")
             XCTAssertEqual(capture.windows.count, 1, "\(end)")
-            XCTAssertEqual(capture.seriesEndsByCount, count, "\(end)")
+            XCTAssertEqual(capture.anyRuleEndsByCount, count, "\(end)")
         }
+        // #560 fix round 4: a count rule beside an open rule. The series reads as open (`seriesEnd`), and the record
+        // still says a rule ends by count.
+        let mixed = FakeSeriesExceptionsStore()
+        mixed.seriesEnd = .open
+        mixed.anyRuleEndsByCountOverride = true
+        let occurrences = mixed.addSeries(id: "S", calendar: "C", title: "Standup", slots: weekly(from: first, count: 6))
+        let capture = try XCTUnwrap(SeriesExceptionsUndo.capture(of: occurrences[0], in: mixed, now: first.addingTimeInterval(-30 * day),
+                                                                 readThroughStandIn: true))
+        XCTAssertTrue(capture.anyRuleEndsByCount, "a count rule beside an open rule")
     }
 
     /// #560: no forecast for this reason where the record does not claim the first slot twice: the first occurrence

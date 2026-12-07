@@ -233,8 +233,8 @@ final class FloatingSeriesUndoMatrixTests: XCTestCase {
         // #560 fix round 3: every series of the matrix ends by count (`EKRecurrenceEnd(occurrenceCount:)` below), while its
         // fake store reports an open rule (`FakeSeriesExceptionsStore.seriesEnd`, left as it is: both captures read it, and it
         // places the windows `main`'s pins were counted with). The production record says what a real store would.
-        XCTAssertFalse(exceptions.seriesEndsByCount, cell.label)
-        exceptions.seriesEndsByCount = true
+        XCTAssertFalse(exceptions.anyRuleEndsByCount, cell.label)
+        exceptions.anyRuleEndsByCount = true
         let start = store.startDate(of: target)
         let ruleSlots = moved.filter { $0 >= start }
         var left: [String] = []

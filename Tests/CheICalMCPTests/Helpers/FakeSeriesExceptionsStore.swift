@@ -51,6 +51,9 @@ final class FakeSeriesExceptionsStore: SeriesExceptionsStoreSource {
     var seriesSlots: [Date] = []
     /// #319: `seriesEnd(of:)` of every series.
     var seriesEnd: SeriesExceptionsPlanner.SeriesEnd = .open
+    /// #560 fix round 4: `anyRuleEndsByCount(of:)`; nil reads `seriesEnd.isCount` (one rule). Set it for a series with
+    /// a count rule and an open rule, whose `seriesEnd` is open.
+    var anyRuleEndsByCountOverride: Bool?
     /// #319: how many occurrences `observed(_:)` built a snapshot for.
     private(set) var observedCount = 0
     var observeForForecast: ((SeriesExceptionsPlanner.ObservedOccurrence) -> Void)?
@@ -102,6 +105,8 @@ final class FakeSeriesExceptionsStore: SeriesExceptionsStoreSource {
     func hasCalendar(_ event: Event) -> Bool { event.calendar != nil }
 
     func seriesEnd(of series: Event) -> SeriesExceptionsPlanner.SeriesEnd { seriesEnd }
+
+    func anyRuleEndsByCount(of series: Event) -> Bool { anyRuleEndsByCountOverride ?? seriesEnd.isCount }
 
     func startDate(of event: Event) -> Date { event.start }
 

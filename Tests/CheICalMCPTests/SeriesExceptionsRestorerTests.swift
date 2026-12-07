@@ -348,7 +348,7 @@ final class SeriesExceptionsRestorerTests: XCTestCase {
         after.readThroughStandIn = true
         XCTAssertEqual(try run(after).0, SeriesExceptionsRestorer.Outcome(stayedDeleted: 0, oneOffs: 0, notApplied: true))
         var count = after
-        count.seriesEndsByCount = true
+        count.anyRuleEndsByCount = true
         XCTAssertFalse(count.claimsFirstSlotTwice(seriesStart: at(slots[0])))
         let (countOutcome, countLog) = try run(count)
         XCTAssertEqual(countOutcome, SeriesExceptionsRestorer.Outcome(stayedDeleted: 1, oneOffs: 0, firstOccurrenceKeptFromRule: true))
@@ -394,6 +394,15 @@ final class SeriesExceptionsRestorerTests: XCTestCase {
             standIn.readThroughStandIn = true
             XCTAssertEqual(standIn.claimsFirstSlotTwice(seriesStart: at(slots[0])), claims, "through a stand-in, \(offset)")
         }
+        // #560 fix round 4: within a second before the series' start counts as at it (`sameInstant`). The series' start is
+        // half a second after the slot here, so the edit at the slot starts before it, by less than a second.
+        let halfAfter = at(slots[0]).addingTimeInterval(0.5)
+        var withinASecond = SeriesExceptions(window: window, keptSlots: [at(slots[0]), at(slots[2])],
+                                             detached: [DetachedOccurrence(slot: at(slots[0]), snapshot: UndoSnapshotFixtures.event(
+                                                 title: "Edited", startDate: at(slots[0])))])
+        withinASecond.readThroughStandIn = true
+        XCTAssertLessThan(try XCTUnwrap(withinASecond.detached.first).snapshot.startDate, halfAfter)
+        XCTAssertTrue(withinASecond.claimsFirstSlotTwice(seriesStart: halfAfter), "an edit less than a second before the start")
         let later = SeriesExceptions(window: window, keptSlots: [at(slots[0]), at(slots[1]), at(slots[3])],
                                      detached: [detached("Edited", slot: slots[1], startingAt: slots[2])])
         XCTAssertFalse(later.claimsFirstSlotTwice(seriesStart: at(slots[0])), "#659's shape")
