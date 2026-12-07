@@ -182,12 +182,19 @@ enum SeriesExceptionsUndo {
 
     /// #321: whether `calendar` (the snapshot's own, resolved by the caller) already holds an
     /// occurrence of the recorded series, or of a series undo recreated from it, at the recorded
-    /// rule slot (`OccurrenceSlotGuard`). The store is refreshed first when this server wrote since
-    /// the last refresh, so the series an earlier undo just recreated is seen.
+    /// rule slot (`OccurrenceSlotGuard`). Both callers get `calendar` from the arm wrappers of
+    /// `EventKitManager+SeriesExceptions` (`undoDeletedEvent`, `undoDeletedOccurrence`), which read it just
+    /// before through `restoreCalendar(for:kind:)`; that read asks the store for a refresh
+    /// only when a call of this server marked the store stale since the last refresh (a write does; some failed writes and some reads do too), and once more after it missed the calendar.
+    /// The listing's own `refreshIfNeeded` asks only when another call marked the store stale in between
+    /// (the read is awaited, and the manager is reentrant). The refresh runs in the background, so the
+    /// listing is not guaranteed to see it, nor a change another app made.
     static func seriesHoldsSlot<Store: SeriesExceptionsStoreSource>(_ origin: OccurrenceOrigin, length: TimeInterval,
                                                                     calendar: Store.Calendar, in store: Store) -> Bool {
-        // #537: the holders first (the listing refreshes the store when this server wrote), so the
-        // lookups of the renamed names below read after that refresh. Then `main`'s names, unchanged,
+        // #537: the holders first (a refresh, when one was asked for, was asked by the wrapper's calendar read,
+        // or by the listing's own call when another call marked the store stale in between, and runs in the
+        // background; the `storedEvent` lookups of the renamed names below ask for none,
+        // so neither is guaranteed to read after it). Then `main`'s names, unchanged,
         // and the names renames gave the series (a UID only in the calendar the rename was noted in,
         // while the renamed series is there with that UID); the check only gains names, so a slot held
         // on `main` stays held.

@@ -3959,8 +3959,10 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
 
     /// #269 verify: the calendars a single event undo restores into, and the batch pre-check's read
     /// too. Calendar access is checked first: without it the store lists no calendar, and every
-    /// recorded calendar would be judged missing. Then the refreshed view, as
-    /// `reminderListsForRestore` reads the lists.
+    /// recorded calendar would be judged missing. Then the store's view, after asking for a refresh
+    /// only when a call of this server marked the store stale since the last refresh (a write does;
+    /// some failed writes and some reads do too) (`refreshIfNeeded`: the refresh runs in the background
+    /// and is not waited for), as `reminderListsForRestore` reads the lists.
     func eventCalendarsForRestore() async throws -> [EKCalendar] {
         try await ensureCalendarAccess()
         refreshIfNeeded()
@@ -3990,9 +3992,10 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
     /// #242: the reminder lists an undo restores into, and the one entry for every caller that
     /// resolves a recorded list with `ReminderSnapshot.resolveList`: `applyReminderSnapshot`, and a
     /// batch undo's pre-check before its first write (PR #282). Reminders access is checked first:
-    /// without it the store lists no list, and every recorded list would be judged missing. The
-    /// refresh runs only when this server has written since its last refresh (`markNeedsRefresh`);
-    /// a list another client or an account sync added in the meantime is not covered by it, which
+    /// without it the store lists no list, and every recorded list would be judged missing. A
+    /// refresh is asked for only when a call of this server marked the store stale since the last
+    /// refresh (`markNeedsRefresh`: a write does; some failed writes and some reads do too), and it runs
+    /// in the background and is not waited for; a list another client or an account sync added in the meantime is not covered by it, which
     /// is what the refusal's retry advice is for. `ReminderUndoWiringTests` pins this body and that
     /// the undo path reads the lists nowhere else.
     func reminderListsForRestore() async throws -> [EKCalendar] {
