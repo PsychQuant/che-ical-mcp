@@ -91,7 +91,7 @@ final class CollisionChainUndoTests: XCTestCase {
                      occurrenceText: occurrenceUndone.text, calendar: rows)
     }
 
-    // spec-example: undo-history-discard / #560 the colliding edited occurrence restored and its own delete undone
+    // spec-example: undo-history-discard / #560 with the edited occurrence's own delete recorded the series undo is refused
     func testWithBDeletedTheSeriesUndoIsRefusedAndBIsRecoveredAfterTheDiscard() throws {
         for zone in zones {
             let label = zone.identifier
@@ -111,6 +111,7 @@ final class CollisionChainUndoTests: XCTestCase {
     }
 
     /// The yielding chain: B edited after the move and not deleted, so only C's slot is missing from the record.
+    // spec-example: undo-history-discard / #560 the colliding record yields beside another edited occurrence
     func testWithBKeptOnlyTheCollidingRecordYields() throws {
         for zone in zones {
             let label = zone.identifier

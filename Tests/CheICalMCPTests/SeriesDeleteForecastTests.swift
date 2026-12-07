@@ -611,6 +611,17 @@ final class SeriesDeleteForecastTests: XCTestCase {
             suppressed.recorded(record, identifier: "S", anchor: nil, viaStandIn: true)
             XCTAssertEqual(suppressed.expected, [], "a batch whose undo refuses gives no forecast, \(zone.identifier)")
             XCTAssertNil(RulesAloneOnUndo.forecast(for: snapshot, anchor: nil, viaStandIn: false), zone.identifier)
+            // A dry run gives none through a stand-in (verify r6 row 6): its capture runs only through an anchor, and a
+            // series reached through a stand-in gets none, while the same series reached through its own object does.
+            let event = EKEvent(eventStore: SharedTestStore.store)
+            event.calendar = EKCalendar(for: .event, eventStore: SharedTestStore.store)
+            event.title = "Standup"
+            event.startDate = moved[1]
+            event.endDate = moved[1].addingTimeInterval(3600)
+            event.timeZone = zone
+            event.addRecurrenceRule(EKRecurrenceRule(recurrenceWith: .weekly, interval: 1, end: EKRecurrenceEnd(end: end)))
+            XCTAssertNil(SeriesDeleteAnchor(of: event, viaStandIn: true), zone.identifier)
+            XCTAssertNotNil(SeriesDeleteAnchor(of: event, viaStandIn: false), zone.identifier)
 
             // A rule that ends by count (the record's flag and the snapshot's rule agree): refused.
             var count = standIn

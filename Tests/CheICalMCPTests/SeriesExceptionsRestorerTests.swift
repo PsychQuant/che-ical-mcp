@@ -387,6 +387,7 @@ final class SeriesExceptionsRestorerTests: XCTestCase {
     /// series starts a week earlier, so the record no longer collides with its first slot: with the yield decided, the
     /// recreated series is deleted again and the undo refused (the advance note promised the yield); without a decided
     /// yield (the decision was `main`'s path) the record takes `main`'s path and writes the edit.
+    // spec-example: undo-history-discard / #285 a decided yield is refused when the recreated series starts elsewhere
     func testADecidedYieldCommitsTheRestoreWhenTheRecreatedSeriesStartsElsewhere() throws {
         let exceptions = SeriesExceptions(window: DateInterval(start: at("2028-03-26T10:00:00+08:00"), end: window.end),
                                           keptSlots: [at(slots[0]), at(slots[2]), at(slots[3])],
@@ -409,7 +410,7 @@ final class SeriesExceptionsRestorerTests: XCTestCase {
     /// lacks the yielded slot and a kept slot, or only a kept slot, or is empty: the recreated series is deleted again and
     /// the undo refused, never left standing from its rules alone. Without a decided yield the mismatch is `main`'s
     /// rules-alone return, as before.
-    // spec-example: undo-history-discard / #285 a colliding record without an identified slot is deleted again
+    // spec-example: undo-history-discard / #285 a decided yield takes precedence over the ordinary mismatch
     func testADecidedYieldTakesPrecedenceOverTheOrdinaryMismatch() throws {
         let exceptions = SeriesExceptions(window: window, keptSlots: [at(slots[0]), at(slots[2]), at(slots[3])],
                                           detached: [detached("C edited", slot: slots[0], startingAt: slots[1])])

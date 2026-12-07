@@ -23,4 +23,4 @@
 ## 5. Verification
 
 - [x] 5.1 Mutants for each new branch and clause
-- [ ] 5.2 Full suite in three zones (host, TZ=UTC, TZ=America/Los_Angeles)
+- [x] 5.2 Full suite in three zones (host, TZ=UTC, TZ=America/Los_Angeles): run at 25755f62 after this archive, recorded in the Implementation Complete of 2026-12-07 (ticked by idd-560-yield-c, verify r6 finding 30)

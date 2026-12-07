@@ -192,6 +192,7 @@ final class CollisionRefusalHandlerTests: XCTestCase {
     /// Verify r6 row 18: inside a batch, a yielding member whose recreated series does not list the decided slot is deleted
     /// again after a member that ran before it was written. The batch answer is the partial undo (#282), and the failed
     /// item's error it carries is the #560 refusal verbatim, not a sanitized code; the entry is narrowed to that member.
+    // spec-example: undo-history-discard / #560 a refusal after the write inside a batch
     func testInABatchTheNetAfterTheWriteNamesTheRefusalInThePartialAnswer() async throws {
         let zone = zones[0]
         let s = weekly(7, in: zone)
