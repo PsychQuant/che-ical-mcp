@@ -44,7 +44,7 @@ final class ZonedSeriesUndoOnMainTests: XCTestCase {
     private func daily(from first: Date, count: Int) -> [Date] { (0..<count).map { first.addingTimeInterval(Double($0) * day) } }
 
     /// Slots of a daily (`stepDays` 1) or weekly (7) rule at 06:00 local time in `zone` from 2027-03-01, as the rule gives
-    /// them (calendar days, so across an offset change a weekly slot keeps its local time). `count` of them, then `extra`.
+    /// them (calendar days, so across an offset change a weekly slot keeps its local time); `count` of them.
     private func localSlots(stepDays: Int, count: Int, in zone: TimeZone) -> [Date] {
         let first = date(2027, 3, 1, 6, in: zone)
         return (0..<count).map { Calendar.gregorian(in: zone).date(byAdding: .day, value: $0 * stepDays, to: first)! }

@@ -557,8 +557,9 @@ final class SeriesDeleteForecastTests: XCTestCase {
         XCTAssertEqual(result.note, claimedTwice)
     }
 
-    /// #560 fix round 2 (verify r2 row 7): the measured shape, a daily series with an end date on its last occurrence's
-    /// day, moved one day later. The real delete forecasts the first slot claimed twice (decided before the projection);
+    /// #560 fix round 2 (verify r2 row 7): a daily series of ten occurrences with an end date on its last occurrence's
+    /// day, moved one day later (the device measurement on `main` was a daily series of ten with an end date; where its
+    /// end date fell is not recorded, so this test reads the dry-run conclusion from the code). The real delete forecasts the first slot claimed twice (decided before the projection);
     /// the dry run's preview capture does not run, because the projection abstains on the local day of the rule's end,
     /// so a dry run gives no note for it.
     func testADryRunOfADailySeriesEndingOnItsLastDayGivesNoFirstSlotNote() throws {

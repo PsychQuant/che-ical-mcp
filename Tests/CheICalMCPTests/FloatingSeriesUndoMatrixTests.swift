@@ -35,12 +35,12 @@ import XCTest
 ///
 /// For every cell with a restorable capture (PR #558 fix round 4: the whole-series undo is `main`'s):
 /// - the production undo leaves the calendar `main`'s leaves, with the same answer (its counts) and text,
-///   each from its own capture, except the 420 cells #560 carves out, listed cell by cell in
+///   each from its own capture, except the 360 cells #560 carves out, listed cell by cell in
 ///   `FloatingSeriesUndoMatrix560Cells`: their record (judged from `main`'s capture in the test, not through the
 ///   production predicate) holds a plain and an edited occurrence at the series' first slot, and was read through the
-///   series object or through a stand-in that the edited occurrence does not start before; production restores them
-///   from the rules alone, with the projection and
-///   text of a rules-alone run that does not go through the predicate, where `main` leaves a calendar its own
+///   series object (read through a stand-in, every series here ends by count and keeps `main`'s path, fix round 3);
+///   production restores them from the rules alone, with the projection and
+///   text of a rules-alone run that does not go through the predicate, where `main` leaves a calendar the matrix's
 ///   checks reject;
 /// - `main`'s calendar is sorted: as before the delete, as before with the first occurrence kept from the
 ///   rule (its answer says so), from the rules alone (its answer says the exceptions did not match), or
