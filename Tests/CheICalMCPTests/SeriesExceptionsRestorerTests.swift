@@ -293,6 +293,7 @@ final class SeriesExceptionsRestorerTests: XCTestCase {
     /// series: nothing is removed or written and the series stands from its rules alone. `main` dropped the edit at
     /// the anchor and removed the second slot as surplus.
     // spec-example: undo-history-discard / #560 restorer record at the first slot
+    // spec-example: undo-history-discard / #285 a plain and an edited occurrence at the first slot do not match
     func testAPlainAndAnEditedOccurrenceAtTheFirstSlotRestoreFromTheRulesAlone() throws {
         let exceptions = SeriesExceptions(window: window, keptSlots: [at(slots[0]), at(slots[2]), at(slots[3])],
                                           detached: [detached("Edited", slot: slots[0], startingAt: slots[1])])
