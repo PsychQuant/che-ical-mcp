@@ -771,6 +771,9 @@ final class ManifestParityTests: XCTestCase {
         let batchSummary = tools.first { $0["name"] as? String == "delete_events_batch" }?["description"] as? String ?? ""
         let batchPhrase = "series rows whose undo's check is forecast to apply none of the recorded exceptions can be listed in rules_alone_on_undo with an undo_note (not in every case), and an eligible span all dry-run row can give the note with up to 16 additional store listings per call, #539. The forecast is computed from the recurrence rule. The store may list different slots at undo. A delete without the note can still come back from its rules alone"
         XCTAssertEqual(batchSummary.components(separatedBy: batchPhrase).count - 1, 1, "mcpb/manifest.json delete_events_batch")
+        // #560 (verify r2 row 7): the summary keeps the limit of the first-slot note (no stand-in, the dry run's capture).
+        XCTAssertEqual(batchSummary.components(separatedBy: "never through a stand-in and in a dry run only where its preview capture ran, #560").count - 1, 1,
+                       "mcpb/manifest.json delete_events_batch: the #560 limit")
     }
 
     /// PR #558 fix round 4: no surface describes the restore rounds 0 to 3 changed and fix round 4 gave back
