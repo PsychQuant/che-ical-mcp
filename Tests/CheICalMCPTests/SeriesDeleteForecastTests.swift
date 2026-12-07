@@ -539,8 +539,52 @@ final class SeriesDeleteForecastTests: XCTestCase {
             let record = UndoOperation.deleteEvent(id: "S", snapshot: snapshot)
             XCTAssertEqual(RulesAloneForecast.expected(of: record) { anchor.forecast(for: snapshot) }, claimedTwice, zone.identifier)
             var batch = RulesAloneForecast()
-            batch.recorded(record, identifier: "S", anchor: anchor)
+            batch.recorded(record, identifier: "S", anchor: anchor, viaStandIn: false)
             XCTAssertEqual(batch.expected, [.init(identifier: "S", forecast: claimedTwice)], zone.identifier)
+        }
+    }
+
+    /// #560 fix round 4: a delete through a stand-in (#326) has no forecast anchor, and the #560 reason needs none: it is
+    /// decided from the record and the recorded start, which is the stand-in's, the start the recreated series is built
+    /// from. The third occurrence retitled, the series moved a week later, its first occurrence deleted on its own, read
+    /// through the stand-in: the single delete and a real batch row give the first slot claimed twice. A count rule, an
+    /// edit before the stand-in, or no stand-in and no anchor give nothing.
+    // spec-example: undo-history-discard / a delete through a stand-in forecasts a first slot claimed twice
+    func testADeleteThroughAStandInForecastsAFirstSlotClaimedTwiceFromTheRecord() throws {
+        for zone in [taipei, losAngeles, utc] {
+            let (store, rows, moved, _, _) = movedWeekly(edited: 2, in: zone)
+            store.drop(rows[0])
+            let standIn = try XCTUnwrap(SeriesExceptionsUndo.capture(of: rows[1], in: store, now: moved[0].addingTimeInterval(-30 * day),
+                                                                     readThroughStandIn: true), zone.identifier)
+            let snapshot = UndoSnapshotFixtures.event(weeklyOccurrences: 5, startDate: moved[1]).withExceptions(standIn)
+            XCTAssertEqual(RulesAloneOnUndo.forecast(for: snapshot, anchor: nil, viaStandIn: true), claimedTwice, zone.identifier)
+            let record = UndoOperation.deleteEvent(id: "S", snapshot: snapshot)
+            XCTAssertEqual(RulesAloneForecast.expected(of: record) { RulesAloneOnUndo.forecast(for: snapshot, anchor: nil, viaStandIn: true) },
+                           claimedTwice, zone.identifier)
+            var batch = RulesAloneForecast()
+            batch.recorded(record, identifier: "S", anchor: nil, viaStandIn: true)
+            XCTAssertEqual(batch.expected, [.init(identifier: "S", forecast: claimedTwice)], zone.identifier)
+            var suppressed = RulesAloneForecast()
+            suppressed.recorded(.deleteFollowingOccurrences(title: "Standup"), identifier: "F", anchor: nil, viaStandIn: true)
+            suppressed.recorded(record, identifier: "S", anchor: nil, viaStandIn: true)
+            XCTAssertEqual(suppressed.expected, [], "a batch whose undo refuses gives no forecast, \(zone.identifier)")
+
+            // No stand-in and no anchor: nothing (a series that is not recurring or is detached).
+            XCTAssertNil(RulesAloneOnUndo.forecast(for: snapshot, anchor: nil, viaStandIn: false), zone.identifier)
+            var noRoute = RulesAloneForecast()
+            noRoute.recorded(record, identifier: "S", anchor: nil, viaStandIn: false)
+            XCTAssertEqual(noRoute.expected, [], zone.identifier)
+            // A rule that ends by count: the record keeps the earlier path, and no note.
+            var count = standIn
+            count.anyRuleEndsByCount = true
+            XCTAssertNil(RulesAloneOnUndo.forecast(for: snapshot.withExceptions(count), anchor: nil, viaStandIn: true), zone.identifier)
+            // The claiming edit an hour before the stand-in's start: the earlier path, and no note.
+            var before = SeriesExceptions(window: standIn.window, keptSlots: standIn.keptSlots,
+                                          detached: standIn.detached.map { DetachedOccurrence(slot: $0.slot, snapshot: UndoSnapshotFixtures.event(
+                                              title: "Edited", startDate: moved[1].addingTimeInterval(-3600))) },
+                                          extraWindows: standIn.extraWindows)
+            before.readThroughStandIn = true
+            XCTAssertNil(RulesAloneOnUndo.forecast(for: snapshot.withExceptions(before), anchor: nil, viaStandIn: true), zone.identifier)
         }
     }
 

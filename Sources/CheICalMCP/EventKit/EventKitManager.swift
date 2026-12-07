@@ -2197,7 +2197,9 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         let kind = snapshots.kind(span: span, seriesResolves: { seriesResolves(identifier: identifier) })
         let record = snapshots.record(for: kind)
         await CalendarUndoManager.shared.record(record)
-        return RulesAloneForecast.expected(of: record, unplacedEdits: { anchor?.forecast(for: snapshots.series) })
+        return RulesAloneForecast.expected(of: record, unplacedEdits: {
+            RulesAloneOnUndo.forecast(for: snapshots.series, anchor: anchor, viaStandIn: span == .futureEvents && resolved.viaStandIn)
+        })
     }
 
     /// Delete an entire recurring event series by removing from the earliest occurrence.
@@ -2247,7 +2249,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         }
         markNeedsRefresh()
         await CalendarUndoManager.shared.record(.deleteEvent(id: removedID, snapshot: snapshot))
-        return .series(unplacedEdits: anchor?.forecast(for: snapshot))
+        return .series(unplacedEdits: RulesAloneOnUndo.forecast(for: snapshot, anchor: anchor, viaStandIn: resolved.viaStandIn))
     }
 
     /// #436 (PR #465 verify r1): what the batch's route through the first occurrence refuses, as
@@ -2331,7 +2333,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
                 successCount += 1
                 let record = UndoOperation.deleteEvent(id: removedID, snapshot: snapshot)
                 undoOperations.append(record)
-                forecast.recorded(record, identifier: id, anchor: anchor)
+                forecast.recorded(record, identifier: id, anchor: anchor, viaStandIn: resolved.viaStandIn)
             } catch {
                 let code = EventKitErrorSanitizer.writeFailureLog(
                     handler: "deleteEventsBatch",
@@ -2564,7 +2566,8 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
                 if kind != .wholeEvent || undoSeenWholeIdentifiers.insert(item.identifier).inserted {
                     let record = snapshots.record(for: kind)
                     undoOperations.append(record)
-                    forecast.recorded(record, identifier: item.identifier, anchor: anchor)
+                    forecast.recorded(record, identifier: item.identifier, anchor: anchor,
+                                      viaStandIn: span == .futureEvents && hadRules && item.occurrenceDate != nil && resolvedRow.viaStandIn)
                 }
             } catch {
                 let code = EventKitErrorSanitizer.writeFailureLog(

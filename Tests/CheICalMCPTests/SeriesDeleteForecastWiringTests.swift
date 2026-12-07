@@ -74,18 +74,20 @@ final class SeriesDeleteForecastWiringTests: XCTestCase {
 
     func testTheCountLeavesFromTheRecordTheDeleteMade() throws {
         assertInOrder(["let record = snapshots.record(for: kind)", "await CalendarUndoManager.shared.record(record)",
-                       "return RulesAloneForecast.expected(of: record, unplacedEdits: { anchor?.forecast(for: snapshots.series) })"],
+                       "return RulesAloneForecast.expected(of: record, unplacedEdits: {",
+                       "RulesAloneOnUndo.forecast(for: snapshots.series, anchor: anchor, viaStandIn: span == .futureEvents && resolved.viaStandIn)"],
                       in: try body("func deleteEvent(identifier: String, span: EKSpan = .thisEvent, occurrenceDate: Date? = nil) async throws -> RulesAloneOnUndo? {"),
                       "delete_event")
         assertInOrder(["await CalendarUndoManager.shared.record(.deleteEvent(id: removedID, snapshot: snapshot))",
-                       "return .series(unplacedEdits: anchor?.forecast(for: snapshot))"],
+                       "return .series(unplacedEdits: RulesAloneOnUndo.forecast(for: snapshot, anchor: anchor, viaStandIn: resolved.viaStandIn))"],
                       in: try body("func deleteEventSeries(identifier: String) async throws -> SeriesDeleteRoute {"), "delete_event span all")
         assertInOrder(["undoOperations.append(record)",
-                       "forecast.recorded(record, identifier: id, anchor: anchor)",
+                       "forecast.recorded(record, identifier: id, anchor: anchor, viaStandIn: resolved.viaStandIn)",
                        "rulesAloneOnUndo: forecast.expected"],
                       in: try body("func deleteEventSeriesBatch(identifiers: [String]) async throws -> BatchDeleteResult {"), "batch span all")
         assertInOrder(["let record = snapshots.record(for: kind)", "undoOperations.append(record)",
-                       "forecast.recorded(record, identifier: item.identifier, anchor: anchor)",
+                       "forecast.recorded(record, identifier: item.identifier, anchor: anchor,",
+                       "viaStandIn: span == .futureEvents && hadRules && item.occurrenceDate != nil && resolvedRow.viaStandIn)",
                        "rulesAloneOnUndo: forecast.expected"], in: try body(Self.batchDeclaration), "batch span future")
     }
 
@@ -132,7 +134,8 @@ final class SeriesDeleteForecastWiringTests: XCTestCase {
         let future = try body(Self.batchDeclaration)
         assertInOrder(["anchor = span == .futureEvents && !forecast.isSuppressed",
                        "let record = snapshots.record(for: kind)", "undoOperations.append(record)",
-                       "forecast.recorded(record, identifier: item.identifier, anchor: anchor)",
+                       "forecast.recorded(record, identifier: item.identifier, anchor: anchor,",
+                       "viaStandIn: span == .futureEvents && hadRules && item.occurrenceDate != nil && resolvedRow.viaStandIn)",
                        "rulesAloneOnUndo: forecast.expected"], in: future, "the batch queues only committed records")
     }
 
@@ -140,10 +143,24 @@ final class SeriesDeleteForecastWiringTests: XCTestCase {
         let file = "EventKit/DeleteUndo.swift"
         let observe = try body("func observe(_ occurrence: SeriesExceptionsPlanner.ObservedOccurrence) {", in: file)
         XCTAssertFalse(observe.contains("UndoPostState.ruleSlot("))
-        let queued = try body("mutating func recorded(_ record: UndoOperation, identifier: String, anchor: SeriesDeleteAnchor?) {", in: file)
+        let queued = try body("mutating func recorded(_ record: UndoOperation, identifier: String, anchor: SeriesDeleteAnchor?, viaStandIn: Bool = false) {", in: file)
         assertInOrder(["if record.batchMemberUndoRefusal != nil", "isSuppressed = true", "pending.removeAll()",
-                       "guard !isSuppressed, case .deleteEvent", "pending.append((identifier, { anchor.forecast(for: snapshot) }))"],
+                       "guard !isSuppressed, case .deleteEvent", "anchor != nil || viaStandIn",
+                       "pending.append((identifier, { RulesAloneOnUndo.forecast(for: snapshot, anchor: anchor, viaStandIn: viaStandIn) }))"],
                       in: queued, "defer the computation until all records can be undone")
+    }
+
+    /// #560 fix round 4: the dry run gives no forecast through a stand-in. Its preview capture runs only through
+    /// `SeriesDeleteAnchor.preview`, which a stand-in row does not get (no anchor: its first slot is not proven), so no
+    /// record is captured to decide the #560 reason from; a capture admitted without the projection would be a new
+    /// listing rule. The real deletes decide it from their record (`RulesAloneOnUndo.forecast(for:anchor:viaStandIn:)`).
+    func testTheDryRunCapturesNothingThroughAStandIn() throws {
+        let source = try code("EventBatchDeletionSource.swift")
+        assertInOrder(["guard let anchor = SeriesDeleteAnchor(of: event, viaStandIn: resolved.viaStandIn) else { return (0, nil) }",
+                       "return anchor.preview(of: event, in: store, snapshot: EventSnapshot(from: event),"],
+                      in: source, "the dry run's capture needs the anchor")
+        let anchor = try code("EventKit/DeleteUndo.swift")
+        XCTAssertEqual(anchor.components(separatedBy: "guard !viaStandIn, series.hasRecurrenceRules, !series.isDetached else { return nil }").count - 1, 1)
     }
 
     func testPreviewUsesTheCaptureListingPlanAndRemainingBudget() throws {

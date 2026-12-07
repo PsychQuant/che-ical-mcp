@@ -131,6 +131,20 @@ struct RulesAloneOnUndo: Equatable, Sendable {
     var firstSlotClaimedTwice: Bool = false
 }
 
+extension RulesAloneOnUndo {
+    /// #560 fix round 4: the forecast of a recorded delete. With a forecast anchor, the anchor's
+    /// (`SeriesDeleteAnchor.forecast(for:)`). A delete through a stand-in (#326) has none (its first slot is not
+    /// proven, `SeriesDeleteAnchor(of:viaStandIn:)`), so it gets no count; the #560 reason needs no anchor: it is
+    /// decided from the record and the recorded start, which is the stand-in's, the start the recreated series is
+    /// built from. A delete with neither gets nothing.
+    static func forecast(for snapshot: EventSnapshot, anchor: SeriesDeleteAnchor?, viaStandIn: Bool) -> RulesAloneOnUndo? {
+        if let anchor { return anchor.forecast(for: snapshot) }
+        guard viaStandIn, let exceptions = snapshot.exceptions, !exceptions.detached.isEmpty,
+              exceptions.claimsFirstSlotTwice(seriesStart: snapshot.startDate) else { return nil }
+        return RulesAloneOnUndo(edits: 0, firstSlotClaimedTwice: true)
+    }
+}
+
 /// Evidence of a plain first slot, collected from the series' existing capture. The same
 /// first-slot check as a whole-series write is applied to the occurrences actually observed.
 final class SeriesDeleteAnchor {
@@ -242,14 +256,15 @@ struct RulesAloneForecast {
     private var pending: [(identifier: String, estimate: () -> RulesAloneOnUndo?)] = []
     private(set) var isSuppressed = false
 
-    mutating func recorded(_ record: UndoOperation, identifier: String, anchor: SeriesDeleteAnchor?) {
+    mutating func recorded(_ record: UndoOperation, identifier: String, anchor: SeriesDeleteAnchor?, viaStandIn: Bool = false) {
         if record.batchMemberUndoRefusal != nil {
             isSuppressed = true
             pending.removeAll()
         }
-        guard !isSuppressed, case .deleteEvent(_, let snapshot) = record,
-              let anchor, let exceptions = snapshot.exceptions, !exceptions.detached.isEmpty else { return }
-        pending.append((identifier, { anchor.forecast(for: snapshot) }))
+        // #560 fix round 4: a row through a stand-in has no anchor and can still forecast the #560 reason.
+        guard !isSuppressed, case .deleteEvent(_, let snapshot) = record, anchor != nil || viaStandIn,
+              let exceptions = snapshot.exceptions, !exceptions.detached.isEmpty else { return }
+        pending.append((identifier, { RulesAloneOnUndo.forecast(for: snapshot, anchor: anchor, viaStandIn: viaStandIn) }))
     }
 
     /// Only evaluate the pending estimates after every record's structural check has run.
