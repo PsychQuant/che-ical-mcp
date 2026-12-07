@@ -22,7 +22,6 @@ final class CollisionProductionReadsTests: XCTestCase {
         return event
     }
 
-    // spec-example: undo-history-discard / #560 a count read through a stand-in refuses
     func testAnyRuleEndsByCountIsReadFromEveryRule() {
         let source = store()
         XCTAssertTrue(source.anyRuleEndsByCount(of: series([EKRecurrenceEnd(occurrenceCount: 6)])))

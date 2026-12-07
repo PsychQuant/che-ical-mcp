@@ -34,7 +34,8 @@ import XCTest
 ///   not modelled.
 ///
 /// For every cell with a restorable capture (PR #558 fix round 4: the whole-series undo is `main`'s):
-/// - the production undo leaves the calendar `main`'s leaves, with the same answer (its counts) and text,
+/// - the production undo leaves the calendar `main`'s leaves, with the same answer (its counts) and text (a rules-alone
+///   answer through a stand-in compared after its stand-in clause is mapped back, `standInAnswersQualified`),
 ///   each from its own capture, except the cells whose production record collides with the series' first slot (#560),
 ///   listed cell by cell with production's decision in `FloatingSeriesUndoMatrix560Cells` and checked by `compare560`:
 ///   in a yield cell `main`'s calendar lacks exactly the slot production yields to and nothing else differs (answer and
@@ -136,6 +137,8 @@ final class FloatingSeriesUndoMatrixTests: XCTestCase {
         var productionForecast: String? = nil
         /// #560: production's forecast of the second pass through the stand-in (`RulesAloneOnUndo.forecast(for:anchor:viaStandIn:)`).
         var standInForecast: String? = nil
+        /// #560 (verify r6 INFO 37): in a refused cell of the second pass, whether `main` left the calendar as before.
+        var endDatedMainAsBefore: Bool? = nil
         var label = ""
     }
 
@@ -346,6 +349,8 @@ final class FloatingSeriesUndoMatrixTests: XCTestCase {
         if comparable.mapped, !resolved.viaStandIn { fail("the stand-in answer on the series-object route") }
         compare560(decision, production: production, main: main, mainExceptions: mainExceptions, left: left, comparable: comparable, fail: fail)
         if resolved.viaStandIn, case .yield = decision { fail("#560: a yield through a stand-in whose rule ends by count") }
+        // Verify r6 row 8 (finding 24): the yielded slot is the edited occurrence's true slot.
+        if case .yield(let slot) = decision, !UndoPostState.sameInstant(slot, moved[cell.edited]) { fail("#560: yielded to \(slot), not the edited occurrence's slot") }
 
         // `main`'s calendar, sorted.
         guard case .seriesWithExceptions(let restore)? = main.outcome else {
@@ -370,6 +375,9 @@ final class FloatingSeriesUndoMatrixTests: XCTestCase {
             // `main` on the same end-dated record (the recreated series' rule is part of the calendar compared).
             let mainEndDated = try undo(mainExceptions, slots: ruleSlots, host: host, left: left,
                                         frequency: frequency, seriesZone: seriesZone, onMain: true, endDated: true)
+            if case .yield(let slot) = secondDecision, !UndoPostState.sameInstant(slot, moved[cell.edited]) { fail("#560 end-dated: yielded to \(slot), not the edited occurrence's slot") }
+            // Verify r6 INFO 37: in a refused cell of this pass, whether `main` left the calendar as before.
+            if case .refuse = secondDecision { run.endDatedMainAsBefore = mainEndDated.calendar == before }
             compare560(secondDecision, production: second, main: mainEndDated, mainExceptions: mainExceptions, left: left,
                        comparable: asOnMain(second.outcome, second.text), fail: { fail("end-dated: " + $0) })
             // Production's forecast through the stand-in, from the record (no anchor), against the second decision.
@@ -521,6 +529,7 @@ final class FloatingSeriesUndoMatrixTests: XCTestCase {
         var productionForecasts: [String: Int] = [:]
         var collisionLabels: [String] = []
         var endDatedLabels: [String] = []
+        var endDatedRefusedMain: [String: Int] = [:]
         var standInForecasts: [String: Int] = [:]
         var standInAnswersQualified = 0
         // `main`'s rejected and duplicate cells by the edit's `/RID=` kind, the host at offset 0 or not, and
@@ -542,6 +551,7 @@ final class FloatingSeriesUndoMatrixTests: XCTestCase {
             if let forecast = run.productionForecast { productionForecasts[forecast, default: 0] += 1 }
             if let forecast = run.standInForecast { standInForecasts[forecast, default: 0] += 1 }
             if run.standInAnswerQualified { standInAnswersQualified += 1 }
+            if let asBefore = run.endDatedMainAsBefore { endDatedRefusedMain[asBefore ? "main asBefore" : "main otherwise", default: 0] += 1 }
             if let endDated = run.endDatedDecision560, endDated != "none" {
                 endDatedLabels.append("\(endDated) | \(run.label)")
                 if endDated == "yield", cell.move <= 0 { failures.append("\(cell.label): #560 end-dated yield on a move that is not later") }
@@ -570,17 +580,21 @@ final class FloatingSeriesUndoMatrixTests: XCTestCase {
             for label in collisionLabels.sorted() { print("MATRIX560CELL \(label)") }
             for label in endDatedLabels.sorted() { print("MATRIX560STANDIN \(label)") }
         }
+        print("MATRIX #560 end-dated refused, main \(endDatedRefusedMain.sorted { $0.key < $1.key })")
         print("MATRIX #560 end-dated stand-in collisions \(endDatedLabels.count) stand-in forecasts \(standInForecasts.sorted { $0.key < $1.key }) stand-in answers qualified \(standInAnswersQualified)")
         print("MATRIX main rejected by \(rejectedBy.sorted { $0.key < $1.key }) duplicates by \(duplicateBy.sorted { $0.key < $1.key })")
         XCTAssertEqual(redCells, 0, failures.prefix(12).joined(separator: "\n"))
-        // #560 (colliding exception yields): the cells whose production record collides with the series' first slot, each
-        // checked against `main` above (`compare560`). 360 yield, every one through the series object (whatever the route
-        // label says), a later move by whole periods (12 h and 36 h are a floating reading of one period on a host at
-        // +12:00 or -12:00), and `main`'s calendar rejected in every one: production has the colliding occurrence back plain
-        // where `main` lost it, and nothing else differs. 240 refuse, read through a stand-in with a rule ending by count
-        // (every series of the matrix ends by count), nothing written; in 90 of them (all in the model where a delete through
-        // a stand-in leaves the occurrences before it) `main` restored the series as before, and in the other 150 `main`'s
-        // calendar is rejected. Whether that delete leaves them is what #673 measures.
+        // #560 (colliding exception yields; verify r6 row 3): the cells whose production record collides with the series'
+        // first slot, each checked against `main` above (`compare560`). 180 yield, every one through the series object
+        // (whatever the route label says) with nothing else deleted on its own, a later move by whole periods (12 h and 36 h
+        // are a floating reading of one period on a host at +12:00 or -12:00), and `main`'s calendar rejected in every one:
+        // production has the colliding occurrence back plain where `main` lost it, and nothing else differs. 180 refuse, the
+        // slot not identified: the fourth occurrence was also deleted on its own, so two slots are missing from the record
+        // and it cannot tell which is the colliding occurrence's; in every one `main` lost that occurrence and restored the
+        // rest. 240 refuse, read through a stand-in with a rule ending by count (every series of the matrix ends by count),
+        // nothing written; in 90 of them (all in the model where a delete through a stand-in leaves the occurrences before
+        // it) `main` restored the series as before, and in the other 150 `main`'s calendar is rejected. Whether that delete
+        // leaves them is what #673 measures.
         XCTAssertEqual(collisionBy, [
                                      "refuse countRuleThroughStandIn, floating iCloud/leavesEarlier": 24,
                                      "refuse countRuleThroughStandIn, floating iCloud/leavesNothing": 24,
@@ -600,32 +614,51 @@ final class FloatingSeriesUndoMatrixTests: XCTestCase {
                                      "refuse countRuleThroughStandIn, step 7 d move 168 h edited 2": 28,
                                      "refuse countRuleThroughStandIn, zoned iCloud/leavesEarlier": 96,
                                      "refuse countRuleThroughStandIn, zoned iCloud/leavesNothing": 96,
-                                     "yield, floating iCloud/leavesEarlier": 24,
-                                     "yield, floating iCloud/leavesNothing": 24,
-                                     "yield, floating object": 24,
-                                     "yield, main rejected": 360,
-                                     "yield, main rejected, iCloud/leavesEarlier": 120,
-                                     "yield, main rejected, iCloud/leavesNothing": 120,
-                                     "yield, main rejected, object": 120,
-                                     "yield, step 1 d move 12 h edited 1": 12,
-                                     "yield, step 1 d move 24 h edited 1": 84,
-                                     "yield, step 1 d move 36 h edited 2": 12,
-                                     "yield, step 1 d move 48 h edited 2": 84,
-                                     "yield, step 7 d move 168 h edited 1": 84,
-                                     "yield, step 7 d move 336 h edited 2": 84,
-                                     "yield, zoned iCloud/leavesEarlier": 96,
-                                     "yield, zoned iCloud/leavesNothing": 96,
-                                     "yield, zoned object": 96])
+                                     "refuse slotNotIdentified, floating iCloud/leavesEarlier": 12,
+                                     "refuse slotNotIdentified, floating iCloud/leavesNothing": 12,
+                                     "refuse slotNotIdentified, floating object": 12,
+                                     "refuse slotNotIdentified, main rejected": 180,
+                                     "refuse slotNotIdentified, main rejected, iCloud/leavesEarlier": 60,
+                                     "refuse slotNotIdentified, main rejected, iCloud/leavesNothing": 60,
+                                     "refuse slotNotIdentified, main rejected, object": 60,
+                                     "refuse slotNotIdentified, step 1 d move 12 h edited 1": 6,
+                                     "refuse slotNotIdentified, step 1 d move 24 h edited 1": 42,
+                                     "refuse slotNotIdentified, step 1 d move 36 h edited 2": 6,
+                                     "refuse slotNotIdentified, step 1 d move 48 h edited 2": 42,
+                                     "refuse slotNotIdentified, step 7 d move 168 h edited 1": 42,
+                                     "refuse slotNotIdentified, step 7 d move 336 h edited 2": 42,
+                                     "refuse slotNotIdentified, zoned iCloud/leavesEarlier": 48,
+                                     "refuse slotNotIdentified, zoned iCloud/leavesNothing": 48,
+                                     "refuse slotNotIdentified, zoned object": 48,
+                                     "yield, floating iCloud/leavesEarlier": 12,
+                                     "yield, floating iCloud/leavesNothing": 12,
+                                     "yield, floating object": 12,
+                                     "yield, main rejected": 180,
+                                     "yield, main rejected, iCloud/leavesEarlier": 60,
+                                     "yield, main rejected, iCloud/leavesNothing": 60,
+                                     "yield, main rejected, object": 60,
+                                     "yield, step 1 d move 12 h edited 1": 6,
+                                     "yield, step 1 d move 24 h edited 1": 42,
+                                     "yield, step 1 d move 36 h edited 2": 6,
+                                     "yield, step 1 d move 48 h edited 2": 42,
+                                     "yield, step 7 d move 168 h edited 1": 42,
+                                     "yield, step 7 d move 336 h edited 2": 42,
+                                     "yield, zoned iCloud/leavesEarlier": 48,
+                                     "yield, zoned iCloud/leavesNothing": 48,
+                                     "yield, zoned object": 48])
         XCTAssertEqual(collisionLabels.sorted(), FloatingSeriesUndoMatrix560Cells.labels)
         // Production's own forecast (`SeriesDeleteAnchor.forecast`) in every cell whose delete has an anchor (not through a
         // stand-in), checked per cell against production's undo above: a collision forecast is the undo's own decision.
-        XCTAssertEqual(productionForecasts, ["none": 5696, "count": 4584, "yield": 360])
+        XCTAssertEqual(productionForecasts, ["none": 5696, "count": 4584, "yield": 180, "refuse slotNotIdentified": 180])
         // The second pass over the stand-in cells, as series that end by an end date: 60 yield (the third occurrence edited,
         // a later move by one period), 180 refused for an edit before the stand-in; each forecast from the record without an
         // anchor (`RulesAloneOnUndo.forecast(for:anchor:viaStandIn:)`) as the undo decides; every other stand-in cell is as
         // on `main` in that pass.
         XCTAssertEqual(endDatedLabels.sorted(), FloatingSeriesUndoMatrix560StandInCells.labels)
         XCTAssertEqual(standInForecasts, ["none": 2492, "refuse editBeforeStandIn": 180, "yield": 60])
+        // Verify r6 INFO 37: in the 180 refused cells of that pass, `main` restored the series as before in 90 (the model
+        // where a delete through a stand-in leaves the occurrences before it) and did otherwise in 90.
+        XCTAssertEqual(endDatedRefusedMain, ["main asBefore": 90, "main otherwise": 90])
         // Production's rules-alone answers through a stand-in in the first pass (no collision), compared with `main`'s after
         // the stand-in clause is mapped back (`asOnMain`): `main` says such a series' occurrences deleted on their own come
         // back; production says those before the stand-in stay deleted. These 1,428 answers differ from `main`'s in text only.

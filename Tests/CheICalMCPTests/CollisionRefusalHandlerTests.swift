@@ -46,6 +46,13 @@ final class CollisionRefusalHandlerTests: XCTestCase {
             }
         }
         func executeRedo(_ operation: UndoOperation) async throws -> String { "" }
+        /// The production batch runner over the manager's real delete-undo arm, with no pre-check: what the arm
+        /// itself does inside a batch (verify r6 rows 6, 18).
+        func runBatchThroughTheArm(_ members: [UndoOperation]) async throws {
+            _ = try await UndoBatchExecution.run(members, verb: .undo, check: { _ in },
+                                                 restore: { try await self.manager.undoBatchMember($0) },
+                                                 describe: { EventKitErrorSanitizer.writeFailureLog(handler: "undo", identifier: "batch", error: $0) })
+        }
     }
 
     private func weekly(_ count: Int, in zone: TimeZone) -> [Date] {
@@ -124,6 +131,22 @@ final class CollisionRefusalHandlerTests: XCTestCase {
                     XCTAssertEqual(after.undoCount, before.undoCount, label)
                     XCTAssertEqual(after.redoCount, 0, label)
 
+                    if asBatch {
+                        // The real delete-undo arm under the production batch runner, without the pre-check: the arm
+                        // refuses the member before it writes, so the batch writes nothing either.
+                        let arm = StoreExecutor(zone: zone, history: CalendarUndoManager())
+                        await arm.setSlots(slots)
+                        do {
+                            try await arm.runBatchThroughTheArm([.createEvent(id: "other", title: "Other", created: UndoSnapshotFixtures.event(title: "Other")), record])
+                            XCTFail("the arm must refuse, \(label)")
+                        } catch {
+                            XCTAssertTrue(error.localizedDescription.contains(CollisionYield.reason(refusal)), "\(error), \(label)")
+                        }
+                        let armWritten = await arm.written()
+                        XCTAssertEqual(armWritten.events, 0, label)
+                        XCTAssertEqual(armWritten.writes, [], label)
+                    }
+
                     _ = await server.handleToolCallForTesting(name: "undo", arguments: ["discard_id": .string(topID)])
                     let discarded = await history.historySnapshot()
                     XCTAssertEqual(discarded.undoCount, before.undoCount - 1, label)
@@ -164,6 +187,35 @@ final class CollisionRefusalHandlerTests: XCTestCase {
                 XCTAssertEqual(after.undoCount, before.undoCount, label)
             }
         }
+    }
+
+    /// Verify r6 row 18: inside a batch, a yielding member whose recreated series does not list the decided slot is deleted
+    /// again after a member that ran before it was written. The batch answer is the partial undo (#282), and the failed
+    /// item's error it carries is the #560 refusal verbatim, not a sanitized code; the entry is narrowed to that member.
+    func testInABatchTheNetAfterTheWriteNamesTheRefusalInThePartialAnswer() async throws {
+        let zone = zones[0]
+        let s = weekly(7, in: zone)
+        let window = DateInterval(start: s[0].addingTimeInterval(-86_400), end: s[6].addingTimeInterval(86_400))
+        let exceptions = SeriesExceptions(window: window, keptSlots: [s[0], s[2], s[3], s[4], s[5]], detached: [edited(s[0], startingAt: s[1])])
+        let snapshot = UndoSnapshotFixtures.event(title: "Standup", startDate: s[0],
+                                                  recurrence: EKRecurrenceRule(recurrenceWith: .weekly, interval: 1, end: EKRecurrenceEnd(occurrenceCount: 6)), timeZone: zone)
+            .withExceptions(exceptions)
+        XCTAssertEqual(CollisionYield.decide(snapshot, host: zone), .yield(trueSlot: s[1]))
+        let series = UndoOperation.deleteEvent(id: seriesID, snapshot: snapshot)
+        let lunch = UndoOperation.deleteEvent(id: "lunch", snapshot: UndoSnapshotFixtures.event(title: "Lunch", startDate: s[0].addingTimeInterval(7200)))
+        let arm = StoreExecutor(zone: zone, history: CalendarUndoManager())
+        await arm.setSlots([s[0], s[2], s[3], s[4], s[5]])
+        do {
+            try await arm.runBatchThroughTheArm([series, lunch])
+            XCTFail("the series member must be refused after the write")
+        } catch let partial as UndoBatchPartiallyUndoneError {
+            XCTAssertEqual(partial.restoredCount, 1)
+            XCTAssertEqual(partial.remaining.count, 1)
+            XCTAssertEqual(partial.memberError, CollisionYield.unresolvedRefusal.message)
+            XCTAssertTrue(partial.message.hasSuffix(CollisionYield.unresolvedRefusal.message), partial.message)
+        }
+        let written = await arm.written()
+        XCTAssertEqual(written.events, 1, "only the one-off, the recreated series deleted again")
     }
 
     /// The production batch runner (`UndoBatchExecution.run`, which `undoBatch` calls with `verifyHistoryTarget` as its

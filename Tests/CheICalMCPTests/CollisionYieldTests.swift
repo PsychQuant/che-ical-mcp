@@ -287,3 +287,37 @@ final class CollisionYieldTests: XCTestCase {
         }
     }
 }
+
+/// #560 (verify r6 row 5): `undo_history` lists a whole-series delete record from the same decision the undo makes: a
+/// refused record says the undo will be refused and how to give it up, a yielding one says the occurrence comes back
+/// plain, single and in a batch; a record without a collision is listed as before.
+final class CollisionHistoryListingTests: XCTestCase {
+    private func weekly(_ count: Int, in zone: TimeZone) -> [Date] {
+        let first = Calendar.gregorian(in: zone).date(from: DateComponents(year: 2027, month: 3, day: 1, hour: 10))!
+        return (0..<count).map { Calendar.gregorian(in: zone).date(byAdding: .day, value: 7 * $0, to: first)! }
+    }
+
+    private func record(kept: [Date], start: Date, slots s: [Date]) -> UndoOperation {
+        let exceptions = SeriesExceptions(window: DateInterval(start: s[0].addingTimeInterval(-86_400), end: s[5].addingTimeInterval(86_400)), keptSlots: kept,
+                                          detached: [DetachedOccurrence(slot: s[0], snapshot: UndoSnapshotFixtures.event(title: "C", startDate: start))])
+        return .deleteEvent(id: "S", snapshot: UndoSnapshotFixtures.event(title: "Standup", startDate: s[0],
+            recurrence: EKRecurrenceRule(recurrenceWith: .weekly, interval: 1, end: EKRecurrenceEnd(occurrenceCount: 6)), timeZone: TimeZone.current)
+            .withExceptions(exceptions))
+    }
+
+    // spec-example: undo-history-discard / #560 undo_history says what the undo will do
+    func testTheListingFollowsTheDecision() {
+        let s = weekly(6, in: TimeZone.current)
+        let refused = record(kept: [s[0], s[2], s[4], s[5]], start: s[1], slots: s)
+        let yields = record(kept: [s[0], s[2], s[3], s[4], s[5]], start: s[1], slots: s)
+        XCTAssertEqual(refused.description, "Deleted event: Standup (undo will be refused, writing nothing: " + CollisionYield.reason(.slotNotIdentified) + "; discard_id gives this entry up)")
+        XCTAssertTrue(yields.description.hasPrefix("Deleted event: Standup (undo recreates the series and its exceptions"), yields.description)
+        XCTAssertTrue(yields.description.hasSuffix("; " + UndoOperation.collisionYieldedListing + ")"), yields.description)
+        let plain = UndoOperation.createEvent(id: "x", title: "X", created: UndoSnapshotFixtures.event(title: "X"))
+        XCTAssertEqual(UndoOperation.batch([plain, refused]).description,
+                       "Batch (2 operations; undo will be refused, writing nothing, because in one of its series " + CollisionYield.reason(.slotNotIdentified) + "; discard_id gives up every item of this entry)")
+        XCTAssertTrue(UndoOperation.batch([plain, yields]).description.hasSuffix("; " + UndoOperation.collisionYieldedListing + ")"), UndoOperation.batch([plain, yields]).description)
+        let noCollision = record(kept: [s[1], s[2], s[3], s[4], s[5]], start: s[0], slots: s)
+        XCTAssertFalse(noCollision.description.contains("#560"), noCollision.description)
+    }
+}

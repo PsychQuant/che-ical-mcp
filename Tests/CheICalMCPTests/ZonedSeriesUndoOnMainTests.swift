@@ -119,10 +119,23 @@ final class ZonedSeriesUndoOnMainTests: XCTestCase {
     // MARK: - #560: a move by one whole period
 
     /// A weekly or daily rule of six, ending by count, recorded at `start` in `zone`.
-    private func recorded(_ exceptions: SeriesExceptions, stepDays: Int, start: Date, zone: TimeZone, count: Int = 6) -> EventSnapshot {
+    private func recorded(_ exceptions: SeriesExceptions, stepDays: Int, start: Date, zone: TimeZone, count: Int = 6,
+                          openRuleBeside: Bool = false) -> EventSnapshot {
         let rule = EKRecurrenceRule(recurrenceWith: stepDays == 1 ? .daily : .weekly, interval: 1, end: EKRecurrenceEnd(occurrenceCount: count))
-        return UndoSnapshotFixtures.event(title: "Standup", startDate: start, recurrence: rule, timeZone: zone)
-            .withExceptions(exceptions).withSeriesIdentity(.init(eventIdentifier: "S", externalIdentifier: "X-S"))
+        var snapshot = UndoSnapshotFixtures.event(title: "Standup", startDate: start, recurrence: rule, timeZone: zone)
+        if openRuleBeside {
+            // Verify r6 row 6: the mixed case's snapshot carries both rules, the count and an open one, as the store had them.
+            let event = EKEvent(eventStore: SharedTestStore.store)
+            event.calendar = EKCalendar(for: .event, eventStore: SharedTestStore.store)
+            event.title = "Standup"
+            event.startDate = start
+            event.endDate = start.addingTimeInterval(3600)
+            event.timeZone = zone
+            event.addRecurrenceRule(rule)
+            event.addRecurrenceRule(EKRecurrenceRule(recurrenceWith: stepDays == 1 ? .daily : .weekly, interval: 2, end: nil))
+            snapshot = EventSnapshot(from: event)
+        }
+        return snapshot.withExceptions(exceptions).withSeriesIdentity(.init(eventIdentifier: "S", externalIdentifier: "X-S"))
     }
 
     /// #560: a refused undo wrote nothing to the store and threw the kept refusal for `reason`.
@@ -297,8 +310,9 @@ final class ZonedSeriesUndoOnMainTests: XCTestCase {
                                                                                 readThroughStandIn: true), label)
                     XCTAssertTrue(exceptions.anyRuleEndsByCount, label)
                     XCTAssertTrue(exceptions.collidesAtFirstSlot(seriesStart: moved[1]), label)
-                    assertRefused(recorded(exceptions, stepDays: stepDays, start: moved[1], zone: zone), slots: ruleFromStandIn, zone: zone,
-                                  reason: .countRuleThroughStandIn, label)
+                    let snapshot = recorded(exceptions, stepDays: stepDays, start: moved[1], zone: zone, openRuleBeside: mixed)
+                    XCTAssertEqual(snapshot.recurrenceRules?.count, mixed ? 2 : 1, label)
+                    assertRefused(snapshot, slots: ruleFromStandIn, zone: zone, reason: .countRuleThroughStandIn, label)
                 }
             }
         }
@@ -396,7 +410,8 @@ final class ZonedSeriesUndoOnMainTests: XCTestCase {
                         cases += 1
                         // #560 (PR #558 round 2: H3, H28, H44): a move by one whole period puts the stale `/RID=` on
                         // the series' first slot, its anchor. `main` applies the record there, writes no one-off and
-                        // removes the edited occurrence's true slot; production restores from the rules alone.
+                        // removes the edited occurrence's true slot; production's record collides there and yields that slot, the only one
+                        // missing from the record, so the edited occurrence comes back plain (verify r6 row 8).
                         let is560Cell = zone == utc && move == day && step == day && edited == 1
                         if is560Cell {
                             divergedFor560 += 1
