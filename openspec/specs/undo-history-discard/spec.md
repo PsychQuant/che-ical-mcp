@@ -118,7 +118,7 @@ The manager SHALL reject removal from an empty stack, removal with a nonmatching
 - **THEN** the recreated series and every one-off event created so far, including one whose save threw after the store may have taken it, are deleted again, nothing of the restore is left behind, the error says the restore failed and nothing was written, and the record is put back for a retry; if that compensating delete itself fails, the error says that the series was recreated with some exceptions applied and to check Calendar, the record is discarded because a retry would create a second series, and the undo is never reported as successful
 
 #### Scenario: Recorded exceptions do not match the recreated series (#285)
-- **WHEN** undo has recreated a series with recorded exceptions and the recorded slots do not describe it: no occurrence of the recreated series is listed, a recorded slot is not generated, or the series' own first slot is inside the recorded window and not generated (a first slot before the window cannot be listed and is not required, #319), or a plain and an edited occurrence are both recorded at that first slot (#560; for a record read through a stand-in, only when the series does not end by count and the edited occurrence does not start before the series' start, see the requirement on reading an edited occurrence's recorded slot)
+- **WHEN** undo has recreated a series with recorded exceptions and the recorded slots do not describe it: no occurrence of the recreated series is listed, a recorded slot is not generated, or the series' own first slot is inside the recorded window and not generated (a first slot before the window cannot be listed and is not required, #319), or a plain and an edited occurrence are both recorded at that first slot (#560; for a record read through a stand-in, only when no rule of the series ends by count and the edited occurrence does not start before the series' start, see the requirement on reading an edited occurrence's recorded slot)
 - **THEN** nothing is removed and no one-off event is created, the series stands as its rules made it, and the undo text says the recorded exceptions did not match and none was applied; an empty listing at delete time is not recorded as "no exceptions" but as not listed
 
 ##### Example: #285 a plain and an edited occurrence at the first slot do not match
@@ -280,6 +280,35 @@ code:
   - Tests/CheICalMCPTests/ZonedSeriesUndoOnMainTests.swift
 -->
 
+<!-- @trace
+source: idd-560-fix4
+updated: 2026-12-07
+code:
+  - .claude/rules/mcp-binary-version-testing.md
+  - CHANGELOG.md
+  - README.md
+  - README_zh-TW.md
+  - Sources/CheICalMCP/EventKit/DeleteUndo.swift
+  - Sources/CheICalMCP/EventKit/EventKitManager.swift
+  - Sources/CheICalMCP/EventKit/SeriesExceptions.swift
+  - Sources/CheICalMCP/EventKit/SeriesExceptionsStoreSource.swift
+  - Sources/CheICalMCP/EventKit/SeriesExceptionsUndo.swift
+  - Sources/CheICalMCP/EventKit/UndoEventOutcome.swift
+  - Sources/CheICalMCP/Server.swift
+  - mcpb/manifest.json
+  - Tests/CheICalMCPTests/AccessGateOrderDispatchTests.swift
+  - Tests/CheICalMCPTests/FloatingSeriesUndoMatrixTests.swift
+  - Tests/CheICalMCPTests/Helpers/FakeSeriesExceptionsStore.swift
+  - Tests/CheICalMCPTests/Helpers/FloatingSeriesUndoMatrix560StandInCells.swift
+  - Tests/CheICalMCPTests/ManifestParityTests.swift
+  - Tests/CheICalMCPTests/SeriesDeleteForecastTests.swift
+  - Tests/CheICalMCPTests/SeriesDeleteForecastWiringTests.swift
+  - Tests/CheICalMCPTests/SeriesExceptionsRestorerTests.swift
+  - Tests/CheICalMCPTests/StandInRulesAloneTextTests.swift
+  - Tests/CheICalMCPTests/UndoForecastDocsTests.swift
+  - Tests/CheICalMCPTests/ZonedSeriesUndoOnMainTests.swift
+-->
+
 ---
 
 ### Requirement: Records follow an identifier this server's calendar change gave
@@ -389,11 +418,11 @@ code:
 ---
 ### Requirement: An edited occurrence's recorded slot is read as an instant, and a whole-series delete forecasts its undo
 
-An occurrence edited on its own may carry its original time after `/RID=` in its event identifier or external identifier. If neither supplies a readable RID, the slot reader falls back to the occurrence date or start. Measured on iCloud (#539), when the occurrence was edited while its timed series had no time zone that time is wall-clock time written as UTC; otherwise it is an instant, and one series can hold both. Every undo SHALL read that time as `main` before #539 reads it (as an instant; an all-day one as its local day): the undo of a whole-series delete, with its capture, restore, consistency check, placement of one-off events, removal of surplus slots and counts, and the check of #321 whether a restored series holds the slot of a deleted occurrence, in the undo of one occurrence's delete and of a split move's source. PR #558 read the time both ways in rounds 0 to 4, in the whole-series undo and then in the check of #321, and each verify round found a shape in which that did worse than `main`. On a host not at offset 0, the record of an occurrence edited while its series had no time zone is then usually no slot of the recreated series, and the undo applies none of the series' exceptions and says the recorded exceptions did not match; in some shapes the record is a slot and is applied, and in some the calendar after the undo has two events at one start. These are `main`'s results; #539 stays open for them. One exception (#560): when the record of a whole-series delete holds, inside its windows, both an occurrence edited on its own whose recorded slot is the same instant as the series' first slot and an occurrence not edited on its own at that same instant (a plain and an edited occurrence recorded at the same first slot), the record SHALL count as not matching the recreated series: the undo SHALL apply none of the recorded exceptions, remove no occurrence and write no one-off event, and SHALL answer that the series was restored from its rules alone. The record SHALL say whether the delete reached the series through a stand-in (#326), from the delete's own resolution, in the single delete, both batch deletes and the delete of an occurrence and the following ones from the first, on either capture branch. The record SHALL also say whether the series ends by count, as the store reads its rules at the delete, on either capture branch. A record read through a stand-in SHALL meet the exception only when the series does not end by count and that edited occurrence starts at or after the series' start, to within a second; otherwise it keeps `main`'s path (#662). A series that ends by count: the stand-in's record keeps the rule's count and the recreated series starts at the stand-in, so the rule gives one slot past the series' end, which restoring from the rules alone would leave and `main`'s path removes as surplus (where `main` also loses the edited occurrence). An edited occurrence that starts before the series' start lies before the stand-in, and whether a delete through a stand-in removes occurrences before the stand-in is not measured. A series whose rules include an open rule beside a count reads as open, not as ending by count (not measured; this server writes one rule). One way such a record arises: if an edited occurrence's `/RID=` stays at its old slot while the whole series is moved later by n whole periods, and the recorded instants line up, the (n+1)-th occurrence's recorded slot is the moved series' first slot (measured on iCloud for the second occurrence after a daily series was moved one day later, on `main`, 2026-11-17; other periods and stores not measured); the recorded slot can also come from an occurrence date or start where no `/RID=` is readable. `main` instead drops the edit at the series' anchor, removes the slot where the edited occurrence was, and counts that slot as deleted on its own earlier. Restoring from the rules alone brings back every slot the recreated rule gives, which is not the calendar as it was before the delete: an occurrence deleted on its own earlier comes back and one edited on its own comes back at its rule slot without its edit, where `main`'s path would have kept them. A record that does not also hold a plain occurrence at the first slot is not this exception and keeps `main`'s path: an edit of the series' first occurrence itself, and also a record whose plain first occurrence was deleted or edited on its own, which the record cannot tell apart from such an edit (#665). A stale `/RID=` recorded outside the windows is not reached either (#665).
+An occurrence edited on its own may carry its original time after `/RID=` in its event identifier or external identifier. If neither supplies a readable RID, the slot reader falls back to the occurrence date or start. Measured on iCloud (#539), when the occurrence was edited while its timed series had no time zone that time is wall-clock time written as UTC; otherwise it is an instant, and one series can hold both. Every undo SHALL read that time as `main` before #539 reads it (as an instant; an all-day one as its local day): the undo of a whole-series delete, with its capture, restore, consistency check, placement of one-off events, removal of surplus slots and counts, and the check of #321 whether a restored series holds the slot of a deleted occurrence, in the undo of one occurrence's delete and of a split move's source. PR #558 read the time both ways in rounds 0 to 4, in the whole-series undo and then in the check of #321, and each verify round found a shape in which that did worse than `main`. On a host not at offset 0, the record of an occurrence edited while its series had no time zone is then usually no slot of the recreated series, and the undo applies none of the series' exceptions and says the recorded exceptions did not match; in some shapes the record is a slot and is applied, and in some the calendar after the undo has two events at one start. These are `main`'s results; #539 stays open for them. One exception (#560): when the record of a whole-series delete holds, inside its windows, both an occurrence edited on its own whose recorded slot is the same instant as the series' first slot and an occurrence not edited on its own at that same instant (a plain and an edited occurrence recorded at the same first slot), the record SHALL count as not matching the recreated series: the undo SHALL apply none of the recorded exceptions, remove no occurrence and write no one-off event, and SHALL answer that the series was restored from its rules alone. The record SHALL say whether the delete reached the series through a stand-in (#326), from the delete's own resolution, in the single delete, both batch deletes and the delete of an occurrence and the following ones from the first, on either capture branch. The record SHALL also say whether any rule of the series ends by count, as the store reads its rules at the delete, on either capture branch; an open rule beside a count does not change that. A record read through a stand-in SHALL meet the exception only when no rule of the series ends by count and that edited occurrence starts at or after the series' start, to within a second; otherwise it keeps `main`'s path (#662). A rule that ends by count: the stand-in's record keeps the rule's count and the recreated series starts at the stand-in, so the rule gives as many slots past the series' end as occurrences precede the stand-in, which restoring from the rules alone would leave. An edited occurrence that starts before the series' start lies before the stand-in, and whether a delete through a stand-in removes occurrences before the stand-in is not measured. When the undo restores a record read through a stand-in from the rules alone, its answer SHALL say that the series was recreated from its first remaining occurrence, that an occurrence deleted on its own earlier comes back where the recreated rule gives its slot and that those before the first remaining occurrence stay deleted, in a single undo and in a batch; the answer for a record read through the series object is unchanged. One way such a record arises: if an edited occurrence's `/RID=` stays at its old slot while the whole series is moved later by n whole periods, and the recorded instants line up, the (n+1)-th occurrence's recorded slot is the moved series' first slot (measured on iCloud for the second occurrence after a daily series was moved one day later, on `main`, 2026-11-17; other periods and stores not measured); the recorded slot can also come from an occurrence date or start where no `/RID=` is readable. `main` instead drops the edit at the series' anchor, removes the slot where the edited occurrence was, and counts that slot as deleted on its own earlier. Restoring from the rules alone brings back every slot the recreated rule gives, which is not the calendar as it was before the delete: an occurrence deleted on its own earlier comes back and one edited on its own comes back at its rule slot without its edit, where `main`'s path would have kept them. A record that does not also hold a plain occurrence at the first slot is not this exception and keeps `main`'s path: an edit of the series' first occurrence itself, and also a record whose plain first occurrence was deleted or edited on its own, which the record cannot tell apart from such an edit (#665). A stale `/RID=` recorded outside the windows is not reached either (#665).
 
-A whole-series delete SHALL use its own recorded capture for the forecast without additional store reads. It SHALL parse the forecast anchor and expand the rule only for a recorded whole-series delete and only after any structural batch refusal has been accounted for. When it records a whole-series delete, it SHALL report an `undo_note` with the count of captured edits absent from the predicted restore listings, provided the forecast can model those listings and the count is positive. It SHALL also report an `undo_note`, with a sentence of its own and no count, when its recorded capture meets the exception above (#560) and the delete has a forecast anchor; that reason is decided from the record and the recorded series start, before the first-slot proof, the baseline and the projection. The note is not announced for a delete through a stand-in; when its undo restores from the rules alone, the undo's answer says so. The undo decides the same exception with the recreated series' start, so the note is a forecast: the two agree when the recreated series reads back with the recorded start, which is not measured on a device, and the note says that condition. A real `delete_events_batch` SHALL give it in `rules_alone_on_undo` and omit all forecast rows if the batch includes a recorded delete of an occurrence and the following ones that makes the batch undo refuse. The forecast is computed from the recurrence rule. The store may list different slots at undo. The undo itself SHALL check the actual recreated series with the listed occurrences' occurrence dates or starts before attempting exception writes.
+A whole-series delete SHALL use its own recorded capture for the forecast without additional store reads. It SHALL parse the forecast anchor and expand the rule only for a recorded whole-series delete and only after any structural batch refusal has been accounted for. When it records a whole-series delete, it SHALL report an `undo_note` with the count of captured edits absent from the predicted restore listings, provided the forecast can model those listings and the count is positive. It SHALL also report an `undo_note`, with a sentence of its own and no count, when its recorded capture meets the exception above (#560) and the delete has a forecast anchor or went through a stand-in; that reason is decided from the record and the recorded series start, before the first-slot proof, the baseline and the projection. A delete through a stand-in has no forecast anchor and gives no count; it SHALL give the #560 reason from its record and its recorded start, which is the stand-in's, the start the recreated series is built from, in `delete_event` and a real `delete_events_batch`. A dry run SHALL NOT give it through a stand-in: its preview capture runs only through the forecast anchor. The undo decides the same exception with the recreated series' start, so the note is a forecast: the two agree when the recreated series reads back with the recorded start, which is not measured on a device, and the note says that condition. A real `delete_events_batch` SHALL give it in `rules_alone_on_undo` and omit all forecast rows if the batch includes a recorded delete of an occurrence and the following ones that makes the batch undo refuse. The forecast is computed from the recurrence rule. The store may list different slots at undo. The undo itself SHALL check the actual recreated series with the listed occurrences' occurrence dates or starts before attempting exception writes.
 
-The forecast SHALL model each recorded window from a proven stored first slot, positive finite duration, and one simple daily or weekly rule in an unchanged recurrence time zone at undo. A weekly rule with more than one distinct weekday is outside the model. The 20,000-slot limit applies to expansion from the first slot to one second past the last recorded window, before filtering to those windows. The projection SHALL exclude a start exactly at the window end and abstain within one second of that edge when the times differ. Uncertain window starts, overlapping end times at the window start and rule starts on the local rule-end day also cause abstention. The forecast SHALL compare the in-window anchor and kept slots before counting absent edit slots. These model conditions do not apply to the reason of #560 in a real delete, though a failed capture or no detached record still give no note. A dry run gives it only for a row whose preview capture ran, which needs one simple daily or weekly rule, a positive finite duration, no offset change from a day before the first occurrence through the local day of the series' last slot or end date (through the end of the windows when the series runs past them, as an open rule does), no end date before the windows' end on the local day of the last expanded slot or of the rule's next slot, the first occurrence within the listing ranges, an expansion within the slot cap and room in the 16-listing budget. There, as in the forecast, a slot exactly at a window end is left out and the projection goes on, while a slot within a second of a window start, a slot within a second of a window end but not at it, or a slot's end within a second of a window start stops it. What was measured on #560 was a daily series of ten occurrences with an end date, on `main`; read from the code, not measured, a daily series whose end date is on its last occurrence's day or the next gets no note in a dry run. Other reasons it can abstain include a stand-in or unproven first slot, failed capture or no detached record, an unfollowed rule, an offset change and a kept slot absent from the projection. A delete without the note can still come back from its rules alone.
+The forecast SHALL model each recorded window from a proven stored first slot, positive finite duration, and one simple daily or weekly rule in an unchanged recurrence time zone at undo. A weekly rule with more than one distinct weekday is outside the model. The 20,000-slot limit applies to expansion from the first slot to one second past the last recorded window, before filtering to those windows. The projection SHALL exclude a start exactly at the window end and abstain within one second of that edge when the times differ. Uncertain window starts, overlapping end times at the window start and rule starts on the local rule-end day also cause abstention. The forecast SHALL compare the in-window anchor and kept slots before counting absent edit slots. These model conditions do not apply to the reason of #560 in a real delete, though a failed capture or no detached record still give no note. A dry run gives it only for a row whose preview capture ran, which needs one simple daily or weekly rule, a positive finite duration, no offset change from a day before the first occurrence through the local day of the series' last slot or end date (through the end of the windows when the series runs past them, as an open rule does), no end date before the windows' end on the local day of the last expanded slot or of the rule's next slot, the first occurrence within the listing ranges, an expansion within the slot cap and room in the 16-listing budget. There, as in the forecast, a slot exactly at a window end is left out and the projection goes on, while a slot within a second of a window start, a slot within a second of a window end but not at it, or a slot's end within a second of a window start stops it. What was measured on #560 was a daily series of ten occurrences with an end date, on `main`. Read from the code, not measured: a series with an end date before the windows' end gets no note in a dry run when that end date falls on the local day of its last expanded slot or of the slot one period after it; for a series that repeats every day that is every such end date (one any later would have given another occurrence), and for a weekly series it is those two days only. Other reasons it can abstain include a stand-in or unproven first slot, failed capture or no detached record, an unfollowed rule, an offset change and a kept slot absent from the projection. A delete without the note can still come back from its rules alone.
 
 With span `all`, a batch dry run SHALL use the existing requested-ID state to answer each ordinary preview row and separate series identities to decide whether to forecast. A forecast key keeps the identifier through the part before `/RID=`, or the whole identifier when that marker is absent. The preview SHALL skip a forecast after a successful earlier row of the same series or after a successful earlier row whose series cannot be identified. A requested ID that differs from the resolved ID without an external identifier tying the row to a series counts as unknown, as does the first-edited-occurrence deletion route. The preview SHALL decide from the event, capture windows and call state whether to admit a forecast capture, and admit at most 16 additional store listings per call for that purpose. A later delete may use a differently placed capture window. A dry run with span `future` gives no forecast.
 
@@ -427,8 +456,8 @@ With span `all`, a batch dry run SHALL use the existing requested-ID state to an
 
 #### Scenario: A plain and an edited occurrence recorded at the first slot
 
-- **WHEN** a record of a whole-series delete that holds a plain and an edited occurrence at the series' first slot, read through the series object, or through a stand-in of a series that does not end by count and that the edited occurrence does not start before, is undone
-- **THEN** the series comes back from its rules alone with every slot its rule gives, the undo text says the recorded exceptions did not match, and no count of occurrences deleted or edited on their own is given
+- **WHEN** a record of a whole-series delete that holds a plain and an edited occurrence at the series' first slot, read through the series object, or through a stand-in of a series none of whose rules ends by count and that the edited occurrence does not start before, is undone
+- **THEN** the series comes back from its rules alone with every slot its rule gives, the undo text says the recorded exceptions did not match (read through a stand-in, that the series was recreated from its first remaining occurrence and that occurrences before it stay deleted), and no count of occurrences deleted or edited on their own is given
 
 ##### Example: #560 moved one period later
 
@@ -446,7 +475,7 @@ With span `all`, a batch dry run SHALL use the existing requested-ID state to an
 
 - **GIVEN** the same series in each zone, daily and weekly, ending by an end date on its last occurrence's day, with its first occurrence deleted on its own and its third retitled, then moved one period later, so the third occurrence's recorded slot is the stand-in's slot and it starts after the stand-in
 - **WHEN** its record, captured through the stand-in, is undone on a fresh in-memory store
-- **THEN** the outcome is not applied and every slot from the stand-in on is back; `main`'s restore of the same record leaves no occurrence at the third occurrence's slot
+- **THEN** the outcome is not applied and every slot from the stand-in on is back, and the answer says the series was recreated from its first remaining occurrence and that occurrences before it stay deleted; `main`'s restore of the same record leaves no occurrence at the third occurrence's slot
 
 ##### Example: #560 restorer record at the first slot
 
@@ -468,8 +497,8 @@ With span `all`, a batch dry run SHALL use the existing requested-ID state to an
 ##### Example: #560 genuinely edited first occurrence
 
 - **GIVEN** a record whose kept slots are the second to fourth slots and whose one edited occurrence is at the series' first slot
-- **WHEN** the restore runs on a recreated series that generates the four slots
-- **THEN** nothing is removed, no one-off event is written, and the first occurrence is reported as kept from the rule, without its edit, as on `main`
+- **WHEN** the restore runs on a recreated series that generates the four slots and the undo's answer is rendered
+- **THEN** nothing is removed, no one-off event is written, and the answer reports the first occurrence as kept from the rule, without its edit, as on `main`
 
 #### Scenario: A record read through a stand-in with an edit before the stand-in keeps the earlier path
 
@@ -484,14 +513,14 @@ With span `all`, a batch dry run SHALL use the existing requested-ID state to an
 
 #### Scenario: A count-ended series read through a stand-in keeps the earlier path
 
-- **WHEN** the record of a whole-series delete was read through a stand-in and the series ends by count
-- **THEN** the restore takes `main`'s path, which removes the slot the count gives past the series' end
+- **WHEN** the record of a whole-series delete was read through a stand-in and a rule of the series ends by count, an open rule beside it included
+- **THEN** the record keeps the earlier path: the #560 exception does not apply to it, and the restore is `main`'s
 
 ##### Example: #560 a count read through a stand-in keeps main's path
 
-- **GIVEN** a daily series and a weekly one, each of six occurrences at 06:00 ending by count, in each of `Asia/Taipei`, `America/Los_Angeles` and `UTC`, its first occurrence deleted on its own and its third retitled, then moved one period later, its record captured through the stand-in
+- **GIVEN** a daily series and a weekly one, each of six occurrences at 06:00 ending by count, in each of `Asia/Taipei`, `America/Los_Angeles` and `UTC`, once alone and once with an open rule beside the count, its first occurrence deleted on its own and its third retitled, then moved one period later, its record captured through the stand-in
 - **WHEN** the record is undone on a fresh in-memory store whose recreated series gives the count's six slots from the stand-in on
-- **THEN** the outcome is `main`'s: the third occurrence's moved slot and the slot past the series' end are removed and counted as deleted on their own, the first occurrence is reported as kept from the rule, and the other four moved slots are left
+- **THEN** the outcome is `main`'s: in this shape the third occurrence's moved slot and the one slot past the series' end are removed and counted as deleted on their own, the first occurrence is reported as kept from the rule, and the other four moved slots are left
 
 #### Scenario: An edit made while the series had its zone
 
@@ -560,13 +589,25 @@ With span `all`, a batch dry run SHALL use the existing requested-ID state to an
 #### Scenario: The delete forecasts a first slot claimed twice
 
 - **WHEN** the delete records, with a forecast anchor, a whole series whose capture holds a plain and an edited occurrence at its first slot
-- **THEN** the forecast is the first slot claimed twice, given as an `undo_note` with its own sentence and no count; the note is not announced for a delete through a stand-in
+- **THEN** the forecast is the first slot claimed twice, given as an `undo_note` with its own sentence and no count; a real delete through a stand-in gives it from its record, and a dry run through a stand-in does not
 
 ##### Example: the delete forecasts a first slot claimed twice
 
 - **GIVEN** a weekly series with a time zone in `Asia/Taipei`, `America/Los_Angeles` and `UTC`, its second occurrence retitled and the whole series then moved seven days later, captured at its whole-series delete with its first slot observed
 - **WHEN** the anchor forecasts its record, and the call's forecast records it as a whole-series delete row
 - **THEN** both give the first slot claimed twice, though the projection places every recorded slot
+
+##### Example: a delete through a stand-in forecasts a first slot claimed twice
+
+- **GIVEN** a weekly series in `Asia/Taipei`, `America/Los_Angeles` and `UTC`, its third occurrence retitled, the whole series moved seven days later, its first occurrence deleted on its own, captured through the stand-in with no forecast anchor
+- **WHEN** the single delete and a real batch row forecast its record
+- **THEN** both give the first slot claimed twice; with a rule that ends by count, with the edited occurrence an hour before the stand-in's start, or with neither a stand-in nor an anchor, none is given, and a batch whose undo would refuse gives none
+
+##### Example: the rules-alone answer names a stand-in
+
+- **GIVEN** an undo outcome that applied none of the recorded exceptions, once for a record read through the series object and once for one read through a stand-in
+- **WHEN** the single undo's answer and a batch's answer are rendered
+- **THEN** the series-object answer is `main`'s sentence word for word; the stand-in answer says the series was recreated from its first remaining occurrence, that an occurrence deleted on its own earlier comes back where the recreated rule gives its slot and that those before the first remaining occurrence stay deleted; a batch with both names them in separate sentences
 
 ##### Example: the dry run forecasts a first slot claimed twice
 
@@ -712,6 +753,35 @@ code:
   - Tests/CheICalMCPTests/SeriesDeleteForecastTests.swift
   - Tests/CheICalMCPTests/SeriesExceptionsRestorerTests.swift
   - Tests/CheICalMCPTests/SeriesExceptionsUndoHandlerTests.swift
+  - Tests/CheICalMCPTests/UndoForecastDocsTests.swift
+  - Tests/CheICalMCPTests/ZonedSeriesUndoOnMainTests.swift
+-->
+
+<!-- @trace
+source: idd-560-fix4
+updated: 2026-12-07
+code:
+  - .claude/rules/mcp-binary-version-testing.md
+  - CHANGELOG.md
+  - README.md
+  - README_zh-TW.md
+  - Sources/CheICalMCP/EventKit/DeleteUndo.swift
+  - Sources/CheICalMCP/EventKit/EventKitManager.swift
+  - Sources/CheICalMCP/EventKit/SeriesExceptions.swift
+  - Sources/CheICalMCP/EventKit/SeriesExceptionsStoreSource.swift
+  - Sources/CheICalMCP/EventKit/SeriesExceptionsUndo.swift
+  - Sources/CheICalMCP/EventKit/UndoEventOutcome.swift
+  - Sources/CheICalMCP/Server.swift
+  - mcpb/manifest.json
+  - Tests/CheICalMCPTests/AccessGateOrderDispatchTests.swift
+  - Tests/CheICalMCPTests/FloatingSeriesUndoMatrixTests.swift
+  - Tests/CheICalMCPTests/Helpers/FakeSeriesExceptionsStore.swift
+  - Tests/CheICalMCPTests/Helpers/FloatingSeriesUndoMatrix560StandInCells.swift
+  - Tests/CheICalMCPTests/ManifestParityTests.swift
+  - Tests/CheICalMCPTests/SeriesDeleteForecastTests.swift
+  - Tests/CheICalMCPTests/SeriesDeleteForecastWiringTests.swift
+  - Tests/CheICalMCPTests/SeriesExceptionsRestorerTests.swift
+  - Tests/CheICalMCPTests/StandInRulesAloneTextTests.swift
   - Tests/CheICalMCPTests/UndoForecastDocsTests.swift
   - Tests/CheICalMCPTests/ZonedSeriesUndoOnMainTests.swift
 -->
