@@ -104,6 +104,7 @@ final class CollisionYieldTests: XCTestCase {
 
     /// `main`'s first check, clause by clause: an edited record recorded at a slot the rule does not give makes the decision
     /// `main`'s path (a kept slot the rule does not give: `testNoCollisionOrARecordedSlotOutsideTheRuleIsMains`).
+    // spec-example: undo-history-discard / #560 a recorded slot off the rule takes main's path
     func testEachClauseOfMainsFirstCheckGivesMainsPath() {
         for zone in zones {
             let s = weekly(6, in: zone)

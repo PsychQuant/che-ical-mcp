@@ -120,6 +120,36 @@ final class CollisionRefusalHandlerTests: XCTestCase {
         }
     }
 
+    /// The production batch runner (`UndoBatchExecution.run`, which `undoBatch` calls with `verifyHistoryTarget` as its
+    /// check) with the collision check: every member is checked before the first write, so a refused member anywhere in
+    /// the batch, first or last, stops it with nothing written, and the refusal comes out unwrapped, so the entry is kept
+    /// (`UndoFailureDisposition.restore`). `undoBatch`'s own order is pinned in
+    /// `SeriesDeleteForecastWiringTests.testABatchRefusalPrecedesEveryWrite`.
+    func testTheBatchRunnerChecksEveryMemberBeforeTheFirstWrite() async throws {
+        let zone = zones[0]
+        let refused = shapes(in: zone)[0]
+        let snapshot = UndoSnapshotFixtures.event(title: "Standup", startDate: refused.2,
+                                                  recurrence: EKRecurrenceRule(recurrenceWith: .weekly, interval: 1, end: refused.3), timeZone: zone)
+            .withExceptions(refused.1)
+        let member = UndoOperation.deleteEvent(id: seriesID, snapshot: snapshot)
+        let plain = UndoOperation.createEvent(id: "other", title: "Other", created: UndoSnapshotFixtures.event(title: "Other"))
+        for members in [[plain, plain, member], [member, plain, plain]] {
+            var writes = 0
+            do {
+                _ = try await UndoBatchExecution.run(
+                    members, verb: .undo,
+                    check: { if let refusal = $0.collisionUndoRefusal(host: zone) { throw refusal } },
+                    execute: { _ in writes += 1; return "written" },
+                    describe: { _ in "failed" })
+                XCTFail("the batch must be refused")
+            } catch let refusal as SeriesCollisionUndoRefusal {
+                XCTAssertEqual(refusal.message, CollisionYield.refusal(.slotNotIdentified, title: "Standup").message)
+                XCTAssertEqual(UndoFailureDisposition.of(refusal), .restore)
+            }
+            XCTAssertEqual(writes, 0)
+        }
+    }
+
     /// The batch's pre-check finds the refused member wherever it sits, and nothing in a batch without one.
     func testTheBatchPreCheckFindsARefusedMember() {
         let zone = zones[0]

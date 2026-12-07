@@ -235,7 +235,22 @@ final class FloatingSeriesUndoMatrixTests: XCTestCase {
                 || production.calendar.count != main.calendar.count + 1 {
                 fail("#560 yield: left \(production.calendar) where main left \(main.calendar), one slot \(yielded) apart")
             }
-            if production.projection.count != main.projection.count + 1 { fail("#560 yield: projection \(production.projection.count) rows, main \(main.projection.count)") }
+            // The full projection (start, end, title, identifiers, membership, rules, zone): production's rows less the one at
+            // the yielded slot are `main`'s rows, as a multiset; the yielded row is a plain occurrence of the recreated series.
+            var rest = production.projection
+            guard let yieldedRow = rest.firstIndex(where: { UndoPostState.sameInstant($0.start, slot) && $0.hasRules && !$0.isDetached && $0.title == "Standup" }) else {
+                return fail("#560 yield: no plain row of the recreated series at the yielded slot")
+            }
+            let recreated = rest.remove(at: yieldedRow)
+            var unmatched = main.projection
+            for row in rest {
+                if let index = unmatched.firstIndex(of: row) { unmatched.remove(at: index) } else { fail("#560 yield: a row main does not have: \(row)") }
+            }
+            if !unmatched.isEmpty { fail("#560 yield: main rows production does not have: \(unmatched)") }
+            if !rest.contains(where: { $0.eventIdentifier == recreated.eventIdentifier && $0.recurrenceRules == recreated.recurrenceRules
+                                       && $0.timeZone == recreated.timeZone && $0.end.timeIntervalSince($0.start) == recreated.end.timeIntervalSince(recreated.start) }) {
+                fail("#560 yield: the yielded row is not like the recreated series' other rows: \(recreated)")
+            }
             let counted = !mainExceptions.detached.contains { UndoPostState.sameInstant($0.slot, slot) }
             var expected = SeriesExceptionsRestorer.Outcome(stayedDeleted: m.stayedDeleted - (counted ? 1 : 0), oneOffs: m.oneOffs)
             expected.cameBackWithoutEdit = 1

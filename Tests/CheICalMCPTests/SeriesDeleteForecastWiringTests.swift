@@ -70,6 +70,16 @@ final class SeriesDeleteForecastWiringTests: XCTestCase {
         assertInOrder(["try verifyBatchMemberRestorable(operation, verb: verb)",
                        "if verb == .undo, let refusal = operation.collisionUndoRefusal(host: TimeZone.current) { throw refusal }",
                        "_ = try await verifiedHistoryTarget(of: operation, verb: verb)"], in: verify, "the batch pre-check")
+        let undoBatch = try body("func undoBatch(_ ops: [UndoOperation], restoreAvailable: Bool = false) async throws -> (message: String, differing: [UndoRestoredDifference], events: [UndoEventOutcome], notFollowed: [Int]) {")
+        assertInOrder(["try verifyBatchMemberRestorable(.batch(ops), verb: .undo)",
+                       "if restoreAvailable { return try await undoBatchRestoringAvailable(ops) }",
+                       "try await verifyRestoreDestinations(of: ops, verb: .undo)",
+                       "let outcome = try await UndoBatchExecution.run(",
+                       "check: { try await self.verifyHistoryTarget(of: $0, verb: .undo) },",
+                       "restore: { try await self.undoBatchMember($0) },"], in: undoBatch, "undoBatch checks every member through verifyHistoryTarget")
+        // With restore_available, the members run through `undoBatch` itself, so the same check applies.
+        let partial = try body("func undoBatchRestoringAvailable(_ ops: [UndoOperation]) async throws -> (message: String, differing: [UndoRestoredDifference], events: [UndoEventOutcome], notFollowed: [Int]) {")
+        XCTAssertTrue(partial.contains("runMembers: { members in try await self.undoBatch(members) })"), partial)
         let refusal = try body("func collisionUndoRefusal(host: TimeZone) -> SeriesCollisionUndoRefusal? {", in: "EventKit/CollisionYield.swift")
         XCTAssertTrue(refusal.contains("case .batch(let members):"), refusal)
     }

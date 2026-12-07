@@ -1378,27 +1378,47 @@ final class UndoBatchRestoreTests: XCTestCase {
         XCTAssertFalse(message.contains(UndoOperation.seriesRulesRestoreNote), "no series came back without a record: \(message)")
     }
 
-    /// #560: a member whose record claims the series' first slot twice (the second occurrence's stale `/RID=` after
-    /// the whole series was moved a week later; its true slot, week 1, in neither list). Through the real arm it
-    /// comes back from its rules alone with all four occurrences, and the batch text says so with no count; on
-    /// `main` week 1 was removed and counted as deleted on its own earlier.
-    func testABatchMemberThatClaimsTheFirstSlotTwiceComesBackFromItsRulesAlone() async throws {
+    /// #560: a member whose record holds an edited occurrence at the series' first slot (the second occurrence's stale
+    /// `/RID=` after the whole series was moved a week later; its own slot, week 1, in neither list). Through the real arm
+    /// only that record yields: all four occurrences come back, week 1 plain, and the batch text counts it and says so; on
+    /// `main` week 1 was removed and counted as deleted on its own earlier. With the edited occurrence half an hour off week
+    /// 1 and week 3 deleted on its own, its slot cannot be identified: the batch's check refuses before any write.
+    func testABatchMemberWithAnEditedOccurrenceAtTheFirstSlotYieldsOrRefusesTheBatch() async throws {
         let store = FakeSeriesExceptionsStore()
         store.seriesSlots = (0...3).map(exceptionsSlot)
+        let window = DateInterval(start: exceptionsStart.addingTimeInterval(-exceptionsDay), end: exceptionsSlot(3).addingTimeInterval(exceptionsDay))
         let edited = UndoSnapshotFixtures.event(title: "Standup retitled", startDate: exceptionsSlot(1))
-        let exceptions = SeriesExceptions(
-            window: DateInterval(start: exceptionsStart.addingTimeInterval(-exceptionsDay), end: exceptionsSlot(3).addingTimeInterval(exceptionsDay)),
-            keptSlots: [exceptionsSlot(0), exceptionsSlot(2), exceptionsSlot(3)], detached: [DetachedOccurrence(slot: exceptionsSlot(0), snapshot: edited)])
+        let exceptions = SeriesExceptions(window: window, keptSlots: [exceptionsSlot(0), exceptionsSlot(2), exceptionsSlot(3)],
+                                          detached: [DetachedOccurrence(slot: exceptionsSlot(0), snapshot: edited)])
         let member = UndoOperation.deleteEvent(id: "", snapshot: UndoSnapshotFixtures.event(title: "Standup", weeklyOccurrences: 4, startDate: exceptionsStart)
             .withExceptions(exceptions))
 
         let (_, events) = try await runOnStore([member], store)
         let message = UndoOperation.batchUndoneMessage(count: 1, events: events)
 
-        XCTAssertEqual(events, [.seriesWithExceptions(.init(stayedDeleted: 0, oneOffs: 0, notApplied: true))])
+        var expected = SeriesExceptionsRestorer.Outcome(stayedDeleted: 0, oneOffs: 0)
+        expected.cameBackWithoutEdit = 1
+        XCTAssertEqual(events, [.seriesWithExceptions(expected)])
         XCTAssertEqual(store.events.filter { $0.title == "Standup" }.map(\.start).sorted(), (0...3).map(exceptionsSlot))
-        XCTAssertTrue(message.contains("1 series was restored from its rules alone: its recorded exceptions did not match"), message)
-        XCTAssertFalse(message.contains("stayed deleted"), message)
+        XCTAssertTrue(message.contains("0 occurrence(s) deleted on their own earlier stayed deleted"), message)
+        XCTAssertTrue(message.contains(UndoOperation.collisionYieldedNote(1)), message)
+
+        let ambiguous = SeriesExceptions(window: window, keptSlots: [exceptionsSlot(0), exceptionsSlot(2)],
+                                         detached: [DetachedOccurrence(slot: exceptionsSlot(0), snapshot: UndoSnapshotFixtures.event(
+                                             title: "Standup retitled", startDate: exceptionsSlot(1).addingTimeInterval(1800)))])
+        let refused = UndoOperation.deleteEvent(id: "", snapshot: UndoSnapshotFixtures.event(title: "Standup", weeklyOccurrences: 4, startDate: exceptionsStart)
+            .withExceptions(ambiguous))
+        let fresh = FakeSeriesExceptionsStore()
+        fresh.seriesSlots = (0...3).map(exceptionsSlot)
+        do {
+            _ = try await UndoBatchExecution.run([deleted("Review"), refused], verb: .undo,
+                                                 check: { if let refusal = $0.collisionUndoRefusal(host: fresh.zone) { throw refusal } },
+                                                 execute: { _ in "written" }, describe: { _ in "failed" })
+            XCTFail("the batch must be refused")
+        } catch let refusal as SeriesCollisionUndoRefusal {
+            XCTAssertEqual(refusal.message, CollisionYield.refusal(.slotNotIdentified, title: "Standup").message)
+        }
+        XCTAssertEqual(fresh.events.count, 0)
     }
 
     /// An occurrence whose slot its series already holds wrote nothing: the batch text counts it as

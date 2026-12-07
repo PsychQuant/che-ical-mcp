@@ -121,7 +121,7 @@ struct DeletedEventSnapshots {
 }
 
 /// #539 step 6: how many edited slots the rule model predicts the recreated series will lack.
-/// The inputs come from before removal. The forecast is nil without a positive count, or the reason of #560.
+/// The inputs come from before removal. The forecast is nil without a positive count or a #560 collision decision.
 struct RulesAloneOnUndo: Equatable, Sendable {
     let edits: Int
     /// #560: the record's edited occurrence collides with the series' first slot, and what the undo will do about it,
@@ -133,8 +133,8 @@ struct RulesAloneOnUndo: Equatable, Sendable {
 extension RulesAloneOnUndo {
     /// #560 fix round 4: the forecast of a recorded delete. With a forecast anchor, the anchor's
     /// (`SeriesDeleteAnchor.forecast(for:)`). A delete through a stand-in (#326) has none (its first slot is not
-    /// proven, `SeriesDeleteAnchor(of:viaStandIn:)`), so it gets no count; the #560 reason needs no anchor: it is
-    /// decided from the record and the recorded start, which is the stand-in's, the start the recreated series is
+    /// proven, `SeriesDeleteAnchor(of:viaStandIn:)`), so it gets no count; the #560 collision note needs no anchor: it
+    /// is decided from the record and the recorded start, which is the stand-in's, the start the recreated series is
     /// built from. A delete with neither gets nothing.
     static func forecast(for snapshot: EventSnapshot, anchor: SeriesDeleteAnchor?, viaStandIn: Bool) -> RulesAloneOnUndo? {
         if let anchor { return anchor.forecast(for: snapshot) }
@@ -263,7 +263,7 @@ struct RulesAloneForecast {
             isSuppressed = true
             pending.removeAll()
         }
-        // #560 fix round 4: a row through a stand-in has no anchor and can still forecast the #560 reason.
+        // #560 fix round 4: a row through a stand-in has no anchor and can still forecast the #560 collision.
         guard !isSuppressed, case .deleteEvent(_, let snapshot) = record, anchor != nil || viaStandIn,
               let exceptions = snapshot.exceptions, !exceptions.detached.isEmpty else { return }
         pending.append((identifier, { RulesAloneOnUndo.forecast(for: snapshot, anchor: anchor, viaStandIn: viaStandIn) }))

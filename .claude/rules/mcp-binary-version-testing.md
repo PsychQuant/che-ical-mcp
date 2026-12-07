@@ -1852,7 +1852,7 @@ Developer ID 簽章的 release binary 的 `--cli`，只在名稱含 `#550` 的�
 
 undo 是 stateful，`--cli` 走不到（見上表），所以**出 #560 的那個版本打 tag 之前**，在重啟後的 session MCP 上做，先做行為探測：session 的 `delete_event` 工具說明含 `only it yields, coming back as a plain occurrence at that slot`（#560 讓步的版本加入），沒有就停下，測試表面不是新版。
 
-**每一步用自己的拋棄式 iCloud 日曆**，名稱含 `#560` 與步驟號（例如 `#560 step 1`），用 `--cli` 建，再用 `list_calendars` 確認來源是 iCloud（不是就停下，記成測試環境的問題）。系列的建立、改標題、單獨刪除與整串移動都用 `--cli`（不進 session 的 undo stack）；刪除與 undo 在 session MCP 上做；讀回一律用 `--cli` 的 `list_events`，只列這一步的拋棄式日曆，範圍從第一場前一天到最後一場後兩天，每次記下每一筆的 `title` 與 `start_date`。每一步都有兩次讀回：**刪除之前**（setup 完成後；與步驟寫的形狀不符就停下，這一步不算數，不要把 setup 的失敗當成 undo 的失敗）與 **undo 之後**。
+**每一步用自己的拋棄式 iCloud 日曆**，名稱含 `#560` 與步驟號（例如 `#560 step 1`），用 `--cli` 建，再用 `--cli` 的 `list_calendars` 確認來源是 iCloud：結果在本機依這一步的日曆名稱過濾，只看那一列的來源，其他日曆的名稱、ID 與帳號不顯示、不記下（不是 iCloud 就停下，記成測試環境的問題）。系列的建立、改標題、單獨刪除與整串移動都用 `--cli`（不進 session 的 undo stack）；刪除與 undo 在 session MCP 上做；讀回一律用 `--cli` 的 `list_events`，只列這一步的拋棄式日曆，範圍從第一場前一天到最後一場後兩天，每次記下每一筆的 `title` 與 `start_date`。每一步都有兩次讀回：**刪除之前**（setup 完成後；與步驟寫的形狀不符就停下，這一步不算數，不要把 setup 的失敗當成 undo 的失敗）與 **undo 之後**。刪除之前的讀回之後，再用 session 的 `list_events`（只列這一步的拋棄式日曆，同一個範圍）確認 session 看得到同樣的場次數與標題；看不到（跨 process 的寫入沒傳到長駐 process 的 store，#287、#511 的同一種檢查）就停下，這一步不算數。
 
 **每次 `undo` 之前**：確認 session 的 `delete_event` 回應是 `action: deleted`，並用 `undo_history` 確認最上面那筆是這一步的整個系列刪除；任一項不符就停下，不呼叫 `undo`，這一步不算數（否則 undo 會作用在較舊的紀錄上）。**`undo` 被拒絕時**，這一步的最後一個動作是 `undo` 帶那筆紀錄的 `discard_id` 移除它，再用 `undo_history` 確認它已不在最上面。
 
@@ -1863,7 +1863,7 @@ undo 是 stateful，`--cli` 走不到（見上表），所以**出 #560 的那�
    預期：刪除的 `undo_note` 是 #560 讓步的那句（經 stand-in 的實際刪除從紀錄判斷）；undo 回應同第 1 步（依例外還原、兩個 0、結尾是讓步的那句）；讀回從第三天起的九個場次，**第四天**（改過的第三場移動後所在的日子）有一個原本標題的場次，第二天沒有場次。
 4. **每日 +24 小時、經 stand-in、以次數結束**（沒有量過）：同第 3 步，但建立時用 `occurrence_count: 10` 取代 `end_date`，移動時的 `recurrence` 也帶 `occurrence_count: 10`。讀回（刪除之前）同第 3 步。
    預期：刪除的 `undo_note` 是 #560 拒絕的那句（`Undo of this series is refused, writing nothing and keeping its entry`，原因是規則以次數結束）；undo 被拒絕，回應以 `Cannot undo the deletion of the recurring event` 開頭、說明同一個原因、以 `call undo with discard_id set to its id.` 結尾；`undo_history` 最上面仍是那筆整個系列刪除；讀回（undo 之後）沒有任何場次（什麼都沒寫）。接著照上面的規則用 `discard_id` 移除它。
-5. **清理**（每次都做，前面任何一步停下也做）：先看 `undo_history`，最上面若還有這次 gate 的紀錄，逐筆用 `discard_id` 移除；再依 ID 刪掉每一步的拋棄式日曆；隔一分鐘以上數兩次：`list_calendars` 的結果在本機依名稱過濾，只留下數目，名稱含 `#560` 的都是 0。
+5. **清理**（每次都做，前面任何一步停下也做）：先看 `undo_history`，最上面若還有這次 gate 的紀錄，逐筆用 `discard_id` 移除；再用 `--cli` 的 `delete_calendar` 依 ID 刪掉每一步的拋棄式日曆（不在 session MCP 上刪：那裡的 `delete_calendar` 會在 undo 歷史留下會被拒絕的紀錄，壓在使用者自己的紀錄上面）；隔一分鐘以上數兩次：`list_calendars` 的結果在本機依名稱過濾，只留下數目，名稱含 `#560` 的都是 0。
 
 結果與預期不同時，不歸給單一原因，也不推論內部的日期：寫出哪一項看得到的結果與預期不同（`undo_note`、undo 回應、讀回，各用下面列出的回答之一）。
 

@@ -104,7 +104,8 @@ final class UndoForecastDocsTests: XCTestCase {
                         "不帶 `recurrence` 時 #509 預期會拒絕，這個形狀沒有試過", "**每次 `undo` 之前**",
                         "3. **每日 +24 小時、經 stand-in、以結束日結束**（沒有量過）", "5. **清理**（每次都做，前面任何一步停下也做）", "**每一步用自己的拋棄式 iCloud 日曆**",
                         "**`undo` 被拒絕時**，這一步的最後一個動作是 `undo` 帶那筆紀錄的 `discard_id` 移除它", "**公開回報（#560 是公開 repo）只寫三樣**",
-                        "4. **每日 +24 小時、經 stand-in、以次數結束**（沒有量過）", "`only it yields, coming back as a plain occurrence at that slot`"],
+                        "4. **每日 +24 小時、經 stand-in、以次數結束**（沒有量過）", "`only it yields, coming back as a plain occurrence at that slot`",
+                        "其他日曆的名稱、ID 與帳號不顯示、不記下", "確認 session 看得到同樣的場次數與標題", "再用 `--cli` 的 `delete_calendar` 依 ID 刪掉每一步的拋棄式日曆"],
                        in: ".claude/rules/mcp-binary-version-testing.md")
         try assertOnce(["#### Scenario: A plain and an edited occurrence recorded at the first slot", "One exception (#560, decided 2026-12-07):",
                         "#### Scenario: A colliding record whose slot cannot be identified is refused",
