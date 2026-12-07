@@ -128,7 +128,9 @@ final class UndoForecastDocsTests: XCTestCase {
                         "其他日曆的名稱、ID 與帳號不顯示、不記下", "逐筆比對每一筆的 `(start_date, title)` 與 `--cli` 的讀回相同", "**量測期間沒有別的寫入者**",
                         "**每次 `undo` 或 `discard_id` 之前**，緊接著（中間不做別的呼叫）", "1b. **同第 1 步，另有一個場次被單獨刪除**（沒有量過）", "再用 `--cli` 的 `delete_calendar` 依 ID 刪掉每一步的拋棄式日曆"],
                        in: ".claude/rules/mcp-binary-version-testing.md")
-        try assertOnce(["#### Scenario: A plain and an edited occurrence recorded at the first slot", "One exception (#560, decided 2026-12-07; strategy W decided 2026-12-08, a default pending the maintainer's confirmation):",
+        try assertOnce(["#### Scenario: A plain and an edited occurrence recorded at the first slot", "One exception (#560, decided 2026-12-07; strategy W, the maintainer's decision of 2026-12-08):",
+                        "provided that slot is one of them: a slot the rule gives inside the windows that the recreated series has",
+                        "(5) where the edited occurrence at the first slot starts outside the windows",
                         "#### Scenario: A colliding record that cannot be restored as it stands is refused",
                         "#### Scenario: A colliding record read through a stand-in with an edit before the stand-in is refused",
                         "#### Scenario: A count-ended series read through a stand-in is refused",
@@ -138,6 +140,8 @@ final class UndoForecastDocsTests: XCTestCase {
                         "which the record cannot tell apart from such an edit (#665)", "##### Example: the rules-alone answer names a stand-in"],
                        in: "openspec/specs/undo-history-discard/spec.md")
         try assertNone(["SHALL count as not matching the recreated series: the undo SHALL apply none of the recorded exceptions",
+                        "the slot not identified", "path (a), or any other record", "idd/560-yield-02d48bcb", "a default pending the maintainer's confirmation",
+                        "where the occurrence's own delete leaves a second slot missing it is refused",
                         "#### Scenario: The delete forecasts a first slot claimed twice"], in: "openspec/specs/undo-history-discard/spec.md")
         try assertOnce(["including the note on an edited occurrence recorded at the series' first slot (#560)",
                         "the #560 note is decided from the record as the undo decides it"], in: "Sources/CheICalMCP/Server.swift")

@@ -706,7 +706,7 @@ final class SeriesDeleteForecastTests: XCTestCase {
 
     /// #560: two edited records at the first slot: the delete forecasts the refusal, and the undo refuses.
     // spec-example: undo-history-discard / the delete forecasts a refused undo
-    func testTheDeleteForecastsARefusalWhereTheSlotCannotBeIdentified() throws {
+    func testTheDeleteForecastsARefusedUndo() throws {
         for zone in [taipei, losAngeles, utc] {
             let (store, rows, moved, _, anchor) = movedWeekly(edited: 1, in: zone)
             // A second edited occurrence whose identifier also names the moved first slot: two records claim it.
