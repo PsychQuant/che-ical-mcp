@@ -35,10 +35,11 @@ import XCTest
 ///
 /// For every cell with a restorable capture (PR #558 fix round 4: the whole-series undo is `main`'s):
 /// - the production undo leaves the calendar `main`'s leaves, with the same answer (its counts) and text,
-///   each from its own capture, except the 360 cells #560 carves out, listed cell by cell in
-///   `FloatingSeriesUndoMatrix560Cells`: read through the series object (not a stand-in), their record (judged
-///   from `main`'s capture in the test, not through the production predicate) holds a plain and an edited
-///   occurrence at the series' first slot; production restores them from the rules alone, with the projection and
+///   each from its own capture, except the 420 cells #560 carves out, listed cell by cell in
+///   `FloatingSeriesUndoMatrix560Cells`: their record (judged from `main`'s capture in the test, not through the
+///   production predicate) holds a plain and an edited occurrence at the series' first slot, and was read through the
+///   series object or through a stand-in that the edited occurrence does not start before; production restores them
+///   from the rules alone, with the projection and
 ///   text of a rules-alone run that does not go through the predicate, where `main` leaves a calendar its own
 ///   checks reject;
 /// - `main`'s calendar is sorted: as before the delete, as before with the first occurrence kept from the
@@ -122,9 +123,9 @@ final class FloatingSeriesUndoMatrixTests: XCTestCase {
         var forecast: Bool? = nil
         /// `main`'s restore applied the recorded exceptions (its answer is not "not applied").
         var mainApplied = false
-        /// #560: read through the series object, the record claims the series' first slot twice (a plain and an edited
-        /// occurrence there), and production restores from the rules alone where `main` applies the record (carved out
-        /// of the parity check).
+        /// #560: the record claims the series' first slot twice (a plain and an edited occurrence there; through a stand-in,
+        /// the edited one not starting before it), and production restores from the rules alone where `main` applies the
+        /// record (carved out of the parity check).
         var carved560 = false
         /// #560: production's own forecast (`SeriesDeleteAnchor.forecast`), where the delete has an anchor: none, a
         /// count, or the first slot claimed twice.
@@ -243,12 +244,15 @@ final class FloatingSeriesUndoMatrixTests: XCTestCase {
                                   frequency: frequency, seriesZone: seriesZone, onMain: false)
         let main = try undo(mainExceptions, slots: ruleSlots, host: host, left: left,
                             frequency: frequency, seriesZone: seriesZone, onMain: true)
-        // #560: checked here from the route and main's capture, not through the production predicate. Such a record,
-        // read through the series object, is restored from the rules alone by production, whatever `main` did with it.
-        let claimsFirstSlotTwice = !resolved.viaStandIn
-            && mainExceptions.windows.contains { start >= $0.start && start < $0.end }
+        // #560: checked here from the route and main's capture, not through the production predicate. Such a record is
+        // restored from the rules alone by production, whatever `main` did with it; read through a stand-in, only when the
+        // claiming edited occurrence starts at or after the series' start (fix round 2; one before it is #662's question).
+        let claimsFirstSlotTwice = mainExceptions.windows.contains { start >= $0.start && start < $0.end }
             && mainExceptions.keptSlots.contains { UndoPostState.sameInstant($0, start) }
-            && mainExceptions.detached.contains { UndoPostState.sameInstant($0.slot, start) }
+            && mainExceptions.detached.contains { claiming in
+                UndoPostState.sameInstant(claiming.slot, start)
+                    && (!resolved.viaStandIn || claiming.snapshot.startDate.timeIntervalSince(start) > -1)
+            }
         var carved560 = false
         if claimsFirstSlotTwice, production.outcome != main.outcome {
             carved560 = true
@@ -441,6 +445,8 @@ final class FloatingSeriesUndoMatrixTests: XCTestCase {
             if run.carved560 {
                 carvedLabels.append(run.label)
                 carvedBy["main \(run.kind.rawValue)", default: 0] += 1
+                // A delete through a stand-in has no forecast anchor, so it gives no note; the undo still restores the rules.
+                carvedBy[run.productionForecast == nil ? "through a stand-in, no note" : "through the series object", default: 0] += 1
                 carvedBy["\(cell.rid.rawValue) \(cell.route.label)", default: 0] += 1
                 carvedBy["step \(Int(cell.step / day)) d move \(Int(cell.move / hour)) h edited \(cell.edited)", default: 0] += 1
                 // Every carved cell is a whole-series move later (by whole periods, or by a floating reading of them).
@@ -459,18 +465,20 @@ final class FloatingSeriesUndoMatrixTests: XCTestCase {
         XCTAssertEqual(redCells, 0, failures.prefix(12).joined(separator: "\n"))
         // #560: the cells whose record claims the series' first slot twice, restored from the rules alone where
         // `main` applied the record. Every one of them is a calendar `main`'s own checks reject (an occurrence lost
-        // or false counts); no cell `main` restored as before or kept from the rule is among them. Every one resolved
-        // through the series object (its first occurrence plain, whatever the route label says); a record read through
-        // a stand-in keeps `main`'s path (fix round 1; the 60 such cells round 0 carved are back on it, #662). Half of
-        // them (`deleted [3]`) also hold an occurrence deleted on its own, which the rules alone bring back.
+        // or false counts); no cell `main` restored as before or kept from the rule is among them. 360 resolved
+        // through the series object (their first occurrence plain, whatever the route label says), and 60 through a stand-in
+        // whose claiming edited occurrence starts after it (fix round 2); those 60 give no note, since a delete through a
+        // stand-in has no forecast anchor. A stand-in record whose edit starts before the stand-in keeps `main`'s path (#662).
         // By shape: every one a move later by whole periods (12 h and 36 h are a floating reading of one period on a
         // host at +12:00 or -12:00), the edited occurrence's stale `/RID=` on the first slot of the series as it is read.
-        XCTAssertEqual(carvedBy, ["main rejected": 360,
-                                  "floating object": 24, "floating iCloud/leavesNothing": 24, "floating iCloud/leavesEarlier": 24,
-                                  "zoned object": 96, "zoned iCloud/leavesNothing": 96, "zoned iCloud/leavesEarlier": 96,
-                                  "step 1 d move 12 h edited 1": 12, "step 1 d move 24 h edited 1": 84,
+        XCTAssertEqual(carvedBy, ["main rejected": 420, "through the series object": 360, "through a stand-in, no note": 60,
+                                  "floating object": 24, "floating iCloud/leavesNothing": 30, "floating iCloud/leavesEarlier": 30,
+                                  "zoned object": 96, "zoned iCloud/leavesNothing": 120, "zoned iCloud/leavesEarlier": 120,
+                                  "step 1 d move 12 h edited 1": 12, "step 1 d move 12 h edited 2": 4,
+                                  "step 1 d move 24 h edited 1": 84, "step 1 d move 24 h edited 2": 28,
                                   "step 1 d move 36 h edited 2": 12, "step 1 d move 48 h edited 2": 84,
-                                  "step 7 d move 168 h edited 1": 84, "step 7 d move 336 h edited 2": 84])
+                                  "step 7 d move 168 h edited 1": 84, "step 7 d move 168 h edited 2": 28,
+                                  "step 7 d move 336 h edited 2": 84])
         // Cell by cell (fix round 1, verify r1 row 11): the carved cells are exactly these.
         XCTAssertEqual(carvedLabels.sorted(), FloatingSeriesUndoMatrix560Cells.labels)
         // #560: production's own forecast (`SeriesDeleteAnchor.forecast`) in every cell whose delete has an anchor (not

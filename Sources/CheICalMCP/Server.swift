@@ -1683,7 +1683,7 @@ class CheICalMCPServer {
     /// projection's hedge.
     private static func rulesAloneReason(_ forecast: RulesAloneOnUndo) -> String {
         if forecast.firstSlotClaimedTwice {
-            return "a plain occurrence and an occurrence edited on its own are both recorded at the series' first slot (for example when an edited occurrence's /RID= stayed at its old slot while the whole series was moved later), so undo applies none of the recorded exceptions: an occurrence deleted on its own comes back, and one edited on its own comes back without its edit (#560)."
+            return "a plain occurrence and an occurrence edited on its own are both recorded at the series' first slot (for example when an edited occurrence's /RID= stayed at its old slot while the whole series was moved later). If the recreated series starts at the recorded start, undo applies none of the recorded exceptions: every slot its rule gives comes back, an occurrence deleted on its own comes back, and one edited on its own comes back at its rule slot without its edit (#560)."
         }
         return "\(forecast.edits) recorded occurrence(s) edited on their own have an original time, as recorded from a readable RID or otherwise the occurrence date or start, that is absent from the predicted restore listings. The forecast is computed from the recurrence rule, and the store may list different slots at undo. If those slots are absent, undo applies none of the recorded exceptions."
     }

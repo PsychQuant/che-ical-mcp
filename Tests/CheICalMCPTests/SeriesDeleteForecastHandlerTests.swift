@@ -186,10 +186,11 @@ final class SeriesDeleteForecastHandlerTests: XCTestCase {
         let dry = try await batch(ForecastBatch(forecasts: ["S": claimed]), ["event_ids": .array([.string("S")]), "span": .string("all"), "dry_run": .bool(true)])
         let note = try rows(dry).first?["undo_note"] as? String
         XCTAssertEqual(note, CheICalMCPServer.batchPreviewRulesAloneNote(claimed))
-        for text in [single["undo_note"] as? String, note].compactMap({ $0 }) {
-            XCTAssertTrue(text.contains("(#560)"), text)
-            XCTAssertFalse(text.contains("0 recorded"), text)
-        }
+        // The sentence, word for word, on all three surfaces: no count.
+        let reason = "a plain occurrence and an occurrence edited on its own are both recorded at the series' first slot (for example when an edited occurrence's /RID= stayed at its old slot while the whole series was moved later). If the recreated series starts at the recorded start, undo applies none of the recorded exceptions: every slot its rule gives comes back, an occurrence deleted on its own comes back, and one edited on its own comes back at its rule slot without its edit (#560)."
+        XCTAssertEqual(single["undo_note"] as? String, "Undo is expected to bring this series back from its rules alone: " + reason)
+        XCTAssertEqual(try rows(real, "rules_alone_on_undo").first?["undo_note"] as? String, "Undo is expected to bring this series back from its rules alone: " + reason)
+        XCTAssertEqual(note, "Undo of this row would be expected to bring the series back from its rules alone: " + reason)
     }
 
     // MARK: - delete_events_batch, the dry run

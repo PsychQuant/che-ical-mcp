@@ -39,17 +39,22 @@ struct SeriesExceptions {
     /// #560: a plain occurrence (`keptSlots`) and an occurrence edited on its own (`detached`) are both recorded
     /// at the series' first slot, inside the windows. A series holds one occurrence per slot, so such a record
     /// does not match it. One way it arises: when an edited occurrence's `/RID=` stays at its old slot while the
-    /// whole series is moved later by n whole periods, the (n+1)-th occurrence's recorded slot is the moved
-    /// series' first slot, and its true slot is in neither list. The recorded slot need not come from a `/RID=`
-    /// (`ruleSlot(of:)` falls back to the occurrence date or start). The first slot only (a later plain slot
-    /// claimed twice is #659). An edit of the first occurrence itself is detached at the first slot without that
-    /// slot being kept, so it does not meet this. A record read through a stand-in (#326) never meets it and keeps
-    /// `main`'s path: what a delete through a stand-in removes is not measured (#662).
+    /// whole series is moved later by n whole periods, and the recorded instants line up, the (n+1)-th occurrence's
+    /// recorded slot is the moved series' first slot and its true slot is in neither list. The recorded slot need not
+    /// come from a `/RID=` (`ruleSlot(of:)` falls back to the occurrence date or start). The first slot only (a later
+    /// plain slot claimed twice is #659). An edit of the first occurrence itself is detached at the first slot without
+    /// that slot being kept, so it does not meet this. A record read through a stand-in (#326) meets it only when the
+    /// claiming edited occurrence starts at or after the series' start (to the second): one that starts before it lies
+    /// before the stand-in, and whether a delete through a stand-in removes occurrences before the stand-in is not
+    /// measured (#662), so that record keeps `main`'s path.
     func claimsFirstSlotTwice(seriesStart: Date) -> Bool {
-        !readThroughStandIn
-            && SeriesExceptionsPlanner.inWindows(seriesStart, windows)
+        SeriesExceptionsPlanner.inWindows(seriesStart, windows)
             && keptSlots.contains { UndoPostState.sameInstant($0, seriesStart) }
-            && detached.contains { UndoPostState.sameInstant($0.slot, seriesStart) }
+            && detached.contains { claiming in
+                UndoPostState.sameInstant(claiming.slot, seriesStart)
+                    && (!readThroughStandIn || claiming.snapshot.startDate >= seriesStart
+                        || UndoPostState.sameInstant(claiming.snapshot.startDate, seriesStart))
+            }
     }
 }
 

@@ -42,6 +42,16 @@ final class SeriesDeleteForecastWiringTests: XCTestCase {
         }
     }
 
+    /// #560 fix round 2 (verify r2 row 2): the undo judges the record with the recreated series' start, not the recorded one;
+    /// the delete's forecast judges it with the recorded start (`snapshot.startDate`), so the note is a forecast.
+    func testTheUndoJudgesTheRecordWithTheRecreatedSeriesStart() throws {
+        let restore = try body("static func restore<Store: SeriesExceptionsStoreSource>(_ exceptions: SeriesExceptions, of restored: Store.Event, in store: Store) throws -> SeriesExceptionsRestorer.Outcome {",
+                               in: "EventKit/SeriesExceptionsUndo.swift")
+        XCTAssertEqual(restore.components(separatedBy: "exceptions: exceptions, seriesStart: store.startDate(of: restored), generated: generated,").count - 1, 1, restore)
+        let forecast = try body("func forecast(for snapshot: EventSnapshot, previewSlots: [Date]? = nil) -> RulesAloneOnUndo? {", in: "EventKit/DeleteUndo.swift")
+        XCTAssertEqual(forecast.components(separatedBy: "if exceptions.claimsFirstSlotTwice(seriesStart: snapshot.startDate) {").count - 1, 1)
+    }
+
     func testTheRealForecastDoesNotQueryTheStoreAgain() throws {
         let source = try code("EventKit/EventKitManager+SeriesExceptions.swift")
         XCTAssertFalse(source.contains("wholeSeriesBaseline("),

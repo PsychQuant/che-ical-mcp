@@ -323,18 +323,23 @@ final class SeriesExceptionsRestorerTests: XCTestCase {
         XCTAssertEqual(log.created, [])
     }
 
-    /// #560 fix round 1: a record read through a stand-in (#326) keeps `main`'s path, whatever it holds: here the same
-    /// two-slot shape as #560, which `main` applies (the edit dropped at the anchor, the second slot removed). What a
-    /// delete through a stand-in removes is not measured (#662).
-    // spec-example: undo-history-discard / #560 a record read through a stand-in keeps main's path
+    /// #560 fix round 2: a record read through a stand-in (#326) whose claiming edited occurrence starts before the series'
+    /// start keeps `main`'s path (the edit dropped at the anchor, nothing else here to remove): whether a delete through a
+    /// stand-in removes occurrences before the stand-in is not measured (#662). The same record with the edited occurrence
+    /// starting at or after the series' start restores from the rules alone, as one read through the series object does.
     func testARecordReadThroughAStandInKeepsMainsPath() throws {
-        var exceptions = SeriesExceptions(window: window, keptSlots: [at(slots[0]), at(slots[2]), at(slots[3])],
-                                          detached: [detached("Edited", slot: slots[0], startingAt: slots[1])])
-        exceptions.readThroughStandIn = true
-        XCTAssertFalse(exceptions.claimsFirstSlotTwice(seriesStart: at(slots[0])))
-        let (outcome, log) = try run(exceptions)
+        var before = SeriesExceptions(window: window, keptSlots: [at(slots[0]), at(slots[2]), at(slots[3])],
+                                      detached: [DetachedOccurrence(slot: at(slots[0]), snapshot: UndoSnapshotFixtures.event(
+                                          title: "Edited", startDate: at(slots[0]).addingTimeInterval(-86_400)))])
+        before.readThroughStandIn = true
+        XCTAssertFalse(before.claimsFirstSlotTwice(seriesStart: at(slots[0])))
+        let (outcome, log) = try run(before)
         XCTAssertEqual(outcome, SeriesExceptionsRestorer.Outcome(stayedDeleted: 1, oneOffs: 0, firstOccurrenceKeptFromRule: true))
         XCTAssertEqual(log.removed, [at(slots[1])])
+        var after = SeriesExceptions(window: window, keptSlots: [at(slots[0]), at(slots[2]), at(slots[3])],
+                                     detached: [detached("Edited", slot: slots[0], startingAt: slots[1])])
+        after.readThroughStandIn = true
+        XCTAssertEqual(try run(after).0, SeriesExceptionsRestorer.Outcome(stayedDeleted: 0, oneOffs: 0, notApplied: true))
     }
 
     /// #560: the restore judges the record with the recreated series' start, the forecast with the recorded start. They
@@ -359,8 +364,18 @@ final class SeriesExceptionsRestorerTests: XCTestCase {
                                      detached: [detached("Edited", slot: slots[0], startingAt: slots[1])])
         XCTAssertTrue(twice.claimsFirstSlotTwice(seriesStart: at(slots[0])))
         XCTAssertFalse(twice.claimsFirstSlotTwice(seriesStart: at(slots[0]).addingTimeInterval(1)))
+        // Read through a stand-in: the claiming edited occurrence must start at or after the series' start, to the second
+        // (an event's start is whole seconds, so a second before the start is the nearest case that fails).
         twice.readThroughStandIn = true
-        XCTAssertFalse(twice.claimsFirstSlotTwice(seriesStart: at(slots[0])), "read through a stand-in")
+        XCTAssertTrue(twice.claimsFirstSlotTwice(seriesStart: at(slots[0])), "a stand-in, the edit after the start")
+        for (offset, claims) in [(-3600.0, false), (-1.0, false), (0.0, true), (1.0, true)] {
+            var standIn = SeriesExceptions(window: window, keptSlots: [at(slots[0]), at(slots[2])],
+                                           detached: [DetachedOccurrence(slot: at(slots[0]), snapshot: UndoSnapshotFixtures.event(
+                                               title: "Edited", startDate: at(slots[0]).addingTimeInterval(offset)))])
+            XCTAssertTrue(standIn.claimsFirstSlotTwice(seriesStart: at(slots[0])), "through the series object, \(offset)")
+            standIn.readThroughStandIn = true
+            XCTAssertEqual(standIn.claimsFirstSlotTwice(seriesStart: at(slots[0])), claims, "through a stand-in, \(offset)")
+        }
         let later = SeriesExceptions(window: window, keptSlots: [at(slots[0]), at(slots[1]), at(slots[3])],
                                      detached: [detached("Edited", slot: slots[1], startingAt: slots[2])])
         XCTAssertFalse(later.claimsFirstSlotTwice(seriesStart: at(slots[0])), "#659's shape")

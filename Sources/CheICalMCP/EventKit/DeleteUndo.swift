@@ -193,8 +193,9 @@ final class SeriesDeleteAnchor {
     func forecast(for snapshot: EventSnapshot, previewSlots: [Date]? = nil) -> RulesAloneOnUndo? {
         guard let exceptions = snapshot.exceptions, !exceptions.detached.isEmpty,
               UndoPostState.sameInstant(start, snapshot.startDate) else { return nil }
-        // #560: decided from the record and the series' start, which the recreated series starts at; the restore
-        // applies none of the exceptions for it whatever the projection gives, so it comes before the projection.
+        // #560: decided from the record and the recorded series start, before the projection. The restore decides the
+        // same check with the recreated series' start (`SeriesExceptionsUndo.restore`), so this is a forecast: the two
+        // agree when the recreated series reads back with the recorded start, which is not measured.
         if exceptions.claimsFirstSlotTwice(seriesStart: snapshot.startDate) {
             return RulesAloneOnUndo(edits: 0, firstSlotClaimedTwice: true)
         }

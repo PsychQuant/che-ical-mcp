@@ -170,15 +170,18 @@ final class ZonedSeriesUndoOnMainTests: XCTestCase {
         }
     }
 
-    /// #560 fix round 1: the same record read through a stand-in (#326) keeps `main`'s path: the second slot removed and
-    /// counted as deleted on its own, the first occurrence kept from the rule. What a delete through a stand-in removes
-    /// is not measured (#662).
-    // spec-example: undo-history-discard / #560 a record read through a stand-in keeps main's path
+    /// #560 fix round 2: a record read through a stand-in (#326) whose claiming edited occurrence starts before the
+    /// series' start keeps `main`'s path: the second slot removed and counted as deleted on its own, the first occurrence
+    /// kept from the rule, five occurrences left. Whether a delete through a stand-in removes occurrences before the
+    /// stand-in is not measured (#662). (The edited second occurrence starts an hour before the moved first slot.)
+    // spec-example: undo-history-discard / #560 an edit before the start read through a stand-in keeps main's path
     func testTheSameRecordReadThroughAStandInKeepsMainsPath() throws {
         for zone in zones {
             let first = date(2027, 3, 1, 6, in: zone)
             let slots = (0..<6).map { first.addingTimeInterval(Double($0) * day) }
             let (store, occurrences, moved) = movedSeries(slots: slots, edited: 1, move: day)
+            occurrences[1].start = moved[0].addingTimeInterval(-3600)
+            occurrences[1].occurrenceDate = occurrences[1].start
             let exceptions = try XCTUnwrap(SeriesExceptionsUndo.capture(of: occurrences[0], in: store, now: slots[0].addingTimeInterval(-30 * day),
                                                                         readThroughStandIn: true), zone.identifier)
             XCTAssertTrue(exceptions.readThroughStandIn)
@@ -190,7 +193,45 @@ final class ZonedSeriesUndoOnMainTests: XCTestCase {
             after.seriesSlots = moved
             let (_, outcome) = try SeriesExceptionsUndo.undoDeleteEvent(recorded, calendar: recorded.calendarIdentifier, in: after)
             XCTAssertEqual(outcome, .seriesWithExceptions(.init(stayedDeleted: 1, oneOffs: 0, firstOccurrenceKeptFromRule: true)), zone.identifier)
-            XCTAssertEqual(after.starts(of: "E1").count, 5, "main's path, \(zone.identifier)")
+            XCTAssertEqual(after.starts(of: "E1"), moved.enumerated().filter { $0.offset != 1 }.map(\.element), "main's path, \(zone.identifier)")
+        }
+    }
+
+    /// #560 fix round 2 (verify r2 row 1): the first occurrence deleted on its own and the third retitled, then the
+    /// whole series moved one period later, deleted through the stand-in (the moved second occurrence, plain). The third
+    /// occurrence's stale `/RID=` names the stand-in's slot, where the plain stand-in is kept; the edited occurrence
+    /// starts after it and nothing is before it, so the unmeasured question of #662 does not arise. The undo restores the
+    /// rule's slots from the stand-in on; `main`'s path loses the third occurrence's slot.
+    // spec-example: undo-history-discard / #560 later move read through a stand-in
+    func testALaterMoveReadThroughAStandInIsRestoredFromTheRulesAlone() throws {
+        for zone in zones {
+            for step: TimeInterval in [day, 7 * day] {
+                let label = "\(zone.identifier), step \(step / day) d"
+                let first = date(2027, 3, 1, 6, in: zone)
+                let slots = (0..<6).map { first.addingTimeInterval(Double($0) * step) }
+                let (store, occurrences, moved) = movedSeries(slots: slots, edited: 2, move: step)
+                store.drop(occurrences[0])
+                let standIn = occurrences[1]
+                let exceptions = try XCTUnwrap(SeriesExceptionsUndo.capture(of: standIn, in: store, now: slots[0].addingTimeInterval(-30 * day),
+                                                                            readThroughStandIn: true), label)
+                XCTAssertEqual(exceptions.detached.map(\.slot), [moved[1]], label)
+                XCTAssertTrue(exceptions.keptSlots.contains(moved[1]), label)
+
+                let rule = EKRecurrenceRule(recurrenceWith: step == day ? .daily : .weekly, interval: 1, end: EKRecurrenceEnd(occurrenceCount: 5))
+                let recorded = UndoSnapshotFixtures.event(title: "Standup", startDate: moved[1], recurrence: rule, timeZone: zone)
+                    .withExceptions(exceptions).withSeriesIdentity(.init(eventIdentifier: "S", externalIdentifier: "X-S"))
+                let ruleSlots = Array(moved.dropFirst())
+                let after = FakeSeriesExceptionsStore()
+                after.zone = zone
+                after.seriesSlots = ruleSlots
+                let (text, outcome) = try SeriesExceptionsUndo.undoDeleteEvent(recorded, calendar: recorded.calendarIdentifier, in: after)
+
+                XCTAssertEqual(outcome, .seriesWithExceptions(.init(stayedDeleted: 0, oneOffs: 0, notApplied: true)), label)
+                XCTAssertEqual(after.starts(of: "E1"), ruleSlots, "every slot the rule gives from the stand-in on, \(label)")
+                XCTAssertFalse(text.contains("stayed deleted"), text)
+                let main = restore(exceptions, slots: ruleSlots, zone: zone, onMain: true)
+                XCTAssertFalse(main.left.contains("Standup@\(moved[2].timeIntervalSinceReferenceDate)"), "main loses the third's slot, \(label)")
+            }
         }
     }
 
@@ -223,10 +264,12 @@ final class ZonedSeriesUndoOnMainTests: XCTestCase {
             XCTAssertTrue(text.contains("an occurrence deleted on its own earlier comes back, one edited on its own comes back without its edit"), text)
             let main = restore(exceptions, slots: moved, zone: zone, onMain: true)
             // Before the delete: the first, the second (edited), the third (edited), the fourth, the sixth. `main` leaves four:
-            // the second is lost, the third a one-off, the fifth stays deleted.
-            XCTAssertEqual(main.left.count, 4, "\(zone.identifier): \(main.left)")
-            XCTAssertFalse(main.left.contains { $0.hasPrefix("Edited@") }, "\(main.left)")
-            XCTAssertTrue(main.left.contains("Third@\(moved[2].timeIntervalSinceReferenceDate)"), "\(main.left)")
+            // nothing at the second's slot (lost), the third as a one-off, the fifth still deleted.
+            let at = { (title: String, slot: Date) in "\(title)@\(slot.timeIntervalSinceReferenceDate)" }
+            XCTAssertEqual(Set(main.left), [at("Standup", moved[0]), at("Third", moved[2]), at("Standup", moved[3]), at("Standup", moved[5])],
+                           zone.identifier)
+            // Production: every slot the rule gives, all plain, the fifth back, the third without its edit.
+            XCTAssertEqual(after.events.filter { $0.id == "E1" }.map(\.title), Array(repeating: "Standup", count: 6), zone.identifier)
         }
     }
 

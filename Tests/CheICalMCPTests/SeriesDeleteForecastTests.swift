@@ -557,6 +557,48 @@ final class SeriesDeleteForecastTests: XCTestCase {
         XCTAssertEqual(result.note, claimedTwice)
     }
 
+    /// #560 fix round 2 (verify r2 row 7): the measured shape, a daily series with an end date on its last occurrence's
+    /// day, moved one day later. The real delete forecasts the first slot claimed twice (decided before the projection);
+    /// the dry run's preview capture does not run, because the projection abstains on the local day of the rule's end,
+    /// so a dry run gives no note for it.
+    func testADryRunOfADailySeriesEndingOnItsLastDayGivesNoFirstSlotNote() throws {
+        let slots = (0..<10).map { date(2027, 2, 11, 6, in: taipei).addingTimeInterval(Double($0) * day) }
+        let moved = slots.map { $0.addingTimeInterval(day) }
+        let end = moved[9].addingTimeInterval(17 * 3600)   // 23:00 local on the last occurrence's day
+        let store = FakeSeriesExceptionsStore()
+        store.seriesEnd = .endsAt(end)
+        let rows = store.addSeries(id: "S", calendar: "C", title: "Standup", slots: moved)
+        edit(rows[1], rid: zonedRID(slots[1]), title: "Edited")
+        let now = moved[0].addingTimeInterval(-30 * day)
+        let snapshot = UndoSnapshotFixtures.event(startDate: moved[0],
+                                                  recurrence: EKRecurrenceRule(recurrenceWith: .daily, interval: 1, end: EKRecurrenceEnd(end: end)),
+                                                  timeZone: taipei)
+        let real = SeriesDeleteAnchor(start: moved[0], occurrenceDate: moved[0], isAllDay: false, zone: taipei)
+        store.observeForForecast = real.observe
+        let capture = try XCTUnwrap(SeriesExceptionsUndo.capture(of: rows[0], in: store, now: now))
+        XCTAssertEqual(real.forecast(for: snapshot.withExceptions(capture)), claimedTwice, "the real delete")
+        let preview = SeriesDeleteAnchor(start: moved[0], occurrenceDate: moved[0], isAllDay: false, zone: taipei)
+        store.observeForForecast = preview.observe
+        let dryRun = preview.preview(of: rows[0], in: store, snapshot: snapshot, remainingListings: 16, now: now)
+        XCTAssertEqual(dryRun.listings, 0)
+        XCTAssertNil(dryRun.note, "the dry run")
+    }
+
+    /// #560 fix round 2 (verify r2 row 8): a count whose delete window starts after its first occurrence is listed over two
+    /// windows; the capture keeps the route on that branch too.
+    func testTheTwoWindowCaptureKeepsTheStandInRoute() throws {
+        let first = date(2027, 2, 1, 10, in: utc)
+        let store = FakeSeriesExceptionsStore()
+        store.seriesEnd = .endsBy(first.addingTimeInterval(7000 * day))
+        let occurrences = store.addSeries(id: "S", calendar: "C", title: "Standup", slots: weekly(from: first, count: 6))
+        let now = first.addingTimeInterval(5000 * day + 1800)
+        for route in [true, false] {
+            let capture = try XCTUnwrap(SeriesExceptionsUndo.capture(of: occurrences[0], in: store, now: now, readThroughStandIn: route))
+            XCTAssertEqual(capture.windows.count, 2)
+            XCTAssertEqual(capture.readThroughStandIn, route)
+        }
+    }
+
     /// #560: no forecast for this reason where the record does not claim the first slot twice: the first
     /// occurrence edited itself (its slot not kept), a stale `/RID=` naming a later plain slot (#659), or a record
     /// read through a stand-in (fix round 1; a delete through a stand-in has no anchor either).
@@ -570,8 +612,15 @@ final class SeriesDeleteForecastTests: XCTestCase {
             let snapshot = UndoSnapshotFixtures.event(weeklyOccurrences: 6, startDate: moved[0]).withExceptions(exceptions)
             XCTAssertNil(anchor.forecast(for: snapshot), label)
         }
+        // #560's shape with the edited second occurrence starting an hour before the moved first slot, marked as read
+        // through a stand-in (fix round 2: the stand-in exclusion is for such an edit only). A delete through a stand-in has
+        // no forecast anchor at all (`SeriesDeleteAnchor(of:viaStandIn:)`), so it gives no note either way.
         let (_, _, moved, capture, anchor) = movedWeekly(edited: 1, in: taipei)
-        var standIn = try XCTUnwrap(capture)
+        let captured = try XCTUnwrap(capture)
+        var standIn = SeriesExceptions(window: captured.window, keptSlots: captured.keptSlots,
+                                       detached: captured.detached.map { DetachedOccurrence(slot: $0.slot, snapshot: UndoSnapshotFixtures.event(
+                                           title: "Edited", startDate: moved[0].addingTimeInterval(-3600))) },
+                                       extraWindows: captured.extraWindows)
         standIn.readThroughStandIn = true
         XCTAssertFalse(standIn.claimsFirstSlotTwice(seriesStart: moved[0]))
         XCTAssertNil(anchor.forecast(for: UndoSnapshotFixtures.event(weeklyOccurrences: 6, startDate: moved[0]).withExceptions(standIn)))
@@ -591,7 +640,7 @@ final class SeriesDeleteForecastTests: XCTestCase {
     /// #560: the second reason's sentence, word for word, in both notes: no count and no projection hedge.
     // spec-example: undo-history-discard / the first-slot note has no count
     func testTheNotesSayAFirstSlotClaimedTwice() {
-        let reason = "a plain occurrence and an occurrence edited on its own are both recorded at the series' first slot (for example when an edited occurrence's /RID= stayed at its old slot while the whole series was moved later), so undo applies none of the recorded exceptions: an occurrence deleted on its own comes back, and one edited on its own comes back without its edit (#560)."
+        let reason = "a plain occurrence and an occurrence edited on its own are both recorded at the series' first slot (for example when an edited occurrence's /RID= stayed at its old slot while the whole series was moved later). If the recreated series starts at the recorded start, undo applies none of the recorded exceptions: every slot its rule gives comes back, an occurrence deleted on its own comes back, and one edited on its own comes back at its rule slot without its edit (#560)."
         XCTAssertEqual(CheICalMCPServer.rulesAloneUndoNote(claimedTwice),
                        "Undo is expected to bring this series back from its rules alone: " + reason)
         XCTAssertEqual(CheICalMCPServer.batchPreviewRulesAloneNote(claimedTwice),
