@@ -286,6 +286,14 @@ final class SeriesDeleteForecastHandlerTests: XCTestCase {
             XCTAssertTrue(preview.allSatisfy { $0["undo_note"] == nil })
             let asked = await fake.forecastAsks
             XCTAssertEqual(asked, [])
+            // The later rows are the ordinary preview's answers: the same call on a store with no forecast at all.
+            let ordinary = try rows(try await batch(ForecastBatch(identities: [
+                requested: .init(requested: requested, resolved: "opaque", external: nil, detached: detached)
+            ]), ["event_ids": .array([requested, "current", "other"].map(Value.string)), "span": .string("all"), "dry_run": .bool(true)]))
+            XCTAssertEqual(ordinary.count, 3)
+            for index in 1...2 {
+                XCTAssertEqual(preview[index] as NSDictionary, ordinary[index] as NSDictionary, "row \(index), detached \(detached)")
+            }
         }
     }
 

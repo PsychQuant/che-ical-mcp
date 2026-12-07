@@ -596,12 +596,30 @@ final class SeriesDeleteForecastTests: XCTestCase {
             let capture = try XCTUnwrap(SeriesExceptionsUndo.capture(of: occurrences[0], in: store, now: now, readThroughStandIn: route))
             XCTAssertEqual(capture.windows.count, 2)
             XCTAssertEqual(capture.readThroughStandIn, route)
+            XCTAssertTrue(capture.seriesEndsByCount, "#560 fix round 3: the two-window branch records the count ending")
         }
     }
 
-    /// #560: no forecast for this reason where the record does not claim the first slot twice: the first
-    /// occurrence edited itself (its slot not kept), a stale `/RID=` naming a later plain slot (#659), or a record
-    /// read through a stand-in (fix round 1; a delete through a stand-in has no anchor either).
+    /// #560 fix round 3: the one-window branch records whether the series ends by count, as the store reads its rule.
+    func testTheOneWindowCaptureRecordsWhetherTheSeriesEndsByCount() throws {
+        let first = date(2027, 2, 1, 10, in: utc)
+        for (end, count) in [(SeriesExceptionsPlanner.SeriesEnd.open, false), (.endsAt(first.addingTimeInterval(40 * day)), false),
+                             (.endsBy(first.addingTimeInterval(40 * day)), true), (.unknown, true)] {
+            let store = FakeSeriesExceptionsStore()
+            store.seriesEnd = end
+            let occurrences = store.addSeries(id: "S", calendar: "C", title: "Standup", slots: weekly(from: first, count: 6))
+            let capture = try XCTUnwrap(SeriesExceptionsUndo.capture(of: occurrences[0], in: store, now: first.addingTimeInterval(-30 * day),
+                                                                     readThroughStandIn: true), "\(end)")
+            XCTAssertEqual(capture.windows.count, 1, "\(end)")
+            XCTAssertEqual(capture.seriesEndsByCount, count, "\(end)")
+        }
+    }
+
+    /// #560: no forecast for this reason where the record does not claim the first slot twice: the first occurrence
+    /// edited itself (its slot not kept), or a stale `/RID=` naming a later plain slot (#659). A record read through a
+    /// stand-in is checked here with the predicate alone: whether it meets it depends on where the claiming edited
+    /// occurrence starts and on a count ending; a delete through a stand-in gives no note for a separate reason (it has
+    /// no forecast anchor, `SeriesDeleteAnchor(of:viaStandIn:)`).
     // spec-example: undo-history-discard / no first-slot forecast for an edited first occurrence, a later slot or a stand-in
     func testAnEditedFirstOccurrenceOrALaterSlotClaimedTwiceGivesNoSuchForecast() throws {
         for (edited, move, label) in [(0, 0.0, "edited first occurrence, not moved"), (2, 7 * day, "#659")] {

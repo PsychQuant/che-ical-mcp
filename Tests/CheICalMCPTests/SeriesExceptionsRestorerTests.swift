@@ -302,12 +302,16 @@ final class SeriesExceptionsRestorerTests: XCTestCase {
         XCTAssertEqual(log.removed, [])
         XCTAssertEqual(log.created, [])
         XCTAssertEqual(log.rolledBack, 0)
-        // Where the edited occurrence starts does not matter (fix round 1: no start-time clause): at the first slot,
-        // or an hour before it, the record is the same mismatch.
+        // Read through the series object, where the edited occurrence starts does not matter: at the first slot, or an
+        // hour before it, the record is the same mismatch, with the same whole outcome (no removal, no one-off, no rollback).
         for start in [at(slots[0]), at(slots[0]).addingTimeInterval(-3600)] {
             let moved = SeriesExceptions(window: window, keptSlots: [at(slots[0]), at(slots[2]), at(slots[3])],
                                          detached: [DetachedOccurrence(slot: at(slots[0]), snapshot: UndoSnapshotFixtures.event(title: "Edited", startDate: start))])
-            XCTAssertEqual(try run(moved).0.notApplied, true, "\(start)")
+            let (movedOutcome, movedLog) = try run(moved)
+            XCTAssertEqual(movedOutcome, SeriesExceptionsRestorer.Outcome(stayedDeleted: 0, oneOffs: 0, notApplied: true), "\(start)")
+            XCTAssertEqual(movedLog.removed, [], "\(start)")
+            XCTAssertEqual(movedLog.created, [], "\(start)")
+            XCTAssertEqual(movedLog.rolledBack, 0, "\(start)")
         }
     }
 
@@ -324,11 +328,13 @@ final class SeriesExceptionsRestorerTests: XCTestCase {
         XCTAssertEqual(log.created, [])
     }
 
-    /// #560 fix round 2: a record read through a stand-in (#326) whose claiming edited occurrence starts before the series'
-    /// start keeps `main`'s path (the edit dropped at the anchor, nothing else here to remove): whether a delete through a
-    /// stand-in removes occurrences before the stand-in is not measured (#662). The same record with the edited occurrence
-    /// starting at or after the series' start restores from the rules alone, as one read through the series object does.
-    func testARecordReadThroughAStandInKeepsMainsPath() throws {
+    /// #560: a record read through a stand-in (#326) whose claiming edited occurrence starts before the series' start keeps
+    /// `main`'s path: the edit dropped at the anchor, and the second slot (the edit's recorded slot is the first, so the
+    /// second is in neither list) removed as deleted on its own. Whether a delete through a stand-in removes occurrences
+    /// before the stand-in is not measured (#662). The same record with the edited occurrence starting at or after the
+    /// series' start restores from the rules alone, as one read through the series object does, unless the series ends
+    /// by count (fix round 3: the stand-in keeps the count, so the rule would give a slot past the series' end).
+    func testAStandInRecordKeepsMainsPathForAnEditBeforeTheStandInOrACount() throws {
         var before = SeriesExceptions(window: window, keptSlots: [at(slots[0]), at(slots[2]), at(slots[3])],
                                       detached: [DetachedOccurrence(slot: at(slots[0]), snapshot: UndoSnapshotFixtures.event(
                                           title: "Edited", startDate: at(slots[0]).addingTimeInterval(-86_400)))])
@@ -341,6 +347,16 @@ final class SeriesExceptionsRestorerTests: XCTestCase {
                                      detached: [detached("Edited", slot: slots[0], startingAt: slots[1])])
         after.readThroughStandIn = true
         XCTAssertEqual(try run(after).0, SeriesExceptionsRestorer.Outcome(stayedDeleted: 0, oneOffs: 0, notApplied: true))
+        var count = after
+        count.seriesEndsByCount = true
+        XCTAssertFalse(count.claimsFirstSlotTwice(seriesStart: at(slots[0])))
+        let (countOutcome, countLog) = try run(count)
+        XCTAssertEqual(countOutcome, SeriesExceptionsRestorer.Outcome(stayedDeleted: 1, oneOffs: 0, firstOccurrenceKeptFromRule: true))
+        XCTAssertEqual(countLog.removed, [at(slots[1])])
+        // Through the series object a count does not change the answer: the recreated series starts at its first slot.
+        var countThroughSeries = count
+        countThroughSeries.readThroughStandIn = false
+        XCTAssertTrue(countThroughSeries.claimsFirstSlotTwice(seriesStart: at(slots[0])))
     }
 
     /// #560: the restore judges the record with the recreated series' start, the forecast with the recorded start. They
@@ -358,8 +374,9 @@ final class SeriesExceptionsRestorerTests: XCTestCase {
         XCTAssertEqual(log.created, ["Edited"])
     }
 
-    /// #560: the predicate, first slot only. A later plain slot claimed twice (#659) is not this shape, a first slot
-    /// outside every window (#319) cannot be judged, and a record read through a stand-in never meets it.
+    /// #560: the predicate, first slot only. A later plain slot claimed twice (#659) is not this shape, and a first slot
+    /// outside every window (#319) cannot be judged. A record read through a stand-in meets it only when the claiming edited
+    /// occurrence starts at or after the series' start (to the second) and the series does not end by count.
     func testTheFirstSlotIsClaimedTwiceOnlyAtTheFirstSlotAndInsideTheWindows() {
         var twice = SeriesExceptions(window: window, keptSlots: [at(slots[0]), at(slots[2])],
                                      detached: [detached("Edited", slot: slots[0], startingAt: slots[1])])

@@ -47,6 +47,7 @@ enum SeriesExceptionsUndo {
             exceptions.seriesContinuesAfterWindow = placed.seriesContinuesAfter
             exceptions.seriesMayContinueAfterWindow = placed.seriesMayContinueAfter
             exceptions.readThroughStandIn = readThroughStandIn
+            exceptions.seriesEndsByCount = seriesEnd.isCount
             return exceptions
         }
         let ranges = SeriesExceptionsPlanner.listingRanges(for: window)
@@ -57,6 +58,7 @@ enum SeriesExceptionsUndo {
         exceptions.seriesContinuesAfterWindow = placed.seriesContinuesAfter
         exceptions.seriesMayContinueAfterWindow = placed.seriesMayContinueAfter
         exceptions.readThroughStandIn = readThroughStandIn
+        exceptions.seriesEndsByCount = seriesEnd.isCount
         return exceptions
     }
 
