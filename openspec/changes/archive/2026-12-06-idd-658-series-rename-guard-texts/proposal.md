@@ -1,3 +1,5 @@
+> Note (2026-12-07, #658): this proposal describes the change as archived on 2026-12-06. Since this issue's fix rounds, `ArchivedChangesDocsTests` compares the canonical requirement with the delta of the latest of #658's fix changes and records the requirement of #537's delta and of this delta as superseded. One sentence below was reworded in place on 2026-12-07 and has been put back to its archived wording.
+
 ## Why
 
 PR #655's round-5 verify left LOW findings on #537's texts (#658): two code comments and a protocol doc say the check reads after a refresh, which `refreshIfNeeded` does not guarantee; a test doc gives a reason the texts no longer give; the spec, the CHANGELOG premises and three gate phrases changed in round 5 are not pinned; "a rename noted again keeps its first place" has no test; the gate's stale-read variant cannot be told apart by any response; and "moved back … without another change" does not say which change.
@@ -8,7 +10,7 @@ PR #655's round-5 verify left LOW findings on #537's texts (#658): two code comm
 - Comments only under `Sources/`: `seriesHoldsSlot` and the `slotHolders` protocol doc say that a refresh is asked for only after this server wrote, that it runs in the background, and that the `storedEvent` lookups behind the renamed names do not refresh.
 - The doc of `testARecordTiedByTheOldUIDAloneDoesNotReachARenameNotedBeforeTheRecreation` gives the walk reason.
 - A test, `testARenameNotedAgainKeepsItsFirstPlace`, seen red under a mutant that moves a re-noted rename to the end.
-- Pins in `SeriesRenameDocsTests` (canonical spec, CHANGELOG premises, release gate) and this change listed in `ArchivedChangesDocsTests`, which compares the canonical requirement with this change's delta and records #537's delta of the same requirement as superseded (since #658's fix round, the canonical requirement is compared with `idd-658-fix1`'s delta instead).
+- Pins in `SeriesRenameDocsTests` (canonical spec, CHANGELOG premises, release gate) and this change listed in `ArchivedChangesDocsTests`, with #537's requirement compared with this delta.
 - The #537 release gate's stale-read variant becomes its own run, decided by the response text and a fresh `--cli` read of `is_recurring`; it says the UID lookup's staleness stays unmeasured.
 - `tasks.md` entry 1.4 of the archived #537 change: "(and refreshes)" corrected, if that path can be edited.
 

@@ -1,3 +1,5 @@
+> Note (2026-12-07, #658): these entries describe the state before the later fix rounds of #658 and are not rewritten. Since then the canonical requirement is compared with the delta of the latest of #658's fix changes (this delta's requirement is recorded as superseded), the stale-read run of the #537 gate was rewritten again, and the freshness wording changed again.
+
 ## 1. Texts
 
 - [x] 1.1 The requirement "The occurrence slot check follows a series this server renamed" (this change's delta) and the CHANGELOG #537 entry: the refresh is asked for by the read of the recorded calendar just before the check; the move-back item is the property of a series in A under a UID no rename noted in A, by any path, a UID-only change included, and "covered" only for a return under a new event identifier through a noting write. Verify: `SeriesRenameDocsTests` pins the new wording in the CHANGELOG and, after the archive, in the canonical spec; `ArchivedChangesDocsTests` compares the canonical requirement with this delta.

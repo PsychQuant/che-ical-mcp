@@ -6,7 +6,7 @@ import XCTest
 /// archived metadata carries no e-mail, and a task that was open stays open in the archived `tasks.md`
 /// (the maintainer's decision: nothing is marked done by archiving). Later changes in the list modify
 /// requirements of earlier ones (#621 / #622 two of `setup-window-gui`; #625 one more of it and one of
-/// #621's; #658 and its two fix rounds the series-rename requirement of #537, then of #658 and fix1):
+/// #621's; #658 and its fix rounds the series-rename requirement of #537, then of each earlier #658 change):
 /// each such requirement is compared with the latest delta that modifies it (`supersededLater`).
 final class ArchivedChangesDocsTests: XCTestCase {
 
@@ -48,6 +48,7 @@ final class ArchivedChangesDocsTests: XCTestCase {
         ("idd-658-series-rename-guard-texts", ["undo-history-discard"], nil),
         ("idd-658-fix1", ["undo-history-discard"], nil),
         ("idd-658-fix2", ["undo-history-discard"], nil),
+        ("idd-658-fix3", ["undo-history-discard"], nil),
     ]
 
     /// The requirements of an archived change that a later change in `changes` modifies. The archive
@@ -68,6 +69,9 @@ final class ArchivedChangesDocsTests: XCTestCase {
             "### Requirement: The occurrence slot check follows a series this server renamed",
         ],
         "idd-658-fix1": [
+            "### Requirement: The occurrence slot check follows a series this server renamed",
+        ],
+        "idd-658-fix2": [
             "### Requirement: The occurrence slot check follows a series this server renamed",
         ],
     ]

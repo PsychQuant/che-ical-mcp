@@ -1,3 +1,5 @@
+> Note (2026-12-07, #658): the Non-Goal "Rewriting archived spec deltas or the entries of earlier archived tasks" does not hold for #537 tasks entries 1.4 and 1.5, which this change reworded (each keeps its first wording in brackets) and which What Changes lists. The text below is as archived.
+
 ## Why
 
 PR verify round 2 of #658 found that the stale-read run of the #537 gate claimed to isolate a path where no refresh is asked for, which it cannot observe; that the run left the actor, the whole-series move, a stop on a wrong `undo_history` record and the calendar source unstated; and that the freshness and coverage texts still said slightly more than the code ("only when this server wrote", "covered" without the cap or the walk).

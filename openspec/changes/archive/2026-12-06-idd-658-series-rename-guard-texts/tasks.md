@@ -1,4 +1,4 @@
-> Note (2026-12-07, #658): these entries describe the state of 2026-12-06, before the fix rounds; they are not rewritten. `idd-658-fix1` and `idd-658-fix2` (archived next to this change) replaced what entries 1.1, 2.2, 3.1 and 3.2 describe: the requirement is now compared with the `idd-658-fix2` delta, the stale-read run of the #537 gate is a run of its own in calendars GC and GD, and #537 entry 1.4 was worded again (it keeps its first wording in brackets).
+> Note (2026-12-07, #658): these entries describe the state of 2026-12-06, before the fix rounds; they are not rewritten. This issue's fix changes (`idd-658-fix1` onward, archived next to this change) replaced what entries 1.1, 1.2, 2.2, 3.1 and 3.2 describe: the requirement is now compared with the delta of the latest of #658's fix changes, the stale-read run of the #537 gate is a run of its own in calendars GC and GD, and #537 entry 1.4 was worded again (it keeps its first wording in brackets).
 
 ## 1. Texts
 

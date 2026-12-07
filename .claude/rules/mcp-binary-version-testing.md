@@ -1844,7 +1844,7 @@ Developer ID 簽章的 release binary 的 `--cli`，只在名稱含 `#550` 的�
    或 #511 拒絕時記下訊息，這一形狀不算數。其餘同第 4 步。
 
 沒有量過：檢查讀別名所在的行事曆與 UID 時，用的是本 server 持有的 store。刷新通常是 undo 讀記錄的行事曆時（就在檢查之前）要求的：
-本 server 上次刷新之後寫過或試著寫過、或它的某些讀取把 store 標成過時，才要求；那次讀取沒找到行事曆時，不論如何再要求一次。刷新在背景
+只在本 server 的呼叫於上次刷新之後把 store 標成過時時才要求（寫入會標記，有些失敗的寫入與讀取也會）；那次讀取沒找到行事曆時，不論如何再要求一次。刷新在背景
 執行，列出 holder 與查 `storedEvent` 都不等它。所以外部程式（行事曆 App、同步）搬走系列之後，檢查讀到的可能是舊狀態。
 
 **列出 holder 的舊狀態（另做一輪，不需要 Google 帳號）**：這一輪不用 GA、GB，也不接在上面的步驟之後。這一輪不改名：重建的系列靠
@@ -1853,10 +1853,12 @@ Developer ID 簽章的 release binary 的 `--cli`，只在名稱含 `#550` 的�
 第 c 步要求的刷新在背景執行，何時跑完這一輪看不到；undo 時有沒有再要求刷新，這一輪也看不到（讀行事曆沒找到時，不論旗標都會再要求一次）。
 不必用 #537 之前的 binary 再做：兩版列出 holder 的方式相同。下面的結果都是從程式推的，沒有量過。
 
-a. 用 `--cli` 的 `create_calendar` 在預設來源建兩個拋棄式日曆 GC、GD，名稱都含 `#537`；用 `--cli` 的 `list_calendars` 記下 GC
-   所在的來源（只記在本機）。再用 `--cli` 在 GC 建一個開始於約六年前、不設結束的每週系列，標題 T 只用在這一輪。
-b. session：`delete_event` span `this` 刪掉約五年前的一個場次，那一天記為 D → `delete_event` span `all` → `undo`：系列依規則回來，
-   D 的時段也回來。
+a. 用 `--cli` 的 `create_calendar` 在預設來源建兩個拋棄式日曆 GC、GD，名稱都含 `#537`。再用 `--cli` 在 GC 建一個開始於約六年前、
+   不設結束的每週系列，標題 T 只用在這一輪。
+b. session：先 `list_events`，`calendar_name` 為 GC，範圍含約五年前要刪的那一天，`fields` 同第 c 步：要讀到 T 的場次；讀不到就停下，
+   這一輪不算數。再 `delete_event` span `this` 刪掉約五年前的一個場次，那一天記為 D → `delete_event` span `all`：兩次都要回刪除成功，
+   任一次失敗就停下，不呼叫 `undo`，這一輪不算數 → `undo_history`：最上面要是 T 的整個系列刪除，不是就停下，不呼叫 `undo`，這一輪不算數
+   → `undo`：系列依規則回來，D 的時段也回來。
 c. session：`list_events`，`calendar_name` 為 GC，範圍只含 D，`fields` 為 `["title", "calendar", "is_recurring"]`：讀到 T 的
    一個場次。這次讀取用掉第 b 步 undo 寫入後留下的刷新要求；從這裡到第 f 步，session 只呼叫第 e、f 步寫的兩個工具。
    等至少 60 秒再做第 d 步，讓這次要求的刷新有時間在搬移之前跑完（是否跑完，這一輪看不到）。
@@ -1867,21 +1869,22 @@ e. `--cli`（新的 process）的 `list_events` 兩次，`calendar_name` 各為 
    GD 有標題 T、`is_recurring` 為 true 的事件。不是這樣就停下，這一輪不算數。
    session 的 `list_events` 讀的是同一個 store，可能一樣是舊的，不能拿來判定，所以前提與讀回都用 `--cli`。
    然後 session：`undo_history`（只讀紀錄，不讀行事曆）：最上面要是第 b 步那筆單一場次刪除；不是就停下，不呼叫 `undo`，這一輪不算數。
-f. session：`undo`，記下回應與從第 d 步到這一步經過的時間。
+f. session：`undo`，在本機記下回應與從第 d 步到這一步經過的時間。
 g. `--cli` 的 `list_events` 兩次，同第 e 步。
 h. session：`list_events`，同第 c 步。它在 undo 之後才讀，只看得出 session 那時的 store，不改變上面的判定。
 
-- 舊狀態：第 f 步回應是「is already restored by its series, so nothing was written」，第 g 步 GC 沒有標題 T 的事件、GD 仍有標題 T、
-  `is_recurring` 為 true 的事件。GC 裡沒有別的系列，所以這個組合表示 undo 列出 GC 的 holder 時，讀到的是搬走之前的狀態；
-  當時有沒有要求刷新這一輪看不到，所以它不表示沒有要求。回報到 #537。
+- 舊狀態：第 f 步回應以「Undone: the deleted occurrence of 'T' is already restored by its series, so nothing was written」開頭，
+  第 g 步 GC 沒有標題 T 的事件、GD 仍有標題 T、`is_recurring` 為 true 的事件。
+  GC 裡沒有別的系列，所以這個組合表示 undo 列出 GC 的 holder 時，讀到的是搬走之前的狀態；當時有沒有要求刷新這一輪看不到，
+  所以它不表示沒有要求。回報到 #537。
   第 h 步若仍在 GC 讀到 T 的場次，表示 session 的 store 到那時仍是舊的；讀不到則只表示那時已看到搬移。
-- 一次性事件：第 f 步回應是「restored the deleted occurrence of 'T' as a one-off event」，第 g 步 GC 有一個標題 T、`is_recurring`
-  不是 true 的事件（一次性事件的輸出沒有這個欄位），GD 仍有 T 的場次。這只表示列出 GC 時沒有找到對得上的 holder：和「列出時已看到
-  搬移」相符，但不是證明。這個結果只在 #321 一節「由重建系列的新 id 擋下重複」那一步（同一形狀、沒有外部搬移）
-  做在第 a 步記下的同一個來源、回過「already restored by its series」時解讀；那一步沒做過、來源不同或回的不是這個，這個結果只記下來。
+- 一次性事件：第 f 步回應以「Undone: restored the deleted occurrence of 'T' as a one-off event」開頭，第 g 步 GC 有一個標題 T、
+  沒有 `is_recurring` 這個鍵的事件（一次性事件的輸出不帶這個鍵），GD 仍有 T 的場次。這只表示列出 GC 時沒有找到對得上的 holder：
+  和「列出時已看到搬移」相符，但不是證明，所以這個結果只記下來，不解讀。
 
-其他回應或讀回記下來回報到 #537。寫進 #537 的只有拋棄式事件的標題 T、第 f 步回應的文字（去掉 `new ID: …` 括號）、依上面判定的結果；
-identifier、來源、帳號與其他行事曆都不寫。結束後依 id 刪掉 GC、GD。
+回報只照這一條：寫進 #537 的只有標題 T、判定的結果（舊狀態、一次性事件，或「第 X 步不符預期」），以及第 f 步的回應是上面兩種中的哪一種
+（或「其他回應」）。不貼回應原文，也不貼 `list_events` 的任何一列、identifier、來源名稱或行事曆名稱。任何一步不符預期時，在 #537 只寫
+「第 X 步不符預期」，細節記在本機，私下交給維護者。經過的時間只記在本機。結束後依 id 刪掉 GC、GD。
 
 結果記在 #537。結束後依 id 刪掉拋棄式日曆（GA、GB 與另一個帳號的那個由使用者刪），隔一分鐘以上 `list_calendars` 兩次，名稱含
 `#537` 的都是 0。
