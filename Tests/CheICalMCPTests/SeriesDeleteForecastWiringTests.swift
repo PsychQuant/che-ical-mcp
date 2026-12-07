@@ -177,6 +177,9 @@ final class SeriesDeleteForecastWiringTests: XCTestCase {
         XCTAssertFalse(observe.contains("UndoPostState.ruleSlot("))
         let queued = try body("mutating func recorded(_ record: UndoOperation, identifier: String, anchor: SeriesDeleteAnchor?, viaStandIn: Bool = false) {", in: file)
         XCTAssertEqual(queued.components(separatedBy: "isSuppressed = true pending.removeAll()").count - 1, 2, "both refusals discard the pending work")
+        // Both real batch deletes hand the queue's refusal to the handler, which gives the call's note (verify r6 row 2).
+        let manager = try code("EventKit/EventKitManager.swift")
+        XCTAssertEqual(manager.components(separatedBy: "rulesAloneOnUndo: forecast.expected, undoRefusedByCollision: forecast.collisionRefusal").count - 1, 2)
         assertInOrder(["if record.batchMemberUndoRefusal != nil",
                        "if collisionRefusal == nil, let found = record.firstCollisionRefusal(host: TimeZone.current) { collisionRefusal = found.refusal",
                        "guard !isSuppressed, case .deleteEvent", "anchor != nil || viaStandIn",
