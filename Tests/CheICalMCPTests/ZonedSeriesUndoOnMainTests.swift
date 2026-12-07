@@ -261,11 +261,12 @@ final class ZonedSeriesUndoOnMainTests: XCTestCase {
         }
     }
 
-    /// #560 fix round 3 (verify r3 row 1): a series that ends by count, read through a stand-in. The stand-in's snapshot
-    /// keeps the rule's count (`RecurrenceRuleSnapshot`) and the recreated series starts at the stand-in, so the rule gives
-    /// one slot after the series' last occurrence; here the recreated series generates its slots from that count. From the
-    /// rules alone that extra occurrence would stay; the earlier path removes it as surplus (as on #335's device record) but
-    /// loses the edited occurrence. Neither is right; the narrower path is kept: such a record keeps `main`'s path (#662).
+    /// #560 fix rounds 3-4 (verify r3 row 1, r4 row 1): a series with a rule that ends by count, alone or beside an open
+    /// rule, read through a stand-in. The stand-in's snapshot keeps the rule's count (`RecurrenceRuleSnapshot`) and the
+    /// recreated series starts at the stand-in, so the rule gives as many slots past the series' end as occurrences precede
+    /// the stand-in (one here); the recreated series generates its slots from that count. From the rules alone that extra
+    /// occurrence would stay; in this shape the earlier path removes it as surplus (as on #335's device record) but loses the
+    /// edited occurrence. Neither is right; the narrower path is kept: such a record keeps `main`'s path (#662).
     /// Through the series object there is no extra slot: the recreated series starts at the series' original first slot,
     /// so the count gives exactly the series' slots (the other store-level tests).
     // spec-example: undo-history-discard / #560 a count read through a stand-in keeps main's path
@@ -279,7 +280,7 @@ final class ZonedSeriesUndoOnMainTests: XCTestCase {
                     let ruleFromStandIn = Array(localSlots(stepDays: stepDays, count: 8, in: zone)[2..<8])   // 6 slots from the stand-in
                     XCTAssertEqual(Array(ruleFromStandIn.prefix(5)), Array(moved.dropFirst()), label)
                     // #560 fix round 4: with an open rule beside the count the series reads as open; the count rule still
-                    // gives the recreated series its slot past the end (the open rule's slots are not modelled here).
+                    // gives the recreated series its slot past the end (one occurrence precedes the stand-in here; the open rule's slots are not modelled).
                     store.seriesEnd = mixed ? .open : .endsBy(ruleFromStandIn[5])
                     store.anyRuleEndsByCountOverride = mixed ? true : nil
                     store.drop(occurrences[0])

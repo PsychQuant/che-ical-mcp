@@ -272,7 +272,7 @@ final class FloatingSeriesUndoMatrixTests: XCTestCase {
         // #560: checked here from the route and main's capture, not through the production predicate. Such a record is
         // restored from the rules alone by production, whatever `main` did with it, when read through the series object.
         // Read through a stand-in, every series here ends by count, so none is (fix round 3: the stand-in keeps the count
-        // and the rule would give a slot past the series' end; #662).
+        // and the rule would give as many slots past the series' end as occurrences precede the stand-in; #662).
         let claimsFirstSlotTwice = !resolved.viaStandIn
             && mainExceptions.windows.contains { start >= $0.start && start < $0.end }
             && mainExceptions.keptSlots.contains { UndoPostState.sameInstant($0, start) }

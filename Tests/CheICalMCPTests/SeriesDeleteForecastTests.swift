@@ -645,7 +645,7 @@ final class SeriesDeleteForecastTests: XCTestCase {
         }
     }
 
-    /// #560 fix round 3: the one-window branch records whether the series ends by count, as the store reads its rule.
+    /// #560 fix rounds 3-4: the one-window branch records whether any rule of the series ends by count, as the store reads its rules.
     func testTheOneWindowCaptureRecordsWhetherTheSeriesEndsByCount() throws {
         let first = date(2027, 2, 1, 10, in: utc)
         for (end, count) in [(SeriesExceptionsPlanner.SeriesEnd.open, false), (.endsAt(first.addingTimeInterval(40 * day)), false),

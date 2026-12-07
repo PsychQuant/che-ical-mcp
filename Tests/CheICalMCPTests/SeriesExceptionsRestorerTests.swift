@@ -337,8 +337,9 @@ final class SeriesExceptionsRestorerTests: XCTestCase {
     /// `main`'s path: the edit dropped at the anchor, and the second slot (the edit's recorded slot is the first, so the
     /// second is in neither list) removed as deleted on its own. Whether a delete through a stand-in removes occurrences
     /// before the stand-in is not measured (#662). The same record with the edited occurrence starting at or after the
-    /// series' start restores from the rules alone, as one read through the series object does, unless the series ends
-    /// by count (fix round 3: the stand-in keeps the count, so the rule would give a slot past the series' end).
+    /// series' start restores from the rules alone, as one read through the series object does, unless a rule of the series
+    /// ends by count (fix rounds 3-4: the stand-in keeps the count, so the rule would give as many slots past the series' end
+    /// as occurrences precede the stand-in).
     func testAStandInRecordKeepsMainsPathForAnEditBeforeTheStandInOrACount() throws {
         var before = SeriesExceptions(window: window, keptSlots: [at(slots[0]), at(slots[2]), at(slots[3])],
                                       detached: [DetachedOccurrence(slot: at(slots[0]), snapshot: UndoSnapshotFixtures.event(
@@ -381,7 +382,7 @@ final class SeriesExceptionsRestorerTests: XCTestCase {
 
     /// #560: the predicate, first slot only. A later plain slot claimed twice (#659) is not this shape, and a first slot
     /// outside every window (#319) cannot be judged. A record read through a stand-in meets it only when the claiming edited
-    /// occurrence starts at or after the series' start (to the second) and the series does not end by count.
+    /// occurrence starts at or after the series' start (to the second) and no rule of the series ends by count.
     func testTheFirstSlotIsClaimedTwiceOnlyAtTheFirstSlotAndInsideTheWindows() {
         var twice = SeriesExceptions(window: window, keptSlots: [at(slots[0]), at(slots[2])],
                                      detached: [detached("Edited", slot: slots[0], startingAt: slots[1])])
