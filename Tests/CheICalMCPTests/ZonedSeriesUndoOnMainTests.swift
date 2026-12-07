@@ -308,7 +308,7 @@ final class ZonedSeriesUndoOnMainTests: XCTestCase {
 
     /// #560 fix round 2, refused since the decision of 2026-12-07: a record read through a stand-in (#326) whose
     /// colliding edited occurrence starts before the series' start. Whether a delete through a stand-in removes
-    /// occurrences before the stand-in is not measured (#662, #673), so the undo writes nothing and keeps the entry.
+    /// occurrences before the stand-in is not measured (#662), so the undo writes nothing and keeps the entry.
     /// (The edited second occurrence starts an hour before the moved first slot.) `main` lost it.
     // spec-example: undo-history-discard / #560 an edit before the start read through a stand-in refuses
     func testTheSameRecordReadThroughAStandInRefuses() throws {
