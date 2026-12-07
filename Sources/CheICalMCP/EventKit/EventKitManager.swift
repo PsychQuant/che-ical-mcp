@@ -3816,7 +3816,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         // #560 (verify r6 row 1): a member whose record the undo refuses (`CollisionYield`) refuses the whole batch here,
         // before the restore destinations are read and before `restore_available` splits it, so no member is written
         // and the answer is this refusal, not #248 B's advice to restore what is in place. The entry is kept.
-        if let refusal = UndoOperation.batch(ops).collisionUndoRefusal(host: TimeZone.current) { throw refusal }
+        if let refusal = UndoOperation.collisionUndoRefusal(ofBatch: ops, host: TimeZone.current) { throw refusal }
         // #287: asked to restore what it can, the batch takes the same steps through
         // `UndoBatchPartialRestore` (`undoBatchRestoringAvailable`).
         if restoreAvailable { return try await undoBatchRestoringAvailable(ops) }

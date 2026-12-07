@@ -72,7 +72,7 @@ final class SeriesDeleteForecastWiringTests: XCTestCase {
                        "_ = try await verifiedHistoryTarget(of: operation, verb: verb)"], in: verify, "the batch pre-check")
         let undoBatch = try body("func undoBatch(_ ops: [UndoOperation], restoreAvailable: Bool = false) async throws -> (message: String, differing: [UndoRestoredDifference], events: [UndoEventOutcome], notFollowed: [Int]) {")
         assertInOrder(["try verifyBatchMemberRestorable(.batch(ops), verb: .undo)",
-                       "if let refusal = UndoOperation.batch(ops).collisionUndoRefusal(host: TimeZone.current) { throw refusal }",
+                       "if let refusal = UndoOperation.collisionUndoRefusal(ofBatch: ops, host: TimeZone.current) { throw refusal }",
                        "if restoreAvailable { return try await undoBatchRestoringAvailable(ops) }",
                        "try await verifyRestoreDestinations(of: ops, verb: .undo)",
                        "let outcome = try await UndoBatchExecution.run(",

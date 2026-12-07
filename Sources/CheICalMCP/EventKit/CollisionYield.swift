@@ -171,8 +171,15 @@ extension UndoOperation {
     /// batch is refused whole (`CollisionYield.batchRefusal`): `undoBatch` checks it first, before the restore
     /// destinations and `restore_available` (verify r6 row 1), and `verifyHistoryTarget` again per member.
     func collisionUndoRefusal(host: TimeZone) -> SeriesCollisionUndoRefusal? {
+        if case .batch(let members) = self { return Self.collisionUndoRefusal(ofBatch: members, host: host) }
         guard let found = firstCollisionRefusal(host: host) else { return nil }
-        if case .batch(let members) = self { return CollisionYield.batchRefusal(found.refusal, title: found.title, items: members.count) }
         return CollisionYield.refusal(found.refusal, title: found.title)
+    }
+
+    /// The refusal of a batch's undo from its members, without building a batch record (`undoBatch` checks its members
+    /// before the destinations and `restore_available`, verify r6 row 1).
+    static func collisionUndoRefusal(ofBatch members: [UndoOperation], host: TimeZone) -> SeriesCollisionUndoRefusal? {
+        guard let found = members.lazy.compactMap({ $0.firstCollisionRefusal(host: host) }).first else { return nil }
+        return CollisionYield.batchRefusal(found.refusal, title: found.title, items: members.count)
     }
 }
