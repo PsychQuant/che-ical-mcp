@@ -16,4 +16,4 @@
 
 ## 4. Verification
 
-- [ ] 4.1 Full suite in three zones (host, TZ=UTC, TZ=America/Los_Angeles) at the final head
+- [x] 4.1 Full suite in three zones (host, TZ=UTC, TZ=America/Los_Angeles) at the final head: `ecf61dad`, 3,905 tests, 1 skipped, 0 failures in each
