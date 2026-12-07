@@ -17,5 +17,5 @@
 
 ## 4. 檢查
 
-- [ ] 4.1 全套測試依序在主機時區、`TZ=UTC`、`TZ=America/Los_Angeles`；確認沒有刪除的測試函式。
-- [ ] 4.2 Mutants：拿掉 restore 的 guard；讓改過場次在開始之前的 stand-in 紀錄走新路徑；拿掉兩個視窗分支的設定。各有一個具名測試變紅。
+- [x] 4.1 全套測試依序在主機時區、`TZ=UTC`、`TZ=America/Los_Angeles`；確認沒有刪除的測試函式。
+- [x] 4.2 Mutants：拿掉 restore 的 guard；讓改過場次在開始之前的 stand-in 紀錄走新路徑；拿掉兩個視窗分支的設定。各有一個具名測試變紅。

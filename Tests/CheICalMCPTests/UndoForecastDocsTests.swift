@@ -97,9 +97,9 @@ final class UndoForecastDocsTests: XCTestCase {
                         "3. **每日 +24 小時、經 stand-in**（沒有量過）", "不寫任何事件 ID（公開 repo）"],
                        in: ".claude/rules/mcp-binary-version-testing.md")
         try assertOnce(["#### Scenario: A plain and an edited occurrence recorded at the first slot", "One exception (#560):",
-                        "#### Scenario: A record read through a stand-in keeps the earlier path",
+                        "#### Scenario: A record read through a stand-in with an edit before the stand-in keeps the earlier path",
                         "#### Scenario: The delete forecasts a first slot claimed twice",
-                        "##### Example: the delete forecasts a first slot claimed twice", "keep `main`'s path (#665)"],
+                        "##### Example: the delete forecasts a first slot claimed twice", "which the record cannot tell apart from such an edit (#665)"],
                        in: "openspec/specs/undo-history-discard/spec.md")
         try assertOnce(["including the first slot claimed twice (#560)"], in: "Sources/CheICalMCP/Server.swift")
         try assertOnce(["a record that claims the series' first slot twice can give the note with no count, never through a stand-in and in a dry run only where its preview capture ran, #560",
