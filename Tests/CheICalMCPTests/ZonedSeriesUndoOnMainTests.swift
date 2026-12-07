@@ -304,45 +304,52 @@ final class ZonedSeriesUndoOnMainTests: XCTestCase {
         }
     }
 
-    /// #560 (verify r1 row 9; the chain of advisor review 2026-12-07): a record of this shape that also holds other
-    /// exceptions. The second and third occurrences retitled and the fifth deleted on its own, then the whole series moved
-    /// one day later. Both edited occurrences keep stale `/RID=`s: the second's names the first slot, the third's the
-    /// second. Only the second yields: it comes back plain at its slot, the third is written back at its start, and the
-    /// fifth stays deleted. `main` lost the second. The count of occurrences deleted on their own is `main`'s, two, which
-    /// includes the third's slot (a stale `/RID=` off the first slot, #659).
+    /// #560 (verify r1 row 9; verify r6 row 3): a record of this shape that also holds other exceptions. The second
+    /// occurrence retitled, the whole series moved one day later; then:
+    /// - the third retitled after the move (its slot recorded correctly), nothing deleted: only C's slot is missing from
+    ///   the record, so C yields; the third is written back as a one-off, as on `main`, which loses C;
+    /// - the same with the fifth deleted on its own: two slots are missing, and the record cannot say which is C's, so
+    ///   the undo is refused and nothing is written (`main` restores without C);
+    /// - the third retitled before the move too (its `/RID=` stale, recorded at the second slot): the second is that
+    ///   record's slot, so no candidate is left; refused.
     // spec-example: undo-history-discard / #560 record with other exceptions
-    func testARecordWithOtherExceptionsAppliesThemAndOnlyTheCollidingRecordYields() throws {
+    func testARecordWithOtherExceptionsYieldsOnlyWhenOneSlotIsMissing() throws {
         for zone in zones {
-            for deleteFifth in [true, false] {
-                let label = "\(zone.identifier)\(deleteFifth ? "" : ", nothing deleted")"
+            for (shape, staleThird, deleteFifth) in [("third after the move", false, false), ("fifth deleted", false, true), ("stale chain", true, false)] {
+                let label = "\(zone.identifier), \(shape)"
                 let first = date(2027, 3, 1, 6, in: zone)
                 let slots = (0..<6).map { first.addingTimeInterval(Double($0) * day) }
                 let (store, occurrences, moved) = movedSeries(slots: slots, edited: 1, move: day)
-                occurrences[2].id = "S" + zonedRID(slots[2])
-                occurrences[2].external = "X-S" + zonedRID(slots[2])
+                let thirdRID = staleThird ? slots[2] : moved[2]
+                occurrences[2].id = "S" + zonedRID(thirdRID)
+                occurrences[2].external = "X-S" + zonedRID(thirdRID)
                 occurrences[2].detached = true
                 occurrences[2].title = "Third"
                 if deleteFifth { store.drop(occurrences[4]) }
                 let exceptions = try XCTUnwrap(SeriesExceptionsUndo.capture(of: occurrences[0], in: store, now: slots[0].addingTimeInterval(-30 * day)), label)
                 XCTAssertEqual(exceptions.detached.count, 2, label)
                 let snapshot = recorded(exceptions, stepDays: 1, start: moved[0], zone: zone)
+                let at = { (title: String, slot: Date) in "\(title)@\(slot.timeIntervalSinceReferenceDate)" }
+                let main = restore(exceptions, slots: moved, zone: zone, onMain: true)
+                XCTAssertFalse(main.left.contains(at("Standup", moved[1])), "main loses C, \(label)")
+                if staleThird || deleteFifth {
+                    XCTAssertEqual(CollisionYield.decide(snapshot, host: zone), .refuse(.slotNotIdentified), label)
+                    assertRefused(snapshot, slots: moved, zone: zone, reason: .slotNotIdentified, label)
+                    continue
+                }
                 XCTAssertEqual(CollisionYield.decide(snapshot, host: zone), .yield(trueSlot: moved[1]), label)
                 let after = FakeSeriesExceptionsStore()
                 after.zone = zone
                 after.seriesSlots = moved
                 let (text, outcome) = try SeriesExceptionsUndo.undoDeleteEvent(snapshot, calendar: snapshot.calendarIdentifier, in: after)
-                var expected = SeriesExceptionsRestorer.Outcome(stayedDeleted: deleteFifth ? 2 : 1, oneOffs: 1)
+                var expected = SeriesExceptionsRestorer.Outcome(stayedDeleted: 0, oneOffs: 1)
                 expected.cameBackWithoutEdit = 1
                 XCTAssertEqual(outcome, .seriesWithExceptions(expected), label)
                 XCTAssertTrue(text.hasSuffix(". " + UndoOperation.collisionYieldedNote(1)), text)
-                let at = { (title: String, slot: Date) in "\(title)@\(slot.timeIntervalSinceReferenceDate)" }
-                let left = Set(after.events.map { at($0.title, $0.start) })
-                var expectedLeft: Set<String> = [at("Standup", moved[0]), at("Standup", moved[1]), at("Third", moved[2]), at("Standup", moved[3]), at("Standup", moved[5])]
-                if !deleteFifth { expectedLeft.insert(at("Standup", moved[4])) }
-                XCTAssertEqual(left, expectedLeft, label)
+                let expectedLeft: Set<String> = [at("Standup", moved[0]), at("Standup", moved[1]), at("Third", moved[2]), at("Standup", moved[3]),
+                                                 at("Standup", moved[4]), at("Standup", moved[5])]
+                XCTAssertEqual(Set(after.events.map { at($0.title, $0.start) }), expectedLeft, label)
                 XCTAssertEqual(after.events.count, expectedLeft.count, "no duplicate, \(label)")
-                // `main` leaves the same calendar but for the second's slot.
-                let main = restore(exceptions, slots: moved, zone: zone, onMain: true)
                 XCTAssertEqual(Set(main.left), expectedLeft.subtracting([at("Standup", moved[1])]), label)
             }
         }

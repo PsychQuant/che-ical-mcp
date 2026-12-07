@@ -1679,6 +1679,17 @@ class CheICalMCPServer {
         return "Undo of this row would be expected to bring the series back from its rules alone: " + rulesAloneReason(forecast)
     }
 
+    /// #560 (verify r6 row 2): the call's note when a recorded row's undo is refused, which refuses the whole call's
+    /// undo: no row is restored, and no row gives a forecast.
+    static func batchCollisionRefusedNote(_ refusal: CollisionYield.Refusal) -> String {
+        "The undo of this call will be refused, writing nothing and restoring none of its rows, and restore_available does not apply: in one of the series it deleted, " + CollisionYield.reason(refusal) + ". Giving that undo up with discard_id drops every row of it."
+    }
+
+    /// #560 (verify r6 row 2): the dry run's counterpart, read before anything is deleted.
+    static func batchPreviewCollisionRefusedNote(_ refusal: CollisionYield.Refusal) -> String {
+        "The undo of this call would be refused, writing nothing and restoring none of its rows, and restore_available would not apply: in one of the series it would delete, " + CollisionYield.reason(refusal) + "."
+    }
+
     /// #560: the advance note of a collision. A refusal is decided as the undo decides it before it writes, so it is
     /// stated without a condition; a yield is checked again after the write against the recreated series' start.
     static func collisionNote(_ decision: CollisionYield.Decision, subject: String, dryRun: Bool = false) -> String {
@@ -1688,8 +1699,8 @@ class CheICalMCPServer {
             return "Undo of \(subject) \(will) refused, writing nothing and keeping its entry: " + CollisionYield.reason(refusal) + "."
         case .yield, .none:
             return "Undo \(will) expected to restore \(subject) with its recorded exceptions except one: " + CollisionYield.collisionClause
-                + ", so if the recreated series starts at the recorded start, that occurrence is expected to come back "
-                + UndoOperation.yieldedPlace + " (#560)."
+                + ", so that occurrence is expected to come back " + UndoOperation.yieldedPlace
+                + "; if the recreated series does not start at the recorded start or does not list the slots the record holds, the undo deletes it again and is refused, keeping its entry (#560)."
         }
     }
 
@@ -3258,6 +3269,8 @@ class CheICalMCPServer {
                 response["undo_note"] = result.successCount > result.throughFirstOccurrence.count
                     ? Self.batchSeriesDeletedThroughOccurrenceNote : Self.batchOnlySeriesDeletedThroughOccurrenceNote
             }
+            // #560 (verify r6 row 2): a recorded row whose undo is refused refuses this call's undo; one note says so.
+            if let refusal = result.undoRefusedByCollision { response["undo_note"] = Self.batchCollisionRefusedNote(refusal) }
             // #539 step 6: per row, beside the call's own undo_note.
             if !result.rulesAloneOnUndo.isEmpty { response["rules_alone_on_undo"] = Self.rulesAloneRows(result.rulesAloneOnUndo) }
             return try formatJSON(response)
@@ -3279,6 +3292,11 @@ class CheICalMCPServer {
         if !result.followingOccurrencesDeleted.isEmpty {
             response["following_occurrences_deleted"] = result.followingOccurrencesDeleted
             response["undo_note"] = Self.batchFollowingOccurrencesDeletedNote
+        }
+        // #560 (verify r6 row 2): a recorded row whose undo is refused refuses this call's undo; one note says so, unless
+        // the #452 note above already says the call's undo is refused.
+        if result.followingOccurrencesDeleted.isEmpty, let refusal = result.undoRefusedByCollision {
+            response["undo_note"] = Self.batchCollisionRefusedNote(refusal)
         }
         // #539 step 6: empty when a row above makes the call's undo refuse (`RulesAloneForecast`).
         if !result.rulesAloneOnUndo.isEmpty { response["rules_alone_on_undo"] = Self.rulesAloneRows(result.rulesAloneOnUndo) }
@@ -3316,7 +3334,7 @@ class CheICalMCPServer {
                 // and a bare id is judged with the occurrences before it gone, so the preview
                 // does not refuse a row the real call deletes.
                 let rows = spanStr == "all" ? DetachedOccurrenceSpan.occurrenceRowsFirst(eventIds) : eventIds
-                let preview = await previewDeletionRows(eventIds, spanStr: spanStr)
+                let (preview, callNote) = await previewDeletionRowsAndNote(eventIds, spanStr: spanStr)
                 var response: [String: Any] = [
                     "dry_run": true,
                     "mode": "by_event_ids",
@@ -3327,6 +3345,7 @@ class CheICalMCPServer {
                 // #452 review r2: rows an earlier row's cut reaches, counted apart from already_removed.
                 let covered = preview.filter { $0["covered_by_earlier_row"] as? Bool == true }.count
                 if covered > 0 { response["covered_by_earlier_rows"] = covered }
+                if let callNote { response["undo_note"] = callNote }
                 return try formatJSON(response)
             }
 
@@ -3403,10 +3422,13 @@ class CheICalMCPServer {
                 // through its first occurrence says it cannot be undone. A listed occurrence left to
                 // its series' row shows that row's answer.
                 var rowAnswer: [String: [String: Any]] = [:]
+                var callNote: String?
                 if spanStr == "all" {
                     var unique: [String] = []
                     for id in batchItems.map(\.identifier) where !unique.contains(id) { unique.append(id) }
-                    for row in await previewDeletionRows(unique, spanStr: spanStr) {
+                    let answered = await previewDeletionRowsAndNote(unique, spanStr: spanStr)
+                    callNote = answered.callNote
+                    for row in answered.rows {
                         if let id = row["event_id"] as? String { rowAnswer[id] = row }
                     }
                 }
@@ -3440,6 +3462,7 @@ class CheICalMCPServer {
                 if let beforeDate = beforeDate { response["before_date"] = localDateFormatter.string(from: beforeDate) }
                 response.merge(searchedFields) { $1 }
                 if previewed.count < events.count { response["preview_truncated"] = true }
+                if let callNote { response["undo_note"] = callNote }
                 return try formatJSON(response)
             }
 
@@ -3467,7 +3490,9 @@ class CheICalMCPServer {
     /// the dry run cannot see the cut, and the real call either counts it in `already_removed` (the
     /// store removed it with the series) or deletes it as its own row (`succeeded`); it is gone either
     /// way. A row that does not resolve fails, covered or not.
-    private func previewDeletionRows(_ eventIds: [String], spanStr: String) async -> [[String: Any]] {
+    /// #560 (verify r6 row 2): the rows, and the call's note when a row's undo would be refused (`CollisionYield`),
+    /// which refuses the whole call's undo: then no row gives a forecast.
+    private func previewDeletionRowsAndNote(_ eventIds: [String], spanStr: String) async -> (rows: [[String: Any]], callNote: String?) {
         let spanAll = spanStr == "all"
         let span: EKSpan = spanStr == "future" ? .futureEvents : .thisEvent
         let rows = spanAll ? DetachedOccurrenceSpan.occurrenceRowsFirst(eventIds) : eventIds
@@ -3476,6 +3501,8 @@ class CheICalMCPServer {
         var forecast = BatchDeletionForecastContext()
         var sequence = BatchRowSequence(span: span)
         var preview: [[String: Any]] = []
+        var forecastRows = Set<Int>()
+        var collisionRefusal: CollisionYield.Refusal?
         for id in rows {
             // A row named by id is answered before its lookup only when it repeats (r2 LOW 5).
             if !spanAll, case .failed(let reason) = sequence.before(identifier: id, listed: nil, slot: nil) {
@@ -3500,7 +3527,11 @@ class CheICalMCPServer {
                         gone.insert(id)
                         if let estimate {
                             forecast.record(estimate.identity, listings: estimate.listings)
-                            if let note = estimate.note { deletion["undo_note"] = Self.batchPreviewRulesAloneNote(note) }
+                            if let note = estimate.note {
+                                deletion["undo_note"] = Self.batchPreviewRulesAloneNote(note)
+                                forecastRows.insert(preview.count)
+                                if collisionRefusal == nil, case .refuse(let refusal)? = note.collision { collisionRefusal = refusal }
+                            }
                         }
                     } else {
                         // It resolves before the call; when an earlier row's cut reaches it, the real
@@ -3546,7 +3577,9 @@ class CheICalMCPServer {
                 ])
             }
         }
-        return preview
+        guard let collisionRefusal else { return (preview, nil) }
+        for index in forecastRows { preview[index]["undo_note"] = nil }
+        return (preview, Self.batchPreviewCollisionRefusedNote(collisionRefusal))
     }
 
     /// Feature 9: Find duplicate events across calendars

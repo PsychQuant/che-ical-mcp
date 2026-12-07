@@ -173,24 +173,76 @@ final class SeriesDeleteForecastHandlerTests: XCTestCase {
     }
 
     /// #560: the collision's notes reach `delete_event`'s `undo_note`, a real batch's `rules_alone_on_undo` row and a dry-run
-    /// row, each in its own words and with no count: a yield and a refusal.
+    /// row, each in its own words and with no count: a yield. A refusal (verify r6 row 2) refuses the whole call's undo, so
+    /// in a batch no row forecasts anything and the call's own `undo_note` says it, real and dry run, with rows beside it.
     // spec-example: undo-history-discard / the collision note has no count
     func testTheCollisionNotesReachEverySurface() async throws {
         let slot = Date(timeIntervalSinceReferenceDate: 0)
-        for forecast in [RulesAloneOnUndo(edits: 0, collision: .yield(trueSlot: slot)), RulesAloneOnUndo(edits: 0, collision: .refuse(.slotNotIdentified))] {
+        let yielding = RulesAloneOnUndo(edits: 0, collision: .yield(trueSlot: slot))
+        let refusing = RulesAloneOnUndo(edits: 0, collision: .refuse(.slotNotIdentified))
+        for forecast in [yielding, refusing] {
             let single = try await deleteEvent(ForecastDeletes(route: .series(unplacedEdits: forecast)), ["event_id": .string("S"), "span": .string("all")])
             XCTAssertEqual(single["undo_note"] as? String, CheICalMCPServer.rulesAloneUndoNote(forecast))
-            var result = BatchDeleteResult(successCount: 1, failedCount: 0, failures: [])
-            result.rulesAloneOnUndo = [.init(identifier: "S", forecast: forecast)]
-            let real = try await batch(ForecastBatch(result: result), ["event_ids": .array([.string("S")]), "span": .string("all"), "dry_run": .bool(false)])
-            XCTAssertEqual(try rows(real, "rules_alone_on_undo").first?["undo_note"] as? String, CheICalMCPServer.rulesAloneUndoNote(forecast))
-            let dry = try await batch(ForecastBatch(forecasts: ["S": forecast]), ["event_ids": .array([.string("S")]), "span": .string("all"), "dry_run": .bool(true)])
-            let note = try rows(dry).first?["undo_note"] as? String
-            XCTAssertEqual(note, CheICalMCPServer.batchPreviewRulesAloneNote(forecast))
-            for text in [single["undo_note"] as? String, note] {
-                XCTAssertFalse(text?.contains("recorded occurrence(s)") ?? true, "no count: \(String(describing: text))")
-                XCTAssertTrue(text?.contains(CollisionYield.collisionClause) ?? false, "\(String(describing: text))")
-            }
+            XCTAssertFalse((single["undo_note"] as? String)?.contains("recorded occurrence(s)") ?? true)
+            XCTAssertTrue((single["undo_note"] as? String)?.contains(CollisionYield.collisionClause) ?? false)
+        }
+        var result = BatchDeleteResult(successCount: 1, failedCount: 0, failures: [])
+        result.rulesAloneOnUndo = [.init(identifier: "S", forecast: yielding)]
+        let real = try await batch(ForecastBatch(result: result), ["event_ids": .array([.string("S")]), "span": .string("all"), "dry_run": .bool(false)])
+        XCTAssertEqual(try rows(real, "rules_alone_on_undo").first?["undo_note"] as? String, CheICalMCPServer.rulesAloneUndoNote(yielding))
+        XCTAssertNil(real["undo_note"])
+        let dry = try await batch(ForecastBatch(forecasts: ["S": yielding]), ["event_ids": .array([.string("S")]), "span": .string("all"), "dry_run": .bool(true)])
+        XCTAssertEqual(try rows(dry).first?["undo_note"] as? String, CheICalMCPServer.batchPreviewRulesAloneNote(yielding))
+        XCTAssertNil(dry["undo_note"])
+    }
+
+    /// #560 (verify r6 row 2): a multi-row batch with a refused row and a yield and a count forecast. The real call's
+    /// result carries no row forecast and the refusal (`RulesAloneForecast` clears them; the manager passes the refusal
+    /// on); the response gives the call's note and no `rules_alone_on_undo`, for span all and for span future. The dry run
+    /// strips the forecast notes of every row and gives the call's note, whichever row comes first.
+    // spec-example: undo-history-discard / a refused row clears the batch's forecasts
+    func testARefusedRowClearsTheBatchForecastsAndTheCallSaysSo() async throws {
+        let slot = Date(timeIntervalSinceReferenceDate: 0)
+        var result = BatchDeleteResult(successCount: 3, failedCount: 0, failures: [])
+        result.undoRefusedByCollision = .countRuleThroughStandIn
+        for span in ["all", "future"] {
+            let real = try await batch(ForecastBatch(result: result), ["event_ids": .array([.string("A"), .string("B"), .string("C")]), "span": .string(span), "dry_run": .bool(false)])
+            XCTAssertEqual(real["undo_note"] as? String, CheICalMCPServer.batchCollisionRefusedNote(.countRuleThroughStandIn), span)
+            XCTAssertNil(real["rules_alone_on_undo"], span)
+        }
+        let forecasts: [String: RulesAloneOnUndo] = ["A": RulesAloneOnUndo(edits: 0, collision: .yield(trueSlot: slot)),
+                                                      "B": RulesAloneOnUndo(edits: 0, collision: .refuse(.slotNotIdentified)),
+                                                      "C": forecastOf(2)]
+        for order in [["A", "B", "C"], ["B", "C", "A"]] {
+            let dry = try await batch(ForecastBatch(forecasts: forecasts), ["event_ids": .array(order.map { .string($0) }), "span": .string("all"), "dry_run": .bool(true)])
+            XCTAssertEqual(dry["undo_note"] as? String, CheICalMCPServer.batchPreviewCollisionRefusedNote(.slotNotIdentified), "\(order)")
+            XCTAssertTrue(try rows(dry).allSatisfy { $0["undo_note"] == nil }, "\(order)")
+        }
+        XCTAssertTrue(CheICalMCPServer.batchPreviewCollisionRefusedNote(.slotNotIdentified).hasPrefix("The undo of this call would be refused, writing nothing and restoring none of its rows"))
+    }
+
+    /// The manager side of row 2: `RulesAloneForecast` with a refused record among a yield and a count clears every row and
+    /// keeps the refusal, recorded first, between or last.
+    func testTheForecastQueueClearsEveryRowOnARefusal() throws {
+        let zone = TimeZone(identifier: "Asia/Taipei")!
+        let first = Calendar.gregorian(in: zone).date(from: DateComponents(year: 2027, month: 3, day: 1, hour: 10))!
+        let s = (0..<6).map { Calendar.gregorian(in: zone).date(byAdding: .day, value: 7 * $0, to: first)! }
+        let window = DateInterval(start: s[0].addingTimeInterval(-86_400), end: s[5].addingTimeInterval(86_400))
+        func record(_ kept: [Date], startingAt start: Date) -> UndoOperation {
+            let exceptions = SeriesExceptions(window: window, keptSlots: kept,
+                                              detached: [DetachedOccurrence(slot: s[0], snapshot: UndoSnapshotFixtures.event(title: "C", startDate: start))])
+            return .deleteEvent(id: "S", snapshot: UndoSnapshotFixtures.event(title: "Standup", startDate: s[0],
+                recurrence: EKRecurrenceRule(recurrenceWith: .weekly, interval: 1, end: EKRecurrenceEnd(occurrenceCount: 6)), timeZone: zone).withExceptions(exceptions))
+        }
+        let yields = record([s[0], s[2], s[3], s[4], s[5]], startingAt: s[1])
+        let refused = record([s[0], s[2], s[4], s[5]], startingAt: s[1])
+        XCTAssertEqual(yields.collisionDecision(host: zone), .yield(trueSlot: s[1]))
+        XCTAssertEqual(refused.collisionDecision(host: zone), .refuse(.slotNotIdentified))
+        for members in [[refused, yields], [yields, refused]] {
+            var forecast = RulesAloneForecast()
+            for (index, member) in members.enumerated() { forecast.recorded(member, identifier: "R\(index)", anchor: nil, viaStandIn: true) }
+            XCTAssertEqual(forecast.expected, [])
+            XCTAssertEqual(forecast.collisionRefusal, .slotNotIdentified)
         }
     }
 

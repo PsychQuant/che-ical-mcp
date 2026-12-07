@@ -247,8 +247,8 @@ final class SeriesDeleteAnchor {
 /// rules alone. The inputs are read before removal, and the estimate is evaluated after recording
 /// a whole-series delete (`.deleteEvent`), since an occurrence's delete or a delete of an
 /// occurrence and the following ones does not recreate a series. In a batch, a member whose record
-/// refuses the whole call's undo (`batchMemberUndoRefusal`) means that undo restores no row, so then no
-/// row forecasts anything, recorded before it or after.
+/// refuses the whole call's undo (`batchMemberUndoRefusal`, or a #560 collision refusal) means that undo restores no
+/// row, so then no row forecasts anything, recorded before it or after.
 struct RulesAloneForecast {
     struct Row: Equatable, Sendable {
         let identifier: String
@@ -257,9 +257,17 @@ struct RulesAloneForecast {
 
     private var pending: [(identifier: String, estimate: () -> RulesAloneOnUndo?)] = []
     private(set) var isSuppressed = false
+    /// #560 (verify r6 row 2): the first recorded member whose undo is refused (`CollisionYield`). It refuses the whole
+    /// call's undo too, so no row forecasts anything and the call says so once.
+    private(set) var collisionRefusal: CollisionYield.Refusal?
 
     mutating func recorded(_ record: UndoOperation, identifier: String, anchor: SeriesDeleteAnchor?, viaStandIn: Bool = false) {
         if record.batchMemberUndoRefusal != nil {
+            isSuppressed = true
+            pending.removeAll()
+        }
+        if collisionRefusal == nil, let found = record.firstCollisionRefusal(host: TimeZone.current) {
+            collisionRefusal = found.refusal
             isSuppressed = true
             pending.removeAll()
         }
@@ -458,6 +466,9 @@ extension UndoOperation {
             ? "1 occurrence edited on its own came back " + yieldedPlace + ": " + CollisionYield.collisionClause + " (#560)"
             : "\(count) occurrences edited on their own came back " + yieldedPlace + ": in each of their series, " + CollisionYield.collisionClause + " (#560)"
     }
+
+    /// #560 (verify r6 row 5): what undo_history adds for a record whose colliding occurrence yields.
+    static let collisionYieldedListing = "an occurrence edited on its own recorded at the series' first slot comes back from the rule as a plain occurrence at its own slot, without its edit (#560)"
 
     /// #560: where a yielding occurrence comes back, in the undo's answer and the delete's advance note.
     static let yieldedPlace = "from the rule as a plain occurrence at its own slot, without its edit"

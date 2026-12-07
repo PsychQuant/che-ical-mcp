@@ -12,28 +12,37 @@ final class CollisionRefusalHandlerTests: XCTestCase {
     private let zones = [TimeZone(identifier: "Asia/Taipei")!, TimeZone(identifier: "America/Los_Angeles")!, TimeZone(identifier: "UTC")!]
     private let seriesID = "SERIES-ID-560"
     private let calendarTitle = "Team Calendar 560"
+    private let seriesUID = "SERIES-UID-560"
 
-    /// The production undo arm on one in-memory store; a batch runs the pre-check `verifyHistoryTarget` runs for each member
-    /// (`collisionUndoRefusal`, pinned there by `SeriesDeleteForecastWiringTests.testABatchRefusalPrecedesEveryWrite`).
+    private final class DeniedProbe: AuthorizationStatusSource {
+        func authorizationStatus(for: EKEntityType) -> EKAuthorizationStatus { .denied }
+        func requestFullAccess(for: EKEntityType, isolation: isolated (any Actor)?) async throws -> Bool { false }
+    }
+
+    /// The production arms on one in-memory store (verify r6 row 6): a single record through the manager's delete-undo
+    /// arm (`undoBatchMember`, which reaches `undoDeletedEvent(_:removedID:)` with the record's identifier), a batch
+    /// through the manager's own `undoBatch`, which checks the batch before reading a calendar or writing (row 1).
     private actor StoreExecutor: UndoExecutionSource {
         let store: FakeSeriesExceptionsStore
-        init(zone: TimeZone) {
+        let manager: EventKitManager
+        init(zone: TimeZone, history: CalendarUndoManager) {
             store = FakeSeriesExceptionsStore()
             store.zone = zone
+            manager = EventKitManager.forTesting(probe: DeniedProbe(), seriesExceptionsStore: store, undoHistory: history)
         }
         func setSlots(_ slots: [Date]) { store.seriesSlots = slots }
+        func setMissing(_ calendars: Set<String>) { store.missingCalendars = calendars }
+        func storeLog() -> [String] { store.log }
         func written() -> (events: Int, writes: [String]) {
             (store.events.count, store.log.filter { $0.hasPrefix("save") || $0.hasPrefix("remove") })
         }
         func executeUndo(_ operation: UndoOperation) async throws -> String {
+            try await executeUndo(operation, restoreAvailable: false)
+        }
+        func executeUndo(_ operation: UndoOperation, restoreAvailable: Bool) async throws -> String {
             switch operation {
-            case .deleteEvent(_, let snapshot):
-                return try SeriesExceptionsUndo.undoDeleteEvent(snapshot, calendar: snapshot.calendarIdentifier, in: store).text
-            case .batch(let members):
-                for member in members { if let refusal = member.collisionUndoRefusal(host: store.zone) { throw refusal } }
-                return "batch"
-            default:
-                return "other"
+            case .batch(let ops): return try await manager.undoBatch(ops, restoreAvailable: restoreAvailable).message
+            default: return try await manager.undoBatchMember(operation).text
             }
         }
         func executeRedo(_ operation: UndoOperation) async throws -> String { "" }
@@ -79,9 +88,10 @@ final class CollisionRefusalHandlerTests: XCTestCase {
         for zone in zones {
             for (refusal, exceptions, start, end, slots) in shapes(in: zone) {
                 let label = "\(zone.identifier), \(refusal)"
+                // The record's identifier, series identity and calendar reach the production arm (verify r6 rows 6, 11).
                 let snapshot = UndoSnapshotFixtures.event(title: "Standup", calendarTitle: calendarTitle, startDate: start,
                                                           recurrence: EKRecurrenceRule(recurrenceWith: .weekly, interval: 1, end: end), timeZone: zone)
-                    .withExceptions(exceptions)
+                    .withExceptions(exceptions).withSeriesIdentity(.init(eventIdentifier: seriesID, externalIdentifier: seriesUID))
                 XCTAssertEqual(CollisionYield.decide(snapshot, host: zone), .refuse(refusal), label)
                 for asBatch in [false, true] {
                     let label = "\(label)\(asBatch ? ", a batch member" : "")"
@@ -91,18 +101,21 @@ final class CollisionRefusalHandlerTests: XCTestCase {
                     await history.record(asBatch ? .batch([.createEvent(id: "other", title: "Other", created: UndoSnapshotFixtures.event(title: "Other")), record]) : record)
                     let before = await history.historySnapshot()
                     let topID = try XCTUnwrap(before.entries.first?.id)
-                    let executor = StoreExecutor(zone: zone)
+                    let executor = StoreExecutor(zone: zone, history: history)
                     await executor.setSlots(slots)
                     let server = try await TestServer.make(undoManager: history, undoExecutionSource: executor)
 
                     let result = await server.handleToolCallForTesting(name: "undo", arguments: [:])
                     XCTAssertEqual(result.isError, true, label)
                     let answer = try message(result)
-                    XCTAssertEqual(answer, CollisionYield.refusal(refusal, title: "Standup").message, label)
+                    XCTAssertEqual(answer, asBatch ? CollisionYield.batchRefusal(refusal, title: "Standup", items: 2).message
+                                                   : CollisionYield.refusal(refusal, title: "Standup").message, label)
                     XCTAssertTrue(answer.hasSuffix(" " + SeriesUpdateUndo.wayOn), label)
                     XCTAssertTrue(answer.contains(CollisionYield.reason(refusal)), label)
                     XCTAssertFalse(answer.contains(calendarTitle), label)
                     XCTAssertFalse(answer.contains(seriesID), label)
+                    XCTAssertFalse(answer.contains(seriesUID), label)
+                    XCTAssertFalse(answer.contains(snapshot.calendarIdentifier), label)
                     let written = await executor.written()
                     XCTAssertEqual(written.events, 0, label)
                     XCTAssertEqual(written.writes, [], label)
@@ -116,6 +129,39 @@ final class CollisionRefusalHandlerTests: XCTestCase {
                     XCTAssertEqual(discarded.undoCount, before.undoCount - 1, label)
                     XCTAssertEqual(discarded.entries.first?.description, "Created event: Older", label)
                 }
+            }
+        }
+    }
+
+    /// Verify r6 row 1: the manager's own `undoBatch`, plain and with `restore_available`, on a mixed batch: a restorable
+    /// one-off member and the refused member, whose calendar is missing. The collision refusal is the answer in both, before
+    /// any calendar is read or anything written (the store logs no calendar read, no save, no remove), and the entry is
+    /// kept: the handler leaves it on top.
+    // spec-example: undo-history-discard / #560 a refused member refuses the batch before the destinations and restore_available
+    func testAMixedBatchIsRefusedBeforeTheDestinationsAndRestoreAvailable() async throws {
+        for zone in zones {
+            let (refusal, exceptions, start, end, slots) = shapes(in: zone)[0]
+            let snapshot = UndoSnapshotFixtures.event(title: "Standup", startDate: start,
+                                                      recurrence: EKRecurrenceRule(recurrenceWith: .weekly, interval: 1, end: end), timeZone: zone)
+                .withExceptions(exceptions)
+            let oneOff = UndoSnapshotFixtures.event(title: "Lunch", startDate: start.addingTimeInterval(3600))
+            for restoreAvailable in [false, true] {
+                let label = "\(zone.identifier), restore_available \(restoreAvailable)"
+                let history = CalendarUndoManager()
+                await history.record(.batch([.deleteEvent(id: "lunch", snapshot: oneOff), .deleteEvent(id: seriesID, snapshot: snapshot)]))
+                let before = await history.historySnapshot()
+                let executor = StoreExecutor(zone: zone, history: history)
+                await executor.setSlots(slots)
+                await executor.setMissing([snapshot.calendarIdentifier])
+                let server = try await TestServer.make(undoManager: history, undoExecutionSource: executor)
+                let result = await server.handleToolCallForTesting(name: "undo", arguments: restoreAvailable ? ["restore_available": .bool(true)] : [:])
+                XCTAssertEqual(result.isError, true, label)
+                XCTAssertEqual(try message(result), CollisionYield.batchRefusal(refusal, title: "Standup", items: 2).message, label)
+                let log = await executor.storeLog()
+                XCTAssertEqual(log, [], "no calendar read, no write, \(label)")
+                let after = await history.historySnapshot()
+                XCTAssertEqual(after.entries.first?.id, before.entries.first?.id, label)
+                XCTAssertEqual(after.undoCount, before.undoCount, label)
             }
         }
     }
@@ -160,9 +206,10 @@ final class CollisionRefusalHandlerTests: XCTestCase {
         let member = UndoOperation.deleteEvent(id: seriesID, snapshot: snapshot)
         let plain = UndoOperation.createEvent(id: "other", title: "Other", created: UndoSnapshotFixtures.event(title: "Other"))
         XCTAssertEqual(UndoOperation.batch([plain, member]).collisionUndoRefusal(host: zone)?.message,
-                       CollisionYield.refusal(.slotNotIdentified, title: "Standup").message)
+                       CollisionYield.batchRefusal(.slotNotIdentified, title: "Standup", items: 2).message)
         XCTAssertEqual(UndoOperation.batch([.batch([member]), plain]).collisionUndoRefusal(host: zone)?.message,
-                       CollisionYield.refusal(.slotNotIdentified, title: "Standup").message)
+                       CollisionYield.batchRefusal(.slotNotIdentified, title: "Standup", items: 2).message)
+        XCTAssertEqual(member.collisionUndoRefusal(host: zone)?.message, CollisionYield.refusal(.slotNotIdentified, title: "Standup").message)
         XCTAssertNil(UndoOperation.batch([plain]).collisionUndoRefusal(host: zone))
         // A one-off delete record (no rules) is never refused for this.
         XCTAssertNil(UndoOperation.deleteEvent(id: "x", snapshot: UndoSnapshotFixtures.event(title: "One").withExceptions(refused.1)).collisionUndoRefusal(host: zone))

@@ -8,15 +8,22 @@ import Foundation
 /// drops C's edit at the anchor, losing C.
 ///
 /// Decided from the record alone, before the undo writes anything, and in the same way by the delete's advance note:
-/// - `.yield(trueSlot:)`: C's slot is identified among the candidates: the slots the recorded rule gives inside the
-///   windows that the record does not keep and where no other edited record starts (so neither a plain occurrence nor
-///   another one-off is there after the restore). C's slot is the candidate where C starts, or else the only candidate.
-///   The restore then applies every recorded exception as `main` does except C, which comes back from the rule at that
-///   slot without its edit. Another edited record recorded at C's slot (its own `/RID=` stale too, when several
-///   occurrences were edited before the move) does not take the slot away: it is written back at its start, as on `main`.
+/// - `.yield(trueSlot:)`: C's slot is identified as the only candidate: the slots the recorded rule gives inside the
+///   windows that the record does not keep, that no other edited record is recorded at and where no other edited record
+///   starts. Verify r6 row 3: with two or more candidates the record cannot say which is C's and which is an occurrence
+///   deleted on its own (C may have been moved by its own edit onto a deleted occurrence's slot; the record keeps no
+///   `occurrenceDate`, #673), so C's start is not evidence then, and the undo refuses. The restore applies every recorded
+///   exception as `main` does except C, which comes back from the rule at that slot without its edit.
 /// - `.refuse`: the undo writes nothing and keeps the entry (`SeriesCollisionUndoRefusal`), for a slot that cannot be
 ///   identified, a record read through a stand-in (#326) where some rule ends by count, and one read through a stand-in
 ///   where C starts before the series' start.
+///
+/// The order (verify r6 row 4): the stand-in refusals, then more than one edited record at the first slot or a rule the
+/// expansion cannot follow (both refuse), then `main`'s path for a recorded slot off the rule, then the yield. Every
+/// refusal comes before `main`'s path because, in those records, `main`'s restore from the rules alone can write
+/// something wrong (occurrences past the series' end through a stand-in with a count) or lose an edited occurrence the
+/// record cannot place, while a refusal writes nothing and keeps the entry; and `main`'s first check needs the rule's
+/// expansion, which a refused rule does not give.
 /// - `.none`: no such collision, or a recorded kept or edited slot the rule does not give (`main`'s restore then applies none of the
 ///   recorded exceptions, so nothing is lost); the undo is `main`'s.
 enum CollisionYield {
@@ -53,7 +60,7 @@ enum CollisionYield {
             if exceptions.anyRuleEndsByCount { return .refuse(.countRuleThroughStandIn) }
             if claiming.contains(where: { startsBefore($0.snapshot.startDate, seriesStart) }) { return .refuse(.editBeforeStandIn) }
         }
-        guard claiming.count == 1, let colliding = claiming.first, rules.count == 1, let rule = rules.first,
+        guard claiming.count == 1, rules.count == 1, let rule = rules.first,
               let end = exceptions.windows.map(\.end).max(),
               case .slots(let slots) = DeletedOccurrenceCheck.expansion(
                   of: DeletedOccurrenceCheck.forecastRule(from: rule), firstStart: seriesStart,
@@ -66,16 +73,16 @@ enum CollisionYield {
         // (The series start needs no clause: the expansion takes it as its first slot or is not followed.)
         guard exceptions.keptSlots.allSatisfy(given.contains),
               exceptions.detached.allSatisfy({ given.contains($0.slot) }) else { return .none }
-        let kept = InstantSet(exceptions.keptSlots)
-        let othersStart = InstantSet(exceptions.detached.filter { !UndoPostState.sameInstant($0.slot, seriesStart) }.map(\.snapshot.startDate))
-        let candidates = slots.filter {
-            SeriesExceptionsPlanner.inWindows($0, exceptions.windows) && !kept.contains($0) && !othersStart.contains($0)
-        }
-        if let slot = candidates.first(where: { UndoPostState.sameInstant($0, colliding.snapshot.startDate) }) {
-            return .yield(trueSlot: slot)
-        }
-        if candidates.count == 1 { return .yield(trueSlot: candidates[0]) }
-        return .refuse(.slotNotIdentified)
+        let candidates = candidateSlots(exceptions, seriesStart: seriesStart, slots: slots)
+        return candidates.count == 1 ? .yield(trueSlot: candidates[0]) : .refuse(.slotNotIdentified)
+    }
+
+    /// The rule's slots inside the windows that are not accounted for by the record: not kept, not the recorded slot of
+    /// another edited record, and not where another edited record starts.
+    static func candidateSlots(_ exceptions: SeriesExceptions, seriesStart: Date, slots: [Date]) -> [Date] {
+        let others = exceptions.detached.filter { !UndoPostState.sameInstant($0.slot, seriesStart) }
+        let accounted = InstantSet(exceptions.keptSlots + others.map(\.slot) + others.map(\.snapshot.startDate))
+        return slots.filter { SeriesExceptionsPlanner.inWindows($0, exceptions.windows) && !accounted.contains($0) }
     }
 
     /// The decision for `snapshot`, a whole-series delete's record, with the store's host zone.
@@ -98,7 +105,7 @@ enum CollisionYield {
     static func reason(_ refusal: Refusal) -> String {
         switch refusal {
         case .slotNotIdentified:
-            return collisionClause + ", and the record does not show which slot that occurrence really had, so restoring the series could lose it or bring back an occurrence deleted on its own (#560)"
+            return collisionClause + ", and the record does not show which slot that occurrence really had (more than one slot of the series is missing from it, or none, or more than one occurrence is recorded at the first slot, or the series has a rule the undo does not follow), so restoring the series could lose it or bring back an occurrence deleted on its own (#560)"
         case .countRuleThroughStandIn:
             return collisionClause + ", and the series was deleted through its first remaining occurrence while one of its rules ends after a count, so the recreated series would get occurrences past the series' end that the record cannot tell apart from ones deleted on their own (#560, #662)"
         case .editBeforeStandIn:
@@ -106,20 +113,32 @@ enum CollisionYield {
         }
     }
 
-    /// The undo's refusal: nothing written, the entry kept, the way on in #269's words.
+    /// The undo's refusal: nothing written, the entry kept, the way on in #269's words. The title goes through
+    /// `undoShownTitle` (quotes replaced, hidden characters removed, capped); the reason is fixed text.
     static func refusal(_ refusal: Refusal, title: String) -> SeriesCollisionUndoRefusal {
         SeriesCollisionUndoRefusal(message: "Cannot undo the deletion of the recurring event '\(undoShownTitle(title))': " + reason(refusal)
             + ". Nothing was written, and this history entry was kept. " + SeriesUpdateUndo.wayOn)
     }
 
-    /// The safety net after the write: the slot the record gave the colliding occurrence is not one the recreated
-    /// series has (the rule's expansion and the store disagree), so the recreated series was deleted again.
+    /// Verify r6 rows 1, 17: a batch holding such a record is refused whole, before anything is checked or written, and
+    /// `restore_available` does not apply to it; giving the entry up drops every item of it.
+    static func batchRefusal(_ refusal: Refusal, title: String, items: Int) -> SeriesCollisionUndoRefusal {
+        SeriesCollisionUndoRefusal(message: "Cannot undo this batch of \(items) item\(items == 1 ? "" : "s"): the undo of the deletion of the recurring event '\(undoShownTitle(title))' in it is refused: " + reason(refusal)
+            + ". The whole batch is refused, restore_available does not apply to it, and nothing was written; this history entry was kept. Giving up this undo with discard_id drops all \(items) item\(items == 1 ? "" : "s") of this entry. "
+            + SeriesUpdateUndo.wayOn)
+    }
+
+    /// The safety net after the write (verify r6 rows 4, 20): the recreated series' occurrences do not match what the
+    /// undo decided from the record before writing (the yielded slot, a recorded slot, or a collision the record did not
+    /// show), because the rule's expansion and the store disagree, so the recreated series was deleted again.
     static let unresolvedRefusal = SeriesCollisionUndoRefusal(message: "Cannot undo the deletion of the recurring event: "
-        + collisionClause + ", and the slot the record gave that occurrence is not one the recreated series has, so the recreated series was deleted again and nothing else was written (#560). This history entry was kept. "
+        + collisionClause + ", and the occurrences of the recreated series do not match what the undo decided from the record before writing, so the recreated series was deleted again and nothing else was written (#560). This history entry was kept. "
         + SeriesUpdateUndo.wayOn)
 }
 
 /// #560: a kept refusal of a whole-series delete's undo (any error but `UnrecoverableUndoError` keeps the entry).
+/// Trusted (sent verbatim) because it is built only in `CollisionYield`: fixed reason strings, and a store-derived title
+/// only through `undoShownTitle`. Do not build it from other store text.
 struct SeriesCollisionUndoRefusal: LocalizedError, Sendable {
     let message: String
     var errorDescription: String? { message }
@@ -128,18 +147,32 @@ struct SeriesCollisionUndoRefusal: LocalizedError, Sendable {
 extension SeriesCollisionUndoRefusal: TrustedErrorMessage {}
 
 extension UndoOperation {
-    /// #560: the refusal of this record's undo, or of a batch's first member that has one, decided before any write;
-    /// nil for a record the undo can restore. The batch's pre-check (`verifyHistoryTarget`, #236 D4) runs it for every
-    /// member before the first write, so a refused member refuses the whole batch and the entry is kept.
-    func collisionUndoRefusal(host: TimeZone) -> SeriesCollisionUndoRefusal? {
+    /// #560: the decision of this whole-series delete record (`.none` for any other record).
+    func collisionDecision(host: TimeZone) -> CollisionYield.Decision {
+        guard case .deleteEvent(_, let snapshot) = self, snapshot.restoresFromRules else { return .none }
+        return CollisionYield.decide(snapshot, host: host)
+    }
+
+    /// #560: the first refused whole-series delete record in this record (itself, or a member at any depth), with its
+    /// title.
+    func firstCollisionRefusal(host: TimeZone) -> (refusal: CollisionYield.Refusal, title: String)? {
         switch self {
         case .deleteEvent(_, let snapshot):
-            guard snapshot.restoresFromRules, case .refuse(let refusal) = CollisionYield.decide(snapshot, host: host) else { return nil }
-            return CollisionYield.refusal(refusal, title: snapshot.title)
+            guard case .refuse(let refusal) = collisionDecision(host: host) else { return nil }
+            return (refusal, snapshot.title)
         case .batch(let members):
-            return members.lazy.compactMap { $0.collisionUndoRefusal(host: host) }.first
+            return members.lazy.compactMap { $0.firstCollisionRefusal(host: host) }.first
         default:
             return nil
         }
+    }
+
+    /// #560: the refusal of this record's undo, decided before any write; nil for a record the undo can restore. A
+    /// batch is refused whole (`CollisionYield.batchRefusal`): `undoBatch` checks it first, before the restore
+    /// destinations and `restore_available` (verify r6 row 1), and `verifyHistoryTarget` again per member.
+    func collisionUndoRefusal(host: TimeZone) -> SeriesCollisionUndoRefusal? {
+        guard let found = firstCollisionRefusal(host: host) else { return nil }
+        if case .batch(let members) = self { return CollisionYield.batchRefusal(found.refusal, title: found.title, items: members.count) }
+        return CollisionYield.refusal(found.refusal, title: found.title)
     }
 }

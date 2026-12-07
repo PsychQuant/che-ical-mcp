@@ -222,6 +222,9 @@ final class EventKitErrorSanitizerTests: XCTestCase {
         let changedErr: any Error = UndoTargetChangedError(verb: .undo, kind: .event, title: "x", changedFields: ["title"])
         XCTAssertTrue(changedErr is TrustedErrorMessage, "UndoTargetChangedError must conform (#236: fixed verb, kind and field names; title passes sanitizeForInterpolation)")
 
+        let collisionErr: any Error = CollisionYield.refusal(.slotNotIdentified, title: "x")
+        XCTAssertTrue(collisionErr is TrustedErrorMessage, "SeriesCollisionUndoRefusal must conform (#560: fixed reasons; title passes undoShownTitle)")
+
         let missingErr: any Error = UndoTargetMissingError(verb: .undo, kind: .reminder, title: "x", hasIdentifier: true)
         XCTAssertTrue(missingErr is TrustedErrorMessage, "UndoTargetMissingError must conform (#236: same terms as UndoTargetChangedError)")
 

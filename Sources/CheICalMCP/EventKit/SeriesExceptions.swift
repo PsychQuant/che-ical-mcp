@@ -490,27 +490,33 @@ enum SeriesExceptionsRestorer {
         // #319: the window may start after the series' first occurrence (a series begun more than a
         // few years before the delete), where the listing cannot show it; it is required only inside.
         let firstSlotChecked = SeriesExceptionsPlanner.inWindows(seriesStart, exceptions.windows)
-        guard !firstSlotChecked || isGenerated(seriesStart), exceptions.keptSlots.allSatisfy(isGenerated),
-              exceptions.detached.allSatisfy({ isGenerated($0.slot) }) else {
-            return Outcome(stayedDeleted: 0, oneOffs: 0, notApplied: true)
-        }
+        let matches = (!firstSlotChecked || isGenerated(seriesStart)) && exceptions.keptSlots.allSatisfy(isGenerated)
+            && exceptions.detached.allSatisfy({ isGenerated($0.slot) })
         // The series' first occurrence is its anchor: never removed.
         func isAnchor(_ slot: Date) -> Bool { UndoPostState.sameInstant(seriesStart, slot) }
         // #560: the edited record that collides with the first slot yields. Its true slot, identified before the
         // write, stays as the rule makes it, and the record is neither written nor counted; the rest is `main`'s.
-        // Where the recreated series does not have that slot, nothing is applied: the series is deleted again. (The anchor
-        // is kept in every colliding record, so the kept check excludes it.)
+        // Verify r6 row 4: a slot decided before the write takes precedence over the ordinary mismatch below, so a
+        // recreated series that lacks it, or any recorded slot, is deleted again and the entry kept (the advance note
+        // promised the yield), instead of standing from its rules alone. The yielded slot must be generated, not kept
+        // (the anchor is kept in every colliding record), not another edited record's recorded slot and not where one
+        // starts.
         let claiming = exceptions.claimingFirstSlot(seriesStart: seriesStart)
+        func unresolved() throws -> Never {
+            do { try rollbackSeries() } catch { throw SeriesExceptionsRestoreError.rollbackFailed(exclusionsApplied: 0) }
+            throw SeriesExceptionsRestoreError.collisionUnresolved
+        }
         var yielded: Date?
-        if !claiming.isEmpty {
-            guard claiming.count == 1, let slot = yielding, isGenerated(slot),
-                  !InstantSet(exceptions.keptSlots).contains(slot),
-                  !exceptions.detached.contains(where: { !isAnchor($0.slot) && UndoPostState.sameInstant($0.snapshot.startDate, slot) }) else {
-                do { try rollbackSeries() } catch { throw SeriesExceptionsRestoreError.rollbackFailed(exclusionsApplied: 0) }
-                throw SeriesExceptionsRestoreError.collisionUnresolved
-            }
+        if let slot = yielding {
+            let others = exceptions.detached.filter { !isAnchor($0.slot) }
+            guard matches, claiming.count == 1, isGenerated(slot),
+                  !InstantSet(exceptions.keptSlots + others.map(\.slot) + others.map(\.snapshot.startDate)).contains(slot) else { try unresolved() }
             yielded = slot
         }
+        guard matches else { return Outcome(stayedDeleted: 0, oneOffs: 0, notApplied: true) }
+        // A collision the decision before the write did not show (the recreated series starts elsewhere than recorded, or
+        // the decision was `main`'s path while the store generates every recorded slot) is not restored either.
+        if !claiming.isEmpty, yielded == nil { try unresolved() }
         let applied = claiming.isEmpty ? exceptions.detached : exceptions.detached.filter { !isAnchor($0.slot) }
         let allSurplus = SeriesExceptionsPlanner.surplusSlots(generated: generatedSlots, exceptions: exceptions)
             .filter { slot in yielded.map { !UndoPostState.sameInstant($0, slot) } ?? true }

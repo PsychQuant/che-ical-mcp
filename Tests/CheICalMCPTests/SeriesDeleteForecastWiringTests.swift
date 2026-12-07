@@ -72,6 +72,7 @@ final class SeriesDeleteForecastWiringTests: XCTestCase {
                        "_ = try await verifiedHistoryTarget(of: operation, verb: verb)"], in: verify, "the batch pre-check")
         let undoBatch = try body("func undoBatch(_ ops: [UndoOperation], restoreAvailable: Bool = false) async throws -> (message: String, differing: [UndoRestoredDifference], events: [UndoEventOutcome], notFollowed: [Int]) {")
         assertInOrder(["try verifyBatchMemberRestorable(.batch(ops), verb: .undo)",
+                       "if let refusal = UndoOperation.batch(ops).collisionUndoRefusal(host: TimeZone.current) { throw refusal }",
                        "if restoreAvailable { return try await undoBatchRestoringAvailable(ops) }",
                        "try await verifyRestoreDestinations(of: ops, verb: .undo)",
                        "let outcome = try await UndoBatchExecution.run(",
@@ -80,8 +81,8 @@ final class SeriesDeleteForecastWiringTests: XCTestCase {
         // With restore_available, the members run through `undoBatch` itself, so the same check applies.
         let partial = try body("func undoBatchRestoringAvailable(_ ops: [UndoOperation]) async throws -> (message: String, differing: [UndoRestoredDifference], events: [UndoEventOutcome], notFollowed: [Int]) {")
         XCTAssertTrue(partial.contains("runMembers: { members in try await self.undoBatch(members) })"), partial)
-        let refusal = try body("func collisionUndoRefusal(host: TimeZone) -> SeriesCollisionUndoRefusal? {", in: "EventKit/CollisionYield.swift")
-        XCTAssertTrue(refusal.contains("case .batch(let members):"), refusal)
+        let found = try body("func firstCollisionRefusal(host: TimeZone) -> (refusal: CollisionYield.Refusal, title: String)? {", in: "EventKit/CollisionYield.swift")
+        XCTAssertTrue(found.contains("case .batch(let members): return members.lazy.compactMap { $0.firstCollisionRefusal(host: host) }.first"), found)
     }
 
     func testTheRealForecastDoesNotQueryTheStoreAgain() throws {
@@ -175,7 +176,9 @@ final class SeriesDeleteForecastWiringTests: XCTestCase {
         let observe = try body("func observe(_ occurrence: SeriesExceptionsPlanner.ObservedOccurrence) {", in: file)
         XCTAssertFalse(observe.contains("UndoPostState.ruleSlot("))
         let queued = try body("mutating func recorded(_ record: UndoOperation, identifier: String, anchor: SeriesDeleteAnchor?, viaStandIn: Bool = false) {", in: file)
-        assertInOrder(["if record.batchMemberUndoRefusal != nil", "isSuppressed = true", "pending.removeAll()",
+        XCTAssertEqual(queued.components(separatedBy: "isSuppressed = true pending.removeAll()").count - 1, 2, "both refusals discard the pending work")
+        assertInOrder(["if record.batchMemberUndoRefusal != nil",
+                       "if collisionRefusal == nil, let found = record.firstCollisionRefusal(host: TimeZone.current) { collisionRefusal = found.refusal",
                        "guard !isSuppressed, case .deleteEvent", "anchor != nil || viaStandIn",
                        "pending.append((identifier, { RulesAloneOnUndo.forecast(for: snapshot, anchor: anchor, viaStandIn: viaStandIn) }))"],
                       in: queued, "defer the computation until all records can be undone")
@@ -212,7 +215,12 @@ final class SeriesDeleteForecastWiringTests: XCTestCase {
                        "let start: Date = event.startDate, end: Date = event.endDate", "context.read(identity)",
                        "store.observeForForecast = anchor.observe", "return anchor.preview(of: event, in: store",
                        "return .deletes(start: start, end: end, isAllDay: event.isAllDay, timeZone: event.timeZone, forecast: estimate)"], in: source, "the read-only preview")
-        let handler = try body("private func previewDeletionRows(_ eventIds: [String], spanStr: String) async -> [[String: Any]] {", in: "Server.swift")
+        let handler = try body("private func previewDeletionRowsAndNote(_ eventIds: [String], spanStr: String) async -> (rows: [[String: Any]], callNote: String?) {", in: "Server.swift")
+        // #560 (verify r6 row 2): a row whose undo would be refused clears every row's forecast; the call says so once.
+        assertInOrder(["if collisionRefusal == nil, case .refuse(let refusal)? = note.collision { collisionRefusal = refusal }",
+                       "guard let collisionRefusal else { return (preview, nil) }",
+                       "for index in forecastRows { preview[index][\"undo_note\"] = nil }",
+                       "return (preview, Self.batchPreviewCollisionRefusedNote(collisionRefusal))"], in: handler, "the dry run's call note")
         assertInOrder(["goneInTheCall: gone, forecast: spanAll ? forecast : nil)",
                        "gone.insert(id) if let estimate", "forecast.record(estimate.identity, listings: estimate.listings)",
                        "case .deletesThroughFirstOccurrence(let start, let end, let occurrenceID, let isAllDay, let timeZone, let identity): if spanAll { gone.insert(id)"],

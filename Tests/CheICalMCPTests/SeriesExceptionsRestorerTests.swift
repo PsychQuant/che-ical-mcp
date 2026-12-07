@@ -312,7 +312,6 @@ final class SeriesExceptionsRestorerTests: XCTestCase {
         XCTAssertFalse(report.contains("first occurrence was edited or deleted on its own"), report)
     }
 
-    // spec-example: undo-history-discard / #285 a colliding record without an identified slot is deleted again
     /// #560: a batch's answer sums the occurrences whose record yielded, as its other counts are, after the window sentence.
     func testTheBatchAnswerSumsTheYieldedOccurrences() {
         var one = SeriesExceptionsRestorer.Outcome(stayedDeleted: 1, oneOffs: 0)
@@ -325,6 +324,7 @@ final class SeriesExceptionsRestorerTests: XCTestCase {
         XCTAssertTrue(total.contains(UndoOperation.collisionYieldedNote(1)), total)
     }
 
+    // spec-example: undo-history-discard / #285 a colliding record whose slot the recreated series does not have
     /// #560: the safety net after the write. The restore yields only to a slot the recreated series has that the record
     /// holds as neither kept nor the anchor, for exactly one colliding record; otherwise it deletes the recreated series
     /// again and throws, writing nothing else (mapped to a kept refusal, `CollisionYield.unresolvedRefusal`).
@@ -335,6 +335,8 @@ final class SeriesExceptionsRestorerTests: XCTestCase {
                                    detached: one.detached + [detached("D edited", slot: slots[0], startingAt: slots[3])])
         let startsThere = SeriesExceptions(window: window, keptSlots: one.keptSlots,
                                            detached: one.detached + [detached("D edited", slot: slots[3], startingAt: slots[1])])
+        let recordedThere = SeriesExceptions(window: window, keptSlots: one.keptSlots,
+                                             detached: one.detached + [detached("D edited", slot: slots[1], startingAt: slots[3])])
         let cases: [(String, SeriesExceptions, Date?)] = [
             ("no slot given", one, nil),
             ("a slot the recreated series lacks", one, at("2028-04-11T10:00:00+08:00")),
@@ -342,6 +344,7 @@ final class SeriesExceptionsRestorerTests: XCTestCase {
             ("the anchor", one, at(slots[0])),
             ("two colliding records", two, at(slots[1])),
             ("a slot where another edited occurrence starts", startsThere, at(slots[1])),
+            ("another edited occurrence's recorded slot", recordedThere, at(slots[1])),
         ]
         for (label, exceptions, slot) in cases {
             let log = Log()
@@ -380,20 +383,50 @@ final class SeriesExceptionsRestorerTests: XCTestCase {
         XCTAssertTrue(report.hasSuffix(". The series' first occurrence was edited or deleted on its own; it is kept from the rule and not restored as an exception, because removing it would remove the series' anchor"), report)
     }
 
-    /// #560: the restore judges the collision with the recreated series' start, the decision before the write with the
-    /// recorded start. Here the recreated series starts a week earlier: the record no longer collides with that series'
-    /// first slot and takes `main`'s path, writing the edit.
-    func testTheRestoreJudgesTheCollisionWithTheRecreatedSeriesStart() throws {
+    /// #560 (verify r6 row 4): a slot decided before the write commits the restore to that decision. Here the recreated
+    /// series starts a week earlier, so the record no longer collides with its first slot: with the yield decided, the
+    /// recreated series is deleted again and the undo refused (the advance note promised the yield); without a decided
+    /// yield (the decision was `main`'s path) the record takes `main`'s path and writes the edit.
+    func testADecidedYieldCommitsTheRestoreWhenTheRecreatedSeriesStartsElsewhere() throws {
         let exceptions = SeriesExceptions(window: DateInterval(start: at("2028-03-26T10:00:00+08:00"), end: window.end),
                                           keptSlots: [at(slots[0]), at(slots[2]), at(slots[3])],
                                           detached: [detached("Edited", slot: slots[0], startingAt: slots[1])])
         let earlier = at("2028-03-27T10:00:00+08:00")
         XCTAssertTrue(exceptions.collidesAtFirstSlot(seriesStart: at(slots[0])))
         XCTAssertFalse(exceptions.collidesAtFirstSlot(seriesStart: earlier))
-        let (outcome, log) = try run(exceptions, generated: [earlier] + slots.map(at), seriesStart: earlier, yielding: at(slots[1]))
+        let log = Log()
+        XCTAssertThrowsError(try run(exceptions, generated: [earlier] + slots.map(at), log: log, seriesStart: earlier, yielding: at(slots[1]))) { error in
+            XCTAssertEqual(error as? SeriesExceptionsRestoreError, .collisionUnresolved)
+        }
+        XCTAssertEqual(log.rolledBack, 1)
+        XCTAssertEqual(log.created, [])
+        let (outcome, mainLog) = try run(exceptions, generated: [earlier] + slots.map(at), seriesStart: earlier)
         XCTAssertFalse(outcome.notApplied)
-        XCTAssertEqual(outcome.cameBackWithoutEdit, 0)
-        XCTAssertEqual(log.created, ["Edited"])
+        XCTAssertEqual(mainLog.created, ["Edited"])
+    }
+
+    /// #560 (verify r6 row 4, Codex 3): a decided yield takes precedence over the ordinary mismatch return. The listing
+    /// lacks the yielded slot and a kept slot, or only a kept slot, or is empty: the recreated series is deleted again and
+    /// the undo refused, never left standing from its rules alone. Without a decided yield the mismatch is `main`'s
+    /// rules-alone return, as before.
+    // spec-example: undo-history-discard / #285 a colliding record without an identified slot is deleted again
+    func testADecidedYieldTakesPrecedenceOverTheOrdinaryMismatch() throws {
+        let exceptions = SeriesExceptions(window: window, keptSlots: [at(slots[0]), at(slots[2]), at(slots[3])],
+                                          detached: [detached("C edited", slot: slots[0], startingAt: slots[1])])
+        for (label, generated) in [("missing the yield and a kept slot", [at(slots[0]), at(slots[3])]),
+                                   ("missing a kept slot", [at(slots[0]), at(slots[1]), at(slots[3])]),
+                                   ("empty", [Date]())] {
+            let log = Log()
+            XCTAssertThrowsError(try run(exceptions, generated: generated, log: log, yielding: at(slots[1])), label) { error in
+                XCTAssertEqual(error as? SeriesExceptionsRestoreError, .collisionUnresolved, label)
+            }
+            XCTAssertEqual(log.rolledBack, 1, label)
+            XCTAssertEqual(log.removed, [], label)
+            XCTAssertEqual(log.created, [], label)
+            let (plain, plainLog) = try run(exceptions, generated: generated)
+            XCTAssertTrue(plain.notApplied, "without a decided yield, \(label)")
+            XCTAssertEqual(plainLog.rolledBack, 0, label)
+        }
     }
 
     /// #560: the predicate, first slot only. A later plain slot claimed twice (#659) is not this shape, a first slot

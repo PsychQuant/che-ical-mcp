@@ -619,6 +619,14 @@ final class SeriesDeleteForecastTests: XCTestCase {
             let countForecast = RulesAloneOnUndo.forecast(for: counted, anchor: nil, viaStandIn: true)
             XCTAssertEqual(countForecast, refusing(.countRuleThroughStandIn), zone.identifier)
             assertAgree(countForecast, undoAnswer(counted, slots: ruleSlots, zone: zone), "\(zone.identifier), count")
+            // In a real batch the refused row clears every row's forecast and the call says its undo is refused (verify r6
+            // row 2), whether the refused row comes first or after a yielding row.
+            for order in [[UndoOperation.deleteEvent(id: "C", snapshot: counted), record], [record, .deleteEvent(id: "C", snapshot: counted)]] {
+                var mixed = RulesAloneForecast()
+                for (index, member) in order.enumerated() { mixed.recorded(member, identifier: "R\(index)", anchor: nil, viaStandIn: true) }
+                XCTAssertEqual(mixed.expected, [], zone.identifier)
+                XCTAssertEqual(mixed.collisionRefusal, .countRuleThroughStandIn, zone.identifier)
+            }
             // The colliding edit an hour before the stand-in's start: refused.
             var before = SeriesExceptions(window: standIn.window, keptSlots: standIn.keptSlots,
                                           detached: standIn.detached.map { DetachedOccurrence(slot: $0.slot, snapshot: UndoSnapshotFixtures.event(
@@ -629,6 +637,13 @@ final class SeriesDeleteForecastTests: XCTestCase {
             let beforeForecast = RulesAloneOnUndo.forecast(for: beforeSnapshot, anchor: nil, viaStandIn: true)
             XCTAssertEqual(beforeForecast, refusing(.editBeforeStandIn), zone.identifier)
             assertAgree(beforeForecast, undoAnswer(beforeSnapshot, slots: ruleSlots, zone: zone), "\(zone.identifier), before")
+            var beforeBatch = RulesAloneForecast()
+            beforeBatch.recorded(record, identifier: "S", anchor: nil, viaStandIn: true)
+            beforeBatch.recorded(.deleteEvent(id: "B", snapshot: beforeSnapshot), identifier: "B", anchor: nil, viaStandIn: true)
+            XCTAssertEqual(beforeBatch.expected, [], zone.identifier)
+            XCTAssertEqual(beforeBatch.collisionRefusal, .editBeforeStandIn, zone.identifier)
+            XCTAssertEqual(CheICalMCPServer.batchCollisionRefusedNote(.editBeforeStandIn),
+                           "The undo of this call will be refused, writing nothing and restoring none of its rows, and restore_available does not apply: in one of the series it deleted, " + CollisionYield.reason(.editBeforeStandIn) + ". Giving that undo up with discard_id drops every row of it.")
         }
     }
 
@@ -762,11 +777,11 @@ final class SeriesDeleteForecastTests: XCTestCase {
     func testTheNotesSayWhatTheUndoWillDoWithACollision() {
         let slot = Date(timeIntervalSinceReferenceDate: 0)
         XCTAssertEqual(CheICalMCPServer.rulesAloneUndoNote(yielding(slot)),
-                       "Undo is expected to restore this series with its recorded exceptions except one: an occurrence edited on its own is recorded at the series' first slot, which the series' own first occurrence holds, so if the recreated series starts at the recorded start, that occurrence is expected to come back from the rule as a plain occurrence at its own slot, without its edit (#560).")
+                       "Undo is expected to restore this series with its recorded exceptions except one: an occurrence edited on its own is recorded at the series' first slot, which the series' own first occurrence holds, so that occurrence is expected to come back from the rule as a plain occurrence at its own slot, without its edit; if the recreated series does not start at the recorded start or does not list the slots the record holds, the undo deletes it again and is refused, keeping its entry (#560).")
         XCTAssertEqual(CheICalMCPServer.batchPreviewRulesAloneNote(yielding(slot)),
-                       "Undo would be expected to restore this row's series with its recorded exceptions except one: an occurrence edited on its own is recorded at the series' first slot, which the series' own first occurrence holds, so if the recreated series starts at the recorded start, that occurrence is expected to come back from the rule as a plain occurrence at its own slot, without its edit (#560).")
+                       "Undo would be expected to restore this row's series with its recorded exceptions except one: an occurrence edited on its own is recorded at the series' first slot, which the series' own first occurrence holds, so that occurrence is expected to come back from the rule as a plain occurrence at its own slot, without its edit; if the recreated series does not start at the recorded start or does not list the slots the record holds, the undo deletes it again and is refused, keeping its entry (#560).")
         XCTAssertEqual(CheICalMCPServer.rulesAloneUndoNote(refusing(.slotNotIdentified)),
-                       "Undo of this series is refused, writing nothing and keeping its entry: an occurrence edited on its own is recorded at the series' first slot, which the series' own first occurrence holds, and the record does not show which slot that occurrence really had, so restoring the series could lose it or bring back an occurrence deleted on its own (#560).")
+                       "Undo of this series is refused, writing nothing and keeping its entry: " + CollisionYield.reason(.slotNotIdentified) + ".")
         XCTAssertEqual(CheICalMCPServer.batchPreviewRulesAloneNote(refusing(.countRuleThroughStandIn)),
                        "Undo of this row's series would be refused, writing nothing and keeping its entry: an occurrence edited on its own is recorded at the series' first slot, which the series' own first occurrence holds, and the series was deleted through its first remaining occurrence while one of its rules ends after a count, so the recreated series would get occurrences past the series' end that the record cannot tell apart from ones deleted on their own (#560, #662).")
         XCTAssertEqual(CheICalMCPServer.rulesAloneUndoNote(refusing(.editBeforeStandIn)),

@@ -2358,7 +2358,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
             failedCount: failures.count,
             failures: failures,
             throughFirstOccurrence: throughFirstOccurrence,
-            rulesAloneOnUndo: forecast.expected
+            rulesAloneOnUndo: forecast.expected, undoRefusedByCollision: forecast.collisionRefusal
         )
     }
 
@@ -2591,7 +2591,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
             failures: failures,
             coveredCount: coveredCount,
             followingOccurrencesDeleted: followingOccurrencesDeleted,
-            rulesAloneOnUndo: forecast.expected
+            rulesAloneOnUndo: forecast.expected, undoRefusedByCollision: forecast.collisionRefusal
         )
     }
 
@@ -3813,6 +3813,10 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         // #244 D3 first: a member that can never be restored refuses and discards the record,
         // which must win over #248 B's refusal below, which keeps it (PR #278 round 2, finding 24).
         try verifyBatchMemberRestorable(.batch(ops), verb: .undo)
+        // #560 (verify r6 row 1): a member whose record the undo refuses (`CollisionYield`) refuses the whole batch here,
+        // before the restore destinations are read and before `restore_available` splits it, so no member is written
+        // and the answer is this refusal, not #248 B's advice to restore what is in place. The entry is kept.
+        if let refusal = UndoOperation.batch(ops).collisionUndoRefusal(host: TimeZone.current) { throw refusal }
         // #287: asked to restore what it can, the batch takes the same steps through
         // `UndoBatchPartialRestore` (`undoBatchRestoringAvailable`).
         if restoreAvailable { return try await undoBatchRestoringAvailable(ops) }
@@ -4552,6 +4556,9 @@ struct BatchDeleteResult {
     /// #539 step 6: the rows whose undo is expected to bring a series back from its rules alone
     /// (`RulesAloneForecast`).
     var rulesAloneOnUndo: [RulesAloneForecast.Row] = []
+    /// #560 (verify r6 row 2): a recorded member's undo is refused (`CollisionYield`), so this call's undo is refused
+    /// whole and restores no row; `rulesAloneOnUndo` is then empty and the call gives one note instead.
+    var undoRefusedByCollision: CollisionYield.Refusal? = nil
 }
 
 struct DuplicatePair: Sendable {

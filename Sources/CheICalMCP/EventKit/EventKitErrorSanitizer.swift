@@ -20,6 +20,8 @@ import Foundation
 ///     (EventKit/UndoBatchRestore.swift, #248)
 ///   - `EventRangeQuery.RangeError` (EventKit/EventRangeQuery.swift, #325, #332: server-computed
 ///     day and deletion counts, fixed limits, and the range in the server's own date format)
+///   - `SeriesCollisionUndoRefusal` (EventKit/CollisionYield.swift, #560: fixed reasons, the title
+///     only through `undoShownTitle`, built only in `CollisionYield`)
 /// plus the package's own `CLIRunner.CLIError` and `ResponseFormattingError`. Adding a conformer
 /// MUST update this list and `testTrustedErrorMessageConformerListIsCanonical` in
 /// `Tests/CheICalMCPTests/EventKitErrorSanitizerTests.swift`; every conformance widens the
