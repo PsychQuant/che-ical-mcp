@@ -14,4 +14,4 @@
 
 ## 4. Verification
 
-- [ ] 4.1 Full suite in three zones (host, TZ=UTC, TZ=America/Los_Angeles) at the final head: results in the Implementation Complete of this round
+- [x] 4.1 Full suite in three zones (host, TZ=UTC, TZ=America/Los_Angeles) at the final head: results in the Implementation Complete of this round
