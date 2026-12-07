@@ -124,9 +124,10 @@ struct DeletedEventSnapshots {
 /// The inputs come from before removal. The forecast is nil without a positive count, or the reason of #560.
 struct RulesAloneOnUndo: Equatable, Sendable {
     let edits: Int
-    /// #560: the record claims the series' first slot twice (`SeriesExceptions.claimsFirstSlotTwice`), so the
-    /// undo applies none of the recorded exceptions. Decided from the record alone, not projected; `edits` is 0
-    /// then and is not stated.
+    /// #560: the record claims the series' first slot twice (`SeriesExceptions.claimsFirstSlotTwice`) with the recorded
+    /// series start, so the undo is expected to apply none of the recorded exceptions. A forecast: the undo decides the
+    /// same check with the recreated series' start, and the two agree when that series reads back with the recorded
+    /// start (not measured). Decided from the record, not projected; `edits` is 0 then and is not stated.
     var firstSlotClaimedTwice: Bool = false
 }
 

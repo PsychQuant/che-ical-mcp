@@ -156,6 +156,15 @@ final class SeriesExceptionsUndoHandlerTests: XCTestCase {
         let capture = try XCTUnwrap(SourcePins.body(of: "func captureSeriesExceptions(of series: EKEvent)", in: source))
         XCTAssertEqual(SourcePins.ranges(of: "SeriesExceptionsUndo.capture(of: series, in: seriesExceptionsStore)", in: capture).count, 1)
         XCTAssertEqual(SourcePins.ranges(of: "seriesExceptionsStoreOverride", in: capture).count, 0, "the capture never reads the override")
+        // #560 fix round 3: the capture a whole-series delete records (with its route and forecast anchor) runs on the
+        // manager's own store too, never on the override.
+        let deleteCapture = try XCTUnwrap(SourcePins.body(
+            of: "func captureSeriesExceptionsForDelete(of series: EKEvent, anchor: SeriesDeleteAnchor?, readThroughStandIn: Bool)", in: source))
+        XCTAssertEqual(SourcePins.ranges(of: "let store = seriesExceptionsStore", in: deleteCapture).count, 1)
+        XCTAssertEqual(SourcePins.ranges(of: "SeriesExceptionsUndo.capture(of: series, in: store, readThroughStandIn: readThroughStandIn)",
+                                         in: deleteCapture).count, 1)
+        XCTAssertEqual(SourcePins.ranges(of: "seriesExceptionsStoreOverride", in: deleteCapture).count, 0,
+                       "the delete's capture never reads the override")
         let store = try XCTUnwrap(SourcePins.body(of: "var seriesExceptionsStore: EventKitSeriesExceptionsStore", in: source))
         XCTAssertEqual(SourcePins.ranges(of: "EventKitSeriesExceptionsStore(eventStore: eventStore,", in: store).count, 1)
     }

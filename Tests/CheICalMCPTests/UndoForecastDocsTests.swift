@@ -79,31 +79,38 @@ final class UndoForecastDocsTests: XCTestCase {
     /// forecasts it; the release gate is written and not yet run.
     func testTheDocumentsSayAFirstSlotClaimedTwiceRestoresFromTheRulesAlone() throws {
         try assertOnce(["**A first slot claimed twice (#560):**",
-                        "Before this change the undo removed the edited occurrence's slot and counted it as deleted on its own.",
+                        "but it lost the edited occurrence itself: its record points at the first slot",
                         "A dry run gives the note only for a row whose preview capture ran",
                         "whether a delete through a stand-in removes occurrences before the stand-in is not measured (#662)",
                         "weekly series and other stores follow by the same arithmetic and are not measured",
                         "Every slot the recreated rule gives comes back, which is not the calendar as it was before the delete",
-                        "A delete that went through a stand-in gives no note at all",
-                        "a daily series whose end date is its last occurrence's day, the measured shape, gets no note in a dry run"], in: "README.md")
+                        "The note is not announced for a delete that went through a stand-in; when its undo restores from the rules alone, the undo's answer says so.",
+                        "a slot exactly at a window end is left out and the projection goes on",
+                        "What was measured, on iCloud and on the code before this change, was a daily series of ten occurrences with an end date",
+                        "a daily series whose end date is on its last occurrence's day or the next gets no note in a dry run",
+                        "A record read through a stand-in also keeps it when the series ends by count"], in: "README.md")
         try assertOnce(["**第一個時段被記了兩次（#560）：**", "這個預告直接從紀錄判斷，不經上面的規則推算",
-                        "因為經替代場次的刪除會不會移除替代場次之前的場次沒有量過（#662）", "這次沒有涵蓋（#665）"], in: "README_zh-TW.md")
+                        "因為經替代場次的刪除會不會移除替代場次之前的場次沒有量過（#662）", "這次沒有涵蓋（#665）",
+                        "在系列以次數結束時也是", "剛好落在視窗結束的時段不列入、推算繼續", "經替代場次（stand-in）的刪除不預告"], in: "README_zh-TW.md")
         try assertOnce(["**The undo of a whole-series delete whose record claims the series' first slot twice restores from the rules alone** (#560)",
-                        "In `FloatingSeriesUndoMatrixTests` 420 cells change, listed cell by cell",
+                        "In `FloatingSeriesUndoMatrixTests` 360 cells change, listed cell by cell, all read through the series object",
+                        "the matrix's checks reject the calendar it left", "or the edited occurrence starts before the series' start (#662)",
                         "a record whose plain first occurrence was deleted or edited on its own (#665)"], in: "CHANGELOG.md")
         try assertOnce(["## Release gate：整串移動一個週期之後的整個系列刪除 undo（#560）", "**尚未執行。** #560 讓",
                         "`list_events` 沒有 occurrence date", "結果與預期不同時，不歸給單一原因",
                         "不帶 `recurrence` 時 #509 預期會拒絕，這個形狀沒有試過", "**每次 `undo` 之前**",
-                        "3. **每日 +24 小時、經 stand-in**（沒有量過）", "不寫任何事件 ID（公開 repo）"],
+                        "3. **每日 +24 小時、經 stand-in**（沒有量過）", "**公開回報（#560 是公開 repo）只寫三樣**", "4. **每日 +24 小時、經 stand-in、以次數結束**（沒有量過）", "`whose series ends by count`"],
                        in: ".claude/rules/mcp-binary-version-testing.md")
         try assertOnce(["#### Scenario: A plain and an edited occurrence recorded at the first slot", "One exception (#560):",
                         "#### Scenario: A record read through a stand-in with an edit before the stand-in keeps the earlier path",
                         "#### Scenario: The delete forecasts a first slot claimed twice",
-                        "##### Example: the delete forecasts a first slot claimed twice", "which the record cannot tell apart from such an edit (#665)"],
+                        "##### Example: the delete forecasts a first slot claimed twice", "which the record cannot tell apart from such an edit (#665)",
+                        "#### Scenario: A count-ended series read through a stand-in keeps the earlier path",
+                        "A record read through a stand-in SHALL meet the exception only when the series does not end by count"],
                        in: "openspec/specs/undo-history-discard/spec.md")
         try assertOnce(["including the first slot claimed twice (#560)"], in: "Sources/CheICalMCP/Server.swift")
-        try assertOnce(["a record that claims the series' first slot twice can give the note with no count, never through a stand-in and in a dry run only where its preview capture ran, #560",
-                        "unless read through a stand-in with the edited one starting before the series' start, #662)",
+        try assertOnce(["a record that claims the series' first slot twice can give the note with no count, not announced through a stand-in and in a dry run only where its preview capture ran, #560",
+                        "unless read through a stand-in of a series that ends by count or with the edited one starting before the series' start, #662)",
                         "if the recreated series starts at the recorded start, the undo then applies none of the recorded exceptions, #560."],
                        in: "mcpb/manifest.json")
     }
@@ -112,13 +119,15 @@ final class UndoForecastDocsTests: XCTestCase {
     /// behaviour probe reads, occurs once in each.
     func testTheDeleteAndUndoDescriptionsSayAFirstSlotClaimedTwice() {
         let declared = CheICalMCPServer.defineTools()
-        let record = "such a record includes one holding a plain and an edited occurrence at the series' first slot, #560, except one read through a stand-in whose edited occurrence starts before the series' start, which keeps the earlier path, #662"
+        let record = "such a record includes one holding a plain and an edited occurrence at the series' first slot, #560, except one read through a stand-in whose series ends by count or whose edited occurrence starts before the series' start, which keeps the earlier path, #662"
         for name in ["delete_event", "undo"] {
             let description = declared.first { $0.name == name }?.description ?? ""
             XCTAssertEqual(description.components(separatedBy: record).count - 1, 1, name)
         }
         let delete = declared.first { $0.name == "delete_event" }?.description ?? ""
         XCTAssertEqual(delete.components(separatedBy: "the undo judges it with the recreated series' start").count - 1, 1)
+        // #560 fix round 3: the release gate's behaviour probe reads this phrase, new in this round.
+        XCTAssertEqual(delete.components(separatedBy: "whose series ends by count").count - 1, 1)
     }
 
     func testTheDocumentsSayWhenTheDeleteForecastsTheRulesAlone() throws {
