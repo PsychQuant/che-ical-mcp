@@ -66,7 +66,7 @@ final class DeleteUndoFollowWiringTests: XCTestCase {
         let body = try body("static func recreateDeletedEvent<Store: SeriesExceptionsStoreSource>(", in: "EventKit/SeriesExceptionsUndo.swift")
         try assertOrder(["return (answer.text, answer.outcome, nil)",
                          "try store.save(event)",
-                         "outcome = try restore(exceptions, of: event, in: store)",
+                         "outcome = try restore(exceptions, of: event, yielding: yielding, in: store)",
                          "let readID = store.identifiers(of: event).eventIdentifier",
                          "let newID = readID.map { DeleteUndoFollow.removedIdentifier(eventIdentifier: $0, hasRules: snapshot.restoresFromRules) }"], in: body)
     }
