@@ -214,8 +214,8 @@ final class SeriesDeleteAnchor {
         guard let exceptions = snapshot.exceptions, !exceptions.detached.isEmpty,
               UndoPostState.sameInstant(start, snapshot.startDate) else { return nil }
         // #560: decided from the record and the recorded series start, before the projection, by the call the undo makes
-        // before it writes (`CollisionYield.decide`), so a refusal is announced exactly. A yield is checked once more
-        // after the write with the recreated series' start (`SeriesExceptionsRestorer.restore`).
+        // before it writes (`CollisionYield.decide`), so a refusal is announced exactly. A write-back is checked once
+        // more after the write against the recreated series (`SeriesExceptionsRestorer.restore`).
         if let collision = RulesAloneOnUndo.collisionForecast(of: snapshot, host: zone) { return collision }
         var startMatches = 0
         var firstIsEdited = true
