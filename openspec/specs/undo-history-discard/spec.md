@@ -121,6 +121,12 @@ The manager SHALL reject removal from an empty stack, removal with a nonmatching
 - **WHEN** undo has recreated a series with recorded exceptions and the recorded slots do not describe it: no occurrence of the recreated series is listed, a recorded slot is not generated, or the series' own first slot is inside the recorded window and not generated (a first slot before the window cannot be listed and is not required, #319), or a plain and an edited occurrence are both recorded at that first slot (#560; for a record read through a stand-in, only when the edited occurrence does not start before the series' start, see the requirement on reading an edited occurrence's recorded slot)
 - **THEN** nothing is removed and no one-off event is created, the series stands as its rules made it, and the undo text says the recorded exceptions did not match and none was applied; an empty listing at delete time is not recorded as "no exceptions" but as not listed
 
+##### Example: #285 a plain and an edited occurrence at the first slot do not match
+
+- **GIVEN** a record whose kept slots are the first, third and fourth slots of a weekly series and whose one edited occurrence is recorded at the first slot and starts at the second, read through the series object
+- **WHEN** the restore runs on a recreated series that generates the four slots
+- **THEN** the outcome is not applied: nothing is removed and no one-off event is created
+
 #### Scenario: Cleanup fails after restoring the exceptions fails (#285)
 - **WHEN** restoring the exceptions fails and the recreated series is deleted again, but a one-off event created before the failure cannot be removed
 - **THEN** the error says the series was deleted again and that an occurrence remains in the calendar (to check before a retry, which would add it again); it does not say the series exists. A one-off whose save threw and that cannot be removed is reported as possibly remaining, because it may never have been written
@@ -241,6 +247,13 @@ code:
   - Tests/CheICalMCPTests/UndoForecastDocsTests.swift
   - Tests/CheICalMCPTests/ZonedSeriesUndoOnMainTests.swift
   - mcpb/manifest.json
+-->
+
+<!-- @trace
+source: idd-560-fix2b
+updated: 2026-12-07
+code:
+  - Tests/CheICalMCPTests/SeriesExceptionsRestorerTests.swift
 -->
 
 ---
