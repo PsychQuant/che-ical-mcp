@@ -325,13 +325,13 @@ For every archive it runs (a single event, a conference program through the conf
 
 `<base>` is the config's `source_snapshots` value, a path relative to the working directory also when the config was found in a parent directory, or `sources` when no config sets it. A value that is absolute, contains a `..` segment, or resolves (symbolic links followed) outside the working directory SHALL be reported, and no snapshot SHALL be written. Every path the skill writes under the base, and every `snapshot` pointer it reads from `state/archives.json`, SHALL resolve inside the base the same way (symbolic links followed, the working directory resolved too); one that does not SHALL be reported and not used.
 
-A folder SHALL belong to what the run archived: the single event, the conference set (its umbrella) or the stay, as §2 or the module resolved it, recorded as `event_id` in its `_manifest.json`; a folder SHALL be matched only by that field, never by its name. The folder SHALL be found in this order: the state entry's `snapshot` when that folder is inside the base and its manifest's `event_id` is the event the run resolved; otherwise a folder under the base whose manifest has that `event_id`, the entry's `snapshot` then corrected; otherwise a new folder `<base>/YYYY-MM-DD_<short name>/`. The date is the conference's first day, the stay's check-in day or the single event's start day. The short name is the conference's short name, the property name or the event's title, with `/`, `\`, `:` and control characters replaced by `-`, leading dots and spaces removed, cut to 40 characters, and `source` when nothing is left. A name already used by a folder of another event SHALL get `-2`, then `-3`.
+A folder SHALL belong to what the run archived: the single event, the conference set (its umbrella) or the stay, as §2 or the module resolved it, recorded as `event_id` in its `_manifest.json`; a folder SHALL be matched only by that field, never by its name. The folder SHALL be found in this order: the state entry's `snapshot` when that folder is inside the base and its manifest's `event_id` is the event the run resolved; otherwise a folder under the base whose manifest has that `event_id`, the entry's `snapshot` then corrected; otherwise a new folder `<base>/YYYY-MM-DD_<short name>/`. The date is the conference's first day, the stay's check-in day or the single event's start day. The short name is the conference's short name, the property name or the event's title, with every character other than a Unicode letter or digit, a space, `-`, `_` and `.` replaced by `-`, leading dots and spaces removed, cut to 40 characters, and `source` when nothing is left. A name already taken by any file or folder SHALL get `-2`, then `-3`, and so on.
 
-The folder SHALL hold `_manifest.json` (`event_id`, and `readings`: one entry per read with `read_at` carrying an offset, `source` being the Message-ID of the thread's original notice, the page's URL with its fragment removed, or `none`, `via` one of `mail`, `web page`, `pdf` and `pasted text`, `assembled`, `raw` and `structured`), `raw/` with the source as read under names the skill chooses (`mail.md`, `page.html`, `script.js`, `document.pdf`, `pasted.txt`) and never takes from the source, a `.gitignore` whose only line is `raw/`, and the structured file holding the values the calendar reflects after the run: `program.json` and `program.md` for a conference, `stay.json` for a stay, `event.json` for a single event. The structured files and the manifest SHALL hold no value the conference module masks and none of the kinds the lodging module's secrets rule lists.
+The folder SHALL hold `_manifest.json` (`event_id`, and `readings`: one entry per read with `read_at` carrying an offset, `source` being the Message-ID of the thread's original notice, the page's URL without its query and fragment, or `none`, `via` one of `mail`, `web page`, `pdf` and `pasted text`, `assembled`, `raw` and `structured`), `raw/` with the source as read in one subfolder per reading (`raw/1/`, `raw/2/`, …) under names the skill chooses (`mail.md`, `page.html`, `script.js`, `document.pdf`, `pasted.txt`, a second file of one kind getting `-2`) and never takes from the source, so a later reading never overwrites an earlier one's source, a `.gitignore` whose only line is `raw/`, and the structured file holding the values the calendar reflects after the run: `program.json` and `program.md` for a conference, `stay.json` for a stay, `event.json` for a single event. The structured files and the manifest SHALL hold no value the conference module masks and none of the kinds the lodging module's secrets rule lists.
 
-The skill SHALL first find or name the folder and write its `.gitignore` and read it back, then do the calendar work, then write the manifest, the structured file and `raw/`. When the `.gitignore` cannot be written or read back, nothing else of the snapshot SHALL be written.
+A run SHALL have three parts. First the resolution: §1, §2 and every question of the module are settled, which fixes the event, set or stay the run writes to, or that it makes a new one. Then the folder: found as above for one that exists, named new for one the run creates, and its `.gitignore` written and read back. Then the calendar writes (`create_event`, `update_event`, `delete_event`), and after them the manifest, the structured file and `raw/`. When the `.gitignore` cannot be written or read back, nothing else of the snapshot SHALL be written. A run whose resolution leaves nothing to write SHALL keep no snapshot and say so in the report. A write that answers `skipped` with an existing event writes nothing, and no source line SHALL name a folder for it. A cancellation that deletes a stay SHALL add a reading to that stay's folder. When a write after the calendar writes is refused, the files already written SHALL stay and the reading SHALL list only those; when the manifest itself is not written, the report SHALL name the folder and the events whose source line names it.
 
-Reading the same source again SHALL use the folder found as above: a reading is appended, the previous structured files are kept under names carrying their reading's time in full with its offset (`-2` when such a name is taken), and the report lists what differs between the two. For a partial correction the structured file SHALL be the previous one with the named items replaced, so the comparison lists only the named items that changed. The comparison SHALL NOT change any decision of the conference module's section 6 or of the lodging module's section 4.
+Reading the same source again SHALL use the folder found as above: a reading is appended, the previous structured files are kept under names carrying their reading's time in full with its offset (`-2` when such a name is taken), and the report lists what differs between the two. The structured file SHALL be the set, stay or event as the calendar shows it after the run, read back from its events, so for a partial correction the comparison lists only the named items that changed, also when there is no earlier reading; a first reading SHALL report no differences. The comparison SHALL NOT change any decision of the conference module's section 6 or of the lodging module's section 4.
 
 The `state/archives.json` entry SHALL gain `snapshot`, the folder's path relative to the working directory. An entry without it SHALL work as before and SHALL NOT be back-filled for readings that happened before; the next archive of that source SHALL write a snapshot and set `snapshot`. The source line of a single event, and of each event of a conference that the run creates, SHALL end with ` · 快照：` and the snapshot's relative path; the skill SHALL NOT rewrite an existing event's notes to add or change the path, and a stay's notes SHALL stay as the lodging module writes them. When the snapshot cannot be written (the user's permission settings refuse it, nobody can approve it, or the path was refused), the calendar work SHALL go on, the report SHALL list the snapshot as pending, the entry SHALL get no `snapshot`, and no source line SHALL name a snapshot whose `.gitignore` was not written.
 
@@ -341,29 +341,29 @@ The report SHALL name the folder and whether it is new, which reading this is an
 
 - **GIVEN** a config with `source_snapshots: program` and a conference whose program exists only in a page's script
 - **WHEN** the program is archived through the conference module for the first time
-- **THEN** `program/<first day>_<short name>/` holds `_manifest.json` with the umbrella's id as `event_id` and the page URL as the reading's `source`, `raw/page.html` or `raw/script.js`, `.gitignore` with `raw/`, `program.json` and `program.md`; the `state/archives.json` entry carries `snapshot`; each event the run created has a source line ending with the snapshot's path
+- **THEN** `program/<first day>_<short name>/` holds `_manifest.json` with the umbrella's id as `event_id` and the page URL as the reading's `source`, `raw/1/page.html` or `raw/1/script.js`, `.gitignore` with `raw/`, `program.json` and `program.md`; the `state/archives.json` entry carries `snapshot`; each event the run created has a source line ending with the snapshot's path
 
 #### Scenario: The revised program arrives in a new mail
 
 - **GIVEN** a snapshot folder whose manifest's `event_id` is a conference set's umbrella
 - **WHEN** a revised program from a new thread is archived and the conference module finds that set
-- **THEN** the same folder gets a second reading whose `source` is the new thread's Message-ID, the earlier `program.json` is kept under a name with its reading's time, the report lists what changed, and the module's section 6 decides as it would without the snapshot
+- **THEN** the same folder gets a second reading whose `source` is the new thread's Message-ID and whose raw source is under `raw/2/`, the earlier `program.json` is kept under a name with its reading's time, the report lists what changed, and the module's section 6 decides as it would without the snapshot
 
 #### Scenario: A partial correction
 
 - **GIVEN** a snapshot of a full program
 - **WHEN** a message that moves one session is archived as a partial correction
-- **THEN** the new `program.json` is the previous program with that session replaced, and the report lists only that session as changed
+- **THEN** the new `program.json` is the whole set as the calendar shows it after the run, and the report lists only that session as changed
 
 #### Scenario: A source archived before snapshots existed
 
 - **GIVEN** a `state/archives.json` entry without `snapshot` for a conference set
 - **WHEN** a correction of that conference is archived
-- **THEN** a snapshot folder is made and the entry gets `snapshot`; the events that already exist keep their notes, and the report lists them as events whose source line does not name the snapshot
+- **THEN** a snapshot folder is made, its `program.json` is the whole set as the calendar shows it after the run, the report lists no differences, and the entry gets `snapshot`; the events that already exist keep their notes, and the report lists them as events whose source line does not name the snapshot
 
 #### Scenario: Two different events share a name
 
-- **GIVEN** a folder `sources/2026-12-09_ARS/` whose manifest names another event
+- **GIVEN** a folder `sources/2026-12-09_ARS/` that already exists, whatever it holds
 - **WHEN** a source with the same first day and short name is archived for a new event
 - **THEN** its snapshot is `sources/2026-12-09_ARS-2/`
 
@@ -389,13 +389,13 @@ The report SHALL name the folder and whether it is new, which reading this is an
 
 - **GIVEN** the same file
 - **WHEN** its body is read
-- **THEN** it contains `<source_snapshots>/YYYY-MM-DD_<short name>/` and names `_manifest.json`, `raw/`, `.gitignore`, `program.json`, `program.md`, `stay.json` and `event.json`, and the raw file names `mail.md`, `page.html`, `script.js`, `document.pdf` and `pasted.txt`
+- **THEN** it contains `<source_snapshots>/YYYY-MM-DD_<short name>/` and names `_manifest.json`, `raw/`, `raw/1/`, `.gitignore`, `program.json`, `program.md`, `stay.json` and `event.json`, and the raw file names `mail.md`, `page.html`, `script.js`, `document.pdf` and `pasted.txt`
 
 ##### Example: the body finds a folder by the archived event
 
 - **GIVEN** the same file
 - **WHEN** its body is read
-- **THEN** it contains, exactly once, the sentence that a folder belongs to an archived event only by the `event_id` field of its `_manifest.json`, never by its name, the three-step lookup that starts at the state entry's `snapshot`, and the sentence that a name used by a folder of another event gets `-2`, then `-3`
+- **THEN** it contains, exactly once, the sentence that a folder belongs to an archived event only by the `event_id` field of its `_manifest.json`, never by its name, the three-step lookup that starts at the state entry's `snapshot`, the sentence that a name already taken by any file or folder gets `-2`, then `-3`, and so on, and the allowlist that makes the short name safe
 
 ##### Example: the body fences every snapshot path inside the base
 
@@ -407,13 +407,13 @@ The report SHALL name the folder and whether it is new, which reading this is an
 
 - **GIVEN** the same file
 - **WHEN** its body is read
-- **THEN** it contains, exactly once, the sentence that the `.gitignore` is written and read back before the calendar work, the rest after it, and the sentence that nothing else of the snapshot is written when the `.gitignore` cannot be written or read back
+- **THEN** it contains, in order, the three parts of a run (the resolution, then the folder with its `.gitignore` written and read back, then the calendar writes followed by the rest), and exactly once each the sentences that nothing else is written when the `.gitignore` fails, that a run with nothing to write keeps no snapshot, that a `skipped` write names no folder, and that a cancellation adds a reading to the stay's folder
 
 ##### Example: the body keeps the comparison to the report
 
 - **GIVEN** the same file
 - **WHEN** its body is read
-- **THEN** it contains, exactly once, the sentence that the comparison of two readings is reported only and never changes what the conference module's section 6 or the lodging module's section 4 decides, and the sentence that a partial correction's structured file is the previous one with the named items replaced
+- **THEN** it contains, exactly once, the sentence that the comparison of two readings is reported only and never changes what the conference module's section 6 or the lodging module's section 4 decides, and the sentence that a partial correction's structured file is still the whole set as the calendar shows it after the run, with a first reading reporting no differences
 
 ##### Example: the body keeps secrets out of the structured files
 
@@ -450,3 +450,9 @@ The report SHALL name the folder and whether it is new, which reading this is an
 - **GIVEN** the same file and `plugin/rules/event-modules.md`
 - **WHEN** they are read
 - **THEN** the skill says a module run from `/quick-event` or `calendar-management` writes no snapshot, and the index names the requirement "The archived source is kept as a snapshot in the project folder"
+
+##### Example: the body keeps every reading's raw source
+
+- **GIVEN** the same file
+- **WHEN** its Source snapshots section is read
+- **THEN** it puts each reading's raw source in its own subfolder (`raw/1/`, `raw/2/`, …), gives a second file of one kind in one reading `-2`, and records `raw` as the paths under `raw/`
