@@ -7,7 +7,8 @@ import XCTest
 /// folder" of `event-source-archiving`, added by the change `idd-674-source-snapshots` and modified by
 /// `idd-674-fix1` (a folder follows the archived event, partial corrections, path checks, the report) and
 /// `idd-674-fix2` (a raw subfolder per reading, name collisions) and `idd-674-fix3` (the snapshot after the calendar
-/// writes, the structured file as assembled, partial readings).
+/// writes, the structured file as assembled, partial readings) and `idd-674-fix4` (no snapshot path in source lines;
+/// a found event keeps a reading also without a calendar write).
 final class ArchiveEventSnapshotDocsTests: XCTestCase {
     private func repoRoot() throws -> URL {
         var dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
@@ -98,11 +99,8 @@ final class ArchiveEventSnapshotDocsTests: XCTestCase {
     func testTheBodyOrdersTheSnapshotWrites() throws {
         let text = try read(skill)
         let parts = ["A run has three parts. First the resolution:",
-                     "and the snapshot's path is worked out (found as above, or the name a new folder would take) "
-                     + "without writing anything.",
-                     "Then the calendar writes (`create_event`, `update_event`, `delete_event`); the source lines they "
-                     + "write name that path.",
-                     "Then the snapshot, only when at least one calendar write took effect:",
+                     "Then the calendar writes (`create_event`, `update_event`, `delete_event`).",
+                     "Then the snapshot, for the event, set or stay the resolution found or a calendar write created:",
                      "and the manifest last, listing what was written."]
         var last = text.startIndex
         for part in parts {
@@ -110,16 +108,15 @@ final class ArchiveEventSnapshotDocsTests: XCTestCase {
             last = found.upperBound
         }
         for sentence in ["When the `.gitignore` cannot be written or read back, nothing else of the snapshot is written.",
-                         "A run in which no calendar write took effect (an answer still pending, a set kept or declined, "
-                         + "every create `skipped`, failed or refused) keeps no snapshot and makes no folder, and the "
+                         "A run that found no existing event, set or stay and created none (an answer still pending for a "
+                         + "new item, every create failed or refused) keeps no snapshot and makes no folder, and the "
                          + "report says so.",
-                         "A create that answers `skipped` with an existing event writes nothing; when the run then writes "
-                         + "to that event (lodging module section 3), the snapshot follows that event and its folder is "
-                         + "found as above.",
-                         "A cancellation adds a reading to the stay's folder only when the delete took effect."] {
+                         "A run that found one keeps a reading also when it wrote nothing to the calendar (every change kept "
+                         + "or declined, an unchanged re-paste); `applied` records whether its calendar writes took effect.",
+                         "A create that answers `skipped` hands back an existing event, and the snapshot follows that event."] {
             assertOnce(sentence, in: text)
         }
-        for gone in ["Then the folder: found as above for one that exists", "then the calendar work; then the manifest"] {
+        for gone in ["the snapshot's path is worked out", "only when at least one calendar write took effect"] {
             XCTAssertFalse(text.contains(gone), "the earlier order is gone: `\(gone)`")
         }
     }
@@ -163,8 +160,8 @@ final class ArchiveEventSnapshotDocsTests: XCTestCase {
         assertOnce("A snapshot that cannot be written (the user's permission settings refuse the write, nobody can "
                    + "approve it, or the base was refused) is listed as pending in the report while the calendar work "
                    + "goes on, and the entry gets no `snapshot`.", in: text)
-        assertOnce("When the folder or its manifest is not made, the report names the events whose source line names "
-                   + "the path.", in: text)
+        assertOnce("When a write of the snapshot is refused, the files already written stay; the manifest, written last, "
+                   + "lists only those.", in: text)
     }
 
     // spec-example: event-source-archiving / the state example carries a snapshot
@@ -184,14 +181,14 @@ final class ArchiveEventSnapshotDocsTests: XCTestCase {
                    + "that happened before. The next archive of that source writes one and sets `snapshot`.", in: text)
     }
 
-    // spec-example: event-source-archiving / the body leaves existing events' notes alone
-    func testTheBodyLeavesExistingEventsNotesAlone() throws {
+    // spec-example: event-source-archiving / the source line names no snapshot
+    func testTheSourceLineNamesNoSnapshot() throws {
         let text = try read(skill)
-        assertOnce("the source line ends with ` · 快照：` and the snapshot's path relative to the working directory, on a "
-                   + "single event and on each event of a conference that this run creates.", in: text)
-        assertOnce("An event that already exists keeps its notes: this skill never rewrites them to add or change the "
-                   + "path", in: text)
-        assertOnce("A stay's notes stay as the lodging module writes them", in: text)
+        assertOnce("The source line names no snapshot. The snapshot is found from an event through the `snapshot` of its "
+                   + "`state/archives.json` entry, or from the source line's identifier, which is the `source` of a reading "
+                   + "in the folder's `_manifest.json`.", in: text)
+        XCTAssertFalse(text.contains("快照："), "no source line carries a snapshot path")
+        XCTAssertFalse(text.contains("the events whose source line does not name it"), "the report item is gone")
     }
 
     // spec-example: event-source-archiving / the body lists what the report says about the snapshot
@@ -201,7 +198,7 @@ final class ArchiveEventSnapshotDocsTests: XCTestCase {
         XCTAssertEqual(items.count, 1, "the Report section has one snapshot item")
         let item = try XCTUnwrap(items.first)
         for part in ["its folder and whether it is new", "which reading this is and what differs from the previous one",
-                     "the events whose source line does not name it", "any part that is pending and why",
+                     "whether the run's calendar writes took effect", "any part that is pending and why",
                      "`raw/` holds the source verbatim"] {
             XCTAssertTrue(item.contains(part), "the snapshot report item names \(part)")
         }
@@ -224,8 +221,8 @@ final class ArchiveEventSnapshotDocsTests: XCTestCase {
 
     // Not tied to a spec Example: the Procedure says where the snapshot sits around the calendar work.
     func testTheProcedureNamesTheSnapshot() throws {
-        assertOnce("The snapshot ([Source snapshots](#source-snapshots)) follows the calendar writes: the resolution "
-                   + "works out its path, and its folder and files are written after a write took effect.",
+        assertOnce("The snapshot ([Source snapshots](#source-snapshots)) follows the calendar writes: its folder and "
+                   + "files are written after them, for the event the run found or created.",
                    in: try section("Procedure"), "the Procedure section")
     }
 

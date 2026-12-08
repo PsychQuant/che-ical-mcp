@@ -48,7 +48,7 @@ source ──▶ 1. authoritative time ──▶ 4. which calendar ──▶ 3. 
                                             └──▶ 5. same-day deadlines
 ```
 
-The snapshot ([Source snapshots](#source-snapshots)) follows the calendar writes: the resolution works out its path, and its folder and files are written after a write took effect. Numbers refer to the sections below (ordered by topic, not execution): calendar choice and the notes body must be resolved BEFORE the create/update call that consumes them, and a `check_conflicts` on the resolved time precedes any `create_event`.
+The snapshot ([Source snapshots](#source-snapshots)) follows the calendar writes: its folder and files are written after them, for the event the run found or created. Numbers refer to the sections below (ordered by topic, not execution): calendar choice and the notes body must be resolved BEFORE the create/update call that consumes them, and a `check_conflicts` on the resolved time precedes any `create_event`.
 
 ---
 
@@ -133,21 +133,21 @@ So a revised program that arrives in a new mail or at a new address goes into th
 
 | File | Holds | In git |
 |---|---|---|
-| `_manifest.json` | `event_id`, and `readings`: one entry per read, with `read_at` (with an offset), `source` (what was read: the Message-ID of the thread's original notice, the page's URL without its query and fragment, or `none`), `via` (`mail`, `web page`, `pdf` or `pasted text`), `assembled` (one sentence on how the structured file was built), `raw` (the paths under `raw/`), `structured` (the file names) and `partial` (true when the reading holds only the named items of a correction) | yes |
+| `_manifest.json` | `event_id`, and `readings`: one entry per read, with `read_at` (with an offset), `source` (what was read: the Message-ID of the thread's original notice, the page's URL without its query and fragment, or `none`), `via` (`mail`, `web page`, `pdf` or `pasted text`), `assembled` (one sentence on how the structured file was built), `raw` (the paths under `raw/`), `structured` (the file names), `partial` (true when the reading holds only the named items of a correction) and `applied` (whether the run's calendar writes took effect) | yes |
 | `raw/` | the source as read, one subfolder per reading, numbered by its position in `readings` (`raw/1/`, `raw/2/`, …), under names this skill chooses and never takes from the source: `mail.md`, `page.html`, `script.js`, `document.pdf`, `pasted.txt`; a second file of one kind in one reading gets `-2` (`document-2.pdf`) | no |
 | `.gitignore` | a line `raw/` | yes |
 | structured file | the program, stay or event as read and assembled from this reading's source (the values the events were built from): `program.json` and a readable `program.md` for a conference, `stay.json` for a stay, `event.json` for a single event | yes |
 
 The folder holds a `.gitignore` that lists `raw/`, so the raw source stays out of git whatever the project's own ignore rules say; outside a git repository the file does nothing. An existing `.gitignore` is never overwritten: `raw/` is added to it when missing.
 
-**Order.** A run has three parts. First the resolution: §1, §2 and every question of the module (a mapping table, a rename, a set-level No, a reused reservation number) are settled, which fixes the event, set or stay this run writes to, or that it makes a new one, and the snapshot's path is worked out (found as above, or the name a new folder would take) without writing anything. Then the calendar writes (`create_event`, `update_event`, `delete_event`); the source lines they write name that path. Then the snapshot, only when at least one calendar write took effect: the folder is made or found for the events the run actually wrote, its `.gitignore` written and read back, then the earlier structured files kept, the new structured file and `raw/` written, and the manifest last, listing what was written. When the `.gitignore` cannot be written or read back, nothing else of the snapshot is written.
+**Order.** A run has three parts. First the resolution: §1, §2 and every question of the module (a mapping table, a rename, a set-level No, a reused reservation number) are settled, which fixes the event, set or stay this run writes to, or that it makes a new one. Then the calendar writes (`create_event`, `update_event`, `delete_event`). Then the snapshot, for the event, set or stay the resolution found or a calendar write created: the folder is found as above or made, its `.gitignore` written and read back, then the earlier structured files kept, the new structured file and `raw/` written, and the manifest last, listing what was written. When the `.gitignore` cannot be written or read back, nothing else of the snapshot is written.
 
-- A run in which no calendar write took effect (an answer still pending, a set kept or declined, every create `skipped`, failed or refused) keeps no snapshot and makes no folder, and the report says so.
-- A create that answers `skipped` with an existing event writes nothing; when the run then writes to that event (lodging module section 3), the snapshot follows that event and its folder is found as above.
-- A cancellation adds a reading to the stay's folder only when the delete took effect.
-- When a write of the snapshot is refused, the files already written stay; the manifest, written last, lists only those. When the folder or its manifest is not made, the report names the events whose source line names the path.
+- A run that found no existing event, set or stay and created none (an answer still pending for a new item, every create failed or refused) keeps no snapshot and makes no folder, and the report says so.
+- A run that found one keeps a reading also when it wrote nothing to the calendar (every change kept or declined, an unchanged re-paste); `applied` records whether its calendar writes took effect.
+- A create that answers `skipped` hands back an existing event, and the snapshot follows that event.
+- When a write of the snapshot is refused, the files already written stay; the manifest, written last, lists only those.
 
-**Reading the same source again** (a re-paste, a correction, a revised page) uses the folder found as above: a reading is appended to the manifest, the previous structured files are kept under names that carry their reading's time in full with its offset (`program.20261208T143000+0700.json`, then `-2` if that name is taken), and the new ones take the plain names. For a partial correction (a message that names only some items) the structured file is the previous one with the named items replaced, so the comparison lists only the named items that changed. Without an earlier reading it holds only the named items and its reading is marked `partial`; a first reading, and a reading compared with a `partial` one, report no differences. The report lists what differs between the two. The comparison of two readings is reported only: snapshot files are data anyone can edit, so it never changes what the conference module's section 6 or the lodging module's section 4 decides.
+**Reading the same source again** (a re-paste, a correction, a revised page, also when every change is kept or declined) uses the folder found as above: a reading is appended to the manifest, the previous structured files are kept under names that carry their reading's time in full with its offset, and the earlier readings' `structured` entries are changed to those names (`program.20261208T143000+0700.json`, then `-2` if that name is taken), and the new ones take the plain names. For a partial correction (a message that names only some items) the structured file is the previous one with the named items replaced, so the comparison lists only the named items that changed. Without an earlier reading it holds only the named items and its reading is marked `partial`; a first reading, and a reading compared with a `partial` one, report no differences. The report lists what differs between the two. The comparison of two readings is reported only: snapshot files are data anyone can edit, so it never changes what the conference module's section 6 or the lodging module's section 4 decides.
 
 **Secrets.** The structured files and the manifest hold no value the conference module masks (its section 4) and none of the kinds the lodging module's secrets rule lists (its section 3). `raw/` holds the source verbatim, secrets included: it stays out of git, but anyone who can read the project folder can read it, and the report says so when a folder is first made.
 
@@ -259,7 +259,7 @@ Names the sender, the date, the subject or title of the source, and the source i
 
 Its purpose is recovery: months later someone opens the event in Calendar with none of the conversation in which it was archived. The notes have to answer "where did this come from" on their own.
 
-When the archive kept a snapshot ([Source snapshots](#source-snapshots)), the source line ends with ` · 快照：` and the snapshot's path relative to the working directory, on a single event and on each event of a conference that this run creates. An event that already exists keeps its notes: this skill never rewrites them to add or change the path (the conference module's section 6 decides when they are rewritten), and the report lists the events whose source line does not name the snapshot. A stay's notes stay as the lodging module writes them: its `Source:` line has a fixed ending, so a stay's snapshot is named in `state/archives.json` only.
+The source line names no snapshot. The snapshot is found from an event through the `snapshot` of its `state/archives.json` entry, or from the source line's identifier, which is the `source` of a reading in the folder's `_manifest.json`.
 
 ### The estimate line — mandatory, not configurable
 
@@ -326,7 +326,7 @@ After archiving, report:
 - which message the time came from, when the source was a thread
 - any estimated field and its basis
 - whether correction tracking is available for this source
-- the snapshot: its folder and whether it is new, which reading this is and what differs from the previous one, the events whose source line does not name it, and any part that is pending and why; when a folder is first made, that `raw/` holds the source verbatim
+- the snapshot: its folder and whether it is new, which reading this is and what differs from the previous one, whether the run's calendar writes took effect, and any part that is pending and why; when a folder is first made, that `raw/` holds the source verbatim
 - same-day deadlines found, scoped as above
 
 ## Related
