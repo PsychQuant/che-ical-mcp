@@ -6,4 +6,4 @@
 
 ## 2. 驗證
 
-- [ ] 2.1 完整 `swift test` 在主機時區、`TZ=UTC`、`TZ=America/Los_Angeles` 只剩「本 change 尚未封存」的失敗，`spectra validate` 沒有錯誤（封存後再跑那組測試，全部通過）
+- [x] 2.1 完整 `swift test` 在主機時區、`TZ=UTC`、`TZ=America/Los_Angeles` 只剩「本 change 尚未封存」的失敗，`spectra validate` 沒有錯誤（封存後再跑那組測試，全部通過）
