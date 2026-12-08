@@ -6,7 +6,8 @@ import XCTest
 /// archived metadata carries no e-mail, and a task that was open stays open in the archived `tasks.md`
 /// (the maintainer's decision: nothing is marked done by archiving). Later changes in the list modify
 /// requirements of earlier ones (#621 / #622 two of `setup-window-gui`; #625 one more of it and one of
-/// #621's; #658 and its fix rounds the series-rename requirement of #537, then of each earlier #658 change):
+/// #621's; #658 and its fix rounds the series-rename requirement of #537, then of each earlier #658 change;
+/// #674 the grant-and-data requirement of #597):
 /// each such requirement is compared with the latest delta that modifies it (`supersededLater`).
 final class ArchivedChangesDocsTests: XCTestCase {
 
@@ -49,6 +50,9 @@ final class ArchivedChangesDocsTests: XCTestCase {
         ("idd-658-fix1", ["undo-history-discard"], nil),
         ("idd-658-fix2", ["undo-history-discard"], nil),
         ("idd-658-fix3", ["undo-history-discard"], nil),
+        // #674: modifies #597's requirement (a sixth config key, the files of a source snapshot as data).
+        ("idd-597-archive-event-grants", ["event-source-archiving"], nil),
+        ("idd-674-source-snapshots", ["event-source-archiving"], nil),
     ]
 
     /// The requirements of an archived change that a later change in `changes` modifies. The archive
@@ -73,6 +77,9 @@ final class ArchivedChangesDocsTests: XCTestCase {
         ],
         "idd-658-fix2": [
             "### Requirement: The occurrence slot check follows a series this server renamed",
+        ],
+        "idd-597-archive-event-grants": [
+            "### Requirement: The skill pre-approves no unscoped shell or file write, and treats what it reads as data",
         ],
     ]
 
