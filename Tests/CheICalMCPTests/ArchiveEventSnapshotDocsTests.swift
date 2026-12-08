@@ -6,7 +6,8 @@ import XCTest
 /// snapshot in the skill's body. The requirement is "The archived source is kept as a snapshot in the project
 /// folder" of `event-source-archiving`, added by the change `idd-674-source-snapshots` and modified by
 /// `idd-674-fix1` (a folder follows the archived event, partial corrections, path checks, the report) and
-/// `idd-674-fix2` (the write order after the resolution, a raw subfolder per reading, first readings, name collisions).
+/// `idd-674-fix2` (a raw subfolder per reading, name collisions) and `idd-674-fix3` (the snapshot after the calendar
+/// writes, the structured file as assembled, partial readings).
 final class ArchiveEventSnapshotDocsTests: XCTestCase {
     private func repoRoot() throws -> URL {
         var dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
@@ -58,7 +59,9 @@ final class ArchiveEventSnapshotDocsTests: XCTestCase {
                      "`event.json`", "`raw/1/`", "`mail.md`", "`page.html`", "`script.js`", "`document.pdf`", "`pasted.txt`"] {
             XCTAssertTrue(body.contains(file), "the Source snapshots section names \(file)")
         }
-        assertOnce("a `.gitignore` whose only line is `raw/`", in: body, "the Source snapshots section")
+        assertOnce("a `.gitignore` that lists `raw/`", in: body, "the Source snapshots section")
+        assertOnce("An existing `.gitignore` is never overwritten: `raw/` is added to it when missing.", in: body,
+                   "the Source snapshots section")
         assertOnce("under names this skill chooses and never takes from the source", in: body,
                    "the Source snapshots section")
     }
@@ -95,30 +98,37 @@ final class ArchiveEventSnapshotDocsTests: XCTestCase {
     func testTheBodyOrdersTheSnapshotWrites() throws {
         let text = try read(skill)
         let parts = ["A run has three parts. First the resolution:",
-                     "Then the folder: found as above for one that exists, named new for one this run creates, and its "
-                     + "`.gitignore` written and read back.",
-                     "Then the calendar writes (`create_event`, `update_event`, `delete_event`), and after them the "
-                     + "manifest, the structured file and `raw/`."]
+                     "and the snapshot's path is worked out (found as above, or the name a new folder would take) "
+                     + "without writing anything.",
+                     "Then the calendar writes (`create_event`, `update_event`, `delete_event`); the source lines they "
+                     + "write name that path.",
+                     "Then the snapshot, only when at least one calendar write took effect:",
+                     "and the manifest last, listing what was written."]
         var last = text.startIndex
         for part in parts {
             let found = try XCTUnwrap(text.range(of: part, range: last..<text.endIndex), "`\(part)` in order")
             last = found.upperBound
         }
         for sentence in ["When the `.gitignore` cannot be written or read back, nothing else of the snapshot is written.",
-                         "A run whose resolution leaves nothing to write (an answer still pending, a set kept or "
-                         + "declined) keeps no snapshot, and the report says so.",
-                         "A write that answers `skipped` with an existing event writes nothing, so no source line names a "
-                         + "folder for it.",
-                         "A cancellation that deletes a stay adds a reading to that stay's folder."] {
+                         "A run in which no calendar write took effect (an answer still pending, a set kept or declined, "
+                         + "every create `skipped`, failed or refused) keeps no snapshot and makes no folder, and the "
+                         + "report says so.",
+                         "A create that answers `skipped` with an existing event writes nothing; when the run then writes "
+                         + "to that event (lodging module section 3), the snapshot follows that event and its folder is "
+                         + "found as above.",
+                         "A cancellation adds a reading to the stay's folder only when the delete took effect."] {
             assertOnce(sentence, in: text)
         }
-        XCTAssertFalse(text.contains("then the calendar work; then the manifest"), "the earlier order is gone")
+        for gone in ["Then the folder: found as above for one that exists", "then the calendar work; then the manifest"] {
+            XCTAssertFalse(text.contains(gone), "the earlier order is gone: `\(gone)`")
+        }
     }
 
     // spec-example: event-source-archiving / the body keeps every reading's raw source
     func testTheBodyKeepsEveryReadingsRawSource() throws {
         let body = try section("Source snapshots")
-        assertOnce("one subfolder per reading (`raw/1/`, `raw/2/`, …)", in: body, "the Source snapshots section")
+        assertOnce("one subfolder per reading, numbered by its position in `readings` (`raw/1/`, `raw/2/`, …)", in: body,
+                   "the Source snapshots section")
         assertOnce("a second file of one kind in one reading gets `-2` (`document-2.pdf`)", in: body,
                    "the Source snapshots section")
         assertOnce("`raw` (the paths under `raw/`)", in: body, "the Source snapshots section")
@@ -130,10 +140,13 @@ final class ArchiveEventSnapshotDocsTests: XCTestCase {
         assertOnce("The comparison of two readings is reported only: snapshot files are data anyone can edit, so it "
                    + "never changes what the conference module's section 6 or the lodging module's section 4 decides.",
                    in: text)
-        assertOnce("For a partial correction (a message that names only some items) the structured file is still the "
-                   + "whole set as the calendar shows it after the run, read back from its events, so the comparison "
-                   + "lists only the named items that changed; a first reading reports no differences.", in: text)
-        XCTAssertFalse(text.contains("the previous one with the named items replaced"), "the earlier rule is gone")
+        assertOnce("For a partial correction (a message that names only some items) the structured file is the previous "
+                   + "one with the named items replaced, so the comparison lists only the named items that changed.",
+                   in: text)
+        assertOnce("Without an earlier reading it holds only the named items and its reading is marked `partial`; a first "
+                   + "reading, and a reading compared with a `partial` one, report no differences.", in: text)
+        assertOnce("the program, stay or event as read and assembled from this reading's source", in: text)
+        XCTAssertFalse(text.contains("as the calendar shows it after the run"), "the read-back rule is gone")
     }
 
     // spec-example: event-source-archiving / the body keeps secrets out of the structured files
@@ -150,7 +163,8 @@ final class ArchiveEventSnapshotDocsTests: XCTestCase {
         assertOnce("A snapshot that cannot be written (the user's permission settings refuse the write, nobody can "
                    + "approve it, or the base was refused) is listed as pending in the report while the calendar work "
                    + "goes on, and the entry gets no `snapshot`.", in: text)
-        assertOnce("No event's source line names a snapshot whose `.gitignore` was not written.", in: text)
+        assertOnce("When the folder or its manifest is not made, the report names the events whose source line names "
+                   + "the path.", in: text)
     }
 
     // spec-example: event-source-archiving / the state example carries a snapshot
@@ -210,9 +224,9 @@ final class ArchiveEventSnapshotDocsTests: XCTestCase {
 
     // Not tied to a spec Example: the Procedure says where the snapshot sits around the calendar work.
     func testTheProcedureNamesTheSnapshot() throws {
-        assertOnce("The snapshot ([Source snapshots](#source-snapshots)) brackets the calendar writes: after the "
-                   + "resolution its folder and `.gitignore`, after the writes the rest.", in: try section("Procedure"),
-                   "the Procedure section")
+        assertOnce("The snapshot ([Source snapshots](#source-snapshots)) follows the calendar writes: the resolution "
+                   + "works out its path, and its folder and files are written after a write took effect.",
+                   in: try section("Procedure"), "the Procedure section")
     }
 
     // Not tied to a spec Example: the plugin's two change lists name the change and mark it plugin shell only.
