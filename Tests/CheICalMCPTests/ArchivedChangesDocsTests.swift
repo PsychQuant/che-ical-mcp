@@ -52,7 +52,7 @@ final class ArchivedChangesDocsTests: XCTestCase {
         ("idd-658-fix3", ["undo-history-discard"], nil),
         // #674: modifies #597's requirement (a sixth config key, the files of a source snapshot as data).
         ("idd-597-archive-event-grants", ["event-source-archiving"], nil),
-        ("idd-674-source-snapshots", ["event-source-archiving"], nil),
+        ("idd-674-source-snapshots", ["event-source-archiving"], "- [ ] 2.1 "),
     ]
 
     /// The requirements of an archived change that a later change in `changes` modifies. The archive
