@@ -7,7 +7,7 @@ import XCTest
 /// (the maintainer's decision: nothing is marked done by archiving). Later changes in the list modify
 /// requirements of earlier ones (#621 / #622 two of `setup-window-gui`; #625 one more of it and one of
 /// #621's; #658 and its fix rounds the series-rename requirement of #537, then of each earlier #658 change;
-/// #674 the grant-and-data requirement of #597, and its fix round the snapshot requirement of #674):
+/// #674 the grant-and-data requirement of #597, and its fix rounds the snapshot requirement of #674):
 /// each such requirement is compared with the latest delta that modifies it (`supersededLater`).
 final class ArchivedChangesDocsTests: XCTestCase {
 
@@ -55,6 +55,8 @@ final class ArchivedChangesDocsTests: XCTestCase {
         ("idd-674-source-snapshots", ["event-source-archiving"], "- [ ] 2.1 "),
         // #674 verify round 1: modifies the snapshot requirement of idd-674-source-snapshots.
         ("idd-674-fix1", ["event-source-archiving"], nil),
+        // #674 second run: modifies the snapshot requirement again (write order, raw per reading).
+        ("idd-674-fix2", ["event-source-archiving"], nil),
     ]
 
     /// The requirements of an archived change that a later change in `changes` modifies. The archive
@@ -84,6 +86,9 @@ final class ArchivedChangesDocsTests: XCTestCase {
             "### Requirement: The skill pre-approves no unscoped shell or file write, and treats what it reads as data",
         ],
         "idd-674-source-snapshots": [
+            "### Requirement: The archived source is kept as a snapshot in the project folder",
+        ],
+        "idd-674-fix1": [
             "### Requirement: The archived source is kept as a snapshot in the project folder",
         ],
     ]

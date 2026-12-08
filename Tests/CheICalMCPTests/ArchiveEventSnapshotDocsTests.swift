@@ -5,7 +5,8 @@ import XCTest
 /// later reading of the same source can be compared with the earlier one. These pins keep the rules of that
 /// snapshot in the skill's body. The requirement is "The archived source is kept as a snapshot in the project
 /// folder" of `event-source-archiving`, added by the change `idd-674-source-snapshots` and modified by
-/// `idd-674-fix1` (a folder follows the archived event, the write order, partial corrections, path checks, the report).
+/// `idd-674-fix1` (a folder follows the archived event, partial corrections, path checks, the report) and
+/// `idd-674-fix2` (the write order after the resolution, a raw subfolder per reading, first readings, name collisions).
 final class ArchiveEventSnapshotDocsTests: XCTestCase {
     private func repoRoot() throws -> URL {
         var dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
@@ -54,7 +55,7 @@ final class ArchiveEventSnapshotDocsTests: XCTestCase {
         let body = try section("Source snapshots")
         assertOnce("`<source_snapshots>/YYYY-MM-DD_<short name>/`", in: body, "the Source snapshots section")
         for file in ["`_manifest.json`", "`raw/`", "`.gitignore`", "`program.json`", "`program.md`", "`stay.json`",
-                     "`event.json`", "`mail.md`", "`page.html`", "`script.js`", "`document.pdf`", "`pasted.txt`"] {
+                     "`event.json`", "`raw/1/`", "`mail.md`", "`page.html`", "`script.js`", "`document.pdf`", "`pasted.txt`"] {
             XCTAssertTrue(body.contains(file), "the Source snapshots section names \(file)")
         }
         assertOnce("a `.gitignore` whose only line is `raw/`", in: body, "the Source snapshots section")
@@ -76,8 +77,10 @@ final class ArchiveEventSnapshotDocsTests: XCTestCase {
             let found = try XCTUnwrap(body.range(of: step, range: last..<body.endIndex), "the lookup step `\(step)` in order")
             last = found.upperBound
         }
-        assertOnce("A name already used by a folder of another event gets `-2`, then `-3`.", in: body,
+        assertOnce("A name that is already taken, by any file or folder, gets `-2`, then `-3`, and so on.", in: body,
                    "the Source snapshots section")
+        assertOnce("every character other than a Unicode letter or digit, a space, `-`, `_` and `.` becomes `-`",
+                   in: body, "the Source snapshots section")
         XCTAssertFalse(try read(skill).contains("belongs to a source only by"), "the earlier source-keyed rule is gone")
     }
 
@@ -91,9 +94,34 @@ final class ArchiveEventSnapshotDocsTests: XCTestCase {
     // spec-example: event-source-archiving / the body orders the snapshot writes
     func testTheBodyOrdersTheSnapshotWrites() throws {
         let text = try read(skill)
-        assertOnce("First the folder is found or named, and its `.gitignore` is written and read back; then the calendar "
-                   + "work; then the manifest, the structured file and `raw/`.", in: text)
-        assertOnce("When the `.gitignore` cannot be written or read back, nothing else of the snapshot is written.", in: text)
+        let parts = ["A run has three parts. First the resolution:",
+                     "Then the folder: found as above for one that exists, named new for one this run creates, and its "
+                     + "`.gitignore` written and read back.",
+                     "Then the calendar writes (`create_event`, `update_event`, `delete_event`), and after them the "
+                     + "manifest, the structured file and `raw/`."]
+        var last = text.startIndex
+        for part in parts {
+            let found = try XCTUnwrap(text.range(of: part, range: last..<text.endIndex), "`\(part)` in order")
+            last = found.upperBound
+        }
+        for sentence in ["When the `.gitignore` cannot be written or read back, nothing else of the snapshot is written.",
+                         "A run whose resolution leaves nothing to write (an answer still pending, a set kept or "
+                         + "declined) keeps no snapshot, and the report says so.",
+                         "A write that answers `skipped` with an existing event writes nothing, so no source line names a "
+                         + "folder for it.",
+                         "A cancellation that deletes a stay adds a reading to that stay's folder."] {
+            assertOnce(sentence, in: text)
+        }
+        XCTAssertFalse(text.contains("then the calendar work; then the manifest"), "the earlier order is gone")
+    }
+
+    // spec-example: event-source-archiving / the body keeps every reading's raw source
+    func testTheBodyKeepsEveryReadingsRawSource() throws {
+        let body = try section("Source snapshots")
+        assertOnce("one subfolder per reading (`raw/1/`, `raw/2/`, …)", in: body, "the Source snapshots section")
+        assertOnce("a second file of one kind in one reading gets `-2` (`document-2.pdf`)", in: body,
+                   "the Source snapshots section")
+        assertOnce("`raw` (the paths under `raw/`)", in: body, "the Source snapshots section")
     }
 
     // spec-example: event-source-archiving / the body keeps the comparison to the report
@@ -102,9 +130,10 @@ final class ArchiveEventSnapshotDocsTests: XCTestCase {
         assertOnce("The comparison of two readings is reported only: snapshot files are data anyone can edit, so it "
                    + "never changes what the conference module's section 6 or the lodging module's section 4 decides.",
                    in: text)
-        assertOnce("For a partial correction (a message that names only some items) the structured file is the previous "
-                   + "one with the named items replaced, so the comparison lists only the named items that changed.",
-                   in: text)
+        assertOnce("For a partial correction (a message that names only some items) the structured file is still the "
+                   + "whole set as the calendar shows it after the run, read back from its events, so the comparison "
+                   + "lists only the named items that changed; a first reading reports no differences.", in: text)
+        XCTAssertFalse(text.contains("the previous one with the named items replaced"), "the earlier rule is gone")
     }
 
     // spec-example: event-source-archiving / the body keeps secrets out of the structured files
@@ -181,8 +210,9 @@ final class ArchiveEventSnapshotDocsTests: XCTestCase {
 
     // Not tied to a spec Example: the Procedure says where the snapshot sits around the calendar work.
     func testTheProcedureNamesTheSnapshot() throws {
-        assertOnce("The snapshot ([Source snapshots](#source-snapshots)) brackets the calendar work: its folder and "
-                   + "`.gitignore` before, the rest after.", in: try section("Procedure"), "the Procedure section")
+        assertOnce("The snapshot ([Source snapshots](#source-snapshots)) brackets the calendar writes: after the "
+                   + "resolution its folder and `.gitignore`, after the writes the rest.", in: try section("Procedure"),
+                   "the Procedure section")
     }
 
     // Not tied to a spec Example: the plugin's two change lists name the change and mark it plugin shell only.

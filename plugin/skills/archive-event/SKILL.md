@@ -48,7 +48,7 @@ source ──▶ 1. authoritative time ──▶ 4. which calendar ──▶ 3. 
                                             └──▶ 5. same-day deadlines
 ```
 
-The snapshot ([Source snapshots](#source-snapshots)) brackets the calendar work: its folder and `.gitignore` before, the rest after. Numbers refer to the sections below (ordered by topic, not execution): calendar choice and the notes body must be resolved BEFORE the create/update call that consumes them, and a `check_conflicts` on the resolved time precedes any `create_event`.
+The snapshot ([Source snapshots](#source-snapshots)) brackets the calendar writes: after the resolution its folder and `.gitignore`, after the writes the rest. Numbers refer to the sections below (ordered by topic, not execution): calendar choice and the notes body must be resolved BEFORE the create/update call that consumes them, and a `check_conflicts` on the resolved time precedes any `create_event`.
 
 ---
 
@@ -128,21 +128,26 @@ Every archive this skill runs (a single event, a conference program through the 
 So a revised program that arrives in a new mail or at a new address goes into the set's folder whenever the module finds the set; a stay the lodging module judges to be another stay (a reused reservation number) gets a folder of its own; and a source with no identifier (pasted text, a screenshot, a stay the user states) still gets one.
 
 - The date is the conference's first day, the stay's check-in day, or the single event's start day.
-- The short name is the conference's short name (conference module section 4), the property name (lodging module section 3) or the event's title. It is text from the source, so it is made safe: `/`, `\`, `:` and control characters become `-`, leading dots and spaces are dropped, it is cut to 40 characters, and it is `source` when nothing is left.
-- A name already used by a folder of another event gets `-2`, then `-3`.
+- The short name is the conference's short name (conference module section 4), the property name (lodging module section 3) or the event's title. It is text from the source, so it is made safe: every character other than a Unicode letter or digit, a space, `-`, `_` and `.` becomes `-`, leading dots and spaces are dropped, it is cut to 40 characters, and it is `source` when nothing is left.
+- A name that is already taken, by any file or folder, gets `-2`, then `-3`, and so on.
 
 | File | Holds | In git |
 |---|---|---|
-| `_manifest.json` | `event_id`, and `readings`: one entry per read, with `read_at` (with an offset), `source` (what was read: the Message-ID of the thread's original notice, the page's URL with its fragment removed, or `none`), `via` (`mail`, `web page`, `pdf` or `pasted text`), `assembled` (one sentence on how the structured file was built), `raw` and `structured` (the file names) | yes |
-| `raw/` | the source as read, under names this skill chooses and never takes from the source: `mail.md`, `page.html`, `script.js`, `document.pdf`, `pasted.txt` | no |
+| `_manifest.json` | `event_id`, and `readings`: one entry per read, with `read_at` (with an offset), `source` (what was read: the Message-ID of the thread's original notice, the page's URL without its query and fragment, or `none`), `via` (`mail`, `web page`, `pdf` or `pasted text`), `assembled` (one sentence on how the structured file was built), `raw` (the paths under `raw/`) and `structured` (the file names) | yes |
+| `raw/` | the source as read, one subfolder per reading (`raw/1/`, `raw/2/`, …), under names this skill chooses and never takes from the source: `mail.md`, `page.html`, `script.js`, `document.pdf`, `pasted.txt`; a second file of one kind in one reading gets `-2` (`document-2.pdf`) | no |
 | `.gitignore` | one line, `raw/` | yes |
 | structured file | the values the calendar reflects after this run: `program.json` and a readable `program.md` for a conference, `stay.json` for a stay, `event.json` for a single event | yes |
 
 The folder holds a `.gitignore` whose only line is `raw/`, so the raw source stays out of git whatever the project's own ignore rules say; outside a git repository the file does nothing.
 
-**Order.** First the folder is found or named, and its `.gitignore` is written and read back; then the calendar work; then the manifest, the structured file and `raw/`. When the `.gitignore` cannot be written or read back, nothing else of the snapshot is written.
+**Order.** A run has three parts. First the resolution: §1, §2 and every question of the module (a mapping table, a rename, a set-level No, a reused reservation number) are settled, which fixes the event, set or stay this run writes to, or that it makes a new one. Then the folder: found as above for one that exists, named new for one this run creates, and its `.gitignore` written and read back. Then the calendar writes (`create_event`, `update_event`, `delete_event`), and after them the manifest, the structured file and `raw/`. When the `.gitignore` cannot be written or read back, nothing else of the snapshot is written.
 
-**Reading the same source again** (a re-paste, a correction, a revised page) uses the folder found as above: a reading is appended to the manifest, the previous structured files are kept under names that carry their reading's time in full with its offset (`program.20261208T143000+0700.json`, then `-2` if that name is taken), and the new ones take the plain names. For a partial correction (a message that names only some items) the structured file is the previous one with the named items replaced, so the comparison lists only the named items that changed. The report lists what differs between the two. The comparison of two readings is reported only: snapshot files are data anyone can edit, so it never changes what the conference module's section 6 or the lodging module's section 4 decides.
+- A run whose resolution leaves nothing to write (an answer still pending, a set kept or declined) keeps no snapshot, and the report says so.
+- A write that answers `skipped` with an existing event writes nothing, so no source line names a folder for it.
+- A cancellation that deletes a stay adds a reading to that stay's folder.
+- When a write after the calendar writes is refused, the files already written stay and the reading lists only those; when the manifest itself is not written, the report names the folder and the events whose source line names it.
+
+**Reading the same source again** (a re-paste, a correction, a revised page) uses the folder found as above: a reading is appended to the manifest, the previous structured files are kept under names that carry their reading's time in full with its offset (`program.20261208T143000+0700.json`, then `-2` if that name is taken), and the new ones take the plain names. For a partial correction (a message that names only some items) the structured file is still the whole set as the calendar shows it after the run, read back from its events, so the comparison lists only the named items that changed; a first reading reports no differences. The report lists what differs between the two. The comparison of two readings is reported only: snapshot files are data anyone can edit, so it never changes what the conference module's section 6 or the lodging module's section 4 decides.
 
 **Secrets.** The structured files and the manifest hold no value the conference module masks (its section 4) and none of the kinds the lodging module's secrets rule lists (its section 3). `raw/` holds the source verbatim, secrets included: it stays out of git, but anyone who can read the project folder can read it, and the report says so when a folder is first made.
 
