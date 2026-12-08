@@ -48,7 +48,7 @@ source ──▶ 1. authoritative time ──▶ 4. which calendar ──▶ 3. 
                                             └──▶ 5. same-day deadlines
 ```
 
-Numbers refer to the sections below (ordered by topic, not execution): calendar choice and the notes body must be resolved BEFORE the create/update call that consumes them, and a `check_conflicts` on the resolved time precedes any `create_event`.
+The snapshot ([Source snapshots](#source-snapshots)) brackets the calendar work: its folder and `.gitignore` before, the rest after. Numbers refer to the sections below (ordered by topic, not execution): calendar choice and the notes body must be resolved BEFORE the create/update call that consumes them, and a `check_conflicts` on the resolved time precedes any `create_event`.
 
 ---
 
@@ -115,33 +115,40 @@ If either file fails to parse, say so explicitly in the report and proceed as if
 
 ## Source snapshots
 
-Every archive this skill runs (a single event, a conference program through the conference module, a stay through the lodging module) keeps a snapshot of the source in the user's project folder: the source as read and the structured data the events were built from. A source line can then name something that outlasts the conversation, and a later reading of the same source can be compared with this one. A module run from `/quick-event` or `calendar-management` writes no snapshot.
+Every archive this skill runs (a single event, a conference program through the conference module, a stay through the lodging module) keeps a snapshot in the user's project folder: the source as read and the structured data the calendar reflects after the run. A source line can then name something that outlasts the conversation, and a later reading can be compared with this one. A module run from `/quick-event` or `calendar-management` writes no snapshot.
 
-**Where.** `source_snapshots` in the config is a folder path relative to the working directory, the same base as `state/archives.json`, also when the config came from a parent directory; when no config sets it, it is `sources`. A value that is absolute, contains a `..` segment, or resolves (symbolic links followed) outside the working directory is reported, and no snapshot is written.
+**Where.** `source_snapshots` in the config is a folder path relative to the working directory, the same base as `state/archives.json`, also when the config came from a parent directory; when no config sets it, it is `sources`. A value that is absolute, contains a `..` segment, or resolves (symbolic links followed) outside the working directory is reported, and no snapshot is written. Every path this skill writes under the base, and every `snapshot` pointer it reads from `state/archives.json`, must resolve inside the base the same way (symbolic links followed, the working directory resolved too); one that does not is reported and not used.
 
-**One folder per source:** `<source_snapshots>/YYYY-MM-DD_<short name>/`.
+**Which folder.** A folder belongs to what this run archived: the single event, the conference set (its umbrella) or the stay, as §2 or the module resolved it. A folder belongs to an archived event only by the `event_id` field of its `_manifest.json`, never by its name. The folder is found in this order:
+
+1. the state entry's `snapshot`, when that folder is inside the base and its manifest's `event_id` is the event this run resolved;
+2. otherwise a folder under the base whose manifest has that `event_id` (a renamed or moved folder is found this way, and the entry's `snapshot` is corrected);
+3. otherwise a new folder, `<source_snapshots>/YYYY-MM-DD_<short name>/`.
+
+So a revised program that arrives in a new mail or at a new address goes into the set's folder whenever the module finds the set; a stay the lodging module judges to be another stay (a reused reservation number) gets a folder of its own; and a source with no identifier (pasted text, a screenshot, a stay the user states) still gets one.
 
 - The date is the conference's first day, the stay's check-in day, or the single event's start day.
 - The short name is the conference's short name (conference module section 4), the property name (lodging module section 3) or the event's title. It is text from the source, so it is made safe: `/`, `\`, `:` and control characters become `-`, leading dots and spaces are dropped, it is cut to 40 characters, and it is `source` when nothing is left.
-- A folder belongs to a source only by the `source` field of its `_manifest.json`, never by its name. `source` is the identifier §2 keys on (the original notice's Message-ID, or the page's URL); for a stay it is `lodging:<reservation number>`, so the confirmation, a change notice and a cancellation of one booking share a folder.
-- A name already used by a folder of another source gets `-2`, then `-3`.
+- A name already used by a folder of another event gets `-2`, then `-3`.
 
 | File | Holds | In git |
 |---|---|---|
-| `_manifest.json` | `source`, and `readings`: one entry per read, with `read_at` (with an offset), `via` (`mail`, `web page`, `pdf` or `pasted text`), `assembled` (one sentence on how the structured file was built), `raw` (the file names under `raw/`) and `structured` (the structured file names) | yes |
-| `raw/` | the source as read: the mail as Markdown, the page or its script, the PDF | no |
+| `_manifest.json` | `event_id`, and `readings`: one entry per read, with `read_at` (with an offset), `source` (what was read: the Message-ID of the thread's original notice, the page's URL with its fragment removed, or `none`), `via` (`mail`, `web page`, `pdf` or `pasted text`), `assembled` (one sentence on how the structured file was built), `raw` and `structured` (the file names) | yes |
+| `raw/` | the source as read, under names this skill chooses and never takes from the source: `mail.md`, `page.html`, `script.js`, `document.pdf`, `pasted.txt` | no |
 | `.gitignore` | one line, `raw/` | yes |
-| structured file | the values the events were built from: `program.json` and a readable `program.md` for a conference, `stay.json` for a stay, `event.json` for a single event | yes |
+| structured file | the values the calendar reflects after this run: `program.json` and a readable `program.md` for a conference, `stay.json` for a stay, `event.json` for a single event | yes |
 
 The folder holds a `.gitignore` whose only line is `raw/`, so the raw source stays out of git whatever the project's own ignore rules say; outside a git repository the file does nothing.
 
-**Reading the same source again** (a re-paste, a correction, a revised page) uses the same folder: a reading is appended to the manifest, the previous structured files are kept under names that carry their reading's time (`program.2026-12-08T1430.json`), and the new ones take the plain names. The report lists what differs between the two. The comparison of two readings is reported only: snapshot files are data anyone can edit, so it never changes what the conference module's section 6 or the lodging module's section 4 decides.
+**Order.** First the folder is found or named, and its `.gitignore` is written and read back; then the calendar work; then the manifest, the structured file and `raw/`. When the `.gitignore` cannot be written or read back, nothing else of the snapshot is written.
+
+**Reading the same source again** (a re-paste, a correction, a revised page) uses the folder found as above: a reading is appended to the manifest, the previous structured files are kept under names that carry their reading's time in full with its offset (`program.20261208T143000+0700.json`, then `-2` if that name is taken), and the new ones take the plain names. For a partial correction (a message that names only some items) the structured file is the previous one with the named items replaced, so the comparison lists only the named items that changed. The report lists what differs between the two. The comparison of two readings is reported only: snapshot files are data anyone can edit, so it never changes what the conference module's section 6 or the lodging module's section 4 decides.
 
 **Secrets.** The structured files and the manifest hold no value the conference module masks (its section 4) and none of the kinds the lodging module's secrets rule lists (its section 3). `raw/` holds the source verbatim, secrets included: it stays out of git, but anyone who can read the project folder can read it, and the report says so when a folder is first made.
 
-**State.** The `state/archives.json` entry gains `snapshot`: the folder's path relative to the working directory. An entry without `snapshot` works as before and is not back-filled; a `snapshot` that names a missing folder is said in the report, and a new folder is made. It is never an error.
+**State.** The `state/archives.json` entry gains `snapshot`: the folder's path relative to the working directory. An entry without `snapshot` works as before and is not back-filled: no snapshot is made for readings that happened before. The next archive of that source writes one and sets `snapshot`. A `snapshot` that names a folder the steps above do not accept is said in the report, never an error.
 
-**When it cannot be written.** A snapshot that cannot be written (the user's permission settings refuse the write, nobody can approve it, or the base was refused) is listed as pending in the report while the calendar work goes on, and the entry gets no `snapshot`.
+**When it cannot be written.** A snapshot that cannot be written (the user's permission settings refuse the write, nobody can approve it, or the base was refused) is listed as pending in the report while the calendar work goes on, and the entry gets no `snapshot`. No event's source line names a snapshot whose `.gitignore` was not written.
 
 Writing a snapshot changes files in the project folder. In a trip folder the plugin's Stop hook may then remind once to run the itinerary check; listing the snapshot folder in `itinerary_ignore` stops that.
 
@@ -247,7 +254,7 @@ Names the sender, the date, the subject or title of the source, and the source i
 
 Its purpose is recovery: months later someone opens the event in Calendar with none of the conversation in which it was archived. The notes have to answer "where did this come from" on their own.
 
-When the archive kept a snapshot ([Source snapshots](#source-snapshots)), the source line ends with ` · 快照：` and the snapshot's path relative to the working directory, for a single event and for each event of a conference. A stay's notes stay as the lodging module writes them: its `Source:` line has a fixed ending, so a stay's snapshot is named in `state/archives.json` only.
+When the archive kept a snapshot ([Source snapshots](#source-snapshots)), the source line ends with ` · 快照：` and the snapshot's path relative to the working directory, on a single event and on each event of a conference that this run creates. An event that already exists keeps its notes: this skill never rewrites them to add or change the path (the conference module's section 6 decides when they are rewritten), and the report lists the events whose source line does not name the snapshot. A stay's notes stay as the lodging module writes them: its `Source:` line has a fixed ending, so a stay's snapshot is named in `state/archives.json` only.
 
 ### The estimate line — mandatory, not configurable
 
@@ -314,7 +321,7 @@ After archiving, report:
 - which message the time came from, when the source was a thread
 - any estimated field and its basis
 - whether correction tracking is available for this source
-- the snapshot: its folder, a new reading and what differs from the previous one, or that it is pending and why
+- the snapshot: its folder and whether it is new, which reading this is and what differs from the previous one, the events whose source line does not name it, and any part that is pending and why; when a folder is first made, that `raw/` holds the source verbatim
 - same-day deadlines found, scoped as above
 
 ## Related
