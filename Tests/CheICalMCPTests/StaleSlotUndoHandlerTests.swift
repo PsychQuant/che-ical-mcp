@@ -1,0 +1,157 @@
+import EventKit
+import MCP
+import XCTest
+@testable import CheICalMCP
+
+/// #660 through the `undo` handler: the refusal of `StaleSlotCheck` reaches the caller whole (the
+/// sanitizer keeps an `EventKitError`'s text), the entry stays on top under the same id, and
+/// `discard_id` gives it up. For a split move's source the copy is never looked up; in a batch the
+/// members written before it are not written again.
+final class StaleSlotUndoHandlerTests: XCTestCase {
+    private final class DeniedProbe: AuthorizationStatusSource {
+        func authorizationStatus(for: EKEntityType) -> EKAuthorizationStatus { .denied }
+        func requestFullAccess(for: EKEntityType, isolation: isolated (any Actor)?) async throws -> Bool { false }
+    }
+
+    private let day: TimeInterval = 86_400
+    private let s0 = Date(timeIntervalSince1970: 1_800_000_000)
+    private func slot(_ n: Int) -> Date { s0.addingTimeInterval(Double(n) * day) }
+
+    private func text(_ result: CallTool.Result) throws -> String {
+        guard case let .text(text, _, _) = try XCTUnwrap(result.content.first) else {
+            XCTFail("expected text content")
+            return ""
+        }
+        return text
+    }
+
+    private func undo(_ history: CalendarUndoManager, on store: FakeSeriesExceptionsStore,
+                      arguments: [String: Value] = [:]) async throws -> CallTool.Result {
+        let server = try await TestServer.make(
+            undoManager: history,
+            undoExecutionSource: EventKitManager.forTesting(probe: DeniedProbe(), seriesExceptionsStore: store))
+        return await server.handleToolCallForTesting(name: "undo", arguments: arguments)
+    }
+
+    /// The daily series moved +24 h: its second occurrence, edited before the move, was deleted through
+    /// its own identifier. Its record's slot is the moved series' first slot, held by its first occurrence.
+    private func staleRecord(store: FakeSeriesExceptionsStore) -> EventSnapshot {
+        let origin = OccurrenceOrigin(series: .init(eventIdentifier: "S", externalIdentifier: "X-S"), slot: slot(1), edited: true)
+        let record = UndoSnapshotFixtures.event(title: "Edited", startDate: slot(2)).withOccurrenceOrigin(origin)
+        let occurrences = store.addSeries(id: "S", calendar: record.calendarIdentifier, title: "Standup", slots: (1...6).map(slot))
+        store.drop(occurrences[1])
+        return record
+    }
+
+    private func history(with operation: UndoOperation) async -> CalendarUndoManager {
+        let history = CalendarUndoManager()
+        await history.record(.createEvent(id: "older", title: "Older", created: UndoSnapshotFixtures.event(title: "Older")))
+        await history.record(operation)
+        return history
+    }
+
+    private func assertKeptThenDiscarded(_ history: CalendarUndoManager, store: FakeSeriesExceptionsStore,
+                                         before: [String], file: StaticString = #filePath, line: UInt = #line) async throws {
+        let kept = await history.historySnapshot()
+        XCTAssertEqual(kept.entries.map(\.id), before, "kept on top under the same id", file: file, line: line)
+        let top = try XCTUnwrap(kept.entries.first?.id, file: file, line: line)
+        let discarded = try await undo(history, on: store, arguments: ["discard_id": .string(top)])
+        let discardText = try text(discarded)
+        XCTAssertNotEqual(discarded.isError, true, discardText, file: file, line: line)
+        let after = await history.historySnapshot()
+        XCTAssertEqual(after.entries.map(\.description), ["Created event: Older"], file: file, line: line)
+    }
+
+    // spec-example: undo-history-discard / #660 the refusal reaches the caller and the entry is kept
+    func testTheOwnDeleteIsRefusedKeptAndDiscardable() async throws {
+        let store = FakeSeriesExceptionsStore()
+        let history = await history(with: .deleteOccurrence(snapshot: staleRecord(store: store), notCarriedOver: []))
+        let before = await history.historySnapshot().entries.map(\.id)
+
+        let result = try await undo(history, on: store)
+
+        XCTAssertEqual(result.isError, true)
+        let message = try text(result)
+        XCTAssertTrue(message.contains("Cannot undo the deletion of an occurrence of an event (event 'Edited'): the check cannot decide whether its series already holds it."), message)
+        XCTAssertTrue(message.contains("Nothing was written and this history entry was kept"), message)
+        XCTAssertTrue(message.hasSuffix(" " + SeriesUpdateUndo.wayOn), message)
+        XCTAssertFalse(message.contains("already restored"), message)
+        XCTAssertFalse(store.log.contains { $0.hasPrefix("save") }, "\(store.log)")
+        try await assertKeptThenDiscarded(history, store: store, before: before)
+    }
+
+    // spec-example: undo-history-discard / #660 a split move's source in the same shape is refused
+    func testASplitMovesSourceIsRefusedAndItsCopyIsNotLookedUp() async throws {
+        let store = FakeSeriesExceptionsStore()
+        let source = staleRecord(store: store)
+        let copy = UndoSnapshotFixtures.event(title: "Edited", startDate: slot(2))
+        let history = await history(with: .moveByCopy(original: source, isSplit: true, notCarriedOver: [], copyID: "COPY", copy: copy))
+        let before = await history.historySnapshot().entries.map(\.id)
+
+        let result = try await undo(history, on: store)
+
+        XCTAssertEqual(result.isError, true)
+        let message = try text(result)
+        XCTAssertTrue(message.contains("Cannot undo the move of an occurrence of an event (event 'Edited'): the check cannot decide"), message)
+        XCTAssertTrue(message.contains("The copy the move made was not looked up and stays where it was moved to."), message)
+        XCTAssertTrue(message.hasSuffix(" " + SeriesUpdateUndo.wayOn), message)
+        XCTAssertFalse(store.log.contains { $0.hasPrefix("save") }, "\(store.log)")
+        try await assertKeptThenDiscarded(history, store: store, before: before)
+    }
+
+    /// `MoveByCopyUndo.run`: a restore that throws stops before the copy is checked.
+    func testARefusedSourceStopsTheMoveUndoBeforeTheCopy() async {
+        var looked = false
+        do {
+            _ = try await MoveByCopyUndo.run(copyID: "COPY",
+                                             restoreOriginal: { throw EventKitError.undoSlotUndecidable(event: "Edited", kind: .undoMoveByCopy) },
+                                             checkAndRemove: { looked = true })
+            XCTFail("expected the refusal")
+        } catch {
+            XCTAssertTrue(error.localizedDescription.contains("cannot decide"), error.localizedDescription)
+        }
+        XCTAssertFalse(looked)
+    }
+
+    /// A batch (members run in reverse record order) whose other member is undone first. The batch
+    /// pre-check needs calendar access this harness does not give, so the runner is driven with the
+    /// store-level occurrence undo as each member's restore: the free member is written once; the
+    /// refusal leaves only the refused member in the entry (`UndoBatchPartiallyUndoneError.remaining`),
+    /// kept to run again, so a retry does not write the other member a second time.
+    // spec-example: undo-history-discard / #660 a batch member in the same shape is refused after the members before it
+    func testABatchMemberIsRefusedAndTheOthersAreNotWrittenTwice() async throws {
+        let store = FakeSeriesExceptionsStore()
+        let stale = staleRecord(store: store)
+        let freeOrigin = OccurrenceOrigin(series: .init(eventIdentifier: "T", externalIdentifier: "X-T"), slot: slot(20))
+        let free = UndoSnapshotFixtures.event(title: "Other", startDate: slot(20)).withOccurrenceOrigin(freeOrigin)
+        let members: [UndoOperation] = [.deleteOccurrence(snapshot: stale, notCarriedOver: []),
+                                         .deleteOccurrence(snapshot: free, notCarriedOver: [])]
+        func restore(_ member: UndoOperation) throws -> UndoMemberOutcome {
+            guard case .deleteOccurrence(let snapshot, let notCarriedOver) = member else { throw UnrecoverableUndoError(message: "unexpected") }
+            let undone = try SeriesExceptionsUndo.undoDeleteOccurrence(snapshot, notCarriedOver: notCarriedOver,
+                                                                       calendar: snapshot.calendarIdentifier, in: store)
+            return UndoMemberOutcome(text: undone.text, differing: [], events: [undone.outcome])
+        }
+
+        do {
+            _ = try await UndoBatchExecution.run(members, verb: .undo, check: { _ in }, restore: { try restore($0) },
+                                                 describe: { $0.localizedDescription })
+            XCTFail("expected the refusal")
+        } catch let partial as UndoBatchPartiallyUndoneError {
+            XCTAssertEqual(partial.restoredCount, 1)
+            XCTAssertEqual(partial.remaining.count, 1, "only the refused member is left")
+            XCTAssertEqual(partial.remaining.first?.restoredItemTitle, "Edited")
+            XCTAssertTrue(partial.memberError.contains("cannot decide"), partial.memberError)
+            XCTAssertEqual(store.log.filter { $0.hasPrefix("save") }, ["save Other"], "\(store.log)")
+
+            do {
+                _ = try await UndoBatchExecution.run(partial.remaining, verb: .undo, check: { _ in }, restore: { try restore($0) },
+                                                     describe: { $0.localizedDescription })
+                XCTFail("the retry is refused again")
+            } catch {
+                XCTAssertTrue(error.localizedDescription.contains("cannot decide"), error.localizedDescription)
+            }
+            XCTAssertEqual(store.log.filter { $0.hasPrefix("save") }, ["save Other"], "the member written before is not written again")
+        }
+    }
+}
