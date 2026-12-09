@@ -1,3 +1,5 @@
+> Note (2026-12-09, #669): these entries describe this change's own texts; the third fix round (`idd-658-fix3`) replaced the refresh wording of 1.1 and 1.4 and the stale-read run's reporting text of 1.4, and #669 reworded the refresh wording again. The entries are as archived.
+
 ## 1. Texts
 
 - [x] 1.1 The requirement "The occurrence slot check follows a series this server renamed" (this change's delta) and the CHANGELOG #537 entry: the refresh is asked for when this server wrote or attempted a write, or one of its reads marked the store stale, and once more after a missed calendar read; a noted return to A is covered only while the rename is kept and reached from the record's event identifier. Verify: `SeriesRenameDocsTests` pins the new wording in the CHANGELOG and, after the archive, in the canonical spec; `ArchivedChangesDocsTests` compares the canonical requirement with this delta.

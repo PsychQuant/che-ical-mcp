@@ -1,3 +1,5 @@
+> Note (2026-12-09, #669): the Non-Goal below says one archived sentence had been reworded in place before; the archives record three: the first change's proposal sentence (this change's task 1.3 put it back), and #537 tasks entries 1.4 and 1.5 (reworded by `idd-658-fix2`, each keeping its first wording in brackets). #669 replaced this change's refresh wording (task 1.1) in the requirement, the CHANGELOG, the gate and the comments; the tasks of this change are as archived. The text below is as archived.
+
 ## Why
 
 PR verify round 3 of #658 found that the stale-read run of the #537 gate could put identifiers into the public issue and gave two conflicting reporting rules; that its step b could undo another operation; that an archived proposal of this issue had been reworded in place; that the freshness wording read as a sufficient condition and differed between adjacent comments; and that "covered" left out the place lookup a holder told by UID alone needs.
