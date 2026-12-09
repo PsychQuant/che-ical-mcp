@@ -264,14 +264,14 @@ struct UndoBatchPartiallyUndoneError: LocalizedError, Sendable {
     var errorDescription: String? { message }
 
     /// `failingTitle`: the recorded title of the member that failed (nil for a nested batch's
-    /// remainder), shown through `undoShownTitle`. `failedBeforeWrite`: its error is one the restore
-    /// raises before it writes anything (`UndoOperation.failsBeforeAnyWrite`), so no second copy can
-    /// come of it (PR #390 round 1). `failingWhen`: what tells it apart from another member of the
+    /// remainder), shown through `undoShownTitle`. `beforeWriteCause`: set when its error is one the
+    /// restore raises before it writes anything (`UndoOperation.beforeWriteCause`), so no second copy
+    /// can come of it (PR #390 round 1); it is named in the text. `failingWhen`: what tells it apart from another member of the
     /// same title (`UndoOperation.restoredItemWhen`, #407), or nil.
     init(remaining: [UndoOperation], restoredCount: Int, memberError: String, failing: FailingMember = .runsLast,
          restored: [UndoOperation] = [], restoredDiffering: [UndoRestoredDifference] = [],
          restoredEvents: [UndoEventOutcome] = [], restoredNotFollowed: [Int] = [],
-         failingTitle: String? = nil, failingWhen: String? = nil, failedBeforeWrite: Bool = false) {
+         failingTitle: String? = nil, failingWhen: String? = nil, beforeWriteCause: String? = nil) {
         self.remaining = remaining
         self.restoredCount = restoredCount
         self.restored = restored
@@ -319,8 +319,8 @@ struct UndoBatchPartiallyUndoneError: LocalizedError, Sendable {
         case .runsLast, .inRecordedOrder:
             let item = failingTitle.map { "'\(undoShownTitle($0))'" + (failingWhen.map { " (\($0))" } ?? "") }
             let written: String
-            if failedBeforeWrite {
-                written = " \(item ?? "The item that failed") failed before anything of it was written (its calendar or list was not found), so running undo again does not add a copy of it."
+            if let beforeWriteCause {
+                written = " \(item ?? "The item that failed") failed before anything of it was written (\(beforeWriteCause)), so running undo again does not add a copy of it."
             } else {
                 // PR #390 round 2: no cause named, so the sentence holds for every failure after the
                 // restore began (a save the store took, a reminder left pending, a series restore
@@ -390,13 +390,13 @@ extension UndoOperation {
         let failingWhen = failingTitle.flatMap { title in
             restoredItemTitles(of: members).filter { $0 == title }.count > 1 ? members[failedIndex].restoredItemWhen : nil
         }
-        let failedBeforeWrite = inner == nil && failsBeforeAnyWrite(interrupted.underlying)
+        let beforeWriteCause = inner == nil ? Self.beforeWriteCause(interrupted.underlying) : nil
         func partial(_ remaining: [UndoOperation], _ failing: UndoBatchPartiallyUndoneError.FailingMember,
                      _ memberError: String) -> UndoBatchPartiallyUndoneError {
             UndoBatchPartiallyUndoneError(remaining: remaining, restoredCount: restored, memberError: memberError,
                                           failing: failing, restored: restoredMembers, restoredDiffering: restoredDiffering,
                                           restoredEvents: restoredEvents, restoredNotFollowed: restoredNotFollowed,
-                                          failingTitle: failingTitle, failingWhen: failingWhen, failedBeforeWrite: failedBeforeWrite)
+                                          failingTitle: failingTitle, failingWhen: failingWhen, beforeWriteCause: beforeWriteCause)
         }
         if inner == nil, interrupted.underlying is UnrecoverableUndoError {
             guard !unattempted.isEmpty || restored > 0 else { return interrupted.underlying }
@@ -410,20 +410,25 @@ extension UndoOperation {
             : partial(unattempted + [failing], .inRecordedOrder, memberError)
     }
 
-    /// PR #390 round 1: the "calendar or list not found" errors a member's restore raises before it
-    /// writes anything, so its failure cannot have left a copy: its calendar (`calendarNotFound`,
-    /// `calendarNotFoundWithSource`, #269's `undoCalendarMissing`) or its reminder list
-    /// (`undoListMissing`). A closed list, and only these: the text says the calendar or list was not
-    /// found. Other errors that also write nothing (an access-gate refusal, `ListDeletedDuringSave`)
-    /// are deliberately not listed, since that sentence would misname their cause; they get the
-    /// check-first text, which is cautious, not wrong.
-    static func failsBeforeAnyWrite(_ error: Error) -> Bool {
-        guard let error = error as? EventKitError else { return false }
+    /// PR #390 round 1: the errors a member's restore raises before it writes anything, so its failure
+    /// cannot have left a copy, each with the cause the batch text names: its calendar or reminder list
+    /// not found (`calendarNotFound`, `calendarNotFoundWithSource`, #269's `undoCalendarMissing`,
+    /// `undoListMissing`), and #660's refusal where the slot check cannot decide (`undoSlotUndecidable`,
+    /// thrown before the occurrence's save). A closed list, and only these. Other errors that also write
+    /// nothing (an access-gate refusal, `ListDeletedDuringSave`) are deliberately not listed, since no
+    /// cause here would name them; they get the check-first text, which is cautious, not wrong.
+    static func beforeWriteCause(_ error: Error) -> String? {
+        guard let error = error as? EventKitError else { return nil }
         switch error {
-        case .calendarNotFound, .calendarNotFoundWithSource, .undoCalendarMissing, .undoListMissing: return true
-        default: return false
+        case .calendarNotFound, .calendarNotFoundWithSource, .undoCalendarMissing, .undoListMissing:
+            return "its calendar or list was not found"
+        case .undoSlotUndecidable:
+            return "the check could not decide whether it is already back"
+        default: return nil
         }
     }
+
+    static func failsBeforeAnyWrite(_ error: Error) -> Bool { beforeWriteCause(error) != nil }
 
     /// The recorded title of the item a batch member restores (nil for a nested batch and for the
     /// kinds no batch records), for the partial error. Exhaustive (#196 convention).
