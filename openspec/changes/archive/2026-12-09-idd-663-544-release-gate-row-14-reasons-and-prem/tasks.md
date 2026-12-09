@@ -1,3 +1,5 @@
+> Note (2026-12-09, #663): the rules text merged with this change is wider and was re-decided. After the archive, the read-back failure was widened to any reading other than five occurrences without the fifth week, and verify round 1 led the maintainer to decide on 2026-12-09 (https://github.com/PsychQuant/che-ical-mcp/issues/663#issuecomment-7547232323) that a row 10 `skipped` whose `id` is not the series' identifier holds the tag and is reported to #544 and #591 (it breaks #544's contract; it is not an answer #578 removed), and that a zone whose read-back fails is redone once on a new calendar, a second failure holding the tag. Change `idd-663-fix1` records that text. These entries describe the change as archived and are not rewritten.
+
 ## 1. Pins
 
 - [x] 1.1 `ExclusionRetryGateDocsTests` 改掉引用被換掉的句子的 pin（第 13 列最後一句、第 14 列兩次讀取的條件句與那一句、tag 清單的引言、第四類），為新句子加 pin（第 10 列之前的讀回、第四類的三個成員與各自的理由、`main` 在 +08:00 量過、以標題與開始時間找重複事件的那次查詢、第 11 列的排除順序），並為被換掉的片語加反向 pin；改 rules 檔之前跑，新 pin 與反向 pin 要是紅的。驗證：`swift test --filter ExclusionRetryGateDocsTests` 在 rules 檔改之前失敗。

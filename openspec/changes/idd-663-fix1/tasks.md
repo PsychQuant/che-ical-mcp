@@ -6,7 +6,7 @@
 
 - [x] 2.1 第 14 列第二類加入第 10 列 `id` 不是系列識別碼的 `skipped`（理由是 #544 的契約，寫出這條路上的兩種形式，不歸給 #578）與兩次都不符的讀回，都擋 tag；第四類只剩其餘不寫入的錯誤；每一種回應只屬於一類。驗證：`ExclusionRetryGateDocsTests` 通過，並逐一對照第 10、11 列每一種回應與讀回結果落在哪一類。
 - [x] 2.2 第 14 列的讀回寫明 `list_events` 的日曆與日期時間範圍、一個通過條件（含第一場的 `/RID=` id），不符時在新名稱的日曆重做一次，再不符歸第二類；一節開頭與設定句改成「至多四次」；識別碼在公開回報裡只寫形狀；日期寫法涵蓋 `occurrence_date`。驗證：`ExclusionRetryGateDocsTests` 通過。
-- [ ] 2.3 封存的 `idd-663-544-release-gate-row-14-reasons-and-prem` 的 `proposal.md` 與 `tasks.md` 頂端各加一行 `> Note (2026-12-09, #663): …`，條目本身不改。驗證：`git diff` 只在兩個檔案的開頭各多一行註記與一個空行。
+- [x] 2.3 封存的 `idd-663-544-release-gate-row-14-reasons-and-prem` 的 `proposal.md` 與 `tasks.md` 頂端各加一行 `> Note (2026-12-09, #663): …`，條目本身不改。驗證：`git diff` 只在兩個檔案的開頭各多一行註記與一個空行。
 
 ## 3. Checks
 

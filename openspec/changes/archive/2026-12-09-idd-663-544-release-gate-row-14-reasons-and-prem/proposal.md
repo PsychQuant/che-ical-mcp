@@ -1,3 +1,5 @@
+> Note (2026-12-09, #663): the rules text merged with this change is wider and was re-decided. After the archive, the read-back failure was widened to any reading other than five occurrences without the fifth week, and verify round 1 led the maintainer to decide on 2026-12-09 (https://github.com/PsychQuant/che-ical-mcp/issues/663#issuecomment-7547232323) that a row 10 `skipped` whose `id` is not the series' identifier holds the tag and is reported to #544 and #591 (it breaks #544's contract; it is not an answer #578 removed), and that a zone whose read-back fails is redone once on a new calendar, a second failure holding the tag. Change `idd-663-fix1` records that text. The text below is as archived.
+
 ## Why
 
 #656 的 verify 留下 #544 release gate 第 11、13、14 列的九項 LOW／INFO 措辭缺口（#663）。第 14 列第四類只給一個理由（最多多回一次錯誤），卻列了兩個不是錯誤的成員：第 10 列指名別的識別碼的 `skipped`（成功的回應），以及第 10 列指名系列與第五場的衝突（代表建立形狀 D 時排除沒有落地，而沒有任何一步在建立之後讀回）。兩次讀取那一句在封閉清單之外自帶 tag 判定；同樣讀取的條件句少寫一個前提；第四類把在 +08:00 量過的 `main` 回應寫成只靠推得；第 11 列沒寫排除日的順序，而順序決定衝突指名哪一天。
