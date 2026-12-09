@@ -68,10 +68,12 @@ final class StaleSlotUndoTests: XCTestCase {
         }
     }
 
-    /// The split move's source (`recreateDeletedEvent` for a delete record that carries the occurrence's origin):
-    /// the same refusal, before anything is written; the move's undo then leaves the copy untouched.
-    // spec-example: undo-history-discard / #660 a split move's source in the same shape is refused
-    func testTheSplitMovesSourceInTheSameShapeIsRefused() throws {
+    /// An occurrence edited on its own deleted by its own identifier as an event (`recordingSeriesDelete`
+    /// gives that `.deleteEvent` record the occurrence's origin), undone through `recreateDeletedEvent`:
+    /// the same refusal, before anything is written. A split move's source goes through
+    /// `undoDeleteOccurrence` (`StaleSlotUndoHandlerTests`).
+    // spec-example: undo-history-discard / #660 an edited occurrence deleted as an event in the same shape is refused
+    func testAnEditedOccurrenceDeletedAsAnEventInTheSameShapeIsRefused() throws {
         for zone in zones {
             let label = zone.identifier
             let (store, record, _) = try staleShape(stepDays: 1, zone: zone)

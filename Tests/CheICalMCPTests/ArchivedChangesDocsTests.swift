@@ -49,6 +49,8 @@ final class ArchivedChangesDocsTests: XCTestCase {
         ("idd-658-fix1", ["undo-history-discard"], nil),
         ("idd-658-fix2", ["undo-history-discard"], nil),
         ("idd-658-fix3", ["undo-history-discard"], nil),
+        // #660: adds one requirement (the refusal where the slot check cannot decide).
+        ("idd-660-stale-slot-undo-refusal", ["undo-history-discard"], nil),
     ]
 
     /// The requirements of an archived change that a later change in `changes` modifies. The archive
