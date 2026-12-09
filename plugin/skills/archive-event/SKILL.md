@@ -144,7 +144,7 @@ The folder holds a `.gitignore` that lists `raw/`, so the raw source stays out o
 
 - A run that found no existing event, set or stay and created none (an answer still pending for a new item, every create failed or refused) keeps no snapshot and makes no folder, and the report says so.
 - A run still waiting for an answer about which event, set or stay this source is (a mapping table, a rename, a reused reservation number, a possible match, an undetermined event) keeps no snapshot, and the report says so.
-- A conference run that leaves the set without an umbrella under the program's marker (kept, declined, not updated or pending) keeps no snapshot, and the report says so.
+- A conference run that leaves the set without an umbrella under the program's marker (the module's section 6 names those outcomes) keeps no snapshot, and the report says so.
 - A run that found one keeps a reading also when it wrote nothing to the calendar (every change kept or declined, an unchanged re-paste); `applied` records whether its calendar writes took effect. `applied` is true when at least one of the run's calendar writes took effect, and false when none did or there was none. A cancellation whose delete still waits for the user's answer keeps no reading.
 - A create that answers `skipped` hands back an existing event; the snapshot follows it only when the module takes that event as this source's own (an event of this set with the module's marker lines, the stay the lodging module adopts), and otherwise the run keeps no snapshot for it.
 - When a write of the snapshot is refused, the files already written stay; the manifest, written last, lists only those.

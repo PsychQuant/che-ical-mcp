@@ -121,8 +121,8 @@ final class ArchiveEventSnapshotDocsTests: XCTestCase {
                          "A run still waiting for an answer about which event, set or stay this source is (a mapping table, "
                          + "a rename, a reused reservation number, a possible match, an undetermined event) keeps no "
                          + "snapshot, and the report says so.",
-                         "A conference run that leaves the set without an umbrella under the program's marker (kept, "
-                         + "declined, not updated or pending) keeps no snapshot, and the report says so.",
+                         "A conference run that leaves the set without an umbrella under the program's marker (the "
+                         + "module's section 6 names those outcomes) keeps no snapshot, and the report says so.",
                          "`applied` is true when at least one of the run's calendar writes took effect, and false when none "
                          + "did or there was none."] {
             assertOnce(sentence, in: text)
