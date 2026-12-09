@@ -11,4 +11,4 @@
 
 ## 3. Checks
 
-- [ ] 3.1 `swift build --build-tests`; `SeriesRenameDocsTests`, `ArchivedChangesDocsTests`, `OccurrenceOriginWiringTests` and the other docs and wiring classes that read a changed file; the full suite once at the final head, after the archive; no test function on `origin/main` removed (`git diff origin/main -- Tests | grep '^-.*func test'` is empty).
+- [x] 3.1 `swift build --build-tests`; `SeriesRenameDocsTests`, `ArchivedChangesDocsTests`, `OccurrenceOriginWiringTests` and the other docs and wiring classes that read a changed file; the full suite once at the final head, after the archive; no test function on `origin/main` removed (`git diff origin/main -- Tests | grep '^-.*func test'` is empty).
