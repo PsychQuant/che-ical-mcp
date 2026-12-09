@@ -59,6 +59,7 @@ final class ArchivedChangesDocsTests: XCTestCase {
         ("idd-674-fix2", ["event-source-archiving"], nil),
         ("idd-674-fix3", ["event-source-archiving"], nil),
         ("idd-674-fix4", ["event-source-archiving"], nil),
+        ("idd-674-fix5", ["event-source-archiving"], nil),
     ]
 
     /// The requirements of an archived change that a later change in `changes` modifies. The archive
@@ -97,6 +98,9 @@ final class ArchivedChangesDocsTests: XCTestCase {
             "### Requirement: The archived source is kept as a snapshot in the project folder",
         ],
         "idd-674-fix3": [
+            "### Requirement: The archived source is kept as a snapshot in the project folder",
+        ],
+        "idd-674-fix4": [
             "### Requirement: The archived source is kept as a snapshot in the project folder",
         ],
     ]

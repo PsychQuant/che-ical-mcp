@@ -8,7 +8,8 @@ import XCTest
 /// `idd-674-fix1` (a folder follows the archived event, partial corrections, path checks, the report) and
 /// `idd-674-fix2` (a raw subfolder per reading, name collisions) and `idd-674-fix3` (the snapshot after the calendar
 /// writes, the structured file as assembled, partial readings) and `idd-674-fix4` (no snapshot path in source lines;
-/// a found event keeps a reading also without a calendar write).
+/// a found event keeps a reading also without a calendar write) and `idd-674-fix5` (pending identity, skipped creates,
+/// the event_id route back to the folder).
 final class ArchiveEventSnapshotDocsTests: XCTestCase {
     private func repoRoot() throws -> URL {
         var dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
@@ -90,9 +91,10 @@ final class ArchiveEventSnapshotDocsTests: XCTestCase {
 
     // spec-example: event-source-archiving / the body fences every snapshot path inside the base
     func testTheBodyFencesEverySnapshotPathInsideTheBase() throws {
-        assertOnce("Every path this skill writes under the base, and every `snapshot` pointer it reads from "
-                   + "`state/archives.json`, must resolve inside the base the same way (symbolic links followed, the "
-                   + "working directory resolved too); one that does not is reported and not used.", in: try read(skill))
+        assertOnce("Every path this skill writes under the base, every `snapshot` pointer it reads from "
+                   + "`state/archives.json`, and every path it reads from a `_manifest.json` (`raw`, `structured`) must "
+                   + "resolve inside the base the same way (symbolic links followed, the working directory resolved too); "
+                   + "one that does not is reported and not used.", in: try read(skill))
     }
 
     // spec-example: event-source-archiving / the body orders the snapshot writes
@@ -113,7 +115,16 @@ final class ArchiveEventSnapshotDocsTests: XCTestCase {
                          + "report says so.",
                          "A run that found one keeps a reading also when it wrote nothing to the calendar (every change kept "
                          + "or declined, an unchanged re-paste); `applied` records whether its calendar writes took effect.",
-                         "A create that answers `skipped` hands back an existing event, and the snapshot follows that event."] {
+                         "A create that answers `skipped` hands back an existing event; the snapshot follows it only when "
+                         + "the module takes that event as this source's own (an event of this set with the module's marker "
+                         + "lines, the stay the lodging module adopts), and otherwise the run keeps no snapshot for it.",
+                         "A run still waiting for an answer about which event, set or stay this source is (a mapping table, "
+                         + "a rename, a reused reservation number, a possible match, an undetermined event) keeps no "
+                         + "snapshot, and the report says so.",
+                         "A conference run that leaves the set without an umbrella under the program's marker (kept, "
+                         + "declined, not updated or pending) keeps no snapshot, and the report says so.",
+                         "`applied` is true when at least one of the run's calendar writes took effect, and false when none "
+                         + "did or there was none."] {
             assertOnce(sentence, in: text)
         }
         for gone in ["the snapshot's path is worked out", "only when at least one calendar write took effect"] {
@@ -185,8 +196,10 @@ final class ArchiveEventSnapshotDocsTests: XCTestCase {
     func testTheSourceLineNamesNoSnapshot() throws {
         let text = try read(skill)
         assertOnce("The source line names no snapshot. The snapshot is found from an event through the `snapshot` of its "
-                   + "`state/archives.json` entry, or from the source line's identifier, which is the `source` of a reading "
-                   + "in the folder's `_manifest.json`.", in: text)
+                   + "`state/archives.json` entry, or as the folder under the base whose `_manifest.json` has the event's "
+                   + "id as `event_id` (for a conference session, its umbrella's), which also works for a source with no "
+                   + "identifier.", in: text)
+        XCTAssertFalse(text.contains("A source line can then name something"), "the leftover sentence is gone")
         XCTAssertFalse(text.contains("快照："), "no source line carries a snapshot path")
         XCTAssertFalse(text.contains("the events whose source line does not name it"), "the report item is gone")
     }
