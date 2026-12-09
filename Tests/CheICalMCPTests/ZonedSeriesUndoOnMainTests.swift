@@ -497,6 +497,7 @@ final class ZonedSeriesUndoOnMainTests: XCTestCase {
     /// counted" does not hold, and D, whose own slot is past the window's end, comes back as a one-off beside the rule's
     /// plain occurrence there. `main` counts 1 and loses C. The record does not show any occurrence's own slot; #673
     /// (measuring the occurrence date at the delete) is the way out.
+    // spec-example: undo-history-discard / #560 known limit, a second stale record past the window
     func testKnownLimitASecondStaleRecordPastTheWindowCountsOneTooFew() throws {
         for zone in zones {
             let label = zone.identifier

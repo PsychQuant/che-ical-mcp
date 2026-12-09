@@ -562,6 +562,12 @@ With span `all`, a batch dry run SHALL use the existing requested-ID state to an
 - **WHEN** a record of a whole-series delete that holds a plain and exactly one edited occurrence at the series' first slot is undone, its series having one rule the undo follows and every recorded slot a slot of that rule, at least one slot the rule gives inside the windows not accounted for by the record, the edited occurrence starting inside the windows, and the record read either through the series object, or through a stand-in of a series none of whose rules ends by count, the edited occurrence starting neither before the stand-in nor elsewhere than within a second of an unaccounted slot
 - **THEN** the series comes back with that occurrence as a separate one-off event at its start, with its edit, the first occurrence from the rule, every unaccounted slot removed and every other recorded exception applied as on `main`; the answer counts the occurrence among the one-off events, says what it was, and counts one slot fewer as deleted on its own than `main`; where the slot the edited occurrence left is one of the unaccounted slots (a rule slot inside the windows that the recreated series has) and every other edited occurrence's own slot is held by a record, the calendar is the calendar before the delete and that count is true; the known limits of the requirement, and Y's record from an edited occurrence whose stale `/RID=` fell before the windows (#665), are where it is not
 
+##### Example: #560 known limit, a second stale record past the window
+
+- **GIVEN** a weekly series with no end in each zone, its 111th occurrence (C) and 221st (D) retitled before a whole move 110 weeks later, so C's stale `/RID=` names the moved first slot and D's names C's own slot, D starting past the window; the 50th deleted on its own
+- **WHEN** its record is undone on a fresh in-memory store
+- **THEN** it is written back, and as the known limit (a) says: the count of occurrences deleted on their own is 0 where one stayed deleted, the 50th stays deleted, and D comes back beside the rule's plain occurrence at its own slot; recorded as current behaviour, to be lifted by #673
+
 ##### Example: #560 moved one period later
 
 - **GIVEN** a daily series of six occurrences at 06:00 and a weekly one of six, each with a time zone, in each of `Asia/Taipei`, `America/Los_Angeles` and `UTC`, the second occurrence retitled, then the whole series moved later by one day (daily) or seven days (weekly), the edited occurrence keeping its `/RID=` at its old slot
@@ -643,13 +649,13 @@ With span `all`, a batch dry run SHALL use the existing requested-ID state to an
 
 - **GIVEN** a weekly series of 215 in each zone, moved 209 weeks later, so the 210th occurrence's stale `/RID=` names the moved first slot while it starts 1,463 days after it, past the window; the fourth deleted on its own; and, for the decision, records whose colliding occurrence starts an hour past the window or between a count rule's two windows
 - **WHEN** the record is undone on a fresh in-memory store, and the decision runs
-- **THEN** the undo is refused because the edited occurrence starts outside the windows and nothing is written; without the check, the recreated series would bring that slot back plain beside the written-back occurrence and count 0 deleted on their own where 1 stayed deleted
+- **THEN** the undo is refused because the edited occurrence starts outside the windows and nothing is written
 
 ##### Example: #560 an earlier move read through a stand-in refuses
 
 - **GIVEN** a daily and a weekly series ending on a date, in each zone, its second occurrence moved by its own edit to two hours after the third's slot, then the whole series moved one period earlier, the first and the fourth deleted on their own, the series deleted through the stand-in (the moved third)
 - **WHEN** the record is undone on a fresh in-memory store
-- **THEN** the undo is refused because, read through a stand-in, the edited occurrence does not start at a slot the record leaves unaccounted for, and nothing is written; without the check it would count 0 deleted on their own where 1 stayed deleted
+- **THEN** the undo is refused because, read through a stand-in, the edited occurrence does not start at a slot the record leaves unaccounted for, and nothing is written
 
 ##### Example: #560 the refusals come before main's path
 
@@ -1086,6 +1092,19 @@ tests:
   - Tests/CheICalMCPTests/CollisionChainUndoTests.swift
   - Tests/CheICalMCPTests/CollisionRefusalHandlerTests.swift
   - Tests/CheICalMCPTests/SeriesDeleteForecastTests.swift
+-->
+<!-- @trace
+source: idd-560-one-off-c
+updated: 2026-12-09
+code:
+  - Sources/CheICalMCP/EventKit/CollisionYield.swift
+  - Sources/CheICalMCP/Server.swift
+  - mcpb/manifest.json
+tests:
+  - Tests/CheICalMCPTests/ZonedSeriesUndoOnMainTests.swift
+  - Tests/CheICalMCPTests/CollisionYieldTests.swift
+  - Tests/CheICalMCPTests/ManifestParityTests.swift
+  - Tests/CheICalMCPTests/UndoForecastDocsTests.swift
 -->
 
 ---
