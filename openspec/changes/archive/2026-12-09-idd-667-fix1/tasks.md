@@ -13,5 +13,5 @@
 
 ## 3. 檢查
 
-- [ ] 3.1 每個新的或改過的 pin 片語在它的檔案裡剛好一次；改到的測試類別、`ArchivedChangesDocsTests`；完整 `swift test` 一次；`origin/main` 上的測試沒有被刪，改名的列出來。
-- [ ] 3.2 封存（metadata 沒有地址，補回被丟掉的 trace 區塊），兩個 change 的 links 與 archived 檢查。
+- [x] 3.1 每個新的或改過的 pin 片語在它的檔案裡剛好一次；改到的測試類別、`ArchivedChangesDocsTests`；完整 `swift test` 一次；`origin/main` 上的測試沒有被刪，改名的列出來。
+- [x] 3.2 封存（metadata 沒有地址，補回被丟掉的 trace 區塊），兩個 change 的 links 與 archived 檢查。
