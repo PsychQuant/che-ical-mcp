@@ -165,6 +165,7 @@ final class StaleSlotUndoTests: XCTestCase {
         XCTAssertFalse(holds([.init(ids: .init(eventIdentifier: "S/RID=1", externalIdentifier: "X-S/RID=1"), slot: week)]),
                        "an occurrence edited on its own is not one brought back by the rules")
         XCTAssertFalse(holds([.init(ids: .init(eventIdentifier: "S", externalIdentifier: "X-S/RID=1"), slot: week)]), "nor by its UID")
+        XCTAssertFalse(holds([.init(ids: .init(eventIdentifier: "S/RID=1", externalIdentifier: "X-S"), slot: week)]), "nor by its event identifier")
         XCTAssertFalse(holds([]))
     }
 }
