@@ -1,4 +1,4 @@
-> Note (2026-12-09, #669): these entries describe this change's own texts; the third fix round (`idd-658-fix3`) replaced the refresh wording of 1.1 and 1.4 and the stale-read run's reporting text of 1.4, and #669 reworded the refresh wording again. The entries are as archived.
+> Note (2026-12-09, #669): these entries describe this change's own texts; the third fix round (`idd-658-fix3`) replaced the refresh wording of 1.1 and 1.4 and the stale-read run's reporting text of 1.4, and #669 reworded the refresh wording again and replaced the third fix round's reporting rule with two closed formats. The entries are as archived.
 
 ## 1. Texts
 

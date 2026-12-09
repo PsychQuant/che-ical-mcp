@@ -1,6 +1,6 @@
 > Note (2026-12-07, #658): the Non-Goal "Rewriting archived spec deltas or the entries of earlier archived tasks" does not hold for #537 tasks entries 1.4 and 1.5, which this change reworded (each keeps its first wording in brackets) and which What Changes lists. The text below is as archived.
 
-> Note (2026-12-09, #669): the third fix round (`idd-658-fix3`) replaced the refresh wording this change gave the requirement and the CHANGELOG ("when this server wrote or attempted a write …, and once more") and the stale-read run's reporting text it describes; #669 reworded the refresh wording again. The text below is as archived.
+> Note (2026-12-09, #669): the third fix round (`idd-658-fix3`) replaced the refresh wording this change gave the requirement and the CHANGELOG ("when this server wrote or attempted a write …, and once more") and the stale-read run's reporting text it describes; #669 reworded the refresh wording again and replaced the reporting rule the third fix round wrote with two closed formats. The text below is as archived.
 
 ## Why
 
