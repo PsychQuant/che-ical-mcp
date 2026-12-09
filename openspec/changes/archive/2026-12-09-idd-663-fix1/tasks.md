@@ -10,4 +10,4 @@
 
 ## 3. Checks
 
-- [ ] 3.1 每一個 pin 的句子在 rules 檔裡剛好出現一次（腳本數過）；讀 rules 檔或 `openspec/changes` 的每一個 docs test class 都通過；全套件在最後的 head 跑一次；沒有刪掉任何測試函式。驗證：`swift test --filter` 跑那些 class、`swift test`、`git diff origin/main` 檢查被刪的 `func test`。
+- [x] 3.1 每一個 pin 的句子在 rules 檔裡剛好出現一次（腳本數過）；讀 rules 檔或 `openspec/changes` 的每一個 docs test class 都通過；全套件在最後的 head 跑一次；沒有刪掉任何測試函式。驗證：`swift test --filter` 跑那些 class、`swift test`、`git diff origin/main` 檢查被刪的 `func test`。
