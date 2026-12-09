@@ -1,3 +1,5 @@
+> Note (2026-12-09, #663): the read-back paragraph merged after this archive also says where the first mismatch is recorded (with the zone's later result, in the report to #591), that the redo calendar's name still contains `#544`, and what a second mismatch records; and the section's "每個時區各用一個新的…拋棄式日曆" sentence notes the redo calendar. The text below is as archived.
+
 ## Why
 
 #663 的 verify 第一輪（PASS 不成立，兩項 Blocking）指出第 14 列第四類的第二個成員歸因錯誤：第 10 列帶排除日，走 #544 的路，回系列的識別碼是 #544 的契約（CHANGELOG #544），#578 只改了沒有排除日的重試；以及讀回不符時那個時區不做重試、也不擋 tag，讀取範圍沒寫、要不要重做也沒寫。維護者 2026-12-09 重新決定：第 10 列 `id` 不是系列識別碼的 `skipped` 擋 tag；讀回不符時重做一次，再不符就擋 tag。

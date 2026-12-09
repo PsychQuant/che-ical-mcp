@@ -1,3 +1,5 @@
+> Note (2026-12-09, #663): the read-back paragraph merged after this archive also says where the first mismatch is recorded (with the zone's later result, in the report to #591), that the redo calendar's name still contains `#544`, and what a second mismatch records; and the section's "每個時區各用一個新的…拋棄式日曆" sentence notes the redo calendar. These entries are not rewritten.
+
 ## 1. Pins
 
 - [x] 1.1 `ExclusionRetryGateDocsTests` 為每一句改過的句子改 pin（一節開頭的重試次數、第 14 列的讀回、日期寫法、識別碼的規則、第二類、第四類、tag 清單的引言），被換掉的片語加反向 pin；改 rules 檔之前跑，新 pin 與反向 pin 要是紅的。驗證：`swift test --filter ExclusionRetryGateDocsTests` 在 rules 檔改之前失敗。
