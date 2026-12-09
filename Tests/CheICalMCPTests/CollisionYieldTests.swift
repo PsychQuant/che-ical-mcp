@@ -270,7 +270,7 @@ final class CollisionYieldTests: XCTestCase {
             // stand-in the premise is not shown and the record is refused; starting at the second, it is written back.
             for (offset, decision) in [(-3600.0, CollisionYield.Decision.refuse(.editBeforeStandIn)), (-1.0, .refuse(.editBeforeStandIn)),
                                        (0.0, .refuse(.standInEditOffMissingSlot)), (1.0, .refuse(.standInEditOffMissingSlot)),
-                                       (s[1].timeIntervalSince(s[0]), .writeBack), (s[1].timeIntervalSince(s[0]) + 0.5, .writeBack),
+                                       (s[1].timeIntervalSince(s[0]), .writeBack),
                                        (s[1].timeIntervalSince(s[0]) + 3600, .refuse(.standInEditOffMissingSlot))] {
                 var before = SeriesExceptions(window: window(s), keptSlots: [s[0], s[2], s[3], s[4], s[5]],
                                               detached: [edited("C", recordedAt: s[0], startingAt: s[0].addingTimeInterval(offset))])
@@ -279,6 +279,14 @@ final class CollisionYieldTests: XCTestCase {
                 before.readThroughStandIn = true
                 XCTAssertEqual(CollisionYield.decide(before, seriesStart: s[0], rules: r, zone: zone), decision, "\(zone.identifier), \(offset)")
             }
+            // Verify r8 row 4: half a second after the unaccounted slot. An event's start is a whole second, so the slots
+            // are taken half a second before a whole second and C starts on the whole second, half a second after its slot.
+            let early = s.map { $0.addingTimeInterval(-0.5) }
+            var halfAfter = SeriesExceptions(window: window(early), keptSlots: [early[0], early[2], early[3], early[4], early[5]],
+                                             detached: [edited("C", recordedAt: early[0], startingAt: s[1])])
+            halfAfter.readThroughStandIn = true
+            XCTAssertEqual(halfAfter.detached[0].snapshot.startDate.timeIntervalSince(early[1]), 0.5, accuracy: 0.001)
+            XCTAssertEqual(CollisionYield.decide(halfAfter, seriesStart: early[0], rules: r, zone: zone), .writeBack, "half a second after, \(zone.identifier)")
         }
     }
 
