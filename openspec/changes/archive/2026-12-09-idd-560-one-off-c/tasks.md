@@ -6,4 +6,4 @@
 
 ## 2. Verification
 
-- [ ] 2.1 Run the full suite in three zones (host, TZ=UTC, TZ=America/Los_Angeles) at the final head. The results go in this round's Implementation Complete.
+- [x] 2.1 Run the full suite in three zones (host, TZ=UTC, TZ=America/Los_Angeles) at the final head. The results go in this round's Implementation Complete.
