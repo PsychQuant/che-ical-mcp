@@ -1894,22 +1894,28 @@ h. session：`list_events`，同第 c 步。它在 undo 之後才讀，只看得
 #660 的拒絕（`StaleSlotCheck`，經 `EventKitError.undoSlotUndecidable` 回報）只有記憶體內 store、handler 與批次 runner 的測試。它依賴的
 裝置行為只在 #560 量過一次：iCloud 上整個系列搬移之後，單獨修改過的場次的 `/RID=` 仍是它原本的時段。undo 是 stateful，`--cli` 走不到（見上表），
 所以**出 #660 的版本打 tag 之前**，在重啟後的 session MCP 上（行為探測確認是新 binary 之後：用第 2 步的形狀，舊 binary 回
-`is already restored by its series` 或 `its restored series already has an occurrence at its slot`，新的回 `the check cannot decide`）做，
+`is already restored by its series` 或 `its restored series already has an occurrence at its slot`，新的回 `the check cannot decide whether it is already back`）做，
 只用名稱含 `#660` 的拋棄式 iCloud 日曆 A、B。系列的建立、場次的修改與整個系列的搬移都用 `--cli`（不進 session 的 undo stack）；session 上只做
-刪除、搬移、`undo`、`undo_history` 與只列拋棄式日曆的 `list_events`（帶 `calendar_name`）。每個系列用自己的標題：
+刪除、搬移、`undo`、`undo_history` 與 `list_events`。**每一次 `list_events`（session 或 `--cli`）都帶 `calendar_name`，只列拋棄式日曆 A 或 B**，
+不讀其他日曆。每個系列用自己的標題：
 
 1. `--cli` 在 A 建從下週開始、每天 10:00、6 次、`end_date` 在最後一場之後一週的系列 → `--cli` 用系列 id、span `this`、第二場的
-   `occurrence_date` 只改 `title` → `--cli` 用系列 id、span `all` 把 `start_time` 往後移 24 小時（`end_time` 對應）→ 用 `--cli` 的 `list_events`
-   記下改過標題那一場的 id（`<series id>/RID=…`）與開始；它的 `/RID=` 讀成時刻要等於搬移後第一場的開始。不等就停下來，記在 #660，後面各步不算數。
-2. session：先 `list_events`（A），確認 session 看得到搬移後的系列與改過的標題（看不到就停下來，同 #287 的檢查）→ `delete_event` 用那一場自己的 id、
-   span `this` → `undo`：要以 `the check cannot decide whether its series already holds it` 拒絕，結尾是 `call undo with discard_id set to its id.`，
-   什麼都沒寫（另一次 `--cli` 的 `list_events`（A）讀回 5 場，那一場的日子仍是空的），`undo_history` 最上面仍是那筆刪除 → `undo` 帶它的
-   `discard_id` 移除。
-3. split 搬移：另建同樣的系列並做第 1 步 → session：`move_events_batch` 用改過標題那一場自己的 id、span `this`、`occurrence_dates` 為它現在開始的
+   `occurrence_date` 只改 `title` → `--cli` 用系列 id、span `all` 把 `start_time` 往後移 24 小時（`end_time` 對應）→ `--cli` 的 `list_events`
+   （`calendar_name` A）記下改過標題那一場的開始，以及它的 id 的 `/RID=` 讀成時刻是否等於搬移後第一場的開始（只記「等於／不等於」）。不等於就停下來，
+   後面各步不算數。
+2. session：先 `list_events`（`calendar_name` A），確認 session 看得到搬移後的系列與改過的標題（看不到就停下來，同 #287 的檢查）→ `delete_event`
+   用那一場自己的 id、span `this` → `undo`：要以 `the check cannot decide whether it is already back` 拒絕，訊息寫出那一場的開始時間，結尾是
+   `call undo with discard_id set to its id.`，什麼都沒寫（另一次 `--cli` 的 `list_events`（`calendar_name` A）讀回 5 場，那一場的時間仍是空的），
+   `undo_history` 最上面仍是那筆刪除 → `undo` 帶它的 `discard_id` 移除。
+3. 整個系列刪除夾在中間（verify r1 的 Variant A）：另建同樣的系列並做第 1 步 → session：用那一場自己的 id、span `this` 刪除 → `delete_event`
+   用系列 id、span `all` → `undo`（系列重建，那一場的時間維持刪除）→ `undo`：要以同一段拒絕，什麼都沒寫 → `discard_id` 移除。
+4. split 搬移：另建同樣的系列並做第 1 步 → session：`move_events_batch` 用改過標題那一場自己的 id、span `this`、`occurrence_dates` 為它現在開始的
    那一天，搬到 B（`split`）→ `undo`：要以 `Cannot undo the move of an occurrence of an event` 與 `The copy the move made was not looked up` 拒絕，
-   A 仍是 5 場、B 有那一份副本 → `discard_id` 移除。
-4. 對照組：另建同樣的系列，只做第 1 步的改標題、不搬移 → session：用那一場自己的 id 刪除 → `undo`：要寫回一次性事件（`restored the deleted
-   occurrence … as a one-off event`），讀回 6 場。
+   A 仍是 5 場（`calendar_name` A）、B 有那一份副本（`calendar_name` B）→ `discard_id` 移除。
+5. 對照組：另建同樣的系列，只做第 1 步的改標題、不搬移 → session：用那一場自己的 id 刪除 → `undo`：要寫回一次性事件（`restored the deleted
+   occurrence … as a one-off event`），`list_events`（`calendar_name` A）讀回 6 場。再另建一個系列，用 `--cli` 把第二場單獨往後移 2 小時（不搬移系列）
+   → session：用它自己的 id 刪除 → `undo`：要寫回一次性事件（在同一天內移動的場次不在拒絕的條件裡）。
 
-任何一步與預期不同就回報到 #660。結束後依 id 刪掉拋棄式日曆，隔一分鐘以上數兩次殘留，每次都是 `list_calendars` 的結果在本機依名稱過濾後只留下數目，
-名稱含 `#660` 的都是 0。
+**回報到 #660 的內容**（公開 issue）：只寫每一步的判定（符合／不符合，及不符合時是哪一句預期沒出現）、場次數與第 1 步的「等於／不等於」；不貼工具的
+原始輸出、id、`/RID=` 數字，也不寫拋棄式日曆以外的任何日曆名稱。結束後依 id 刪掉拋棄式日曆，隔一分鐘以上數兩次殘留，每次都是 `list_calendars` 的
+結果在本機依名稱過濾後只留下數目，名稱含 `#660` 的都是 0。

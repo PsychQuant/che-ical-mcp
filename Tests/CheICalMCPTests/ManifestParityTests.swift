@@ -1163,4 +1163,17 @@ final class ManifestParityTests: XCTestCase {
             XCTAssertFalse(undo.summary.contains(character), "manifest undo: \(character)")
         }
     }
+
+    /// #660 (verify round 1): the manifest's `undo` summary said an occurrence whose slot its restored series
+    /// holds is answered without writing, with no exception; the declared description carries the refusal.
+    /// Both say it once.
+    func testTheUndoSummaryCarriesTheStaleSlotException() throws {
+        let data = try Data(contentsOf: try locateManifest())
+        let manifest = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+        let entries = manifest?["tools"] as? [[String: Any]] ?? []
+        let summary = entries.first { $0["name"] as? String == "undo" }?["description"] as? String ?? ""
+        let declared = CheICalMCPServer.defineTools().first { $0.name == "undo" }?.description ?? ""
+        XCTAssertEqual(summary.components(separatedBy: "except (#660)").count - 1, 1, summary)
+        XCTAssertEqual(declared.components(separatedBy: "(#660)").count - 1, 1, declared)
+    }
 }
