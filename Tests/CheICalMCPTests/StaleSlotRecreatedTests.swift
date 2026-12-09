@@ -84,6 +84,10 @@ final class StaleSlotRecreatedTests: XCTestCase {
             store.noteRename(from: "S", to: "G7", externalIdentifier: "X-G7", calendar: own.calendarIdentifier)
             assertRefused({ _ = try SeriesExceptionsUndo.undoDeleteOccurrence(own, notCarriedOver: [], calendar: own.calendarIdentifier, in: store) },
                           store: store, zone.identifier)
+            // Under the renamed name a plain occurrence at the start shows it back, as under the recorded one.
+            store.add(.init(id: "G7", external: "X-G7", calendar: own.calendarIdentifier, title: "Standup", start: all[2], occurrenceDate: all[2], hasRules: true))
+            XCTAssertEqual(try SeriesExceptionsUndo.undoDeleteOccurrence(own, notCarriedOver: [], calendar: own.calendarIdentifier, in: store).outcome,
+                           .editedOccurrenceAlreadyHeld, "back at its start, \(zone.identifier)")
         }
     }
 
