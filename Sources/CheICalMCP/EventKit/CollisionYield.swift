@@ -15,8 +15,12 @@ import Foundation
 ///   count, and the calendar coming back as it was, rest on one premise: C's own slot is one of the unaccounted slots
 ///   (a rule slot inside the windows that the recreated series has), so no slot has to be identified. The record holds
 ///   C's start, not its own slot, so the premise is checked through the start (`premiseRefusal`): C starts inside the
-///   windows, and, read through a stand-in, at an unaccounted slot. Not told apart: an edit that moved C across a window
-///   edge, or, after a whole move earlier read through a stand-in, onto another slot deleted on its own.
+///   windows, and, read through a stand-in, at an unaccounted slot. Known limits (verify r8; #673 would lift them by recording each
+///   occurrence's own slot at the delete): a second stale record naming C's own slot while its own slot lies past the
+///   windows (count one too low, that record beside the rule's occurrence); an edit that moved C across a window edge
+///   (count one too low, C beside the rule's occurrence at its own slot); a stale chain read through a stand-in, and C
+///   edited to start more than a day before the first slot, refused where a write-back would be right. Not told apart
+///   either: after a whole move earlier read through a stand-in, C moved onto another slot deleted on its own.
 /// - `.refuse`: the undo writes nothing and keeps the entry (`SeriesCollisionUndoRefusal`): a record read through a
 ///   stand-in (#326) where some rule ends by count, or where C starts before the series' start; more than one edited
 ///   record at the first slot; a rule the expansion does not follow; no slot of the rule the record does not account for
@@ -141,7 +145,7 @@ enum CollisionYield {
     static func reason(_ refusal: Refusal) -> String {
         switch refusal {
         case .noUnaccountedSlot:
-            return collisionClause + ", and the record leaves no slot of the series inside the checked window unaccounted for (each is kept or recorded for another edited occurrence), so the slot that occurrence left is not among those the undo removes, and writing it back could bring it back twice (#560)"
+            return collisionClause + ", and the record leaves no slot of the series inside the checked window unaccounted for (each is kept or recorded for another edited occurrence), so the slot that occurrence left is not among the slots the undo would count as deleted on their own, and writing it back could leave an occurrence twice in the calendar (#560)"
         case .twoRecordsAtFirstSlot:
             return collisionClause + ", and more than one occurrence edited on its own is recorded there, so which of them is the first occurrence's own edit is not known (#560)"
         case .ruleNotFollowed:
@@ -153,7 +157,7 @@ enum CollisionYield {
         case .countRuleThroughStandIn:
             return collisionClause + ", and the series was deleted through its first remaining occurrence while one of its rules ends after a count, so the recreated series would get occurrences past the series' end that the record cannot tell apart from ones deleted on their own (#560, #662)"
         case .editBeforeStandIn:
-            return collisionClause + ", and the series was deleted through its first remaining occurrence while that edited occurrence starts before it, and whether that delete removed it is not known (#560, #662)"
+            return collisionClause + ", and the series was deleted through its first remaining occurrence while an edited occurrence recorded there starts before it, and whether that delete removed it is not known (#560, #662)"
         }
     }
 
@@ -213,7 +217,7 @@ extension UndoOperation {
 
     /// #560: the refusal of this record's undo, decided before any write; nil for a record the undo can restore. A
     /// batch is refused whole (`CollisionYield.batchRefusal`): `undoBatch` checks it first, before the restore
-    /// destinations and `restore_available` (verify r6 row 1), and `verifyHistoryTarget` again per member.
+    /// destinations and `restore_available` (verify r6 row 1); no per-member check follows (verify r7 row 7).
     func collisionUndoRefusal(host: TimeZone) -> SeriesCollisionUndoRefusal? {
         if case .batch(let members) = self { return Self.collisionUndoRefusal(ofBatch: members, host: host) }
         guard let found = firstCollisionRefusal(host: host) else { return nil }

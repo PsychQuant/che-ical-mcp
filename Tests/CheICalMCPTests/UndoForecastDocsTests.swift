@@ -153,6 +153,26 @@ final class UndoForecastDocsTests: XCTestCase {
 
     /// #560: the new text in the `delete_event` and `undo` descriptions, which the release gate's behaviour probe reads,
     /// occurs once in each.
+    /// Verify r8 rows 1 and 3: the three known limits of the premise checks are stated once on each surface, each naming
+    /// #673 as the way out.
+    func testTheKnownLimitsOfThePremiseChecksAreStated() throws {
+        try assertOnce(["Known limits of those checks, read from the code and not measured; each would be lifted by recording each occurrence's own slot at the delete, once that device read is measured (#673)",
+                        "(a) a second stale record that names the edited occurrence's own slot while that record's own slot lies past the window",
+                        "(b) an edit that moved the occurrence across a window's edge: the count is one too low and the occurrence is also written back beside the rule's plain occurrence",
+                        "(c) two shapes the checks refuse where a write-back would have been right"], in: "README.md")
+        try assertOnce(["這些檢查的已知限制", "(c) 有兩種形狀被拒絕，但寫回其實是對的"], in: "README_zh-TW.md")
+        try assertOnce(["Known limits of those checks, read from the code and not measured, each to be lifted by recording each occurrence's own slot at the delete once that read is measured (#673)"], in: "CHANGELOG.md")
+        try assertOnce(["Known limits of those checks, read from the code and not measured, each lifted once each occurrence's own slot is recorded at the delete after that read is measured (#673)"],
+                       in: "openspec/specs/undo-history-discard/spec.md")
+        try assertOnce(["Known limits, because the record holds each edited occurrence's start, not the slot it left (#673)"], in: "mcpb/manifest.json")
+        try assertOnce(["經 stand-in 的一串舊紀錄、以及被修改到比第一場早一天以上的場次，寫回其實是對的卻被拒絕"], in: ".claude/rules/mcp-binary-version-testing.md")
+        let declared = CheICalMCPServer.defineTools()
+        for name in ["delete_event", "undo"] {
+            let description = declared.first { $0.name == name }?.description ?? ""
+            XCTAssertEqual(description.components(separatedBy: "so these are known limits (#673 would lift them by recording each occurrence's own slot at the delete, once that read is measured)").count - 1, 1, name)
+        }
+    }
+
     func testTheDeleteAndUndoDescriptionsSayTheCollidingRecordIsWrittenBackOrRefused() {
         let declared = CheICalMCPServer.defineTools()
         let record = "the edited occurrence comes back as a separate one-off event at its start, with its edit, no longer part of the series, as every other edited occurrence does"

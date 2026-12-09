@@ -228,7 +228,7 @@ final class CollisionYieldTests: XCTestCase {
     }
 
     /// Two edited records at the first slot, no rule, two rules, or a rule the expansion does not follow (an nth weekday):
-    /// the slot cannot be identified, so the undo refuses.
+    /// the record cannot be restored as it stands, so the undo refuses.
     func testWhatTheRecordCannotDecideRefuses() throws {
         for zone in zones {
             let s = weekly(6, in: zone)

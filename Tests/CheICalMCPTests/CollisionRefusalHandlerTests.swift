@@ -226,8 +226,10 @@ final class CollisionRefusalHandlerTests: XCTestCase {
         XCTAssertEqual(written.events, 1, "only the one-off, the recreated series deleted again")
     }
 
-    /// The production batch runner (`UndoBatchExecution.run`, which `undoBatch` calls with `verifyHistoryTarget` as its
-    /// check) with the collision check: every member is checked before the first write, so a refused member anywhere in
+    /// The batch runner (`UndoBatchExecution.run`) with a collision check injected by the test: it runs the check for every
+    /// member before the first write. Production does not pass such a check (`undoBatch` refuses the batch before the
+    /// runner, and `verifyHistoryTarget` has no collision check since verify r7 row 7); this shows only the runner's
+    /// order, check before execute. With the check, a refused member anywhere in
     /// the batch, first or last, stops it with nothing written, and the refusal comes out unwrapped, so the entry is kept
     /// (`UndoFailureDisposition.restore`). `undoBatch`'s own order is pinned in
     /// `SeriesDeleteForecastWiringTests.testABatchRefusalPrecedesEveryWrite`.

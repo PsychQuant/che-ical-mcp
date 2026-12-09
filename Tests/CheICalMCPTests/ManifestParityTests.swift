@@ -771,8 +771,17 @@ final class ManifestParityTests: XCTestCase {
         XCTAssertEqual(packageSummary.components(separatedBy: deletePhrase).count - 1, 1, "mcpb/manifest.json long_description")
         // #560 (strategy W): the package summary says what the note says, the write-back or the refusal and when,
         // as Server.swift does.
-        XCTAssertEqual(packageSummary.components(separatedBy: "the edited occurrence back as a separate one-off event at its start, with its edit, and the other exceptions applied (where a slot of the series is missing from the record), or the undo refused with nothing written and the entry kept (no slot missing, two edited occurrences at the first slot or a rule the undo does not follow, or the record was read through a stand-in of a series with a rule that ends by count or with the edited one starting before the stand-in); a refusal can leave a series deleted that the earlier undo would have restored as before, #560.").count - 1, 1,
-                       "mcpb/manifest.json long_description: the #560 conditions")
+        // Verify r8 row 2: the full refusal list, the premise refusals included, and the known limits (#673).
+        for phrase in ["(where a slot of the series is missing from the record, the edited occurrence starts inside the checked window and, for a record read through a stand-in, starts at a missing slot)",
+                       "no slot missing, the edited occurrence starting outside the window, or, through a stand-in, not at a missing slot)",
+                       "Known limits, because the record holds each edited occurrence's start, not the slot it left (#673)"] {
+            XCTAssertEqual(packageSummary.components(separatedBy: phrase).count - 1, 1, "mcpb/manifest.json long_description: \(phrase)")
+        }
+        // The superseded list (a missing slot alone enough for the write-back) is retired.
+        XCTAssertFalse(packageSummary.contains("(where a slot of the series is missing from the record), or the undo refused"), "mcpb/manifest.json long_description")
+        let undoSummary = (manifest?["tools"] as? [[String: Any]] ?? []).first { $0["name"] as? String == "undo" }?["description"] as? String ?? ""
+        XCTAssertEqual(undoSummary.components(separatedBy: "no slot is missing, the edited occurrence starts outside the window, or, through a stand-in, not at a missing slot").count - 1, 1,
+                       "mcpb/manifest.json undo: the #560 refusals")
         let tools = manifest?["tools"] as? [[String: Any]] ?? []
         let batchSummary = tools.first { $0["name"] as? String == "delete_events_batch" }?["description"] as? String ?? ""
         let batchPhrase = "series rows whose undo's check is forecast to apply none of the recorded exceptions can be listed in rules_alone_on_undo with an undo_note (not in every case), and an eligible span all dry-run row can give the note with up to 16 additional store listings per call, #539. The count forecast is computed from the recurrence rule. The store may list different slots at undo. A delete without the note can still come back from its rules alone"
