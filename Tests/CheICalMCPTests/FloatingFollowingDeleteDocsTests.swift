@@ -54,6 +54,11 @@ final class FloatingFollowingDeleteDocsTests: XCTestCase {
         for gone in ["(wherever this Mac's offset from UTC is not 0 at that time)", "all-day, at offset 0, or without `/RID=` digits"] {
             XCTAssertFalse(changelog.contains(gone), gone)
         }
+        // #667 (F3, pinned in verify round 1): "those digits" has an antecedent; the old wording is checked in the #549 entry only.
+        try assertOnce(["has no time zone of its own and its `/RID=` digits read as two different times on this Mac (which is so wherever the wall-clock time those digits give"],
+                       in: "CHANGELOG.md")
+        let entry = try XCTUnwrap(DocSections.line(of: changelog, startingWith: "- **BREAKING (behavior) — a span `future` delete through an edited occurrence whose `/RID=` reads two ways is refused** (#549)"))
+        XCTAssertFalse(entry.contains("its `/RID=` reads as two different times on this Mac (which"))
     }
 
     func testTheReleaseGateHasTheRefusalAndCellEightSaysIt() throws {
@@ -74,11 +79,15 @@ final class FloatingFollowingDeleteDocsTests: XCTestCase {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let rules = try String(contentsOf: root.appendingPathComponent(".claude/rules/mcp-binary-version-testing.md"), encoding: .utf8)
         XCTAssertFalse(rules.contains("#549 修好時，這一步的預期"), "the cell no longer waits for the fix")
-        // #667: the replaced wordings (offset 0 as a definition; the Mac's offset not tied to the occurrence's time).
-        for gone in ["兩種讀法是同一個瞬間時（時差是 0", "在時差為 0 的 Mac 上（不在夏令時間切換時）兩種讀法相同"] {
-            XCTAssertFalse(rules.contains(gone), gone)
-        }
+        // #667: the replaced wordings, each checked only where it was (verify round 1): offset 0 as a
+        // definition in cell 8 (the #532 section), and the Mac's offset not tied to the occurrence's time
+        // in the last line of the #549 gate (the #549 section).
+        let cell8 = try XCTUnwrap(DocSections.section(of: rules, heading: "## Release gate：系列識別碼加日期指到被單獨修改過的場次（#532、#534、#535）"))
+        XCTAssertFalse(cell8.contains("兩種讀法是同一個瞬間時（時差是 0"))
+        let gate549 = try XCTUnwrap(DocSections.section(of: rules, heading: "## Release gate：沒有時區的系列經修改場次的 id 做 span `future` 刪除被拒絕（#549）"))
+        XCTAssertFalse(gate549.contains("在時差為 0 的 Mac 上（不在夏令時間切換時）兩種讀法相同"))
         let zh = try String(contentsOf: root.appendingPathComponent("README_zh-TW.md"), encoding: .utf8)
-        XCTAssertFalse(zh.contains("兩種讀法是同一個瞬間時（時差是 0"))
+        let zhDelete = try XCTUnwrap(DocSections.line(of: zh, startingWith: "- `delete_event` 的 span `future`："))
+        XCTAssertFalse(zhDelete.contains("兩種讀法是同一個瞬間時（時差是 0"))
     }
 }

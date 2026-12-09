@@ -1,3 +1,5 @@
+> Note (2026-12-09, #667 verify round 1): the entries describe the change as archived and are not rewritten. The "No executable check" line of 2.4 does not hold: `ArchivedChangesDocsTests` lists this change (and `idd-667-fix1`, which supersedes both of its requirements) and compares the archived requirements with the canonical spec word for word.
+
 ## 1. 測試先行（紅）
 
 - [x] 1.1 [P] `FloatingFollowingUpdateTests` 新增 `testTheSecondPathReadsTheCallersIdentifier`，帶標記 spec-example: edited-occurrence-addressing / The second path reads the caller's identifier：選到的場次 id 是 `S/RID=819223200`、計時、沒有自己的時區，Mac 在 `Asia/Taipei`；呼叫者的 id 是 `S/RID=819223200` 而場次沒有回報為單獨修改過時拒絕，呼叫者的 id 是 `S` 而場次回報為單獨修改過時拒絕，`S` 而場次沒有回報為單獨修改過時不拒絕。（requirement「A span future update through an occurrence whose recurrence ID reads two ways is refused」）。驗證：手動把 `addressesOneOccurrence` 的 `identifier.contains(slotMarker)` 拿掉，第一個斷言變紅，還原。

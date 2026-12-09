@@ -42,8 +42,9 @@ final class FloatingFollowingUpdateDocsTests: XCTestCase {
             XCTAssertFalse(body.contains("而這台 Mac 在該場次原本的時間與 UTC 的時差不是 0 時"), readme)
             XCTAssertFalse(body.contains("with an answer that names what to use instead"), readme)
         }
-        // #667: offset 0 is an example of one instant, not its definition.
-        XCTAssertFalse(try text("README_zh-TW.md").contains("兩種讀法是同一個瞬間時（時差是 0"))
+        // #667: offset 0 is an example of one instant, not its definition; checked in the update paragraph it was in.
+        let zhUpdate = try XCTUnwrap(DocSections.line(of: try text("README_zh-TW.md"), startingWith: "- 每一則 span `future` 的拒絕訊息"))
+        XCTAssertFalse(zhUpdate.contains("兩種讀法是同一個瞬間時（時差是 0"))
     }
 
     func testTheChangelogSaysWhatIsRefusedAndWhatIsNot() throws {
@@ -62,27 +63,26 @@ final class FloatingFollowingUpdateDocsTests: XCTestCase {
                         "The refusal constants describe that move without naming the tool, while the README and the `update_event` description name it with the same caveat and no date. The #532 move row still gives that move with the day it prints, without the caveat (#666).",
                         // #667: the entry's title, and the reason the refusal does not name the tool.
                         "- **Floating span-future refusal texts: the remaining wording from #652's fourth verify round** (#667, wording only): ",
-                        "says why the refusal does not name `move_events_batch`: within one account that route needs an `occurrence_dates` day the caller would have to work out (PR #648 round 3)"],
+                        "says why the refusal does not name `move_events_batch`: within one account that route needs an `occurrence_dates` day the caller would have to work out (PR #648 round 3)",
+                        // #667 verify round 1: the sentence says exactly which negatives are scoped.
+                        "The negative pins this change touches check a replaced phrase only where it was: in the #550 gate section, cell 8 in the #532 section, the last line of the #549 gate in its section, the two zh README paragraphs, and the #549 and #652 entries; older negatives in the same test classes still read whole files."],
                        in: "CHANGELOG.md")
         let changelog = try text("CHANGELOG.md")
         // #667: scoped to the #652 entry, so a sentence elsewhere that uses the phrase does not fail this test.
-        let title = "- **Texts that describe the #549 and #550 refusals state their condition and what span `this` refuses on one occurrence** (#652, wording only): "
-        let entry = try XCTUnwrap(changelog.components(separatedBy: title).dropFirst().first?.components(separatedBy: "\n- **").first)
-        XCTAssertFalse(entry.isEmpty)
+        let entry = try XCTUnwrap(DocSections.line(of: changelog, startingWith: "- **Texts that describe the #549 and #550 refusals state their condition and what span `this` refuses on one occurrence** (#652, wording only): "))
         XCTAssertFalse(entry.contains("(the same rule)"), "#652 verify round 2: that reason does not hold for the #532 move row")
         XCTAssertFalse(entry.contains("Where the two readings are one instant (at offset 0"), "#667: offset 0 is an example")
+        let entry667 = try XCTUnwrap(DocSections.line(of: changelog, startingWith: "- **Floating span-future refusal texts: the remaining wording from #652's fourth verify round** (#667, wording only): "))
+        XCTAssertFalse(entry667.contains("The docs tests check a replaced phrase only in the section or entry it belonged to."), "#667 verify round 1")
         // The [Unreleased] section keeps a blank line after its Changed heading (#652 verify round 1).
         let unreleased = try XCTUnwrap(changelog.components(separatedBy: "\n## [").first { $0.hasPrefix("Unreleased]") })
         XCTAssertTrue(unreleased.contains("### Changed\n\n- "))
     }
 
-    /// A section of the release gate: from its heading to the next `## ` heading.
+    /// A section of the release gate: from its heading to the next `## ` heading (`DocSections`).
     private func gateSection(_ heading: String) throws -> String {
-        let rules = try text(".claude/rules/mcp-binary-version-testing.md")
-        let parts = rules.components(separatedBy: "\n" + heading + "\n")
-        XCTAssertEqual(parts.count, 2, "the heading occurs once: \(heading)")
-        guard parts.count == 2 else { return "" }
-        let section = parts[1].components(separatedBy: "\n## ").first ?? ""
+        let section = try XCTUnwrap(DocSections.section(of: try text(".claude/rules/mcp-binary-version-testing.md"), heading: heading),
+                                    "the heading occurs once: \(heading)")
         XCTAssertFalse(section.isEmpty, heading)
         return section
     }
@@ -108,7 +108,9 @@ final class FloatingFollowingUpdateDocsTests: XCTestCase {
     }
 
     /// The Example reads the #550 section itself (verify round 2, MEDIUM): each sentence of the order
-    /// occurs once in the document and inside that section; the sentences it replaced are in neither.
+    /// occurs once in the document and inside that section; the sentences it replaced are not in that
+    /// section, and cell 8's replaced sentence is not in the #532 section (#667: a replaced phrase is
+    /// checked only where it was, so a correct sentence elsewhere does not fail this test).
     // spec-example: edited-occurrence-addressing / The release gate gives the order of the refusal
     func testTheReleaseGateSectionGivesTheOrderOfTheRefusal() throws {
         let rules = try text(".claude/rules/mcp-binary-version-testing.md")
@@ -120,7 +122,11 @@ final class FloatingFollowingUpdateDocsTests: XCTestCase {
             "這個檢查會拒絕的是第 2、7 步與第 4 步讀回 null 的那一支；第 5 步是對照（場次有時區，不拒絕），第 4 步讀回系列時區的那一支也不拒絕；第 6 步是 span `all`，這個檢查的兩條路都走不到。",
             "iCloud 上被單獨修改過的場次不回報自己的重複規則，所以經它自己的 id 走第一條路；這一節還沒有跑過，這也還沒有在這裡量到。第二條路在兩種情形會拒絕：`occurrence_date`",
             // #667: the second path also reads the caller's identifier (`addressesOneOccurrence`).
-            "選到 store 回報為單獨修改過的場次，或呼叫者傳入的 id 本身帶 `/RID=`（場次自己的 id 解析成帶規則的物件）；兩種情形都還要那個場次是計時、本身沒有時區，而且它的識別碼帶的 `/RID=` 數字讀成兩種時刻。",
+            "選到 store 回報為單獨修改過的場次，或呼叫者傳入的 id 本身帶 `/RID=`（場次自己的 id 解析成帶規則的物件）；兩種情形都還要那個場次是計時、本身沒有時區，而且它的識別碼或外部識別碼帶的 `/RID=` 數字讀成兩種時刻",
+            // #667 verify round 1: through the series' identifier only the external identifier can carry the digits.
+            "（經系列 id 時只有外部識別碼帶得到，因為查找選的是識別碼就是系列 id 的事件）。",
+            // #667 verify round 1: the premise ties the offset to the occurrence's time, as the #549 last line does.
+            "在第 3 場 `/RID=` 數字給的時刻與 UTC 的時差不是 0（不在夏令時間切換時）的 Mac 上。",
             "經系列 id 加 `occurrence_date` 在 iCloud 上每次都走第二條路，系列 id 不帶 `/RID=`，查找也只選系列 id 底下的場次，不會選到單獨修改過的場次（#532），",
             "所以不會拒絕；場次自己的 id 解析成帶規則的物件，在 iCloud 上沒有見過，Google 與 Exchange 沒有量過；沒有步驟涵蓋第二條路上的拒絕。這個拒絕是 stateless 的："
         ] {
@@ -132,7 +138,9 @@ final class FloatingFollowingUpdateDocsTests: XCTestCase {
                      // #652 verify round 3: the second path is not "not seen on iCloud"; its refusal is.
                      "第 2、4、5、7 步，都經場次自己的 id", "在 iCloud 上沒有見過，Google 與 Exchange 沒有量過，沒有步驟涵蓋它",
                      // #667: the second path's two cases, and one check on two paths.
-                     "第二條路只有在 `occurrence_date`", "選到 store 回報為單獨修改過的場次時才會拒絕", "兩個檢查都走不到"] {
+                     "第二條路只有在 `occurrence_date`", "選到 store 回報為單獨修改過的場次時才會拒絕", "兩個檢查都走不到",
+                     // #667 verify round 1.
+                     "而且它的識別碼帶的 `/RID=` 數字讀成兩種時刻", "在時差不是 0 的 Mac 上。"] {
             // #667: scoped to the #550 section; generic phrases may occur in other sections.
             XCTAssertFalse(section.contains(gone), "#550 section: \(gone)")
         }
