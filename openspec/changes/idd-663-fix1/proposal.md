@@ -1,0 +1,33 @@
+## Why
+
+#663 的 verify 第一輪（PASS 不成立，兩項 Blocking）指出第 14 列第四類的第二個成員歸因錯誤：第 10 列帶排除日，走 #544 的路，回系列的識別碼是 #544 的契約（CHANGELOG #544），#578 只改了沒有排除日的重試；以及讀回不符時那個時區不做重試、也不擋 tag，讀取範圍沒寫、要不要重做也沒寫。維護者 2026-12-09 重新決定：第 10 列 `id` 不是系列識別碼的 `skipped` 擋 tag；讀回不符時重做一次，再不符就擋 tag。
+
+## What Changes
+
+- 第 14 列第二類加入兩個成員：第 10 列回 `skipped` 而 `id` 不是系列的識別碼（違反 #544 的契約；這條路上只有兩種形式：比對到的事件讀得出自己的規則、不帶 `/RID=`、不是 detached，以它自己的識別碼回答；比對到的事件沒有識別碼，排除檢查整段略過，回 `unknown`），以及同一個時區的讀回兩次都不符；都擋 tag。第四類只剩其餘不寫入的錯誤。
+- 第 14 列的讀回：寫明 `list_events` 的日曆與日期時間範圍（第一場前一週到第六場後一週的 00:00），通過條件是一個條件（五個場次、第五週沒有場次、第一場的 id 是 `<series id>/RID=…`、其餘四場的 id 是 `<series id>`）；不符時在新名稱的拋棄式日曆重做一次。
+- 一節開頭與第 14 列設定句的「四次重試」改成「至多四次」；回報到公開 issue 時識別碼一律只寫形狀（`/RID=` 的數字與開始時間是量測值，照實寫）。
+- 日期寫法的規則也涵蓋改第一場 `notes` 的 `update_event` 的 `occurrence_date`。
+- 封存的 `idd-663-544-release-gate-row-14-reasons-and-prem` 的 `proposal.md` 與 `tasks.md` 頂端各加一行日期註記（只增不改）。
+- `ExclusionRetryGateDocsTests` 為每一句改過的句子改 pin、加反向 pin。
+
+## Non-Goals
+
+- 第 13 列對不是重複事件的衝突與寫入沒有 tag 判定：那需要新的決定，另開 issue。
+- 裝置上做第 13、14 列；改 `ExclusionRetryTarget` 或 `createEvent`。
+- 更正 GitHub 留言（#656 的那句、#663 的 Implementation Complete）不屬於 repo 檔案。
+
+## Capabilities
+
+### New Capabilities
+
+(none)
+
+### Modified Capabilities
+
+(none)
+
+## Impact
+
+- Affected specs: none（release gate 在 rules 檔裡，不在 specs）
+- Affected code: `.claude/rules/mcp-binary-version-testing.md`（#544 一節的開頭與第 14 列）、`Tests/CheICalMCPTests/ExclusionRetryGateDocsTests.swift`、`openspec/changes/archive/2026-12-09-idd-663-544-release-gate-row-14-reasons-and-prem/`（`proposal.md`、`tasks.md` 各一行註記）
