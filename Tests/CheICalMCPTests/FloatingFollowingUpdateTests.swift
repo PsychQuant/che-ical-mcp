@@ -29,6 +29,25 @@ final class FloatingFollowingUpdateTests: XCTestCase {
                        "the /RID= part alone names one occurrence")
     }
 
+    /// #667: on the second path (an object with rules of its own, the occurrence `occurrence_date`
+    /// selects is checked) the condition reads the caller's identifier together with the selected
+    /// occurrence: a caller's identifier with `/RID=` names one occurrence whatever the occurrence
+    /// reports, and the series' identifier needs the occurrence reported as edited on its own.
+    // spec-example: edited-occurrence-addressing / The second path reads the caller's identifier
+    func testTheSecondPathReadsTheCallersIdentifier() {
+        func refusal(caller: String, reportedEdited: Bool) -> String? {
+            DetachedOccurrenceSpan.floatingFollowingUpdateRefusal(
+                identifier: caller, isDetached: reportedEdited, isAllDay: false, ownZone: nil,
+                eventIdentifier: edited, externalIdentifier: nil, zone: taipei)
+        }
+        XCTAssertEqual(refusal(caller: edited, reportedEdited: false), DetachedOccurrenceSpan.floatingFollowingUpdateReason,
+                       "a caller's identifier with /RID=, the occurrence not reported as edited on its own")
+        XCTAssertEqual(refusal(caller: series, reportedEdited: true), DetachedOccurrenceSpan.floatingFollowingUpdateReason,
+                       "the series' identifier, the occurrence reported as edited on its own")
+        XCTAssertNil(refusal(caller: series, reportedEdited: false),
+                     "the series' identifier, the occurrence not reported as edited on its own")
+    }
+
     /// Where the delete's condition does not hold, the update goes ahead as on main: the two refusals
     /// read one condition.
     func testTheUpdateAndTheDeleteReadOneCondition() {
