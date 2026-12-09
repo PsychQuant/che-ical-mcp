@@ -1,3 +1,5 @@
+> Note (2026-12-09, #663): the second item of What Changes says that when the two `--cli` runs read differently, the run records both and reports to #591 without holding the tag. Row 14 as merged is narrower: a differing pair whose row 11 answer is `skipped` falls in class (2) and holds the tag, and #663 points that sentence to the closed list instead of giving it a verdict of its own. The text below is as archived.
+
 ## Why
 
 PR #654 第三輪 verify 留下 #544 release gate 第 13、14 列的三處措辭缺口（#656）。第 13 列把 PR #582 之前的 `main`（`65722b27`）寫成一律回衝突，但那個版本只看比對到的事件有沒有自己的規則，兩條路的回應不同。第 14 列的 tag 規則沒有說第 11 列回 `skipped`（第三場還在，卻告訴呼叫者已經排除）怎麼處置，也把「第 10 列回沒有檢查，第 11 列也會」寫成必然，但兩列是各自重新讀 store 的 `--cli` process。
