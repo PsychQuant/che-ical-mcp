@@ -37,7 +37,7 @@ final class StaleSlotUndoHandlerTests: XCTestCase {
     /// its own identifier. Its record's slot is the moved series' first slot, held by its first occurrence.
     private func staleRecord(store: FakeSeriesExceptionsStore) -> EventSnapshot {
         let origin = OccurrenceOrigin(series: .init(eventIdentifier: "S", externalIdentifier: "X-S"), slot: slot(1), edited: true)
-        let record = UndoSnapshotFixtures.event(title: "Edited", startDate: slot(2)).withOccurrenceOrigin(origin)
+        let record = UndoSnapshotFixtures.event(title: "Edited", startDate: slot(2), timeZone: TimeZone(identifier: "UTC")!).withOccurrenceOrigin(origin)
         let occurrences = store.addSeries(id: "S", calendar: record.calendarIdentifier, title: "Standup", slots: (1...6).map(slot))
         store.drop(occurrences[1])
         return record
@@ -72,7 +72,7 @@ final class StaleSlotUndoHandlerTests: XCTestCase {
 
         XCTAssertEqual(result.isError, true)
         let message = try text(result)
-        XCTAssertTrue(message.contains("Cannot undo the deletion of an occurrence of an event (event 'Edited'): the check cannot decide whether its series already holds it."), message)
+        XCTAssertTrue(message.contains("Cannot undo the deletion of an occurrence of an event (event 'Edited'): the check cannot decide whether it is already back."), message)
         XCTAssertTrue(message.contains("Nothing was written and this history entry was kept"), message)
         XCTAssertTrue(message.hasSuffix(" " + SeriesUpdateUndo.wayOn), message)
         XCTAssertFalse(message.contains("already restored"), message)
@@ -93,7 +93,8 @@ final class StaleSlotUndoHandlerTests: XCTestCase {
         XCTAssertEqual(result.isError, true)
         let message = try text(result)
         XCTAssertTrue(message.contains("Cannot undo the move of an occurrence of an event (event 'Edited'): the check cannot decide"), message)
-        XCTAssertTrue(message.contains("The copy the move made was not looked up and stays where it was moved to."), message)
+        XCTAssertTrue(message.contains("The copy the move made was not looked up: if it is still in the calendar it was moved to, it is the only version that has the occurrence's edit, so keep it and do not create the occurrence again."), message)
+        XCTAssertFalse(message.contains("stays where it was moved to"), message)
         XCTAssertTrue(message.hasSuffix(" " + SeriesUpdateUndo.wayOn), message)
         XCTAssertFalse(store.log.contains { $0.hasPrefix("save") }, "\(store.log)")
         try await assertKeptThenDiscarded(history, store: store, before: before)
@@ -104,7 +105,7 @@ final class StaleSlotUndoHandlerTests: XCTestCase {
         var looked = false
         do {
             _ = try await MoveByCopyUndo.run(copyID: "COPY",
-                                             restoreOriginal: { throw EventKitError.undoSlotUndecidable(event: "Edited", kind: .undoMoveByCopy) },
+                                             restoreOriginal: { throw EventKitError.undoSlotUndecidable(event: "Edited", start: Date(), zone: TimeZone(identifier: "UTC")!, kind: .undoMoveByCopy) },
                                              checkAndRemove: { looked = true })
             XCTFail("expected the refusal")
         } catch {
