@@ -170,8 +170,8 @@ final class SeriesRenameDocsTests: XCTestCase {
                         "這次讀取用掉第 b 步 undo 寫入後留下的刷新要求；從這裡到第 f 步，session 只呼叫第 e、f 步寫的兩個工具。",
                         "等至少 60 秒再做第 d 步，讓這次要求的刷新有時間在搬移之前跑完（是否跑完，這一輪看不到）。",
                         "d. 使用者本人在 Mac 前做，不可用 AppleScript 或其他腳本代替：在行事曆 App 跳到 T 的第一場（約六年前）那一天，在那一場把行事曆改成 GD，",
-                        // #669: a stop when the app does not ask, and the split marked as inferred.
-                        "行事曆 App 沒有問要套用到哪些場次就改了時，停下，這一輪不算數。",
+                        // #669: step e decides when the app does not ask, and the split is marked as inferred.
+                        "行事曆 App 沒有問要套用到哪些場次就改了時，在本機記下這件事，照樣做第 e 步：搬移有沒有把整個系列搬到 GD，由第 e 步的讀取決定，",
                         "從較晚的場次改，推得會把系列切成兩段（沒有量過），D 那一場就會留在 GC，第 e 步過不了。",
                         "e. `--cli`（新的 process）的 `list_events` 兩次，`calendar_name` 各為 GC、GD，範圍與 `fields` 同第 c 步：GC 沒有標題 T 的事件，\n   GD 有標題 T、`is_recurring` 為 true 的事件。不是這樣就停下，這一輪不算數。",
                         "session 的 `list_events` 讀的是同一個 store，可能一樣是舊的，不能拿來判定，所以前提與讀回都用 `--cli`。",
@@ -191,11 +191,21 @@ final class SeriesRenameDocsTests: XCTestCase {
                         "以及第 f 步回應的 `message` 是上面兩種開頭中的哪一種（或「其他回應」）。",
                         "- (B) 在第 a 到 e 步中的第 X 步停下（不符預期，或該步寫的停下條件成立）：寫進 #537 的只有標題 T 與「第 X 步不符預期」。",
                         "第 f 步之前停下的一輪沒有回應可以歸類。",
-                        "結束前用 `--cli` 的 `list_events` 兩次，`calendar_name` 各為 GC、GD，範圍從 T 的第一場那一天到當天，`fields` 同第 c 步，`limit` 10000：",
-                        "有別的事件時不要刪，記在本機，私下交給維護者；只有標題 T 的事件時，依 id 刪掉 GC、GD。",
-                        // #669: what the main sequence may put into the public issue.
-                        "結果記在 #537：每個形狀只寫標題、判定的結果",
-                        "`list_events` 的列、identifier、來源名稱與行事曆名稱都不寫進 #537，細節記在本機。"],
+                        // #669 verify round 1: fresh calendars per run, and the clean-up decided by `require_empty` over the
+                        // whole calendar; the list read only finds T's ids and has no `truncated` key when complete.
+                        "a. 用 `--cli` 的 `create_calendar` 在預設來源建兩個拋棄式日曆 GC、GD，名稱都含 `#537`，而且每一輪用沒用過的名稱（例如加上當天日期與序號）。",
+                        "`{\"action\": \"skipped\", \"reason\": \"duplicate\", …}` 和那個日曆的 id，這時停下，這一輪不算數。",
+                        "結束時收拾第 a 步回 `created` 的日曆（這一輪停在哪一步都照做；回 `skipped` 的同名日曆不是這一輪建的，不碰）：",
+                        "回應沒有 `truncated` 這個鍵（只有列被截掉時才帶 `truncated: true`，這時 `event_count` 大於 `events` 的列數）。有這個鍵時停下，不刪，記在本機，私下交給維護者。",
+                        "3. 用 `--cli` 對 GC、GD 各呼叫一次 `delete_calendar`，帶 `require_empty: true`：它在現在前後約 200 年內找事件，空的日曆（找不到任何事件）通過並被刪掉。",
+                        "require_empty is set and it holds at least」開頭，表示裡面還有事件；",
+                        "`require_empty` 再刪，記在本機，私下交給維護者；這個日曆照留下的處理，見本節最後一段。",
+                        // #669: what the main sequence may put into the public issue (verify round 1: both builds, the
+                        // true/false observations, and refusals by check, not by message).
+                        "搬移或搬回被拒絕時，記下訊息（寫進 #537 的只照本節最後一段），這一步不算數。",
+                        "結果記在 #537：每個形狀只寫標題、判定的結果（用 #537 的 binary 與 #537 之前的 binary 在第 4 步各寫了幾個事件、「兩版都判為已佔」，或「這一形狀不算數」）、\n兩版第 4 步的回應各是不是「already restored by its series」，以及第 3、5 步記下的 `id_changed`（true 或 false）與搬回的回應有沒有 `(new ID: …)`（有或沒有）；\n這些是真假值與計數，不是 identifier。第 3、5、6 步記下的拒絕訊息不貼原文，只寫是哪一步、哪一個形狀，以及是哪一個檢查拒絕的（它的 issue 號，例如 #503、#506、#511）。",
+                        "`list_events` 的列、identifier、來源名稱與行事曆名稱都不寫進 #537，細節記在本機。",
+                        "隔一分鐘以上 `list_calendars` 兩次：除了依「列出 holder 的舊狀態」那一輪的收尾規則留下、記在本機的日曆，名稱含"],
                        in: ".claude/rules/mcp-binary-version-testing.md")
         let gate = try section(of: ".claude/rules/mcp-binary-version-testing.md",
                                from: "## Release gate：搬移讓系列換了 identifier 之後，單一場次刪除的復原仍認得它（#537）",
@@ -206,7 +216,10 @@ final class SeriesRenameDocsTests: XCTestCase {
                     // #669: the replaced freshness wording, step b, step d, the results and the reporting rule.
                     "於上次刷新之後", "不論如何再要求一次", "不論旗標都會再要求一次",
                     "再 `delete_event` span `this` 刪掉約五年前的一個場次", "從較晚的場次改會把系列切成兩段",
-                    "第 f 步回應以「", "回報只照這一條：", "結束後依 id 刪掉 GC、GD。"] {
+                    "第 f 步回應以「", "回報只照這一條：", "結束後依 id 刪掉 GC、GD。",
+                    // #669 verify round 1: the replaced clean-up check, step d's stop and the redaction rule.
+                    "回應的 `truncated` 要是 false", "範圍從 T 的第一場那一天到當天，", "只有標題 T 的事件時，依 id 刪掉",
+                    "行事曆 App 沒有問要套用到哪些場次就改了時，停下", "先拿掉其中的 identifier", "記下訊息回報到 #537"] {
             XCTAssertFalse(gate.contains(old), "#658, #669: \(old)")
         }
     }
