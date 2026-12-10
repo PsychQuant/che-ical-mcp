@@ -5,4 +5,4 @@
 
 ## 2. Verification
 
-- [ ] 2.1 After merging origin/main, run the full suite in the host zone, and the affected classes under TZ=UTC and TZ=America/Los_Angeles. The results go in this round's Implementation Complete.
+- [x] 2.1 After merging origin/main, run the full suite in the host zone, and the affected classes under TZ=UTC and TZ=America/Los_Angeles. The results go in this round's Implementation Complete.
