@@ -75,8 +75,9 @@ final class UndoSlotComparisonScalingTests: XCTestCase {
         XCTAssertEqual(created, 1_000)
         // The series' start, the kept and the edited slots against the generated ones (19,001), each
         // generated slot against the kept ones (20,000), each surplus slot resolved (2,000) and
-        // checked against the edited ones (2,000).
-        XCTAssertEqual(counter.lookups, 19_001 + 20_000 + 2_000 + 2_000)
+        // checked against the edited ones (2,000); #659: each edited slot asked of the kept ones (1,000; none is kept
+        // here, so no start is looked up among the unaccounted slots).
+        XCTAssertEqual(counter.lookups, 19_001 + 20_000 + 2_000 + 2_000 + 1_000)
         XCTAssertLessThanOrEqual(counter.count, 6_000_000, "the scans made about 190 million for the first check alone")
         XCTAssertGreaterThan(counter.count, counter.lookups)
     }

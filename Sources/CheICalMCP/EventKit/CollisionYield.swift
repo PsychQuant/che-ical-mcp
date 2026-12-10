@@ -19,7 +19,8 @@ import Foundation
 ///   slots less one; a kept slot is never surplus, and `detachedSet` counts a slot once):
 ///   (a) the count is one too low for each recorded edited occurrence, C included, whose own slot is not a slot of the
 ///   recreated series inside the windows (for example an edit moved it across a window's edge, or its record is stale
-///   after a whole move); one too high for each edited occurrence recorded at a later plain slot (#659); one too high for
+///   after a whole move); one too high for each edited occurrence recorded at a later plain slot that starts at no unaccounted slot (one
+///   that starts at one is not counted, #659); one too high for
 ///   each further record at a slot that another record names and no plain occurrence holds; and one too high for each
 ///   edited occurrence whose own slot is inside the windows but which the capture leaves out of the record (for example
 ///   one whose stale `/RID=` lies outside them, #665: listed, then left out because the capture judges a listed edited
