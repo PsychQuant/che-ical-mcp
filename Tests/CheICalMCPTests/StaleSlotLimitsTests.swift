@@ -132,5 +132,17 @@ final class StaleSlotLimitsTests: XCTestCase {
         let record = UndoSnapshotFixtures.event(title: "Edited", startDate: start, timeZone: la).withOccurrenceOrigin(origin)
         XCTAssertEqual(try SeriesExceptionsUndo.undoDeleteOccurrence(record, notCarriedOver: [], calendar: "C", in: store).outcome,
                        .editedOccurrenceAlreadyHeld)
+
+        // The day is read in the record's zone, not in UTC. Across New Zealand's spring-forward change of
+        // 2027-09-26 a move by one local day at 12:30 is 23 hours, both instants on 2027-09-25 in UTC: a whole
+        // number of days in the record's zone, so stale.
+        let auckland = TimeZone(identifier: "Pacific/Auckland")!
+        let local = Calendar.gregorian(in: auckland)
+        let before = local.date(from: DateComponents(year: 2027, month: 9, day: 25, hour: 12, minute: 30))!
+        let after = local.date(from: DateComponents(year: 2027, month: 9, day: 26, hour: 12, minute: 30))!
+        XCTAssertEqual(after.timeIntervalSince(before), 82_800)
+        XCTAssertTrue(Calendar.gregorian(in: TimeZone(identifier: "UTC")!).isDate(after, inSameDayAs: before), "one UTC day")
+        XCTAssertTrue(StaleSlotCheck.mayBeStale(OccurrenceOrigin(series: series, slot: before, edited: true), recordedStart: after, zone: auckland),
+                      "two local days: the stale shape")
     }
 }
