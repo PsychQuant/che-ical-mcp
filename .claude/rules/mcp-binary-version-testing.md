@@ -1901,8 +1901,9 @@ h. session：`list_events`，同第 c 步。它在 undo 之後才讀，只看得
    回應沒有 `truncated` 這個鍵（只有列被截掉時才帶 `truncated: true`，這時 `event_count` 大於 `events` 的列數）。有這個鍵時停下，不刪，記在本機，私下交給維護者。
 2. 用 `--cli` 依讀到的 id 刪掉標題 T 的事件：系列以它的識別碼呼叫 `delete_event` span `all`，一次性事件以它的識別碼呼叫 `delete_event`。
 3. 用 `--cli` 對 GC、GD 各呼叫一次 `delete_calendar`，帶 `require_empty: true`：它在現在前後約 200 年內找事件，空的日曆（找不到任何事件）通過並被刪掉。
-   範圍只能確認讀到的那一段，所以是否只剩這一輪的事件由這一步判定，不由第 1 步的讀取判定。被拒絕時（回應以「Refusing to delete the calendar:
-   require_empty is set and it holds at least」開頭，表示裡面還有事件；或以「Refusing to delete the calendar」開頭的其他拒絕）不要再刪，也不要拿掉
+   範圍只能確認讀到的那一段，所以是否只剩這一輪的事件由這一步判定，不由第 1 步的讀取判定。被拒絕時（回應的 `message` 以「Refusing to delete the calendar:
+   require_empty is set and it holds at least」開頭，表示裡面還有事件；或以「Refusing to delete the calendar」開頭的其他拒絕），以及回應是其他錯誤時
+   （`--cli` 的錯誤回應是 `{"error":true,"message":"…"}`，`message` 是別的文字，例如以「Calendar not found: 」開頭，或沒有權限的說明），都不要再刪，也不要拿掉
    `require_empty` 再刪，記在本機，私下交給維護者；這個日曆照留下的處理，見本節最後一段。
 
 結果記在 #537：每個形狀只寫標題、判定的結果（用 #537 的 binary 與 #537 之前的 binary 在第 4 步各寫了幾個事件、「兩版都判為已佔」，或「這一形狀不算數」）、

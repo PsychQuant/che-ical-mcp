@@ -200,6 +200,9 @@ final class SeriesRenameDocsTests: XCTestCase {
                         "3. 用 `--cli` 對 GC、GD 各呼叫一次 `delete_calendar`，帶 `require_empty: true`：它在現在前後約 200 年內找事件，空的日曆（找不到任何事件）通過並被刪掉。",
                         "require_empty is set and it holds at least」開頭，表示裡面還有事件；",
                         "`require_empty` 再刪，記在本機，私下交給維護者；這個日曆照留下的處理，見本節最後一段。",
+                        // #669 verify round 2: step 3 matches the `--cli` answer's `message`, and says what to do on any other error.
+                        "被拒絕時（回應的 `message` 以「Refusing to delete the calendar:",
+                        "以及回應是其他錯誤時\n   （`--cli` 的錯誤回應是 `{\"error\":true,\"message\":\"…\"}`，`message` 是別的文字，例如以「Calendar not found: 」開頭，或沒有權限的說明），都不要再刪，也不要拿掉",
                         // #669: what the main sequence may put into the public issue (verify round 1: both builds, the
                         // true/false observations, and refusals by check, not by message).
                         "搬移或搬回被拒絕時，記下訊息（寫進 #537 的只照本節最後一段），這一步不算數。",
@@ -219,7 +222,9 @@ final class SeriesRenameDocsTests: XCTestCase {
                     "第 f 步回應以「", "回報只照這一條：", "結束後依 id 刪掉 GC、GD。",
                     // #669 verify round 1: the replaced clean-up check, step d's stop and the redaction rule.
                     "回應的 `truncated` 要是 false", "範圍從 T 的第一場那一天到當天，", "只有標題 T 的事件時，依 id 刪掉",
-                    "行事曆 App 沒有問要套用到哪些場次就改了時，停下", "先拿掉其中的 identifier", "記下訊息回報到 #537"] {
+                    "行事曆 App 沒有問要套用到哪些場次就改了時，停下", "先拿掉其中的 identifier", "記下訊息回報到 #537",
+                    // #669 verify round 2: step 3's refusal read as the start of the whole answer.
+                    "被拒絕時（回應以「Refusing"] {
             XCTAssertFalse(gate.contains(old), "#658, #669: \(old)")
         }
     }
