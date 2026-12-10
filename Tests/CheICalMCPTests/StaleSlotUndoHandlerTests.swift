@@ -35,9 +35,10 @@ final class StaleSlotUndoHandlerTests: XCTestCase {
 
     /// The daily series moved +24 h: its second occurrence, edited before the move, was deleted through
     /// its own identifier. Its record's slot is the moved series' first slot, held by its first occurrence.
-    private func staleRecord(store: FakeSeriesExceptionsStore, title: String = "Edited") -> EventSnapshot {
+    private func staleRecord(store: FakeSeriesExceptionsStore, title: String = "Edited",
+                             zone: TimeZone = TimeZone(identifier: "UTC")!) -> EventSnapshot {
         let origin = OccurrenceOrigin(series: .init(eventIdentifier: "S", externalIdentifier: "X-S"), slot: slot(1), edited: true)
-        let record = UndoSnapshotFixtures.event(title: title, startDate: slot(2), timeZone: TimeZone(identifier: "UTC")!).withOccurrenceOrigin(origin)
+        let record = UndoSnapshotFixtures.event(title: title, startDate: slot(2), timeZone: zone).withOccurrenceOrigin(origin)
         let occurrences = store.addSeries(id: "S", calendar: record.calendarIdentifier, title: "Standup", slots: (1...6).map(slot))
         store.drop(occurrences[1])
         return record
@@ -105,7 +106,7 @@ final class StaleSlotUndoHandlerTests: XCTestCase {
         var looked = false
         do {
             _ = try await MoveByCopyUndo.run(copyID: "COPY",
-                                             restoreOriginal: { throw EventKitError.undoSlotUndecidable(event: "Edited", start: Date(), zone: TimeZone(identifier: "UTC")!, kind: .undoMoveByCopy) },
+                                             restoreOriginal: { throw EventKitError.undoSlotUndecidable(event: "Edited", start: Date(), slot: Date(), zone: TimeZone(identifier: "UTC")!, kind: .undoMoveByCopy) },
                                              checkAndRemove: { looked = true })
             XCTFail("expected the refusal")
         } catch {
@@ -188,7 +189,7 @@ final class StaleSlotUndoHandlerTests: XCTestCase {
         let stale = staleRecord(store: store, title: hostile)
         let other = UndoSnapshotFixtures.event(title: "Other", startDate: slot(20))
         let members: [UndoOperation] = [.deleteOccurrence(snapshot: stale, notCarriedOver: []), .deleteOccurrence(snapshot: other, notCarriedOver: [])]
-        let refusal = EventKitError.undoSlotUndecidable(event: hostile, start: slot(2), zone: TimeZone(identifier: "UTC")!, kind: .recreateDeletedOccurrence)
+        let refusal = EventKitError.undoSlotUndecidable(event: hostile, start: slot(2), slot: slot(1), zone: TimeZone(identifier: "UTC")!, kind: .recreateDeletedOccurrence)
         let error = UndoOperation.batchUndoFailure(members: members, interrupted: UndoBatchRunner.Interrupted(completed: 1, underlying: refusal),
                                                    describe: { EventKitErrorSanitizer.writeFailureLog(handler: "undo", identifier: "batch member", error: $0) })
         let message = try XCTUnwrap((error as? UndoBatchPartiallyUndoneError)?.message)
@@ -238,5 +239,67 @@ final class StaleSlotUndoHandlerTests: XCTestCase {
         let thirdRun = await run(second.remaining)
         XCTAssertNotNil(thirdRun, "refused again")
         XCTAssertEqual(saves(), ["save Last", "save First"])
+    }
+
+    /// Verify round 2 (rows 5 to 7): the record's start and its recorded slot, each in the record's zone and
+    /// each in its own place in the text, for the two wordings and for a batch member. The record's zone,
+    /// Asia/Kolkata (+05:30, no daylight saving), is none of the suites' host zones (Asia/Taipei, UTC,
+    /// America/Los_Angeles), so a text printed in the host's zone or in UTC fails here, and so does one that
+    /// swaps the start and the slot. The expected strings are literals: `slot(1)` and `slot(2)` are
+    /// 2027-01-16 and 2027-01-17 at 08:00 UTC.
+    private let kolkata = TimeZone(identifier: "Asia/Kolkata")!
+    private let startShown = "2027-01-17T13:30:00+05:30"
+    private let slotShown = "2027-01-16T13:30:00+05:30"
+
+    private func assertNamesStartAndSlot(_ message: String, _ label: String, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(message.contains("started at \(startShown), a whole number of days from the slot its identifier records, \(slotShown);"),
+                      "\(label): the start, then the recorded slot: \(message)", file: file, line: line)
+        XCTAssertTrue(message.contains("none that follows the series' rule starts at \(startShown)."), "\(label): \(message)", file: file, line: line)
+        XCTAssertTrue(message.contains("one edited on its own there is a different occurrence."), "\(label): \(message)", file: file, line: line)
+        XCTAssertTrue(message.contains("the occurrence at \(slotShown) is its rule slot come back, and nothing should be created again."),
+                      "\(label): the recorded slot read for a move on its own: \(message)", file: file, line: line)
+        XCTAssertFalse(message.contains("and none starts at"), "\(label): the withdrawn sentence: \(message)", file: file, line: line)
+        for other in ["+08:00", "+00:00", "-08:00", "-07:00", "T08:00:00Z"] {
+            XCTAssertFalse(message.contains(other), "\(label): a time not in the record's zone (\(other)): \(message)", file: file, line: line)
+        }
+    }
+
+    // spec-example: undo-history-discard / #660 the refusal names the start and the recorded slot in the record's zone
+    func testTheOwnDeleteRefusalNamesTheStartAndTheRecordedSlotInTheRecordsZone() async throws {
+        let store = FakeSeriesExceptionsStore()
+        let history = await history(with: .deleteOccurrence(snapshot: staleRecord(store: store, zone: kolkata), notCarriedOver: []))
+        let message = try text(try await undo(history, on: store))
+        assertNamesStartAndSlot(message, "own delete")
+        XCTAssertTrue(message.contains("Before creating anything, look at the calendar at \(startShown), where the deleted occurrence started:"), message)
+    }
+
+    // spec-example: undo-history-discard / #660 the split-move refusal names the start and the recorded slot in the record's zone
+    func testTheSplitMoveRefusalNamesTheStartAndTheRecordedSlotInTheRecordsZone() async throws {
+        let store = FakeSeriesExceptionsStore()
+        let source = staleRecord(store: store, zone: kolkata)
+        let history = await history(with: .moveByCopy(original: source, isSplit: true, notCarriedOver: [], copyID: "COPY",
+                                                      copy: UndoSnapshotFixtures.event(title: "Edited", startDate: slot(2))))
+        let message = try text(try await undo(history, on: store))
+        assertNamesStartAndSlot(message, "split move")
+        XCTAssertTrue(message.contains("If it is not there, before creating anything, look at the calendar the occurrence was moved from, at \(startShown):"), message)
+    }
+
+    // spec-example: undo-history-discard / #660 a batch member's refusal names the start and the recorded slot in the record's zone
+    func testABatchMembersRefusalNamesTheStartAndTheRecordedSlotInTheRecordsZone() throws {
+        let store = FakeSeriesExceptionsStore()
+        let stale = staleRecord(store: store, zone: kolkata)
+        let other = UndoSnapshotFixtures.event(title: "Other", startDate: slot(20))
+        let members: [UndoOperation] = [.deleteOccurrence(snapshot: stale, notCarriedOver: []), .deleteOccurrence(snapshot: other, notCarriedOver: [])]
+        let origin = try XCTUnwrap(stale.occurrenceOrigin)
+        // The error the store-level undo throws for this record, so the batch text is built from the real one.
+        var thrown: Error?
+        do { _ = try SeriesExceptionsUndo.undoDeleteOccurrence(stale, notCarriedOver: [], calendar: stale.calendarIdentifier, in: store) } catch { thrown = error }
+        let refusal = try XCTUnwrap(thrown)
+        XCTAssertEqual(origin.slot, slot(1))
+        let error = UndoOperation.batchUndoFailure(members: members, interrupted: UndoBatchRunner.Interrupted(completed: 1, underlying: refusal),
+                                                   describe: { EventKitErrorSanitizer.writeFailureLog(handler: "undo", identifier: "batch member", error: $0) })
+        let message = try XCTUnwrap((error as? UndoBatchPartiallyUndoneError)?.message)
+        assertNamesStartAndSlot(message, "batch member")
+        XCTAssertTrue(message.contains("Before creating anything, look at the calendar at \(startShown), where the deleted occurrence started:"), message)
     }
 }

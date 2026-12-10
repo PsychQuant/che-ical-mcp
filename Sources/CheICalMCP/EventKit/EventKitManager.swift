@@ -4261,7 +4261,7 @@ enum EventKitError: LocalizedError {
     /// #660: #321's slot check cannot decide whether a deleted occurrence edited on its own is back
     /// (`StaleSlotCheck`); the undo writes nothing and keeps its entry. The title (shown through
     /// `undoShownTitle`) and the record's own start, in its zone.
-    case undoSlotUndecidable(event: String, start: Date, zone: TimeZone, kind: EventRestoreKind)
+    case undoSlotUndecidable(event: String, start: Date, slot: Date, zone: TimeZone, kind: EventRestoreKind)
 
     var errorDescription: String? {
         switch self {
@@ -4474,8 +4474,8 @@ enum EventKitError: LocalizedError {
             // The way on in `UndoTargetChangedError`'s words: the user is asked and the entry
             // discarded; no other tool is named (#377).
             return "Cannot undo \(which) \(state). Undo does not use another calendar of the same name. Nothing was written for this event and this history entry was kept; older undo entries stay blocked \(blocked).\(retry) \(loss). To go on, ask the user whether to give up this undo; if they agree, read undo_history and call undo with discard_id set to its id."
-        case .undoSlotUndecidable(let event, let start, let zone, let kind):
-            return StaleSlotCheck.reason(event: event, start: start, zone: zone, kind: kind)
+        case .undoSlotUndecidable(let event, let start, let slot, let zone, let kind):
+            return StaleSlotCheck.reason(event: event, start: start, slot: slot, zone: zone, kind: kind)
         case .exclusionConflict(let existingId, let date):
             return "An existing series (event ID \(existingId)) matches this event but still has an occurrence on \(date) — its exclusion set differs from the request. Not modifying the existing series; adjust it explicitly or change the request."
         case .exclusionEditedOccurrence(let existingId, let date):
