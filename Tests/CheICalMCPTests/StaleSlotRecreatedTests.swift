@@ -126,10 +126,10 @@ final class StaleSlotRecreatedTests: XCTestCase {
         }
     }
 
-    /// The side that cannot be told apart: an occurrence moved by a whole day on its own, its true slot
-    /// brought back by a later write. Its record reads as the stale shape, so it is refused (`main` answered
-    /// held there, rightly); the text says to look at the calendar before creating anything.
-    // spec-example: undo-history-discard / #660 an occurrence moved by whole days cannot be told from a stale slot
+    /// The accepted cost, the other kind: an occurrence moved by two days on its own, its true slot brought
+    /// back by a later write. No occurrence that follows the rule starts at its start, so it is refused (`main`
+    /// answered held there, rightly); the text says to look at the calendar before creating anything.
+    // spec-example: undo-history-discard / #660 an occurrence moved by days on its own whose slot is back is refused, the accepted cost
     func testAnOccurrenceMovedByWholeDaysCannotBeToldFromAStaleSlot() throws {
         let zone = zones[0]
         let all = slots(zone)

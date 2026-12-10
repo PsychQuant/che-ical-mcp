@@ -758,7 +758,7 @@ Not covered: `update_event` with span `future` from a series' first occurrence a
 ---
 ### Requirement: An occurrence's own delete is refused where the slot check cannot decide
 
-Where the check of whether a series holds the slot of a deleted occurrence (#285, #321) finds the slot held, the undo SHALL refuse instead of answering that the occurrence is already restored when all three of these hold, and only then (a closed list; no fourth condition is inferred from it): (1) the record is of an occurrence edited on its own (detached, or an identifier with `/RID=`); (2) the record's start is not within one second of its recorded slot and is a whole number of days from it at the same wall-clock time, read in the record's time zone (the host's for a record without one); (3) no plain occurrence (one whose identifiers carry no `/RID=`) of the recorded series, of a series an undo of a whole-series delete recreated from it, or of a name a rename of this server gave it starts within one second of the record's start. The holder at the recorded slot SHALL NOT decide the answer by its name: a series recreated or renamed from the recorded one is the same series for this check. The refusal SHALL write nothing, SHALL keep the entry (it is not discarded), SHALL name the record's start and its recorded slot, both in the record's zone, each in its own place, SHALL say that the check cannot decide whether the occurrence is back and why (an occurrence edited before a whole-series move keeps its original slot in its identifier; an occurrence moved by whole days on its own reads the same), SHALL say that no occurrence that follows the series' rule starts at that start and SHALL NOT say that no occurrence of the series starts there (condition 3 rules out only plain occurrences), SHALL say to look at the calendar at that start before creating anything and that an occurrence edited on its own found there is a different occurrence, SHALL say that if the occurrence had been moved on its own (not with the whole series) the occurrence at the recorded slot is its rule slot come back and nothing should be created again, and SHALL end with the way on that asks the user whether to give the undo up and names `discard_id`. It SHALL apply to the undo of a span `this` delete of one occurrence, to the source of a split move (worded as the move's undo; it SHALL say the copy was not looked up and that, if the copy is still in the calendar it was moved to, it is the only version with the occurrence's edit), and to an occurrence edited on its own deleted by its own identifier as an event. In a batch, the members undone before it SHALL stay undone, the entry SHALL keep the members not yet undone, this one included, and the batch text SHALL say that this member failed before anything of it was written. Every other shape SHALL answer as before. The stated limits, a closed list of shapes answered as before though the recorded slot may be stale (the maintainer's decision 2026-12-10; #679), SHALL be listed wherever the limits are listed (the CHANGELOG, this requirement and `StaleSlotCheck`'s documentation): (a) a record whose start is on its recorded slot again (moved back on its own by whole periods, then the series moved), where condition 2 is false; (b) an occurrence moved within its day on its own whose whole series was then moved by one period: if it follows the move, its recorded slot is another slot of the moved series and its start is off that slot's day grid, so condition 2 is false and the held answer stands, the entry used up and the edit lost; this rests on an occurrence with an edited time following a whole-series move, which is unmeasured (only a retitled one was measured, #560); (c) a record whose start a plain occurrence holds that is not the deleted one, where condition 3 is false; (d) a store that moved such an occurrence by a fixed number of seconds across a daylight-saving change (unmeasured), where condition 2 is false. A sentence that says the identifier of an occurrence moved within its day is its true slot SHALL say that it is so unless the whole series was moved after that edit.
+Where the check of whether a series holds the slot of a deleted occurrence (#285, #321) finds the slot held, the undo SHALL refuse instead of answering that the occurrence is already restored when both of these hold, and only then (a closed list; no third condition is inferred from it): (1) the record is of an occurrence edited on its own (detached, or an identifier with `/RID=`); (2) no plain occurrence (one whose identifiers carry no `/RID=`, that is, one that follows the series' rule) of the recorded series, of a series an undo of a whole-series delete recreated from it, or of a name a rename of this server gave it starts within one second of the record's start. The shape of the record's start (its day, its wall-clock time, its distance from the recorded slot) SHALL NOT be read (the maintainer's decision 2026-12-10, after verify round 3). The holder at the recorded slot SHALL NOT decide the answer by its name: a series recreated or renamed from the recorded one is the same series for this check. The refusal SHALL write nothing, SHALL keep the entry (it is not discarded), SHALL name the record's start and its recorded slot, both in the record's zone, each in its own place, SHALL say that the check cannot decide whether the occurrence is back and why (an occurrence edited before a whole-series move may still record its original slot in its identifier, measured once), SHALL say that no occurrence that follows the series' rule starts at that start and SHALL NOT say that no occurrence of the series starts there, SHALL say to look at the calendar at that start before creating anything and that an occurrence edited on its own found there is a different occurrence, SHALL say that if the occurrence had been moved on its own and the whole series was not moved after that, the occurrence at the recorded slot is its rule slot come back and nothing should be created again, SHALL say that once the occurrence has been created by hand a retried undo is refused again and is then to be given up, and SHALL end with the way on that asks the user whether to give the undo up and names `discard_id`. It SHALL apply to the undo of a span `this` delete of one occurrence, to the source of a split move (worded as the move's undo; it SHALL say the copy was not looked up and that, if the copy is still in the calendar it was moved to, it is the only version with the occurrence's edit), and to an occurrence edited on its own deleted by its own identifier as an event. In a batch, the members undone before it SHALL stay undone, the entry SHALL keep the members not yet undone, this one included, and the batch text SHALL say that this member failed before anything of it was written. The accepted cost SHALL be stated wherever the rule is described: an occurrence moved on its own, within its day or by days, whose slot the series really brought back is refused. The shapes not refused, a closed list answered as before, SHALL be the ones the texts list: (a) a plain occurrence of the series, under any of its names, starts at the record's start (the held answer, though it may be another occurrence: one a later whole-series move put there, or one on a store whose occurrences moved on their own carry no `/RID=`); (b) a record that is not of an occurrence edited on its own; (c) a recorded slot that is not held, where the occurrence is written back as a one-off event.
 
 #### Scenario: The own delete of an occurrence edited before a whole-series move
 
@@ -801,21 +801,9 @@ Where the check of whether a series holds the slot of a deleted occurrence (#285
 - **WHEN** its own delete is undone
 - **THEN** the answer is the edited occurrence's held answer
 
-##### Example: #660 an occurrence moved within its day keeps the held answer
+##### Example: #660 shapes outside the two conditions keep the held answer
 
-- **GIVEN** in each of the three zones an occurrence edited on its own and moved two hours later, deleted by its own identifier, a plain occurrence of its series at its recorded slot
-- **WHEN** its own delete is undone
-- **THEN** the answer is the edited occurrence's held answer
-
-##### Example: #660 an occurrence moved by whole days cannot be told from a stale slot
-
-- **GIVEN** an occurrence edited on its own and moved two days later, deleted by its own identifier, a plain occurrence of its series at its recorded slot and none at its start
-- **WHEN** its own delete is undone
-- **THEN** it is refused, nothing written
-
-##### Example: #660 shapes outside the three conditions keep the held answer
-
-- **GIVEN** in each of the three zones an occurrence edited in place at its slot, and a record not edited on its own, each slot held by a plain occurrence of the recorded series
+- **GIVEN** in each of the three zones an occurrence edited in place at its held slot (a plain occurrence at its start), and a record not edited on its own whose slot is held and whose start is empty
 - **WHEN** each delete is undone
 - **THEN** the edited one answers the edited held answer and the other the held answer
 
@@ -852,13 +840,13 @@ Where the check of whether a series holds the slot of a deleted occurrence (#285
 #### Scenario: The refusal's text lets the reader tell the two readings apart
 
 - **WHEN** the refusal is shown, for an occurrence's own delete, for a split move's source, and for a batch member
-- **THEN** it prints the record's start and its recorded slot in the record's zone, each in its own place, says no occurrence that follows the series' rule starts at the start and that one edited on its own there is a different occurrence, and says that for an occurrence moved on its own the occurrence at the recorded slot is its rule slot come back
+- **THEN** it prints the record's start and its recorded slot in the record's zone, each in its own place, says no occurrence that follows the series' rule starts at the start and that one edited on its own there is a different occurrence, says that for an occurrence moved on its own and not carried by a later whole-series move the occurrence at the recorded slot is its rule slot come back, and says to give a retried undo up once the occurrence was created by hand
 
 ##### Example: #660 the refusal names the start and the recorded slot in the record's zone
 
 - **GIVEN** the `undo` handler with a `.deleteOccurrence` record of the stale shape in Asia/Kolkata (+05:30, a zone none of the suites runs in), its start 2027-01-17 and its recorded slot 2027-01-16, both at 08:00 UTC
 - **WHEN** `undo` is called
-- **THEN** the text says it started at `2027-01-17T13:30:00+05:30`, a whole number of days from the slot its identifier records, `2027-01-16T13:30:00+05:30`; that none that follows the series' rule starts at the start; that one edited on its own there is a different occurrence; that the occurrence at the recorded slot is its rule slot come back and nothing should be created again; and says to look at the calendar at the start before creating anything; it carries no time in the host's zone or in UTC and not the withdrawn "and none starts at"
+- **THEN** the text says it started at `2027-01-17T13:30:00+05:30` and that its identifier records the slot `2027-01-16T13:30:00+05:30`, which an occurrence of its series holds; that none that follows the series' rule starts at the start; that one edited on its own there is a different occurrence; that the identifier may still record the original slot; that if the whole series was not moved after the occurrence's own move, the occurrence at the recorded slot is its rule slot come back and nothing should be created again; that a retried undo is refused again once it was created by hand; and says to look at the calendar at the start before creating anything. It carries neither time as the host's zone, UTC or Los Angeles would print it (computed on the host that runs it), nor the withdrawn wording
 
 ##### Example: #660 the split-move refusal names the start and the recorded slot in the record's zone
 
@@ -872,31 +860,44 @@ Where the check of whether a series holds the slot of a deleted occurrence (#285
 - **WHEN** the batch text is read
 - **THEN** the same, with the look-before-creating sentence of the own delete
 
-#### Scenario: The stated limits answer as before
+#### Scenario: The shape of the start is not read
 
-- **WHEN** a record is of a shape in the closed list of stated limits
-- **THEN** the held answer stands, pinned as observed, and the limit is stated in the texts
+- **WHEN** a record of an occurrence edited on its own has its recorded slot held and no occurrence that follows the rule at its start, whatever its start's day or wall-clock time
+- **THEN** it is refused, nothing written
 
-##### Example: #660 an occurrence moved within its day before a whole-series move keeps the held answer, a stated limit
+##### Example: #660 an occurrence retitled, carried by a whole-series move and then moved within its day is refused
 
-- **GIVEN** in each of the three zones a daily series moved one day later, whose second occurrence had been moved two hours within its day before the move and was deleted by its own identifier, its recorded slot the moved series' first slot held by a plain occurrence
+- **GIVEN** in each of the three zones a daily series moved one day later whose second occurrence had been retitled before the move and then moved two hours within its day through its own identifier, deleted by its own identifier, its recorded slot the moved series' first slot
 - **WHEN** its own delete is undone
-- **THEN** the answer is the edited occurrence's held answer, and its own start stays empty
+- **THEN** it is refused, nothing written
 
-##### Example: #660 a fixed-seconds shift across a daylight-saving change keeps the held answer, a stated limit
+##### Example: #660 an occurrence moved within its day before a whole-series move is refused
 
-- **GIVEN** in America/Los_Angeles the same shape across 2027-03-14, the deleted occurrence's start 86,400 seconds after its recorded slot
+- **GIVEN** in each of the three zones a daily series moved two days later whose fourth occurrence had been moved two hours within its day before the move, deleted by its own identifier, its recorded slot a slot of the moved series
 - **WHEN** its own delete is undone
-- **THEN** the answer is the edited occurrence's held answer
+- **THEN** it is refused, nothing written
 
-#### Scenario: Condition 2 reads wall-clock times
+##### Example: #660 a move by one day into a spring-forward gap is refused
 
-- **WHEN** the start is a whole number of days from the recorded slot by the calendar of the record's zone, across a daylight-saving change, or the record is all-day
-- **THEN** the stale shape is refused as for a timed record without a change
+- **GIVEN** a daily 02:30 Los Angeles series moved one day, the deleted occurrence recorded on 2027-03-13 at 02:30 and starting on 2027-03-14 at 03:30, where 02:30 does not exist
+- **WHEN** its own delete is undone
+- **THEN** it is refused, nothing written
+
+##### Example: #660 an all-day move from a day with no midnight is refused
+
+- **GIVEN** an all-day daily America/Havana series moved one day, the deleted occurrence recorded on 2028-03-12, a day that starts at 01:00, and starting on 2028-03-13 at 00:00
+- **WHEN** its own delete is undone
+- **THEN** it is refused, nothing written
 
 ##### Example: #660 a move by one day across a daylight-saving change is refused
 
-- **GIVEN** in America/Los_Angeles a daily series moved one day later across 2027-03-14, the deleted occurrence's start 23 hours after its recorded slot, the same wall-clock time
+- **GIVEN** in America/Los_Angeles across 2027-03-14 and in Pacific/Auckland across 2027-09-26, a daily series moved one day later, the deleted occurrence's start 23 hours after its recorded slot
+- **WHEN** its own delete is undone
+- **THEN** it is refused, nothing written
+
+##### Example: #660 a fixed-seconds shift across a daylight-saving change is refused
+
+- **GIVEN** in America/Los_Angeles the same shape across 2027-03-14, the deleted occurrence's start 86,400 seconds after its recorded slot
 - **WHEN** its own delete is undone
 - **THEN** it is refused, nothing written
 
@@ -906,14 +907,43 @@ Where the check of whether a series holds the slot of a deleted occurrence (#285
 - **WHEN** its own delete is undone
 - **THEN** it is refused, nothing written
 
+##### Example: #660 an in-day move in the repeated hour of a fall-back change is refused
+
+- **GIVEN** in America/Los_Angeles an occurrence edited on its own moved from 2027-11-07 01:30 PDT to 01:30 PST, its slot held by a plain occurrence and none at its start
+- **WHEN** its own delete is undone
+- **THEN** it is refused, nothing written
+
+#### Scenario: The accepted cost and the common path
+
+- **WHEN** an occurrence moved on its own has its slot brought back by the series, or there was no series move at all
+- **THEN** the first is refused (the accepted cost), and the second is written back as before, its slot not held
+
+##### Example: #660 an occurrence moved within its day whose slot is back is refused, the accepted cost
+
+- **GIVEN** in each of the three zones an occurrence edited on its own and moved two hours later, deleted by its own identifier, a plain occurrence of its series at its recorded slot and none at its start
+- **WHEN** its own delete is undone
+- **THEN** it is refused, nothing written
+
+##### Example: #660 an occurrence moved by days on its own whose slot is back is refused, the accepted cost
+
+- **GIVEN** an occurrence edited on its own and moved two days later, deleted by its own identifier, a plain occurrence of its series at its recorded slot and none at its start
+- **WHEN** its own delete is undone
+- **THEN** it is refused, nothing written
+
+##### Example: #660 an undo with no series move writes the occurrence back
+
+- **GIVEN** in each of the three zones a series with no move, an occurrence edited on its own in place, moved two hours or moved two days, deleted by its own identifier, so its recorded slot is empty
+- **WHEN** its own delete is undone
+- **THEN** it is written back as a one-off event, as before
+
 ##### Example: #660 the texts say the undo is refused where the check cannot decide
 
 - **GIVEN** a closed table of surfaces: the `undo`, `delete_event`, `delete_events_batch` and `move_events_batch` descriptions, the manifest, both READMEs, the CHANGELOG and the release-gate rules
 - **WHEN** they are read
-- **THEN** each states the refusal and its conditions once (the READMEs, the CHANGELOG and the rules also the stated limit (b) or its device step); the `undo` and `delete_events_batch` descriptions, the manifest, both READMEs, the CHANGELOG and the rules each state once that a batch entry keeps the members not yet undone (the `delete_event` and `move_events_batch` descriptions describe no batch undo and do not); and none carries the withdrawn wording
+- **THEN** each states the refusal and its two conditions once (the READMEs, the CHANGELOG and the rules also the accepted cost); the `undo` and `delete_events_batch` descriptions, the manifest, both READMEs, the CHANGELOG and the rules each state once that a batch entry keeps the members not yet undone, and the `delete_event` and `move_events_batch` descriptions, which describe no batch undo, do not; and none carries the withdrawn wording, condition 2's day-grid wording and round 2's stated limits included
 
 <!-- @trace
-source: idd-660-fix2
+source: idd-660-fix3
 updated: 2026-12-10
 code:
   - Sources/CheICalMCP/EventKit/StaleSlotCheck.swift
