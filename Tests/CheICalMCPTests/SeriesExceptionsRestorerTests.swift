@@ -290,6 +290,41 @@ final class SeriesExceptionsRestorerTests: XCTestCase {
         DetachedOccurrence(slot: at(slot), snapshot: UndoSnapshotFixtures.event(title: title, startDate: at(start)))
     }
 
+    // MARK: - #659: a stale record at a later plain slot
+
+    private let six = ["2028-04-03T10:00:00+08:00", "2028-04-10T10:00:00+08:00", "2028-04-17T10:00:00+08:00",
+                       "2028-04-24T10:00:00+08:00", "2028-05-01T10:00:00+08:00", "2028-05-08T10:00:00+08:00"]
+    private var sixWindow: DateInterval { DateInterval(start: at("2028-04-02T10:00:00+08:00"), end: at("2028-05-09T10:00:00+08:00")) }
+
+    /// #659: an unaccounted slot is left out of the count for one record at most. Two stale records (recorded at the
+    /// second and the third slot, both kept as plain) that both start at the fourth slot, with the fourth and the sixth
+    /// unaccounted for: one of the two slots is taken as the slot a record left, the other is counted. (Whether a store
+    /// gives two occurrences one start is not measured; the rule is that a slot is not taken twice.)
+    // spec-example: undo-history-discard / #659 an unaccounted slot is left out for one record at most
+    func testAnUnaccountedSlotIsLeftOutForOneStaleRecordAtMost() throws {
+        let exceptions = SeriesExceptions(window: sixWindow, keptSlots: [six[0], six[1], six[2], six[4]].map(at),
+                                          detached: [detached("D1", slot: six[1], startingAt: six[3]), detached("D2", slot: six[2], startingAt: six[3])])
+        let (outcome, log) = try run(exceptions, generated: six.map(at))
+        XCTAssertEqual(outcome, SeriesExceptionsRestorer.Outcome(stayedDeleted: 1, oneOffs: 2))
+        XCTAssertEqual(log.removed, [at(six[3]), at(six[5])])
+        XCTAssertEqual(log.created, ["D1", "D2"])
+    }
+
+    /// #659 beside #560's write-back: the colliding record's own slot is the one the write-back already leaves out, so a
+    /// stale record that starts at the same instant does not take it again. C recorded at the first slot (kept) starts at
+    /// the second; D recorded at the third (kept) starts at the second too; the second and the fifth are unaccounted for.
+    /// One is left out for C; D's start is taken already, so the count is 1.
+    // spec-example: undo-history-discard / #659 the written-back record's start is set aside first
+    func testTheWrittenBackRecordsStartIsSetAsideBeforeStaleRecordsTakeSlots() throws {
+        let exceptions = SeriesExceptions(window: sixWindow, keptSlots: [six[0], six[2], six[3], six[5]].map(at),
+                                          detached: [detached("C", slot: six[0], startingAt: six[1]), detached("D", slot: six[2], startingAt: six[1])])
+        let (outcome, _) = try run(exceptions, generated: six.map(at), writingBack: true)
+        var expected = SeriesExceptionsRestorer.Outcome(stayedDeleted: 1, oneOffs: 2)
+        expected.firstSlotOneOffs = 1
+        expected.firstSlotWithOtherEdits = 1
+        XCTAssertEqual(outcome, expected)
+    }
+
     /// #560's record (strategy W): a plain occurrence kept at the first slot, an edited occurrence C recorded at that slot
     /// that starts at the second (the second slot is in neither list), B edited at the third, the fourth deleted on its
     /// own. Written back: C as a one-off at its start through `createOneOff`, the same record passed unchanged as every
