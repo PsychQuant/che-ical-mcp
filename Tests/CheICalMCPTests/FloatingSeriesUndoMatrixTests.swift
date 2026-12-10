@@ -213,6 +213,33 @@ final class FloatingSeriesUndoMatrixTests: XCTestCase {
     /// #659: the cells whose count differs from `main`'s (counted by `compare560`, read by the matrix test).
     nonisolated(unsafe) static var divergedFor659 = 0
 
+    /// #665 (a): the cells whose production record holds a stray (an edited occurrence recorded outside the windows that
+    /// starts inside them), by what the undo did, counted by `compare665` and pinned by the matrix test.
+    nonisolated(unsafe) static var strayCells: [String: Int] = [:]
+
+    /// #665 (a): a record with a stray. `main`'s record did not hold the occurrence and lost it. Where production applies
+    /// the record, the calendar is the calendar before the delete, event for event, which `main`'s is not; where the
+    /// record is not applied (rules alone) or the undo is refused, the answer and the calendar are `main`'s.
+    private func compare665(production: Undone, main: Undone, before: [String], firstKept: [String], fail: (String) -> Void) {
+        guard case .seriesWithExceptions(let p)? = production.outcome, !p.notApplied else {
+            Self.strayCells[production.outcome == nil ? "refused" : "not applied", default: 0] += 1
+            if production.outcome != main.outcome, production.outcome != nil { fail("#665: not applied, answer \(String(describing: production.outcome)) where main \(String(describing: main.outcome))") }
+            return
+        }
+        if production.calendar == before {
+            Self.strayCells["as before", default: 0] += 1
+            if main.calendar == before { fail("#665: main already had the calendar as before") }
+            if p.firstOccurrenceKeptFromRule { fail("#665: as before, yet the first occurrence is said to be kept from the rule") }
+        } else if production.calendar == firstKept, p.firstOccurrenceKeptFromRule {
+            // The anchor rule, as on `main`: the series' first occurrence was edited or deleted on its own and is kept from
+            // the rule (a stray that starts at the first slot is that occurrence and is not written).
+            Self.strayCells["first kept from the rule", default: 0] += 1
+        } else {
+            Self.strayCells["applied, otherwise", default: 0] += 1
+            fail("#665: left \(production.calendar) where the calendar before the delete was \(before)")
+        }
+    }
+
     static func describe(_ decision: CollisionYield.Decision) -> String {
         switch decision {
         case .none: return "none"
@@ -361,7 +388,13 @@ final class FloatingSeriesUndoMatrixTests: XCTestCase {
         let decision = CollisionYield.decide(recordedSeries(exceptions, slots: ruleSlots, frequency: frequency, seriesZone: seriesZone), host: host)
         let comparable = asOnMain(production.outcome, production.text)
         if comparable.mapped, !resolved.viaStandIn { fail("the stand-in answer on the series-object route") }
-        compare560(decision, production: production, main: main, mainExceptions: mainExceptions, left: left, before: before, comparable: comparable, fail: fail)
+        // #665: the calendar before the delete with the series' first occurrence as the rule makes it.
+        let firstKeptCalendar = (before.filter { !$0.hasPrefix("\(Int(start.timeIntervalSinceReferenceDate)) ") } + [key(start, "Standup")]).sorted()
+        if exceptions.strays.isEmpty {
+            compare560(decision, production: production, main: main, mainExceptions: mainExceptions, left: left, before: before, comparable: comparable, fail: fail)
+        } else {
+            compare665(production: production, main: main, before: before, firstKept: firstKeptCalendar, fail: fail)
+        }
         if resolved.viaStandIn, case .writeBack = decision { fail("#560: a write-back through a stand-in whose rule ends by count") }
 
         // `main`'s calendar, sorted.
@@ -389,8 +422,12 @@ final class FloatingSeriesUndoMatrixTests: XCTestCase {
                                         frequency: frequency, seriesZone: seriesZone, onMain: true, endDated: true)
             // Verify r6 INFO 37: in a refused cell of this pass, whether `main` left the calendar as before.
             if case .refuse = secondDecision { run.endDatedMainAsBefore = mainEndDated.calendar == before }
-            compare560(secondDecision, production: second, main: mainEndDated, mainExceptions: mainExceptions, left: left, before: before,
-                       comparable: asOnMain(second.outcome, second.text), fail: { fail("end-dated: " + $0) })
+            if endDated.strays.isEmpty {
+                compare560(secondDecision, production: second, main: mainEndDated, mainExceptions: mainExceptions, left: left, before: before,
+                           comparable: asOnMain(second.outcome, second.text), fail: { fail("end-dated: " + $0) })
+            } else {
+                compare665(production: second, main: mainEndDated, before: before, firstKept: firstKeptCalendar, fail: { fail("end-dated: " + $0) })
+            }
             // Production's forecast through the stand-in, from the record (no anchor), against the second decision.
             let note = RulesAloneOnUndo.forecast(for: recorded, anchor: nil, viaStandIn: true)
             run.standInForecast = note.map { $0.collision.map(Self.describe) ?? "count" } ?? "none"
@@ -531,6 +568,7 @@ final class FloatingSeriesUndoMatrixTests: XCTestCase {
     /// Every cell of the matrix. The counts are printed for the round's record.
     func testEveryCellIsRestoredAsOnMain() throws {
         Self.divergedFor659 = 0
+        Self.strayCells = [:]
         var failures: [String] = []
         var kinds: [String: Int] = [:]
         var byRID: [String: Int] = [:]
@@ -599,6 +637,11 @@ final class FloatingSeriesUndoMatrixTests: XCTestCase {
         print("MATRIX #659 cells whose count differs from main \(Self.divergedFor659)")
         // #659: the cells with a stale record at a later plain slot whose occurrence starts at an unaccounted slot.
         XCTAssertEqual(Self.divergedFor659, 1_980, "#659: the cells whose count alone differs from main")
+        print("MATRIX #665 stray cells \(Self.strayCells.sorted { $0.key < $1.key })")
+        // #665 (a): 380 cells hold a stray. In 168 the calendar is the calendar before the delete, where `main` lost the
+        // edited occurrence; in 212 the series' first occurrence was edited or deleted on its own and is kept from the rule,
+        // the anchor rule as on `main`. None is applied otherwise.
+        XCTAssertEqual(Self.strayCells, ["as before": 168, "first kept from the rule": 212])
         // #560 (strategy W): the cells whose production record collides with the series' first slot, each checked against
         // `main` and against the calendar before the delete above (`compare560`). 360 written back, every one through the
         // series object (whatever the route label says), a later move by whole periods (12 h and 36 h are a floating reading

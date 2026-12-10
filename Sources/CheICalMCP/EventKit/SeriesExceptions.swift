@@ -37,6 +37,14 @@ struct SeriesExceptions {
     /// which is open then). Set at capture.
     var anyRuleEndsByCount: Bool = false
 
+    /// #665 (a): occurrences edited on their own that the listing found, whose recorded slot is OUTSIDE the windows while
+    /// they start inside them. After a whole-series move by two or more periods the stale `/RID=` of an edited occurrence
+    /// falls before the windows; judged by that slot alone it was left out of the record, its own slot was removed on undo
+    /// as unaccounted and the occurrence was lost. Kept apart from `detached`, whose slots are all inside the windows and
+    /// are compared with the recreated series: a stray's recorded slot is compared with nothing. Empty in every record
+    /// made before #665.
+    var strays: [DetachedOccurrence] = []
+
     /// `window` and `extraWindows`: every slot judged, kept or removed is inside one of them.
     var windows: [DateInterval] { [window] + extraWindows }
 
@@ -231,18 +239,26 @@ enum SeriesExceptionsPlanner {
         guard let first = windows.first else { return nil }
         var kept: [Date] = []
         var detached: [DetachedOccurrence] = []
+        var strays: [DetachedOccurrence] = []
         for occurrence in observed where UndoPostState.isOccurrence(occurrence.ids, of: series) {
             if occurrence.isDetached {
                 let slot = Self.ruleSlot(of: occurrence)
-                if Self.inWindows(slot, windows) { detached.append(DetachedOccurrence(slot: slot, snapshot: occurrence.snapshot)) }
+                if Self.inWindows(slot, windows) {
+                    detached.append(DetachedOccurrence(slot: slot, snapshot: occurrence.snapshot))
+                } else if Self.inWindows(occurrence.startDate, windows) {
+                    // #665 (a): recorded outside the windows, starting inside them.
+                    strays.append(DetachedOccurrence(slot: slot, snapshot: occurrence.snapshot))
+                }
             } else {
                 let slot = occurrence.occurrenceDate ?? occurrence.startDate
                 if Self.inWindows(slot, windows) { kept.append(slot) }
             }
         }
         guard !kept.isEmpty || !detached.isEmpty else { return nil }
-        return SeriesExceptions(window: first, keptSlots: kept.sorted(), detached: detached.sorted { $0.slot < $1.slot },
-                                extraWindows: Array(windows.dropFirst()))
+        var exceptions = SeriesExceptions(window: first, keptSlots: kept.sorted(), detached: detached.sorted { $0.slot < $1.slot },
+                                          extraWindows: Array(windows.dropFirst()))
+        exceptions.strays = strays.sorted { $0.snapshot.startDate < $1.snapshot.startDate }
+        return exceptions
     }
 
     /// The ranges to LIST occurrences over: the window, and a year on each side of it, as three
@@ -529,9 +545,14 @@ enum SeriesExceptionsRestorer {
         // the decision was `main`'s path while the store generates every recorded slot) is not restored either.
         if !claiming.isEmpty, !writingBack { try unresolved() }
         let applied = exceptions.detached
-        let oneOffsToCreate = writingBack ? applied : applied.filter { !isAnchor($0.slot) }
+        // #665 (a): a stray is written back as every other edited record is, at its start, with its edit. One that
+        // starts at the series' first slot is the first occurrence itself, which is the anchor and is never removed: as
+        // for a record at the anchor, it is kept from the rule and not written (a one-off would stand beside it).
+        let strays = exceptions.strays.filter { !isAnchor($0.snapshot.startDate) }
+        let oneOffsToCreate = (writingBack ? applied : applied.filter { !isAnchor($0.slot) }) + strays
         let firstKept = allSurplus.contains(where: isAnchor)
             || (!writingBack && applied.contains { isAnchor($0.slot) })
+            || strays.count != exceptions.strays.count
 
         var exclusionsApplied = 0
         // The executor reports which slot failed, not why; the removal's error is kept here (#398).
@@ -592,11 +613,13 @@ enum SeriesExceptionsRestorer {
             return taken.insert(position).inserted
         }
         if writingBack, let colliding = claiming.first { _ = take(colliding.snapshot.startDate) }
-        let vacated = applied.filter { !isAnchor($0.slot) && keptSet.contains($0.slot) }.filter { take($0.snapshot.startDate) }.count
+        // #665 (a): a stray's recorded slot is outside the windows, so it left another slot too; the same rule.
+        let stale = applied.filter { !isAnchor($0.slot) && keptSet.contains($0.slot) } + strays
+        let vacated = stale.filter { take($0.snapshot.startDate) }.count
         let stayedDeleted = max(0, unaccounted - (writingBack ? 1 : 0) - vacated)
         var outcome = Outcome(stayedDeleted: stayedDeleted, oneOffs: created.count, firstOccurrenceKeptFromRule: firstKept)
         outcome.firstSlotOneOffs = writingBack ? 1 : 0
-        outcome.firstSlotWithOtherEdits = writingBack && exceptions.detached.count > 1 ? 1 : 0
+        outcome.firstSlotWithOtherEdits = writingBack && exceptions.detached.count + exceptions.strays.count > 1 ? 1 : 0
         return outcome
     }
 }

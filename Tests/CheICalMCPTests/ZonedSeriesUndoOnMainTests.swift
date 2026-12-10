@@ -232,8 +232,9 @@ final class ZonedSeriesUndoOnMainTests: XCTestCase {
     /// - (c): C moved an hour off its own slot, one slot unaccounted for.
     /// Each is written back: the calendar is as before the delete, C as a one-off at its start with its edit, and the
     /// count of occurrences deleted on their own is true (X: the third's; Y: the second's; (c): none). Y' (verify r7 row 5):
-    /// Y's record from a history where the second was edited, not deleted, with its stale `/RID=` before the window: the
-    /// second is lost and counted as deleted on its own, which is not true there (#665; `main` loses it too).
+    /// Y's record from a history where the second was edited, not deleted, with its stale `/RID=` before the window. Until
+    /// #665 the second was lost and counted as deleted on its own; with #665 (a) the capture keeps it apart and the undo
+    /// writes it back with its edit, the count 0 (`main` loses both).
     // spec-example: undo-history-discard / #560 shapes the record cannot tell apart come back as before
     func testShapesTheRecordCannotTellApartComeBackAsBefore() throws {
         for zone in zones {
@@ -262,9 +263,9 @@ final class ZonedSeriesUndoOnMainTests: XCTestCase {
             }
             // Y', verify r7 row 5: Y's record from another history. The second occurrence (E) retitled instead of deleted, and
             // the third (C) retitled, then the series moved two weeks later: E's stale `/RID=` is before the window, so the
-            // capture leaves E out and the record is Y's. The undo writes C back and removes the slots the record does not
-            // account for, E's own among them: E is lost and its slot counted as deleted on its own, which is not true
-            // (it was edited); the calendar is as before the delete but for E. `main` loses E and C and counts 2.
+            // capture keeps E apart from the records it compares with the series (#665 (a)), which are Y's. The undo writes C
+            // and E back and removes the slots they left; nothing is counted as deleted on its own and the calendar is the
+            // calendar before the delete. `main` loses E and C and counts 2.
             do {
                 let label = "\(zone.identifier), Y'"
                 let (store, occurrences, original, moved) = movedByPeriods(stepDays: 7, periods: 2, edited: 2, in: zone)
@@ -274,7 +275,8 @@ final class ZonedSeriesUndoOnMainTests: XCTestCase {
                 occurrences[1].title = "E edited"
                 let exceptions = try XCTUnwrap(SeriesExceptionsUndo.capture(of: occurrences[0], in: store, now: original[0].addingTimeInterval(-30 * day)), label)
                 XCTAssertFalse(SeriesExceptionsPlanner.inWindows(original[1], exceptions.windows), "E's stale /RID= is before the window, \(label)")
-                XCTAssertEqual(exceptions.detached.map(\.slot), [moved[0]], "E is not in the record, \(label)")
+                XCTAssertEqual(exceptions.detached.map(\.slot), [moved[0]], "E is not among the records compared with the series, \(label)")
+                XCTAssertEqual(exceptions.strays.map(\.snapshot.title), ["E edited"], "#665 (a): E is kept apart, \(label)")
                 XCTAssertEqual(Set(exceptions.keptSlots), Set([moved[0], moved[3], moved[4], moved[5]]), "Y's record, \(label)")
                 let snapshot = recorded(exceptions, stepDays: 7, start: moved[0], zone: zone)
                 XCTAssertEqual(CollisionYield.decide(snapshot, host: zone), .writeBack, label)
@@ -282,13 +284,13 @@ final class ZonedSeriesUndoOnMainTests: XCTestCase {
                 after.zone = zone
                 after.seriesSlots = moved
                 let (text, outcome) = try SeriesExceptionsUndo.undoDeleteEvent(snapshot, calendar: snapshot.calendarIdentifier, in: after)
-                var expected = SeriesExceptionsRestorer.Outcome(stayedDeleted: 1, oneOffs: 1)
+                // #665 (a): E is written back too, and the slot it left is not counted.
+                var expected = SeriesExceptionsRestorer.Outcome(stayedDeleted: 0, oneOffs: 2)
                 expected.firstSlotOneOffs = 1
-                XCTAssertEqual(outcome, .seriesWithExceptions(expected), "the count says 1 deleted on its own, \(label)")
-                XCTAssertTrue(text.contains("1 occurrence(s) deleted on their own earlier stayed deleted"), text)
-                var expectedCalendar = calendar(of: store)
-                expectedCalendar.remove("E edited@\(moved[1].timeIntervalSinceReferenceDate)")
-                XCTAssertEqual(calendar(of: after), expectedCalendar, "as before but for E, \(label)")
+                expected.firstSlotWithOtherEdits = 1
+                XCTAssertEqual(outcome, .seriesWithExceptions(expected), "none deleted on its own, \(label)")
+                XCTAssertTrue(text.contains("0 occurrence(s) deleted on their own earlier stayed deleted, 2 occurrence(s) edited on their own came back"), text)
+                XCTAssertEqual(calendar(of: after), calendar(of: store), "the calendar as before the delete, E with its edit, \(label)")
                 let main = restore(exceptions, slots: moved, zone: zone, onMain: true)
                 XCTAssertFalse(main.left.contains { $0.hasPrefix("E edited@") || $0.hasPrefix("Edited@") }, "\(label): \(main.left)")
                 XCTAssertTrue(main.answer.contains("stayedDeleted: 2"), "\(label): \(main.answer)")
@@ -715,6 +717,65 @@ final class ZonedSeriesUndoOnMainTests: XCTestCase {
             XCTAssertEqual(outcome, .seriesWithExceptions(SeriesExceptionsRestorer.Outcome(stayedDeleted: 1, oneOffs: 1)), "the count as on main, \(label)")
             XCTAssertEqual(calendar(of: after), before, "the calendar as before the delete, \(label)")
         }
+    }
+
+    // MARK: - #665 (a): a stale record outside the windows
+
+    /// #665 (a): an occurrence retitled on its own, then the whole series moved later by two or three whole periods, so
+    /// its stale `/RID=` names a slot more than a day before the moved first slot, before the window the delete checks.
+    /// The capture keeps it apart (`strays`): its recorded slot is outside the windows and it starts inside them. The undo
+    /// removes the slot it left (unaccounted), writes it back as a one-off at its start with its edit, and does not count
+    /// that slot as deleted on its own: the calendar is the calendar before the delete. With one other occurrence deleted
+    /// on its own the count is 1. On `main` the record held no edit, the occurrence was lost and its slot was counted.
+    // spec-example: undo-history-discard / #665 a stale record outside the windows is written back
+    func testAStaleRecordOutsideTheWindowsIsWrittenBack() throws {
+        for zone in zones {
+            for (stepDays, periods) in [(7, 2), (1, 3)] {
+                for deleted in [nil, 4] as [Int?] {
+                    let label = "\(zone.identifier), step \(stepDays) d, moved \(periods) periods, deleted \(String(describing: deleted))"
+                    let all = localSlots(stepDays: stepDays, count: 12, in: zone)
+                    let original = Array(all[0..<6]), moved = Array(all[periods..<(6 + periods)])
+                    let store = FakeSeriesExceptionsStore()
+                    let occurrences = store.addSeries(id: "S", calendar: "C", title: "Standup", slots: moved)
+                    occurrences[1].id = "S" + zonedRID(original[1])
+                    occurrences[1].external = "X-S" + zonedRID(original[1])
+                    occurrences[1].detached = true
+                    occurrences[1].title = "Edited"
+                    if let deleted { store.drop(occurrences[deleted]) }
+                    let before = calendar(of: store)
+                    let exceptions = try XCTUnwrap(SeriesExceptionsUndo.capture(of: occurrences[0], in: store, now: moved[0].addingTimeInterval(-30 * day)), label)
+                    XCTAssertFalse(SeriesExceptionsPlanner.inWindows(original[1], exceptions.windows), "the stale slot is before the windows, \(label)")
+                    XCTAssertTrue(exceptions.detached.isEmpty, label)
+                    XCTAssertEqual(exceptions.strays.map(\.slot), [original[1]], label)
+                    XCTAssertEqual(exceptions.strays.map(\.snapshot.startDate), [moved[1]], label)
+                    let snapshot = recorded(exceptions, stepDays: stepDays, start: moved[0], zone: zone, count: 6)
+                    XCTAssertEqual(CollisionYield.decide(snapshot, host: zone), .none, label)
+                    let after = FakeSeriesExceptionsStore()
+                    after.zone = zone
+                    after.seriesSlots = moved
+                    let (_, outcome) = try SeriesExceptionsUndo.undoDeleteEvent(snapshot, calendar: snapshot.calendarIdentifier, in: after)
+                    XCTAssertEqual(outcome, .seriesWithExceptions(SeriesExceptionsRestorer.Outcome(stayedDeleted: deleted == nil ? 0 : 1, oneOffs: 1)), label)
+                    XCTAssertEqual(calendar(of: after), before, "the calendar as before the delete, \(label)")
+                    XCTAssertEqual(after.events.count, before.count, label)
+                }
+            }
+        }
+    }
+
+    /// #665 (a), what is not recorded: an edited occurrence whose recorded slot AND start are outside the windows is left
+    /// to the rule as before (a one-off there would stand beside the rule's own occurrence).
+    func testAnEditedOccurrenceRecordedAndStartingOutsideTheWindowsIsNotAStray() {
+        let window = DateInterval(start: date(2027, 3, 1, 0, in: utc), duration: 10 * day)
+        let inside = date(2027, 3, 2, 6, in: utc), outside = date(2027, 3, 20, 6, in: utc), before = date(2027, 2, 1, 6, in: utc)
+        func observed(_ id: String, start: Date, detached: Bool) -> SeriesExceptionsPlanner.ObservedOccurrence {
+            .init(ids: .init(eventIdentifier: id, externalIdentifier: "X-" + id), isDetached: detached, occurrenceDate: start, startDate: start,
+                  snapshot: UndoSnapshotFixtures.event(title: detached ? "Edited" : "Standup", startDate: start))
+        }
+        let rows = [observed("S", start: inside, detached: false),
+                    observed("S" + zonedRID(before), start: outside, detached: true)]
+        let exceptions = SeriesExceptionsPlanner.capture(rows, of: .init(eventIdentifier: "S", externalIdentifier: "X-S"), windows: [window])
+        XCTAssertEqual(exceptions?.strays.count, 0)
+        XCTAssertEqual(exceptions?.detached.count, 0)
     }
 
     /// Verify r7 row 7 (U4): a series with no time zone is decided in the store's host zone. A weekly series across Los
