@@ -37,8 +37,9 @@ protocol SeriesExceptionsStoreSource {
     func makeEvent() -> Event
     /// The recorded calendar of `snapshot` as an event undo reads it (#269,
     /// `EventKitManager.restoreCalendar(for:kind:)`): access checked, a refresh asked for
-    /// only when a call of this server marked the store stale since the last refresh (a write does; some failed writes and some reads do too) (it runs in the background, and the read does not wait for it),
-    /// and read once more, after asking again, after a miss before `EventKitError.undoCalendarMissing` stands.
+    /// only when a call of this server marked the store stale since a refresh was last asked for (a write does; some failed writes and some reads do too;
+    /// the mark is cleared when the refresh is asked for, which runs in the background, and the read does not wait for it),
+    /// and, after a miss, the store marked stale and read once more (that read asks for a refresh) before `EventKitError.undoCalendarMissing` stands.
     func restoreCalendar(for snapshot: EventSnapshot, kind: EventRestoreKind) async throws -> Calendar
     /// The recorded calendar of `snapshot` from the calendars the store lists now, without the
     /// #269 read (the one-offs of an exceptions restore, which go into the calendar the recreated
@@ -58,7 +59,8 @@ protocol SeriesExceptionsStoreSource {
     /// 366 days before `slot` to 366 days after its end, `length` at least a minute), each with its
     /// identifiers and rule slot (`OccurrenceSlotGuard.holder`, #321; a plain one-off event holds no slot and
     /// is left out). The production store calls `refreshIfNeeded` first, which asks for a refresh
-    /// only when a call of this server marked the store stale since the last refresh (a write does; some failed writes and some reads do too), and nothing has asked since; on the undo paths the calendar read just before took
+    /// only when a call of this server marked the store stale since a refresh was last asked for (a write does; some failed writes and some reads do too;
+    /// the mark is cleared when the refresh is asked for); on the undo paths the calendar read just before took
     /// that request when there was one, so the listing asks only when another call marked the store
     /// stale in between. The refresh runs in the background, so the listing is not guaranteed to read
     /// after it.
