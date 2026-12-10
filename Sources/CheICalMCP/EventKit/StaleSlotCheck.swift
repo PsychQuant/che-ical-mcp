@@ -43,7 +43,15 @@ import Foundation
 ///     on an occurrence with an edited time following a whole-series move, which is unmeasured (#560
 ///     measured a retitled one only);
 /// (c) a record whose start a plain occurrence holds that is not the deleted one (another occurrence
-///     moved there): condition 3 is false.
+///     moved there): condition 3 is false;
+/// (d) a store that moved an occurrence edited on its own by a fixed number of seconds across a
+///     daylight-saving change (unmeasured; #560 measured Asia/Taipei, which has none): its start is then
+///     off the slot's wall-clock time by the change, so condition 2 is false.
+///
+/// Condition 2 compares the hour, minute and second only. In the repeated hour of a fall-back change an
+/// occurrence moved one hour within its day reads the same wall-clock time as its slot and is refused,
+/// though it is not a whole number of days from it (found in verify round 2, reported, not changed: the
+/// refusal writes nothing).
 enum StaleSlotCheck {
     /// Conditions 1 and 2: whether the record has the shape a whole-period move leaves. Checked before
     /// anything is listed again, so no other record lists the store twice.
