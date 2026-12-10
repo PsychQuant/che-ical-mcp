@@ -596,6 +596,46 @@ final class ZonedSeriesUndoOnMainTests: XCTestCase {
         }
     }
 
+    /// KNOWN LIMIT (verify r10 row 1, #659's term), recorded as current behaviour: a weekly series of eight, its 2nd (C) and
+    /// 4th (D) occurrences retitled, then the whole series moved one week later, nothing deleted. C's stale `/RID=` names
+    /// the moved first slot; D's names the moved third slot, which a plain occurrence keeps. The decision writes back; the
+    /// restore removes C's and D's own slots and writes both back, so the calendar is the calendar before the delete, but
+    /// the count reads 1 where none was deleted on its own (a kept slot is never surplus, so D's own slot is unaccounted).
+    /// The record holds D, so the answer gives the hedge, which names no direction.
+    // spec-example: undo-history-discard / #560 known limit, a record at a later plain slot
+    func testKnownLimitARecordAtALaterPlainSlotCountsOneTooMany() throws {
+        for zone in zones {
+            let label = zone.identifier
+            let all = localSlots(stepDays: 7, count: 10, in: zone)
+            let original = Array(all[0..<8]), moved = Array(all[1..<9])
+            let store = FakeSeriesExceptionsStore()
+            let occurrences = store.addSeries(id: "S", calendar: "C", title: "Standup", slots: moved)
+            for index in [1, 3] {
+                occurrences[index].id = "S" + zonedRID(original[index])
+                occurrences[index].external = "X-S" + zonedRID(original[index])
+                occurrences[index].detached = true
+                occurrences[index].title = "Edited \(index)"
+            }
+            let before = calendar(of: store)
+            let exceptions = try XCTUnwrap(SeriesExceptionsUndo.capture(of: occurrences[0], in: store, now: moved[0].addingTimeInterval(-30 * day)), label)
+            XCTAssertEqual(Set(exceptions.detached.map(\.slot)), [moved[0], moved[2]], "D's stale slot is the plain third, \(label)")
+            XCTAssertTrue(exceptions.keptSlots.contains { UndoPostState.sameInstant($0, moved[2]) }, label)
+            let snapshot = recorded(exceptions, stepDays: 7, start: moved[0], zone: zone, count: 8)
+            XCTAssertEqual(CollisionYield.decide(snapshot, host: zone), .writeBack, label)
+            let after = FakeSeriesExceptionsStore()
+            after.zone = zone
+            after.seriesSlots = moved
+            let (text, outcome) = try SeriesExceptionsUndo.undoDeleteEvent(snapshot, calendar: snapshot.calendarIdentifier, in: after)
+            var current = SeriesExceptionsRestorer.Outcome(stayedDeleted: 1, oneOffs: 2)
+            current.firstSlotOneOffs = 1
+            current.firstSlotWithOtherEdits = 1
+            XCTAssertEqual(outcome, .seriesWithExceptions(current), "known limit: 1 counted where none was deleted, \(label)")
+            XCTAssertEqual(calendar(of: after), before, "the calendar as before the delete, \(label)")
+            XCTAssertEqual(after.events.count, before.count, label)
+            XCTAssertTrue(text.contains("can be off by one for each of them, in either direction"), "the hedge, \(label)")
+        }
+    }
+
     /// Verify r7 row 7 (U4): a series with no time zone is decided in the store's host zone. A weekly series across Los
     /// Angeles' 2027-03-14 offset change, no time zone, its record colliding at the first slot with C starting at the
     /// fourth slot: in the host zone (Los Angeles) the kept slots are the rule's and the fourth is unaccounted for, so C is

@@ -445,7 +445,8 @@ enum SeriesExceptionsRestorer {
         var recreatedFromStandIn: Bool = false
         /// #560 (strategy W): occurrences edited on their own whose record named the series' first slot, which the
         /// series' own first occurrence holds; they came back as one-off events at their start, with their edit (they
-        /// are counted in `oneOffs` too), and the slot each left is not counted in `stayedDeleted` (`CollisionYield`).
+        /// are counted in `oneOffs` too). `stayedDeleted` leaves out one unaccounted slot for each, taken to be the slot it
+        /// left; the record does not hold that slot, so the count can be off (`CollisionYield`'s known limits).
         var firstSlotOneOffs: Int = 0
         /// Verify r9 rows 1-2 (#673): of the series counted in `firstSlotOneOffs`, those whose record holds other occurrences
         /// edited on their own. The count of occurrences deleted on their own is one too low for each recorded edited

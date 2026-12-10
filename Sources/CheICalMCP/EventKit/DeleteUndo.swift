@@ -462,27 +462,29 @@ extension UndoOperation {
     /// limit is stated because an exception outside it was never listed. #319: by its instants, with
     /// the side(s) on which the series has occurrences outside it, when the record holds them.
     /// #560 (strategy W): what the answer adds for occurrences whose record named the series' first slot and that were
-    /// written back as one-off events (counted among the one-off events above). Verify r9 rows 1-2 (#673): the record holds
-    /// each edited occurrence's start, not its own slot, and the count of occurrences deleted on their own is one too low
-    /// for each recorded edited occurrence whose own slot is not a slot of the recreated series inside the windows. So the
-    /// text says what the count left out, and when that is one too low for the written-back occurrence, rather than that
-    /// its slot is not counted; with `otherEdits` (the series whose record holds other edited occurrences) it adds
-    /// `collisionOtherEditsHedge`. What is written does not depend on either.
+    /// written back as one-off events (counted among the one-off events above). Verify r10 row 1 (#673): the record holds
+    /// each edited occurrence's start, not the slot it left, so the count of occurrences deleted on their own can be off,
+    /// in either direction, by terms the record cannot show (the documents state them as conditions). The answer says what
+    /// the undo did and that the count can be off, with no direction and no list of cases; where the slot the written-back
+    /// occurrence left is outside the window, the series' own occurrence comes back there beside it (limit (b)). With
+    /// `otherEdits` (the series whose record holds other edited occurrences) it adds `collisionOtherEditsHedge`. What is
+    /// written does not depend on either.
     static func collisionWrittenBackNote(_ count: Int, withOtherEdits otherEdits: Int = 0) -> String {
         let note = count == 1
-            ? "Of those one-off events, 1 is an occurrence edited on its own whose record named the series' first slot, which the series' own first occurrence holds; it came back " + writtenBackPlace + ". One slot missing from the record is left out of the count of occurrences deleted on their own, as the slot it is taken to have left; the record holds its start, not that slot, so where that slot is not one the recreated series has inside the checked window or windows, that count can be one too low (#560, #673)"
-            : "Of those one-off events, \(count) are occurrences edited on their own whose record named their series' first slot, which the series' own first occurrence holds; each came back " + writtenBackPlace + ". For each, one slot missing from its record is left out of the count of occurrences deleted on their own, as the slot it is taken to have left; a record holds the occurrence's start, not that slot, so where that slot is not one the recreated series has inside the checked window or windows, that count can be one too low (#560, #673)"
-        return otherEdits > 0 ? note + ". " + collisionOtherEditsHedge(otherEdits) : note
+            ? "Of those one-off events, 1 is an occurrence edited on its own whose record named the series' first slot, which the series' own first occurrence holds; it came back " + writtenBackPlace + ". The count of occurrences deleted on their own above is worked out from the record, which holds that occurrence's start, not the slot it left, so it can be off by one or more; and where the slot it left is outside the checked window or windows, the series' own occurrence can come back there beside it (the documents give the conditions; #560, #673)"
+            : "Of those one-off events, \(count) are occurrences edited on their own whose record named their series' first slot, which the series' own first occurrence holds; each came back " + writtenBackPlace + ". The count of occurrences deleted on their own above is worked out from their records, which hold each occurrence's start, not the slot it left, so it can be off by one or more; and where the slot one of them left is outside the checked window or windows, its series' own occurrence can come back there beside it (the documents give the conditions; #560, #673)"
+        return otherEdits > 0 ? note + ". " + collisionOtherEditsHedge(otherEdits, of: count) : note
     }
 
-    /// Verify r9 rows 1-2 (#673): the hedge on the other edited occurrences a written-back record holds. Each recorded
-    /// edited occurrence whose own slot is not a slot of the recreated series inside the windows (after a whole move, its
-    /// record names a slot inside them that is not its own) makes the count one lower, unless its record names a later
-    /// plain occurrence's slot (#659); one whose own slot the series has outside the windows came back beside the series'
-    /// own occurrence there. The record cannot show which, so the count is not stated as fact for such a record.
-    static func collisionOtherEditsHedge(_ series: Int) -> String {
-        let which = series == 1 ? "That record also holds" : "The records of \(series) of those series also hold"
-        return which + " other occurrences edited on their own, without their own slots either: that count can be one too low for each of them whose own slot is not one the recreated series has inside the checked window or windows, or one too high where two of them are recorded at one slot, and one whose own slot the series has outside them came back beside the series' own occurrence there (#560, #673)"
+    /// Verify r9 rows 1-2, r10 rows 1 and 5 (#673): the hedge on the other edited occurrences a written-back record holds.
+    /// Each can make the count one too low or one too high, and one of them can come back beside the series' own
+    /// occurrence (limits (a) and (b)); the record cannot show which, so the hedge names no direction and no case. Its
+    /// subject says which series: "That record" when one series was written back, "The record of one of those series" for
+    /// one among several, "The records of N of those series" for N.
+    static func collisionOtherEditsHedge(_ series: Int, of total: Int = 1) -> String {
+        let which = series > 1 ? "The records of \(series) of those series also hold"
+            : total > 1 ? "The record of one of those series also holds" : "That record also holds"
+        return which + " other occurrences edited on their own, without the slots they left: the count can be off by one for each of them, in either direction, and one of them can come back beside the series' own occurrence (the documents give the conditions; #560, #673)"
     }
 
     /// #560 (strategy W): what undo_history adds for a record whose colliding occurrence is written back.
