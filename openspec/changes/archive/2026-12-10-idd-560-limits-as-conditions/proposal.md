@@ -1,3 +1,5 @@
+> Note (2026-12-10, #560): what this change's text says #673 would or would not lift is withdrawn by the maintainer's decision after verify round 11 (「刪掉預測，再驗一輪」); idd-560-drop-673-forecast replaces it with the limits' cause and a pointer to #673. The text below is not rewritten.
+
 > Note (2026-12-10, #560): this change is superseded by idd-560-answer-off-by-one, which modifies the same requirement again: the answer names no direction, limit (a)'s causes are examples, the shared-slot term counts a slot no plain occurrence holds, and #673's scope is stated from the code. The text below is not rewritten.
 
 ## Problem

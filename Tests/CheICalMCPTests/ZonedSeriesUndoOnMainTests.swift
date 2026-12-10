@@ -499,9 +499,10 @@ final class ZonedSeriesUndoOnMainTests: XCTestCase {
     /// names the moved first slot and D's names C's own slot; then the 50th was deleted on its own. C starts inside the
     /// window, its own slot is held by D's record, and the only unaccounted slot is the 50th's, so the decision writes back.
     /// The restore counts 0 deleted on their own where one stayed deleted, and D, whose own slot is past the window's end,
-    /// comes back as a one-off beside the rule's plain occurrence there. The answer does not state the count as fact: the
-    /// record holds another edited occurrence, so it gives the hedge (verify r9 row 2). `main` counts 1 and loses C. The
-    /// record does not show any occurrence's own slot; #673 (measuring the occurrence date at the delete) is the way out.
+    /// comes back as a one-off beside the rule's plain occurrence there. The record holds another edited occurrence, so
+    /// the answer gives the count with the hedge (verify r9 row 2, r11 row 6). `main` counts 1 and loses C. The limit exists
+    /// because the record holds each edited occurrence's start, not the slot it left; recording that slot is tracked in
+    /// #673.
     // spec-example: undo-history-discard / #560 known limit, a second stale record past the window
     func testKnownLimitASecondStaleRecordPastTheWindowCountsOneTooFew() throws {
         for zone in zones {

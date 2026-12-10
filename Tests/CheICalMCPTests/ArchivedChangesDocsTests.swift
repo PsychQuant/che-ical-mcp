@@ -66,11 +66,16 @@ final class ArchivedChangesDocsTests: XCTestCase {
         ("idd-560-limits-as-conditions", ["undo-history-discard"], nil),
         // #560 (verify r10): modifies the same requirement again (the answer names no direction; #673's scope).
         ("idd-560-answer-off-by-one", ["undo-history-discard"], nil),
+        // #560 (verify r11, the maintainer's decision): modifies it again (the #673 forecast removed).
+        ("idd-560-drop-673-forecast", ["undo-history-discard"], nil),
     ]
 
     /// The requirements of an archived change that a later change in `changes` modifies. The archive
     /// keeps the text that was decided then; the canonical spec is compared with the later delta.
     static let supersededLater: [String: Set<String>] = [
+        "idd-560-answer-off-by-one": [
+            "### Requirement: An edited occurrence's recorded slot is read as an instant, and a whole-series delete forecasts its undo",
+        ],
         "idd-560-limits-as-conditions": [
             "### Requirement: An edited occurrence's recorded slot is read as an instant, and a whole-series delete forecasts its undo",
         ],

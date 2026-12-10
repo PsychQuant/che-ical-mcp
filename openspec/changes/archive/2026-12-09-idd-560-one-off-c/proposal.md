@@ -1,3 +1,5 @@
+> Note (2026-12-10, #560): what this change's text says #673 would or would not lift is withdrawn by the maintainer's decision after verify round 11 (「刪掉預測，再驗一輪」); idd-560-drop-673-forecast replaces it with the limits' cause and a pointer to #673. The text below is not rewritten.
+
 ## Problem
 
 PsychQuant/che-ical-mcp#560 verify round 8 (https://github.com/PsychQuant/che-ical-mcp/issues/560#issuecomment-7540144376). Three documents are out of step with the code:

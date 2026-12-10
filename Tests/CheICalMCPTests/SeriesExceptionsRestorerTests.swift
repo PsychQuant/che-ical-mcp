@@ -317,12 +317,13 @@ final class SeriesExceptionsRestorerTests: XCTestCase {
         XCTAssertFalse(report.contains("first occurrence was edited or deleted on its own"), report)
     }
 
-    /// Verify r9 rows 1-2, r10 row 1 (#673): the record holds no own slot, so the count of occurrences deleted on their own
-    /// can be off, in either direction, by terms the answer cannot name from the record. The answer says, every time, that
-    /// the count is worked out from the record and can be off by one or more, and that the series' own occurrence can come
-    /// back beside the written-back one where the slot it left is outside the window; it adds the hedge on the other edited
-    /// occurrences exactly when the written-back record holds another one, with no direction: with C alone, no hedge; with
-    /// C and B, the hedge; on `main`'s path (no write-back), with B, neither.
+    /// Verify r9 rows 1-2, r10 row 1, r11 rows 5, 8 and 9: the record holds no own slot, so the count of occurrences
+    /// deleted on their own can be off, in either direction, by terms the answer cannot name from the record. The answer
+    /// says, every time, that the count is worked out from the record and can be off by one or more, and that where the
+    /// slot the written-back occurrence left is outside the window the series can also bring back a plain occurrence at
+    /// that slot, apart from the one-off at its start; it adds the hedge on the other edited occurrences exactly when the
+    /// written-back record holds another one, with no direction, and says that any of them can come back beside a plain
+    /// occurrence: with C alone, no hedge; with C and B, the hedge; on `main`'s path (no write-back), with B, neither.
     // spec-example: undo-history-discard / #560 the answer hedges its count where the record holds other edited occurrences
     func testTheHedgeOnOtherEditedRecordsFollowsTheRecord() throws {
         let c = detached("C edited", slot: slots[0], startingAt: slots[1])
@@ -334,7 +335,9 @@ final class SeriesExceptionsRestorerTests: XCTestCase {
         let aloneReport = UndoOperation.seriesExceptionsRestoredNote(aloneOutcome, exceptions: alone)
         XCTAssertTrue(aloneReport.hasSuffix(". " + UndoOperation.collisionWrittenBackNote(1)), aloneReport)
         XCTAssertTrue(aloneReport.contains("is worked out from the record, which holds that occurrence's start, not the slot it left, so it can be off by one or more"), aloneReport)
-        XCTAssertTrue(aloneReport.contains("where the slot it left is outside the checked window or windows, the series' own occurrence can come back there beside it"), aloneReport)
+        // Verify r11 row 8: the rule's extra occurrence is at the slot C left, apart from C at its start.
+        XCTAssertTrue(aloneReport.contains("where the slot it left is outside the checked window or windows, the series can also bring back a plain occurrence at that slot, apart from this one-off at its start"), aloneReport)
+        XCTAssertFalse(aloneReport.contains("there beside it"), aloneReport)
         XCTAssertFalse(aloneReport.contains("in either direction"), aloneReport)
         XCTAssertFalse(aloneReport.contains(UndoOperation.collisionOtherEditsHedge(1)), aloneReport)
         XCTAssertFalse(aloneReport.contains("other occurrences edited on their own"), aloneReport)
@@ -346,6 +349,9 @@ final class SeriesExceptionsRestorerTests: XCTestCase {
         XCTAssertTrue(withBReport.contains(UndoOperation.collisionOtherEditsHedge(1)), withBReport)
         XCTAssertTrue(withBReport.contains("That record also holds other occurrences edited on their own"), withBReport)
         XCTAssertTrue(withBReport.contains("can be off by one for each of them, in either direction"), withBReport)
+        // Verify r11 rows 5 and 9: limit (b) applies to each of them, not to one only.
+        XCTAssertTrue(withBReport.contains("and any of them whose own slot is outside the checked window or windows can come back while its series also brings back a plain occurrence at that slot"), withBReport)
+        XCTAssertFalse(withBReport.contains("one of them can come back beside"), withBReport)
 
         let onMain = SeriesExceptions(window: window, keptSlots: [at(slots[0]), at(slots[3])], detached: [detached("B edited", slot: slots[2])])
         let (mainOutcome, _) = try run(onMain)
@@ -365,10 +371,10 @@ final class SeriesExceptionsRestorerTests: XCTestCase {
         withOthers.firstSlotOneOffs = 1
         withOthers.firstSlotWithOtherEdits = 1
         let none = UndoOperation.seriesExceptionsBatchNote([plain, plain])
-        XCTAssertTrue(none.hasSuffix(". " + UndoOperation.collisionWrittenBackNote(2)), none)
+        XCTAssertTrue(none.hasSuffix(". " + UndoOperation.collisionWrittenBackNote(2, inBatch: true)), none)
         XCTAssertFalse(none.contains("other occurrences edited on their own"), none)
         let one = UndoOperation.seriesExceptionsBatchNote([plain, withOthers])
-        XCTAssertTrue(one.hasSuffix(". " + UndoOperation.collisionWrittenBackNote(2, withOtherEdits: 1)), one)
+        XCTAssertTrue(one.hasSuffix(". " + UndoOperation.collisionWrittenBackNote(2, withOtherEdits: 1, inBatch: true)), one)
         XCTAssertTrue(one.contains(". The record of one of those series also holds other occurrences edited on their own"), one)
         XCTAssertFalse(one.contains("That record also holds"), one)
         let two = UndoOperation.seriesExceptionsBatchNote([withOthers, withOthers])
@@ -376,6 +382,13 @@ final class SeriesExceptionsRestorerTests: XCTestCase {
         XCTAssertTrue(two.contains("can be off by one for each of them, in either direction"), two)
         let single = UndoOperation.seriesExceptionsBatchNote([withOthers])
         XCTAssertTrue(single.contains(". That record also holds other occurrences edited on their own"), single)
+        // Verify r11 row 7: in a batch the count above is a total over the series, so it is not said to come from one
+        // record; the single undo's answer keeps "the record".
+        for batch in [single, one] {
+            XCTAssertTrue(batch.contains("The count of occurrences deleted on their own above is worked out from the records of those series;"), batch)
+            XCTAssertFalse(batch.contains("worked out from the record, which"), batch)
+        }
+        XCTAssertTrue(single.contains("this occurrence's record holds its start, not the slot it left, so that count can be off by one or more"), single)
     }
 
     /// KNOWN LIMIT (verify r9, the advisor's shape, #673), recorded as current behaviour: two edited records name one
@@ -406,11 +419,11 @@ final class SeriesExceptionsRestorerTests: XCTestCase {
         var one = SeriesExceptionsRestorer.Outcome(stayedDeleted: 1, oneOffs: 1)
         one.firstSlotOneOffs = 1
         let note = UndoOperation.seriesExceptionsBatchNote([one, one])
-        XCTAssertTrue(note.hasSuffix(". " + UndoOperation.collisionWrittenBackNote(2)), note)
+        XCTAssertTrue(note.hasSuffix(". " + UndoOperation.collisionWrittenBackNote(2, inBatch: true)), note)
         XCTAssertTrue(note.contains("2 occurrence(s) deleted on their own earlier stayed deleted, 2 occurrence(s) edited on their own came back"), note)
         XCTAssertFalse(UndoOperation.seriesExceptionsBatchNote([.init(stayedDeleted: 1, oneOffs: 0)]).contains("(#560)"))
         let total = UndoOperation.batchLossNote(events: [.seriesWithExceptions(one)]) ?? ""
-        XCTAssertTrue(total.contains(UndoOperation.collisionWrittenBackNote(1)), total)
+        XCTAssertTrue(total.contains(UndoOperation.collisionWrittenBackNote(1, inBatch: true)), total)
     }
 
     /// #560: the safety net after the write. With a write-back decided, the restore goes on only when the recreated series

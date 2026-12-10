@@ -448,10 +448,10 @@ enum SeriesExceptionsRestorer {
         /// are counted in `oneOffs` too). `stayedDeleted` leaves out one unaccounted slot for each, taken to be the slot it
         /// left; the record does not hold that slot, so the count can be off (`CollisionYield`'s known limits).
         var firstSlotOneOffs: Int = 0
-        /// Verify r9 rows 1-2 (#673): of the series counted in `firstSlotOneOffs`, those whose record holds other occurrences
-        /// edited on their own. The count of occurrences deleted on their own is one too low for each recorded edited
-        /// occurrence whose own slot is not a slot of the recreated series inside the windows, and the record holds no own
-        /// slot, so the answer hedges that count for them (`UndoOperation.collisionOtherEditsHedge`).
+        /// Verify r9 rows 1-2, r11 row 6: of the series counted in `firstSlotOneOffs`, those whose record holds other
+        /// occurrences edited on their own. Each of those can make the count of occurrences deleted on their own one too low
+        /// or one too high, and the record holds no own slot, so the answer hedges that count for them, with no direction
+        /// (`UndoOperation.collisionOtherEditsHedge`).
         var firstSlotWithOtherEdits: Int = 0
     }
 

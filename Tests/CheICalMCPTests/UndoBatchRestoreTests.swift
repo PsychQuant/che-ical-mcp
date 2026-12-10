@@ -1403,7 +1403,7 @@ final class UndoBatchRestoreTests: XCTestCase {
         XCTAssertEqual(store.events.filter { $0.title == "Standup" }.map(\.start).sorted(), [0, 2, 3].map(exceptionsSlot))
         XCTAssertEqual(store.events.filter { $0.title == "Standup retitled" }.map(\.start), [exceptionsSlot(1)])
         XCTAssertTrue(message.contains("0 occurrence(s) deleted on their own earlier stayed deleted"), message)
-        XCTAssertTrue(message.contains(UndoOperation.collisionWrittenBackNote(1)), message)
+        XCTAssertTrue(message.contains(UndoOperation.collisionWrittenBackNote(1, inBatch: true)), message)
 
         let ambiguous = SeriesExceptions(window: window, keptSlots: (0...3).map(exceptionsSlot),
                                          detached: [DetachedOccurrence(slot: exceptionsSlot(0), snapshot: UndoSnapshotFixtures.event(

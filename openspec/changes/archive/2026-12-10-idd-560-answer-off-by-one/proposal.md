@@ -1,3 +1,5 @@
+> Note (2026-12-10, #560): what this change's text says #673 would or would not lift is withdrawn by the maintainer's decision after verify round 11 (「刪掉預測，再驗一輪」); idd-560-drop-673-forecast replaces it with the limits' cause and a pointer to #673. The text below is not rewritten.
+
 ## Problem
 
 PsychQuant/che-ical-mcp#560 verify round 10 (its report is under the coordinator's verify directory; the findings are summarised here). The write-back's answer qualified its count with directions: the fixed sentence said the count "can be one too low", and the hedge named two cases. Known limit (a) also makes the count one too high for a record at a later plain occurrence's slot (#659) and for an occurrence the capture left out (#665), so the answer's stated conditions could point the reader the wrong way. The documents also said #673 would lift every limit, while the note on #673 said it would not lift two of them. They contradicted each other.
