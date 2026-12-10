@@ -112,7 +112,7 @@ final class UndoForecastDocsTests: XCTestCase {
                         "它是其中之一，而這些時段都會移除"], in: "README_zh-TW.md")
         try assertOnce(["**記在第一個時段的單獨修改場次（#560）：**", "現在，undo 把那個場次照其他改過的場次一樣寫回",
                         "單獨刪除的場次數會扣掉其中一個時段，當作那個場次離開的時段", "無法照原樣還原時拒絕：什麼都不寫、紀錄保留", "沒有量過（#662）",
-                        "整批在讀任何日曆、還原任何事件之前就被拒絕", "紀錄裡只有那個場次的開始時間，沒有它離開的時段，所以 undo 改查開始時間", "會處理的（除了註明的以外，間隔不限）：沒有星期幾或日期的每日規則", "也包括沒給日期、第一場在 29 到 31 日的每月規則", "這次沒有涵蓋（#665）", "剛好落在視窗結束的時段不列入、推算繼續"], in: "README_zh-TW.md")
+                        "整批在讀任何日曆、還原任何事件之前就被拒絕", "紀錄裡只有那個場次的開始時間，沒有它離開的時段，所以 undo 改查開始時間", "會處理的（除了註明的以外，間隔不限）：沒有星期幾或日期的每日規則", "也包括沒給日期、第一場在 29 到 31 日的每月規則", "沒有涵蓋（#665）；舊 `/RID=` 記在視窗外的場次，開始於視窗內、紀錄沒有說明的時段時會寫回（#665）", "剛好落在視窗結束的時段不列入、推算繼續"], in: "README_zh-TW.md")
         try assertOnce(["**The undo of a whole-series delete whose record has an edited occurrence at the series' first slot brings that occurrence back, or is refused** (#560)",
                         "In `FloatingSeriesUndoMatrixTests` 600 cells collide, listed cell by cell with their decision",
                         "leaves out one slot among them, as the slot the edited occurrence is taken to have left; the answer says so",
@@ -161,7 +161,7 @@ final class UndoForecastDocsTests: XCTestCase {
         let english = ["Known limits, stated as conditions on the record, read from the code and not measured.",
                        "(a) the count is one too low for each recorded edited occurrence, the written-back one included, whose own slot is not a slot of the recreated series inside the windows (for example an edit moved it across a window's edge",
                        "one too high for each further edited occurrence recorded at a slot that another record names and no plain occurrence holds",
-                       "one too high for each edited occurrence whose own slot is inside the windows but which the record leaves out (for example one whose stale `/RID=` lies outside them, #665, or one moved more than a year outside them, which the capture never lists)",
+                       "one too high for each edited occurrence whose own slot is inside the windows but which the record leaves out (one moved more than a year outside them, which the capture never lists; one whose stale `/RID=` lies outside them is recorded apart and written back at its start with its edit only when it starts inside them at a slot the record leaves unaccounted for, #665)",
                        "so what this change adds is the count it gives for that occurrence",
                        "(b) such an occurrence whose own slot the recreated series has outside the windows comes back beside a plain occurrence at that slot that was not there before the delete",
                        "(c) the checks refuse even where nothing falls under (a) or (b)",
@@ -192,7 +192,7 @@ final class UndoForecastDocsTests: XCTestCase {
                            "one too high for each further one recorded at a slot that another record names and no plain occurrence holds",
                            "These limits exist because the record holds each edited occurrence's start, not the slot it left; recording that slot is tracked in #673.",
                            // Verify r11 row 2: the #665 occurrence is listed and left out of the record.
-                           "but which was left out of the record (for example one whose stale /RID= lies outside the window, #665, or one moved more than a year outside it, which is never listed)",
+                           "but which was left out of the record (one moved more than a year outside it, which is never listed; one whose stale /RID= lies outside the window is recorded apart and written back at its start with its edit only when it starts inside the window at a slot the record leaves unaccounted for, #665)",
                            "The answer gives that count and says it can be off by one or more",
                            // Verify r9 row 5: the batch sentence follows the refusals made before writing, and the
                            // refusal after the write says what a batch does with it.

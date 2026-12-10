@@ -37,6 +37,15 @@ struct SeriesExceptions {
     /// which is open then). Set at capture.
     var anyRuleEndsByCount: Bool = false
 
+    /// #665 (a): occurrences edited on their own that the listing found, whose recorded slot is OUTSIDE the windows while
+    /// they start inside them. After a whole-series move later by enough periods (the window starts one day before the first
+    /// occurrence: a weekly series moved two weeks, a daily one three days) the stale `/RID=` of an edited occurrence
+    /// falls before the windows; judged by that slot alone it was left out of the record, its own slot was removed on undo
+    /// as unaccounted and the occurrence was lost. Kept apart from `detached`, whose slots are all inside the windows and
+    /// are compared with the recreated series: a stray's recorded slot is compared with nothing. Empty in every record
+    /// made before #665.
+    var strays: [DetachedOccurrence] = []
+
     /// `window` and `extraWindows`: every slot judged, kept or removed is inside one of them.
     var windows: [DateInterval] { [window] + extraWindows }
 
@@ -231,18 +240,29 @@ enum SeriesExceptionsPlanner {
         guard let first = windows.first else { return nil }
         var kept: [Date] = []
         var detached: [DetachedOccurrence] = []
+        var strays: [DetachedOccurrence] = []
         for occurrence in observed where UndoPostState.isOccurrence(occurrence.ids, of: series) {
             if occurrence.isDetached {
                 let slot = Self.ruleSlot(of: occurrence)
-                if Self.inWindows(slot, windows) { detached.append(DetachedOccurrence(slot: slot, snapshot: occurrence.snapshot)) }
+                if Self.inWindows(slot, windows) {
+                    detached.append(DetachedOccurrence(slot: slot, snapshot: occurrence.snapshot))
+                } else if Self.inWindows(occurrence.startDate, windows) {
+                    // #665 (a): recorded outside the windows, starting inside them.
+                    strays.append(DetachedOccurrence(slot: slot, snapshot: occurrence.snapshot))
+                }
             } else {
                 let slot = occurrence.occurrenceDate ?? occurrence.startDate
                 if Self.inWindows(slot, windows) { kept.append(slot) }
             }
         }
+        // Strays alone do not make a record (#665, known limit): with no kept and no recorded slot inside the windows the
+        // record cannot tell a series whose other occurrences there were all deleted on their own from a listing that
+        // missed them, and applying it would remove every slot the rule gives there.
         guard !kept.isEmpty || !detached.isEmpty else { return nil }
-        return SeriesExceptions(window: first, keptSlots: kept.sorted(), detached: detached.sorted { $0.slot < $1.slot },
-                                extraWindows: Array(windows.dropFirst()))
+        var exceptions = SeriesExceptions(window: first, keptSlots: kept.sorted(), detached: detached.sorted { $0.slot < $1.slot },
+                                          extraWindows: Array(windows.dropFirst()))
+        exceptions.strays = strays.sorted { $0.snapshot.startDate < $1.snapshot.startDate }
+        return exceptions
     }
 
     /// The ranges to LIST occurrences over: the window, and a year on each side of it, as three
@@ -529,7 +549,40 @@ enum SeriesExceptionsRestorer {
         // the decision was `main`'s path while the store generates every recorded slot) is not restored either.
         if !claiming.isEmpty, !writingBack { try unresolved() }
         let applied = exceptions.detached
-        let oneOffsToCreate = writingBack ? applied : applied.filter { !isAnchor($0.slot) }
+        // #659: a record whose recorded slot a plain occurrence also keeps is stale (two occurrences cannot share a rule
+        // slot), so the occurrence left another slot, and that slot is among the unaccounted ones when the record shows it:
+        // the occurrence starts at one of them (an occurrence only retitled starts at the slot it left). One unaccounted
+        // slot is then taken as that slot and not counted as deleted on its own, each slot for one record at most. Where
+        // the occurrence starts at no unaccounted slot the record cannot show which slot it left and the count is left as
+        // it was. The record at the first slot is #560's (`writingBack`), counted above; its start is set aside first.
+        let keptSet = InstantSet(exceptions.keptSlots)
+        let unaccountedIndex = InstantIndex(unaccountedSlots)
+        var taken = Set<Int>()
+        func take(_ start: Date) -> Bool {
+            guard let position = unaccountedIndex.firstPosition(sameInstantAs: start) else { return false }
+            return taken.insert(position).inserted
+        }
+        if writingBack, let colliding = claiming.first { _ = take(colliding.snapshot.startDate) }
+        let staleTaken = applied.filter { !isAnchor($0.slot) && keptSet.contains($0.slot) }.filter { take($0.snapshot.startDate) }.count
+        // #665 (a): a stray (recorded outside the windows, starting inside them) is written back only when it starts at
+        // an unaccounted slot not taken yet: then the slot it left is that slot, which the undo removes, so the one-off
+        // stands where the occurrence stood and nothing is beside it. One that starts anywhere else is left to the rule
+        // as before #665: the record cannot show the slot it left, and its recorded slot may be a true one outside the
+        // windows, where the rule brings its own occurrence back (a one-off would then be one event too many). The anchor
+        // is never unaccounted, so a stray that starts at the series' first slot is not written either.
+        // The cross-model review of 2026-12-11, second pass: the recorded slot must also be EARLIER than the recreated
+        // series' first slot. Such a slot is no slot of this series, so it is stale and the rule gives nothing there; a
+        // recorded slot at or after the first slot may be a true one outside the windows (an occurrence of a later week
+        // moved onto a vacated slot inside them), where the rule brings its own occurrence back beside the one-off. And
+        // not for a record read through a stand-in: the delete may have left the occurrences before the stand-in (#662).
+        // Third pass: and only when the series' first slot is inside the windows, so that every slot from the first on
+        // is checked up to the windows' end; with the first slot before the windows, the slot the occurrence left may be
+        // one the rule brings back there while its own edit moved it onto a vacated slot inside them.
+        let strays = exceptions.readThroughStandIn || !firstSlotChecked ? [] : exceptions.strays.filter {
+            $0.slot < seriesStart && !isAnchor($0.slot) && take($0.snapshot.startDate)
+        }
+        let vacated = staleTaken + strays.count
+        let oneOffsToCreate = (writingBack ? applied : applied.filter { !isAnchor($0.slot) }) + strays
         let firstKept = allSurplus.contains(where: isAnchor)
             || (!writingBack && applied.contains { isAnchor($0.slot) })
 
@@ -555,13 +608,17 @@ enum SeriesExceptionsRestorer {
         }
 
         var created: [OneOff] = []
-        for detached in oneOffsToCreate {
+        let firstStray = oneOffsToCreate.count - strays.count
+        for (position, detached) in oneOffsToCreate.enumerated() {
             do {
                 created.append(try createOneOff(detached))
             } catch {
                 // Cleaned up apart from the rest: a save that threw may or may not have written,
                 // so a failure to remove it proves nothing (round 2, C).
                 let uncertain = (error as? SeriesExceptionsOneOffWriteFailed<OneOff>)?.possiblyWritten
+                // #665: the date the failure names. A stray's recorded slot is outside the windows and is not where it
+                // is written; its start is.
+                let writtenAt = position < firstStray ? detached.slot : detached.snapshot.startDate
                 let code = failureCode(error, oneOff: OneOff.self)
                 var confirmedCleaned = true
                 for oneOff in created {
@@ -572,31 +629,16 @@ enum SeriesExceptionsRestorer {
                 var seriesRemoved = true
                 do { try rollbackSeries() } catch { seriesRemoved = false }
                 if !seriesRemoved { throw SeriesExceptionsRestoreError.rollbackFailed(exclusionsApplied: exclusionsApplied) }
-                if !confirmedCleaned { throw SeriesExceptionsRestoreError.strayOneOffs(detached.slot, code: code) }
-                if !uncertainCleaned { throw SeriesExceptionsRestoreError.oneOffMaybeLeft(detached.slot, code: code) }
-                throw SeriesExceptionsRestoreError.oneOffFailed(detached.slot, code: code)
+                if !confirmedCleaned { throw SeriesExceptionsRestoreError.strayOneOffs(writtenAt, code: code) }
+                if !uncertainCleaned { throw SeriesExceptionsRestoreError.oneOffMaybeLeft(writtenAt, code: code) }
+                throw SeriesExceptionsRestoreError.oneOffFailed(writtenAt, code: code)
             }
         }
 
-        // #659: a record whose recorded slot a plain occurrence also keeps is stale (two occurrences cannot share a rule
-        // slot), so the occurrence left another slot, and that slot is among the unaccounted ones when the record shows it:
-        // the occurrence starts at one of them (an occurrence only retitled starts at the slot it left). One unaccounted
-        // slot is then taken as that slot and not counted as deleted on its own, each slot for one record at most. Where
-        // the occurrence starts at no unaccounted slot the record cannot show which slot it left and the count is left as
-        // it was. The record at the first slot is #560's (`writingBack`), counted above; its start is set aside first.
-        let keptSet = InstantSet(exceptions.keptSlots)
-        let unaccountedIndex = InstantIndex(unaccountedSlots)
-        var taken = Set<Int>()
-        func take(_ start: Date) -> Bool {
-            guard let position = unaccountedIndex.firstPosition(sameInstantAs: start) else { return false }
-            return taken.insert(position).inserted
-        }
-        if writingBack, let colliding = claiming.first { _ = take(colliding.snapshot.startDate) }
-        let vacated = applied.filter { !isAnchor($0.slot) && keptSet.contains($0.slot) }.filter { take($0.snapshot.startDate) }.count
         let stayedDeleted = max(0, unaccounted - (writingBack ? 1 : 0) - vacated)
         var outcome = Outcome(stayedDeleted: stayedDeleted, oneOffs: created.count, firstOccurrenceKeptFromRule: firstKept)
         outcome.firstSlotOneOffs = writingBack ? 1 : 0
-        outcome.firstSlotWithOtherEdits = writingBack && exceptions.detached.count > 1 ? 1 : 0
+        outcome.firstSlotWithOtherEdits = writingBack && exceptions.detached.count + exceptions.strays.count > 1 ? 1 : 0
         return outcome
     }
 }
