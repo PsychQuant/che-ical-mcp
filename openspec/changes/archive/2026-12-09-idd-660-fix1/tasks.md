@@ -11,3 +11,5 @@
 ## 3. Checks
 
 - [ ] 3.1 Mutants for each new branch; the held-answer test files; `ArchivedChangesDocsTests` lists this change; three full suites at the final head (host, `TZ=UTC`, `TZ=America/Los_Angeles`), one after another; removed-test check.
+
+> **Note (2026-12-10, verify round 2 of #660):** task 3.1 is left open above because the archive commit came before it ran; it was run at `9c7ade22`, after this change was archived (mutants, the held-answer files, three full suites, the removed-test check), as the fix round's Implementation Complete on #660 reports.

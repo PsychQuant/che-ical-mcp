@@ -52,7 +52,9 @@ final class ArchivedChangesDocsTests: XCTestCase {
         // #660: adds one requirement (the refusal where the slot check cannot decide).
         ("idd-660-stale-slot-undo-refusal", ["undo-history-discard"], nil),
         // #660 verify round 1: replaces that requirement.
-        ("idd-660-fix1", ["undo-history-discard"], nil),
+        ("idd-660-fix1", ["undo-history-discard"], "- [ ] 3.1 "),
+        // #660 verify round 2: replaces that requirement again (the text, the stated limits, the docs table).
+        ("idd-660-fix2", ["undo-history-discard"], nil),
     ]
 
     /// The requirements of an archived change that a later change in `changes` modifies. The archive
@@ -76,6 +78,9 @@ final class ArchivedChangesDocsTests: XCTestCase {
             "### Requirement: The occurrence slot check follows a series this server renamed",
         ],
         "idd-660-stale-slot-undo-refusal": [
+            "### Requirement: An occurrence's own delete is refused where the slot check cannot decide",
+        ],
+        "idd-660-fix1": [
             "### Requirement: An occurrence's own delete is refused where the slot check cannot decide",
         ],
         "idd-658-fix2": [
