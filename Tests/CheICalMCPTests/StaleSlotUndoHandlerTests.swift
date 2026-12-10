@@ -94,7 +94,8 @@ final class StaleSlotUndoHandlerTests: XCTestCase {
         XCTAssertEqual(result.isError, true)
         let message = try text(result)
         XCTAssertTrue(message.contains("Cannot undo the move of an occurrence of an event (event 'Edited'): the check cannot decide"), message)
-        XCTAssertTrue(message.contains("The copy the move made was not looked up: if it is still in the calendar it was moved to, it is the only version that has the occurrence's edit, so keep it and do not create the occurrence again."), message)
+        XCTAssertTrue(message.contains("The copy the move made was not looked up; if it is still in the calendar it was moved to, it is the only version that has the occurrence's edit."), message)
+        XCTAssertFalse(message.contains("do not create the occurrence again"), message)
         XCTAssertFalse(message.contains("stays where it was moved to"), message)
         XCTAssertTrue(message.hasSuffix(" " + SeriesUpdateUndo.wayOn), message)
         XCTAssertFalse(store.log.contains { $0.hasPrefix("save") }, "\(store.log)")
@@ -263,7 +264,7 @@ final class StaleSlotUndoHandlerTests: XCTestCase {
     /// Verify round 4 (the maintainer's decision of 2026-12-10, comment 7575190858): the text says only what
     /// the server knows and a safe procedure; the case-by-case advice on whether to recreate is gone.
     private func assertNamesStartAndSlot(_ message: String, _ label: String, file: StaticString = #filePath, line: UInt = #line) {
-        XCTAssertTrue(message.contains("started at \(startShown); its record names the slot \(slotShown), which an occurrence of its series holds, and no occurrence that follows the series' rule starts at \(startShown)."),
+        XCTAssertTrue(message.contains("started at \(startShown); its record names the slot \(slotShown), held by an occurrence of its series (which may show elsewhere if it was moved), and no occurrence that follows the series' rule starts at \(startShown)."),
                       "\(label): the start, then the recorded slot: \(message)", file: file, line: line)
         XCTAssertTrue(message.contains("The recorded slot may be stale after a whole-series move (#660; measured once, on iCloud), or it may be the occurrence's true slot come back; the record cannot tell which."),
                       "\(label): \(message)", file: file, line: line)
@@ -301,7 +302,7 @@ final class StaleSlotUndoHandlerTests: XCTestCase {
                                                       copy: UndoSnapshotFixtures.event(title: "Edited", startDate: slot(2))))
         let message = try text(try await undo(history, on: store))
         assertNamesStartAndSlot(message, "split move")
-        XCTAssertTrue(message.contains("If it is not there, look at the calendar the occurrence was moved from, at \(startShown) and at \(slotShown), and judge."), message)
+        XCTAssertTrue(message.contains("Look at the calendar the occurrence was moved from, at \(startShown) and at \(slotShown), and judge."), message)
     }
 
     // spec-example: undo-history-discard / #660 a batch member's refusal names the start and the recorded slot in the record's zone

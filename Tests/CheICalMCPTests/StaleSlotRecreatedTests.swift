@@ -111,7 +111,7 @@ final class StaleSlotRecreatedTests: XCTestCase {
     /// and deleted by its own identifier, whose slot a later write brought back as a plain occurrence. Its
     /// `/RID=` is its true slot here and `main`'s held answer was right, but the record cannot tell it from a
     /// stale slot: no occurrence that follows the rule starts at its start, so it is refused. The text says to
-    /// look, and that for an occurrence moved on its own the occurrence at the slot is it, back.
+    /// look at the start and the slot and judge, and to give the entry up before recreating by hand.
     // spec-example: undo-history-discard / #660 an occurrence moved within its day whose slot is back is refused, the accepted cost
     func testAnOccurrenceMovedWithinItsDayWhoseSlotIsBackIsRefused() throws {
         for zone in zones {
@@ -128,7 +128,7 @@ final class StaleSlotRecreatedTests: XCTestCase {
 
     /// The accepted cost, the other kind: an occurrence moved by two days on its own, its true slot brought
     /// back by a later write. No occurrence that follows the rule starts at its start, so it is refused (`main`
-    /// answered held there, rightly); the text says to look at the calendar before creating anything.
+    /// answered held there, rightly); the text says to look at both places and to give the entry up before recreating.
     // spec-example: undo-history-discard / #660 an occurrence moved by days on its own whose slot is back is refused, the accepted cost
     func testAnOccurrenceMovedByWholeDaysCannotBeToldFromAStaleSlot() throws {
         let zone = zones[0]

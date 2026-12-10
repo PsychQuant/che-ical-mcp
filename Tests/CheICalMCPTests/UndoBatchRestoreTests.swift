@@ -1372,6 +1372,8 @@ final class UndoBatchRestoreTests: XCTestCase {
     /// before its series' row (`occurrenceRowsFirst`), and the series' row captures its exceptions before
     /// its delete, so the occurrence's slot is recorded as deleted on its own. The series' undo keeps it
     /// deleted, the slot is not held, and the occurrence's member is written back as on `main`: no refusal.
+    /// The series' capture is built by hand here (its exceptions keep every slot but the occurrence's); the
+    /// row order and capture-before-remove it stands for are read from the code, not run.
     // spec-example: undo-history-discard / #660 a delete_events_batch whose series recorded the occurrence's slot as deleted writes the occurrence back
     func testAnEditedOccurrenceDeletedBesideItsSeriesIsWrittenBackWhenTheSeriesRecordedItsSlot() async throws {
         let store = FakeSeriesExceptionsStore()
@@ -1391,6 +1393,8 @@ final class UndoBatchRestoreTests: XCTestCase {
         XCTAssertEqual(events.last, .occurrenceOneOff(notCarriedOver: []), "\(events)")
         XCTAssertEqual(store.events.filter { $0.title == "Standup moved" }.count, 1, "the occurrence is written back once")
         XCTAssertFalse(store.events.contains { $0.title == "Standup" && $0.start == exceptionsSlot(2) }, "its slot stayed deleted")
+        XCTAssertEqual(store.events.filter { $0.title == "Standup" }.map(\.start).sorted(), [exceptionsSlot(0), exceptionsSlot(1), exceptionsSlot(3)],
+                       "the series came back, its other slots kept")
     }
 
     // MARK: - #323: the batch text from what the members did
