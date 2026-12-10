@@ -588,6 +588,18 @@ The count of occurrences deleted on their own SHALL leave out one unaccounted sl
 - **WHEN** its record is undone on a fresh in-memory store
 - **THEN** the calendar is the calendar before the delete and the count of occurrences deleted on their own is 1 where none was: the record cannot show that the removed slot is the one the occurrence left
 
+##### Example: #659 an unaccounted slot is left out for one record at most
+
+- **GIVEN** a record of six weekly slots, the first, second, third and fifth kept, with two edited occurrences recorded at the second and the third slot that both start at the fourth
+- **WHEN** it is restored
+- **THEN** the fourth and the sixth slot are removed, both occurrences are written back as one-offs, and the count of occurrences deleted on their own is 1: one unaccounted slot is left out, for one record
+
+##### Example: #659 the written-back record's start is set aside first
+
+- **GIVEN** a written-back record of six weekly slots, the first, third, fourth and sixth kept: C recorded at the first slot and starting at the second; D recorded at the third slot and starting at the second too
+- **WHEN** it is restored
+- **THEN** the count of occurrences deleted on their own is 1: of the two unaccounted slots one is left out for C, and D, whose start is taken already, leaves none out
+
 ##### Example: #560 known limit, two records name one slot
 
 - **GIVEN** a written-back record of four weekly slots, the first kept: C recorded at the first slot, starting at the second; E1 recorded at the third, starting at the fourth (its own); E2 recorded at the third, starting there (its own); nothing deleted on its own
