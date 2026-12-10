@@ -81,8 +81,8 @@ final class UndoForecastDocsTests: XCTestCase {
     func testTheDocumentsSayTheCollidingRecordIsWrittenBackOrRefused() throws {
         try assertOnce(["**An edited occurrence recorded at the first slot (#560):**",
                         "Now, the undo writes that occurrence back as every other edited occurrence comes back: as a separate one-off event at its start, with its edit, no longer part of the series",
-                        "The undo does not need to know which of those slots was the edited occurrence's own, provided it is one of them",
-                        "the undo checks the start instead: it must lie inside the windows, and, for a record read through a stand-in, at one of the slots the record does not account for",
+                        "The count of occurrences deleted on their own leaves out one of those slots, as the slot the edited occurrence is taken to have left.",
+                        "the undo checks the start instead: it must lie inside the windows, and, for a record read through a stand-in, within a second of one of the slots the record does not account for",
                         "The same record can also come from a second occurrence edited, not deleted, whose stale `/RID=` fell before the windows (#665)",
                         "That is when no slot is unaccounted for (the occurrence's own slot cannot be among them), when the edited occurrence starts outside the windows",
                         "Followed, at any interval unless stated: a daily rule with no weekdays or days of the month; a weekly rule with no days of the month on the first occurrence's weekday alone, or on several weekdays that include it at an interval of 1;",
@@ -111,11 +111,11 @@ final class UndoForecastDocsTests: XCTestCase {
         try assertNone(["這筆紀錄讓步", "以沒改過的場次回到自己的時段", "維護者確認前的預設", "這個分支先前的版本", "（#662、#673）",
                         "它是其中之一，而這些時段都會移除"], in: "README_zh-TW.md")
         try assertOnce(["**記在第一個時段的單獨修改場次（#560）：**", "現在，undo 把那個場次照其他改過的場次一樣寫回",
-                        "undo 不需要知道哪一個時段是那個場次自己的", "無法照原樣還原時拒絕：什麼都不寫、紀錄保留", "沒有量過（#662）",
+                        "單獨刪除的場次數會扣掉其中一個時段，當作那個場次離開的時段", "無法照原樣還原時拒絕：什麼都不寫、紀錄保留", "沒有量過（#662）",
                         "整批在讀任何日曆、還原任何事件之前就被拒絕", "紀錄裡只有那個場次的開始時間，沒有它離開的時段，所以 undo 改查開始時間", "會處理的（除了註明的以外，間隔不限）：沒有星期幾或日期的每日規則", "也包括沒給日期、第一場在 29 到 31 日的每月規則", "這次沒有涵蓋（#665）", "剛好落在視窗結束的時段不列入、推算繼續"], in: "README_zh-TW.md")
         try assertOnce(["**The undo of a whole-series delete whose record has an edited occurrence at the series' first slot brings that occurrence back, or is refused** (#560)",
                         "In `FloatingSeriesUndoMatrixTests` 600 cells collide, listed cell by cell with their decision",
-                        "That holds when the slot the edited occurrence left is one of them, a rule slot inside the windows that the recreated series has",
+                        "leaves out one slot among them, as the slot the edited occurrence is taken to have left; the answer says so",
                         "a record whose plain first occurrence was deleted or edited on its own (#665)",
                         "360 are written back (all read through the series object; the calendar after the undo is the calendar before the delete in every one",
                         "now says that the series was recreated from its first remaining occurrence"], in: "CHANGELOG.md")
@@ -129,7 +129,7 @@ final class UndoForecastDocsTests: XCTestCase {
                         "**每次 `undo` 或 `discard_id` 之前**，緊接著（中間不做別的呼叫）", "1b. **同第 1 步，另有一個場次被單獨刪除**（沒有量過）", "再用 `--cli` 的 `delete_calendar` 依 ID 刪掉每一步的拋棄式日曆"],
                        in: ".claude/rules/mcp-binary-version-testing.md")
         try assertOnce(["#### Scenario: A plain and an edited occurrence recorded at the first slot", "One exception (#560, decided 2026-12-07; strategy W, the maintainer's decision of 2026-12-08):",
-                        "provided that slot is one of them: a slot the rule gives inside the windows that the recreated series has",
+                        "Known limits, stated as conditions on the record, read from the code (the restore counts the unaccounted slots less one)",
                         "(5) where the edited occurrence at the first slot starts outside the windows",
                         "#### Scenario: A colliding record that cannot be restored as it stands is refused",
                         "#### Scenario: A colliding record read through a stand-in with an edit before the stand-in is refused",
@@ -153,23 +153,54 @@ final class UndoForecastDocsTests: XCTestCase {
 
     /// #560: the new text in the `delete_event` and `undo` descriptions, which the release gate's behaviour probe reads,
     /// occurs once in each.
-    /// Verify r8 rows 1 and 3: the three known limits of the premise checks are stated once on each surface, each naming
-    /// #673 as the way out.
+    /// Verify r8 rows 1 and 3, r9 rows 1-3: the known limits are stated once on each surface as conditions on the record
+    /// (not as lists of shapes), each naming #673 as the way out; the withdrawn list wording is gone from every surface.
     func testTheKnownLimitsOfThePremiseChecksAreStated() throws {
-        try assertOnce(["Known limits of those checks, read from the code and not measured; each would be lifted by recording each occurrence's own slot at the delete, once that device read is measured (#673)",
-                        "(a) a second stale record that names the edited occurrence's own slot while that record's own slot lies past the window",
-                        "(b) an edit that moved the occurrence across a window's edge: the count is one too low and the occurrence is also written back beside the rule's plain occurrence",
-                        "(c) two shapes the checks refuse where a write-back would have been right"], in: "README.md")
-        try assertOnce(["這些檢查的已知限制", "(c) 有兩種形狀被拒絕，但寫回其實是對的"], in: "README_zh-TW.md")
-        try assertOnce(["Known limits of those checks, read from the code and not measured, each to be lifted by recording each occurrence's own slot at the delete once that read is measured (#673)"], in: "CHANGELOG.md")
-        try assertOnce(["Known limits of those checks, read from the code and not measured, each lifted once each occurrence's own slot is recorded at the delete after that read is measured (#673)"],
+        let english = ["Known limits, stated as conditions on the record, read from the code and not measured; each would be lifted by recording each occurrence's own slot at the delete, once that device read is measured (#673)",
+                       "(a) the count is one too low for each recorded edited occurrence, the written-back one included, whose own slot is not a slot of the recreated series inside the windows",
+                       "and one too high for each edited occurrence recorded at a later plain occurrence's slot (#659) and each one whose own slot is inside the windows but which the record leaves out",
+                       "so what this change adds is the count it gives for that occurrence",
+                       "(b) such an occurrence whose own slot the recreated series has outside the windows comes back beside a plain occurrence at that slot that was not there before the delete",
+                       "(c) the checks refuse even where (a) and (b) would leave the calendar as it was",
+                       "Where nothing falls under (a), every one of those slots is removed, the calendar inside the windows comes back as it was before the delete, and the count is right."]
+        try assertOnce(english, in: "README.md")
+        try assertOnce(english, in: "CHANGELOG.md")
+        try assertOnce(["已知限制，寫成可以對照紀錄檢查的條件", "(a) 每有一個記錄下來的改過場次（寫回的那個也算）", "(c) 即使 (a)、(b) 都會讓日曆回到原樣，檢查仍會拒絕",
+                        "沒有任何場次落在 (a) 時，這些時段都會移除"], in: "README_zh-TW.md")
+        try assertOnce(["Known limits, stated as conditions on the record, read from the code (the restore counts the unaccounted slots less one) and not measured, each lifted once each occurrence's own slot is recorded at the delete after that read is measured (#673)",
+                        "(c) the checks of (5) refuse even where (a) and (b) would leave the calendar as it was",
+                        "SHALL NOT state the count as fact (verify r9 rows 1 and 2; what is written does not change)"],
                        in: "openspec/specs/undo-history-discard/spec.md")
-        try assertOnce(["Known limits, because the record holds each edited occurrence's start, not the slot it left (#673)"], in: "mcpb/manifest.json")
-        try assertOnce(["經 stand-in 的一串舊紀錄、以及被修改到比第一場早一天以上的場次，寫回其實是對的卻被拒絕"], in: ".claude/rules/mcp-binary-version-testing.md")
+        try assertOnce(["Known limits, because the record holds each edited occurrence's start, not the slot it left (#673)",
+                        "where nothing falls under the first of these, the calendar inside the window comes back as before",
+                        "(known limits of that check are in this package's long description, #673)"], in: "mcpb/manifest.json")
+        try assertOnce(["已知限制寫成可以對照紀錄檢查的條件", "只看這一步需要的最上面那筆，其他紀錄的說明（可能是使用者真實行事曆的標題）不讀進紀錄、不抄下、不回報"],
+                       in: ".claude/rules/mcp-binary-version-testing.md")
         let declared = CheICalMCPServer.defineTools()
         for name in ["delete_event", "undo"] {
             let description = declared.first { $0.name == name }?.description ?? ""
-            XCTAssertEqual(description.components(separatedBy: "so these are known limits (#673 would lift them by recording each occurrence's own slot at the delete, once that read is measured)").count - 1, 1, name)
+            for phrase in ["so these are known limits, stated as conditions on the record (#673 would lift them by recording each occurrence's own slot at the delete, once that read is measured)",
+                           "(a) that count is one too low for each recorded edited occurrence, the written-back one included",
+                           "Where nothing falls under (a), the calendar inside the window comes back as it was before the delete and the count is right.",
+                           // Verify r9 row 5: the batch sentence follows the refusals made before writing, and the
+                           // refusal after the write says what a batch does with it.
+                           "In a batch, a member refused by any of these checks refuses the whole batch before any calendar is read or anything written, restore_available included. Otherwise the edited occurrence comes back",
+                           "in a batch, the members undone before it stay restored and the answer is the partial batch undo, which carries that refusal."] {
+                XCTAssertEqual(description.components(separatedBy: phrase).count - 1, 1, "\(name): \(phrase)")
+            }
+            XCTAssertFalse(description.contains("In a batch, such a member refuses the whole batch"), name)
+        }
+        // The withdrawn list wording (verify r8, r9): a list of shapes in place of the conditions.
+        let withdrawn = ["a second stale record that names", "two shapes are refused where a write-back would have been right",
+                         "two shapes the checks refuse where a write-back would have been right", "two refused shapes would have come back right",
+                         "Also not told apart", "the slot it had left is not counted as deleted on its own", "另一筆舊紀錄指向", "另外分不出的",
+                         "經 stand-in 的一串舊紀錄、以及被修改到比第一場早一天以上的場次", "(c) 有兩種形狀被拒絕",
+                         "provided that slot is one of them", "provided it is one of them",
+                         "the earlier undo restored the calendar as before in 90 of the stand-in cells", "在它拒絕的替代場次格中有 90 格"]
+        for document in ["README.md", "README_zh-TW.md", "CHANGELOG.md", "openspec/specs/undo-history-discard/spec.md", "mcpb/manifest.json",
+                         ".claude/rules/mcp-binary-version-testing.md", "Sources/CheICalMCP/Server.swift", "Sources/CheICalMCP/EventKit/DeleteUndo.swift",
+                         "Sources/CheICalMCP/EventKit/CollisionYield.swift"] {
+            try assertNone(withdrawn, in: document)
         }
     }
 

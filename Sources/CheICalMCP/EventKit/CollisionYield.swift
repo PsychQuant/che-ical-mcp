@@ -12,15 +12,25 @@ import Foundation
 /// - `.writeBack`: C is written back as a separate one-off event at its start, with its edit, as `main` writes every
 ///   other occurrence edited on its own; the first occurrence comes back from the rule; every slot the record does not
 ///   account for is removed as on `main`, and the count of occurrences deleted on their own is `main`'s minus one. That
-///   count, and the calendar coming back as it was, rest on one premise: C's own slot is one of the unaccounted slots
-///   (a rule slot inside the windows that the recreated series has), so no slot has to be identified. The record holds
-///   C's start, not its own slot, so the premise is checked through the start (`premiseRefusal`): C starts inside the
-///   windows, and, read through a stand-in, at an unaccounted slot. Known limits (verify r8; #673 would lift them by recording each
-///   occurrence's own slot at the delete): a second stale record naming C's own slot while its own slot lies past the
-///   windows (count one too low, that record beside the rule's occurrence); an edit that moved C across a window edge
-///   (count one too low, C beside the rule's occurrence at its own slot); a stale chain read through a stand-in, and C
-///   edited to start more than a day before the first slot, refused where a write-back would be right. Not told apart
-///   either: after a whole move earlier read through a stand-in, C moved onto another slot deleted on its own.
+///   count, and the calendar coming back as it was, rest on the record's own slots, which it does not hold: it holds each
+///   edited occurrence's start and recorded slot. The premise is checked through C's start (`premiseRefusal`): C starts
+///   inside the windows, and, read through a stand-in, at an unaccounted slot. Known limits, as conditions on the record
+///   (verify r9 rows 1-3, read from `SeriesExceptionsRestorer.restore`: the count is the unaccounted slots less one; #673
+///   would lift them by recording each occurrence's own slot at the delete):
+///   (a) the count is one too low for each recorded edited occurrence, C included, whose own slot is not a slot of the
+///   recreated series inside the windows (an edit moved it across a window's edge, or its record is stale after a whole
+///   move and its own slot is past the windows or, through a stand-in, before the first remaining occurrence), and one
+///   too high for each edited occurrence recorded at a later plain slot (#659) and each one whose own slot is inside the
+///   windows but which the capture did not list (moved more than a year outside, or a stale `/RID=` before them, #665).
+///   The same terms hold on `main`'s path for every recorded occurrence but C; what W adds is the count for C, which the
+///   answer states with its condition and does not state as fact when the record holds other edited occurrences
+///   (`UndoOperation.collisionOtherEditsHedge`);
+///   (b) such an occurrence whose own slot the recreated series has outside the windows comes back beside a plain
+///   occurrence there that was not there before the delete (as on `main`, but for C, which `main` loses);
+///   (c) the premise checks refuse even where (a) and (b) would leave the calendar as it was: C starting outside the
+///   windows (before them, past their end, or between a count rule's two windows), or, read through a stand-in, not
+///   within a second of an unaccounted slot (C's time edited, or C's own slot another record's recorded slot in a chain).
+///   Where nothing falls under (a), the calendar inside the windows comes back as it was and the count is right.
 /// - `.refuse`: the undo writes nothing and keeps the entry (`SeriesCollisionUndoRefusal`): a record read through a
 ///   stand-in (#326) where some rule ends by count, or where C starts before the series' start; more than one edited
 ///   record at the first slot; a rule the expansion does not follow; no slot of the rule the record does not account for
@@ -45,7 +55,8 @@ enum CollisionYield {
         /// The undo cannot expand the series' rules (a rule the expansion does not follow, more than one rule, too many
         /// slots), so it cannot tell which slots the record leaves unaccounted for.
         case ruleNotFollowed
-        /// Verify r7 row 2: C starts outside the windows (past their end, or between a count rule's two windows). The
+        /// Verify r7 row 2: C starts outside the windows (before their start, past their end, or between a count rule's
+        /// two windows; verify r9 row 4: a start before them is outside too). The
         /// slot C left may be outside them too, where the undo leaves the rule's occurrence in place, so a write-back
         /// could put C beside it and miscount.
         case editedStartOutsideWindows
@@ -103,11 +114,11 @@ enum CollisionYield {
     /// Verify r7 row 2: the write-back counts the slots it removes less one, the one C left, which holds only when C's
     /// own slot is among them: a slot the rule gives inside the windows that the recreated series has. The record does not
     /// hold C's own slot, only C's start, so these are the checks it allows:
-    /// - C starts inside the windows (not past their end, not between a count rule's two windows);
+    /// - C starts inside the windows (not before them, not past their end, not between a count rule's two windows);
     /// - read through a stand-in, C starts at a slot the record leaves unaccounted for (within a second), the one shape a
     ///   later move gives; after a move earlier the slot C left is before the stand-in and C starts elsewhere.
-    /// The checks read C's start, not its own slot: an edit that moved C across a window edge, or (through a stand-in,
-    /// after a move earlier) onto another slot deleted on its own, is not told apart (stated as not covered).
+    /// The checks read C's start, not its own slot, so they pass where C's own slot is not a slot of the recreated series
+    /// inside the windows (known limit (a) of the header) and refuse where a write-back would be right (known limit (c)).
     static func premiseRefusal(_ exceptions: SeriesExceptions, claiming: [DetachedOccurrence], unaccounted: [Date]) -> Refusal? {
         guard let start = claiming.first?.snapshot.startDate else { return .twoRecordsAtFirstSlot }
         if !SeriesExceptionsPlanner.inWindows(start, exceptions.windows) { return .editedStartOutsideWindows }

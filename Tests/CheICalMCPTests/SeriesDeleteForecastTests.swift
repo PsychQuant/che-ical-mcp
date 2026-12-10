@@ -458,6 +458,7 @@ final class SeriesDeleteForecastTests: XCTestCase {
     /// occurrence and the following ones) is checked by the undo before the collision (`verifyBatchMemberRestorable` runs
     /// first in `undoBatch`), so the undo answers with that refusal, not the collision's; the call then gives no collision
     /// note, as `main` gave none, in either order.
+    // spec-example: undo-history-discard / a row that drops the call's undo leaves no collision note
     func testAMarkerThatDropsTheCallsUndoLeavesNoCollisionNote() {
         let s = weekly(from: date(2027, 3, 1, 10, in: utc), count: 6)
         let window = DateInterval(start: s[0].addingTimeInterval(-day), end: s[5].addingTimeInterval(day))

@@ -323,6 +323,7 @@ final class SeriesExceptionsRestorerTests: XCTestCase {
     /// slot. So the answer always says what the count left out and when that is one too low for the colliding occurrence,
     /// and adds the hedge on the other edited occurrences exactly when the written-back record holds another one: with C
     /// alone, no hedge; with C and B, the hedge; on `main`'s path (no write-back), with B, neither.
+    // spec-example: undo-history-discard / #560 the answer hedges its count where the record holds other edited occurrences
     func testTheHedgeOnOtherEditedRecordsFollowsTheRecord() throws {
         let c = detached("C edited", slot: slots[0], startingAt: slots[1])
         let alone = SeriesExceptions(window: window, keptSlots: [at(slots[0]), at(slots[2])], detached: [c])
@@ -352,6 +353,7 @@ final class SeriesExceptionsRestorerTests: XCTestCase {
 
     /// Verify r9 rows 1-2: a batch's answer gives the hedge when any written-back member's record holds other edited
     /// occurrences, with how many such series, and not otherwise.
+    // spec-example: undo-history-discard / #560 a batch answer hedges where a written-back record holds other edited occurrences
     func testTheBatchAnswerHedgesOnlyWhereAWrittenBackRecordHoldsOtherEdits() {
         var plain = SeriesExceptionsRestorer.Outcome(stayedDeleted: 1, oneOffs: 1)
         plain.firstSlotOneOffs = 1

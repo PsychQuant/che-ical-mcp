@@ -552,6 +552,7 @@ final class ZonedSeriesUndoOnMainTests: XCTestCase {
     /// The count is one too low for each recorded edited occurrence whose own slot is not a slot of the recreated series
     /// inside the windows; which record names which slot does not matter. The record holds no own slot, so every one of
     /// the three gives the hedge (the record holds another edited occurrence).
+    // spec-example: undo-history-discard / #560 known limit, a stale record whose own slot is past the window
     func testKnownLimitAStaleRecordWithItsOwnSlotPastTheWindowCountsOneTooFew() throws {
         // (retitled original indexes besides C's 1, the moved index deleted, its own slot past the window, count, D's own index)
         let cases: [(label: String, retitled: [Int], deleted: Int, pastWindow: Bool, stayedDeleted: Int, own: Int)] = [

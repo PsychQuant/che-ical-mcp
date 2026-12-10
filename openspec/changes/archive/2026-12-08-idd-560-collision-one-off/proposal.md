@@ -1,3 +1,5 @@
+> Note (2026-12-10, #560): the delta of this change says the yield of idd-560-colliding-exception-yields to idd-560-yield-c is kept on a branch whose name it gives. That branch was only ever local to the implementing machine and was never pushed, so it cannot be read from the repository; the yield's text is in the archived changes idd-560-colliding-exception-yields to idd-560-yield-c. The delta is not rewritten (verify r8 row 17).
+
 ## Problem
 
 PsychQuant/che-ical-mcp#560. The colliding edited occurrence (C) of a whole-series delete's record came back, under `idd-560-colliding-exception-yields` to `idd-560-yield-c`, as a plain series occurrence at a slot the undo had to identify, without its edit; where it could not identify that slot it refused. Checking the coordinator's row-3 correction showed a better outcome: `main` already writes every other edited occurrence back as a one-off at its start with its edit and removes every slot the record does not account for, and the only thing that goes wrong in this shape is that C's recorded slot is the first slot.

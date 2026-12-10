@@ -1,0 +1,14 @@
+## 1. Limits as conditions, the answer hedged
+
+- [x] 1.1 Hedge the answer's count. Tests: `SeriesExceptionsRestorerTests.testTheHedgeOnOtherEditedRecordsFollowsTheRecord` (Example "#560 the answer hedges its count where the record holds other edited occurrences") and `SeriesExceptionsRestorerTests.testTheBatchAnswerHedgesOnlyWhereAWrittenBackRecordHoldsOtherEdits` (Example "#560 a batch answer hedges where a written-back record holds other edited occurrences").
+- [x] 1.2 Record the general condition of known limit (a) as current behaviour. Test: `ZonedSeriesUndoOnMainTests.testKnownLimitAStaleRecordWithItsOwnSlotPastTheWindowCountsOneTooFew` (Example "#560 known limit, a stale record whose own slot is past the window").
+- [x] 1.3 State the limits as conditions on every surface. Tests: `UndoForecastDocsTests.testTheKnownLimitsOfThePremiseChecksAreStated` and `ManifestParityTests`.
+
+## 2. Remaining LOW rows
+
+- [x] 2.1 The two premise refusals through the tool, batch, listing and advance note. Test: `CollisionRefusalHandlerTests.testEachRefusedShapeWritesNothingKeepsTheEntryAndDiscardIdRemovesIt` (Example "#560 a refused undo keeps its entry and discard_id removes it").
+- [x] 2.2 No collision note beside a record that drops the call's undo. Test: `SeriesDeleteForecastTests.testAMarkerThatDropsTheCallsUndoLeavesNoCollisionNote` (Example "a row that drops the call's undo leaves no collision note").
+
+## 3. Verification
+
+- [ ] 3.1 Run the full suite in three zones (host, TZ=UTC, TZ=America/Los_Angeles) at the final head. The results go in this round's Implementation Complete.

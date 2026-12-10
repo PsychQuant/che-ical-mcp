@@ -60,6 +60,10 @@ final class ArchivedChangesDocsTests: XCTestCase {
         // #666: modifies two other requirements of `edited-occurrence-addressing` (the move row, and the
         // Example "Floating series by start only"), neither of the two #667 modified.
         ("idd-666-move-row-not-measured", ["edited-occurrence-addressing"], nil),
+        // #560 (verify r9): the latest change to the #560 requirement; the twelve earlier #560 changes are not listed
+        // (verify r9 row 9, left as it is), so none of them needs a `supersededLater` entry. Its task 3.1 (the full
+        // suites) was open at the archive and is ticked only after the suites ran, not by archiving.
+        ("idd-560-limits-as-conditions", ["undo-history-discard"], nil),
     ]
 
     /// The requirements of an archived change that a later change in `changes` modifies. The archive
