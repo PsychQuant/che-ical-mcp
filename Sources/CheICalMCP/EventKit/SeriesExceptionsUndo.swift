@@ -185,7 +185,8 @@ enum SeriesExceptionsUndo {
     /// rule slot (`OccurrenceSlotGuard`). Both callers get `calendar` from the arm wrappers of
     /// `EventKitManager+SeriesExceptions` (`undoDeletedEvent`, `undoDeletedOccurrence`), which read it just
     /// before through `restoreCalendar(for:kind:)`; that read asks the store for a refresh
-    /// only when a call of this server marked the store stale since the last refresh (a write does; some failed writes and some reads do too), and once more after it missed the calendar.
+    /// only when a call of this server marked the store stale since a refresh was last asked for (a write does; some failed writes and some reads do too;
+    /// the mark is cleared when the refresh is asked for), and after it missed the calendar it marks the store stale and reads again, which asks for a refresh.
     /// The listing's own `refreshIfNeeded` asks only when another call marked the store stale in between
     /// (the read is awaited, and the manager is reentrant). The refresh runs in the background, so the
     /// listing is not guaranteed to see it, nor a change another app made.
