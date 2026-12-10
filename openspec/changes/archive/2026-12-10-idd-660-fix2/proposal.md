@@ -30,3 +30,5 @@ Verify round 2 of #660 found one blocking row and six in-scope rows. The blockin
 
 - Affected specs: `undo-history-discard`
 - Affected code: `Sources/CheICalMCP/EventKit/StaleSlotCheck.swift`, `Sources/CheICalMCP/EventKit/EventKitManager.swift`, `Sources/CheICalMCP/Server.swift`, `README.md`, `README_zh-TW.md`, `CHANGELOG.md`, `.claude/rules/mcp-binary-version-testing.md`, `Tests/CheICalMCPTests/StaleSlotUndoHandlerTests.swift`, `Tests/CheICalMCPTests/StaleSlotLimitsTests.swift`, `Tests/CheICalMCPTests/StaleSlotUndoTests.swift`, `Tests/CheICalMCPTests/StaleSlotDocsTests.swift`, `Tests/CheICalMCPTests/ArchivedChangesDocsTests.swift`, the archived `tasks.md` of `idd-660-fix1` and `proposal.md` of `idd-660-stale-slot-undo-refusal`
+
+> **Note (2026-12-10, after the archive):** the third Non-Goal no longer holds. On the coordinator's decision the code was narrowed to the requirement: condition 2 now also needs another calendar day of the record's zone, so an in-day move in the repeated hour of a fall-back change keeps the held answer (`StaleSlotLimitsTests`). The requirement's text did not change.
