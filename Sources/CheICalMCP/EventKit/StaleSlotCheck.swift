@@ -48,10 +48,10 @@ import Foundation
 ///     daylight-saving change (unmeasured; #560 measured Asia/Taipei, which has none): its start is then
 ///     off the slot's wall-clock time by the change, so condition 2 is false.
 ///
-/// Condition 2 compares the hour, minute and second only. In the repeated hour of a fall-back change an
-/// occurrence moved one hour within its day reads the same wall-clock time as its slot and is refused,
-/// though it is not a whole number of days from it (found in verify round 2, reported, not changed: the
-/// refusal writes nothing).
+/// Condition 2 reads a whole number of days as the same hour, minute and second on another calendar day of
+/// the record's zone. In the repeated hour of a fall-back change an occurrence moved one hour within its
+/// day reads the same wall-clock time as its slot on the same day: that is an in-day move and keeps the
+/// held answer (verify round 2, row 11; the comparison of hour, minute and second alone refused it).
 enum StaleSlotCheck {
     /// Conditions 1 and 2: whether the record has the shape a whole-period move leaves. Checked before
     /// anything is listed again, so no other record lists the store twice.
@@ -59,7 +59,10 @@ enum StaleSlotCheck {
         guard origin.edited, !UndoPostState.sameInstant(recordedStart, origin.slot) else { return false }
         let calendar = Foundation.Calendar.gregorian(in: zone)
         let clock: Set<Foundation.Calendar.Component> = [.hour, .minute, .second]
+        // A whole number of days: the same wall-clock time on another calendar day. The same time on the same
+        // day is an in-day move in the repeated hour of a fall-back change (verify round 2, row 11).
         return calendar.dateComponents(clock, from: recordedStart) == calendar.dateComponents(clock, from: origin.slot)
+            && !calendar.isDate(recordedStart, inSameDayAs: origin.slot)
     }
 
     /// Condition 3, negated: a plain occurrence of the series, under any of its names, starts at the

@@ -111,4 +111,26 @@ final class StaleSlotLimitsTests: XCTestCase {
         assertRefusedWritingNothing({ _ = try SeriesExceptionsUndo.undoDeleteOccurrence(record, notCarriedOver: [], calendar: "C", in: store) },
                                     store: store, "all-day, \(host.identifier)")
     }
+
+    /// Verify round 2, row 11 (the coordinator's decision 2026-12-10): in the repeated hour of a fall-back
+    /// change an occurrence moved one hour within its day reads the same hour, minute and second as its
+    /// slot. It is not a whole number of days from it, so condition 2 is false and the held answer stands,
+    /// as for any in-day move (Los Angeles, 2027-11-07 01:30 PDT to 01:30 PST, the slot held by a plain
+    /// occurrence, none at the start).
+    func testAnInDayMoveInTheRepeatedHourOfAFallBackKeepsTheHeldAnswer() throws {
+        let la = TimeZone(identifier: "America/Los_Angeles")!
+        let calendar = Calendar.gregorian(in: la)
+        let slot = calendar.date(from: DateComponents(year: 2027, month: 11, day: 7, hour: 1, minute: 30))!
+        let start = slot.addingTimeInterval(3_600)
+        XCTAssertEqual(calendar.dateComponents([.day, .hour, .minute], from: start), calendar.dateComponents([.day, .hour, .minute], from: slot),
+                       "the same wall-clock time on the same day: 01:30 PDT, then 01:30 PST")
+        let origin = OccurrenceOrigin(series: series, slot: slot, edited: true)
+        XCTAssertFalse(StaleSlotCheck.mayBeStale(origin, recordedStart: start, zone: la), "an in-day move, not a whole number of days")
+        let store = FakeSeriesExceptionsStore()
+        store.zone = la
+        store.addSeries(id: "S", calendar: "C", title: "Standup", slots: [slot.addingTimeInterval(-86_400), slot, slot.addingTimeInterval(86_400 + 3_600)])
+        let record = UndoSnapshotFixtures.event(title: "Edited", startDate: start, timeZone: la).withOccurrenceOrigin(origin)
+        XCTAssertEqual(try SeriesExceptionsUndo.undoDeleteOccurrence(record, notCarriedOver: [], calendar: "C", in: store).outcome,
+                       .editedOccurrenceAlreadyHeld)
+    }
 }
