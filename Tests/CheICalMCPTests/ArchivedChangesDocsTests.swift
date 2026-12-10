@@ -57,6 +57,9 @@ final class ArchivedChangesDocsTests: XCTestCase {
         // #669: modifies the series-rename requirement again (the stale mark is cleared when the refresh is
         // asked for; a missed read marks the store stale and reads again).
         ("idd-669-series-rename-guard-low-findings-left-by", ["undo-history-discard"], nil),
+        // #666: modifies two other requirements of `edited-occurrence-addressing` (the move row, and the
+        // Example "Floating series by start only"), neither of the two #667 modified.
+        ("idd-666-move-row-not-measured", ["edited-occurrence-addressing"], nil),
         // #660: adds one requirement (the refusal where the slot check cannot decide).
         ("idd-660-stale-slot-undo-refusal", ["undo-history-discard"], nil),
         // #660 verify round 1: replaces that requirement.
