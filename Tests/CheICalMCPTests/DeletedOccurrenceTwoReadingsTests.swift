@@ -165,6 +165,11 @@ final class DeletedOccurrenceTwoReadingsDocsTests: XCTestCase {
                         "a Mac at UTC offset 0, where the check does not refuse it, is #645."], in: "CHANGELOG.md")
         try assertOnce(["differ from the intended instant, and the refusal names that cause."], in: "Sources/CheICalMCP/Server.swift")
         try assertOnce(["## Release gate：浮動系列的修改場次讓 #503 拒絕時寫明原因（#553）", "這一格**沒有跑過，不擋 tag**",
-                        "在時差為 0 的 Mac 上同樣的寫入不會被這個檢查拒絕（#645）"], in: ".claude/rules/mcp-binary-version-testing.md")
+                        // #667 verify round 1: the offset at the time the edited occurrence's digits give, as the #549 gate says.
+                        "這台 Mac 在第 3 場 `/RID=` 數字給的時刻與 UTC 的時差為 0（不在夏令時間切換時）時，同樣的寫入不會被這個檢查拒絕（#645）"], in: ".claude/rules/mcp-binary-version-testing.md")
+        let rules = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent(".claude/rules/mcp-binary-version-testing.md"), encoding: .utf8)
+        let gate553 = try XCTUnwrap(DocSections.section(of: rules, heading: "## Release gate：浮動系列的修改場次讓 #503 拒絕時寫明原因（#553）"))
+        XCTAssertFalse(gate553.contains("在時差為 0 的 Mac 上同樣的寫入"))
     }
 }
