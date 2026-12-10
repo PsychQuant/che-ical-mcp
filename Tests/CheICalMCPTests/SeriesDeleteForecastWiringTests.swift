@@ -186,9 +186,8 @@ final class SeriesDeleteForecastWiringTests: XCTestCase {
         // Both real batch deletes hand the queue's refusal to the handler, which gives the call's note (verify r6 row 2).
         let manager = try code("EventKit/EventKitManager.swift")
         XCTAssertEqual(manager.components(separatedBy: "rulesAloneOnUndo: forecast.expected, undoRefusedByCollision: forecast.collisionRefusal").count - 1, 2)
-        // Verify r8 row 15: a record that drops the call's undo clears the collision's refusal and stops later ones.
-        assertInOrder(["if record.batchMemberUndoRefusal != nil", "dropsTheCallsUndo = true collisionRefusal = nil",
-                       "if !dropsTheCallsUndo, collisionRefusal == nil, let found = record.firstCollisionRefusal(host: TimeZone.current) { collisionRefusal = found.refusal",
+        assertInOrder(["if record.batchMemberUndoRefusal != nil",
+                       "if collisionRefusal == nil, let found = record.firstCollisionRefusal(host: TimeZone.current) { collisionRefusal = found.refusal",
                        "guard !isSuppressed, case .deleteEvent", "anchor != nil || viaStandIn",
                        "pending.append((identifier, { RulesAloneOnUndo.forecast(for: snapshot, anchor: anchor, viaStandIn: viaStandIn) }))"],
                       in: queued, "defer the computation until all records can be undone")

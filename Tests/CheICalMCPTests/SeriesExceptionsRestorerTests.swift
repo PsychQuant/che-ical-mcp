@@ -371,6 +371,29 @@ final class SeriesExceptionsRestorerTests: XCTestCase {
         XCTAssertNotEqual(UndoOperation.collisionOtherEditsHedge(1), UndoOperation.collisionOtherEditsHedge(2))
     }
 
+    /// KNOWN LIMIT (verify r9, the advisor's shape, #673), recorded as current behaviour: two edited records name one
+    /// slot that is not the first. C at the first slot starts at the second; E1 (stale) is recorded at the third and starts
+    /// at the fourth, its own slot; E2 is recorded at the third and starts there, its own slot. Nothing was deleted on its
+    /// own. The restore removes the second, third and fourth slots and writes C, E1 and E2 back, so the calendar is as it
+    /// was, but it counts 1 deleted on its own where none was: the fourth slot, E1's own, is unaccounted for because the
+    /// record names the third slot twice. So the count is also one too high for each further record that names a slot
+    /// another record names; the record holds other edited occurrences, so the answer gives the hedge.
+    // spec-example: undo-history-discard / #560 known limit, two records name one slot
+    func testKnownLimitTwoRecordsNamingOneSlotCountOneTooMany() throws {
+        let c = detached("C edited", slot: slots[0], startingAt: slots[1])
+        let e1 = detached("E1 edited", slot: slots[2], startingAt: slots[3])
+        let e2 = detached("E2 edited", slot: slots[2], startingAt: slots[2])
+        let exceptions = SeriesExceptions(window: window, keptSlots: [at(slots[0])], detached: [c, e1, e2])
+        let (outcome, log) = try run(exceptions, writingBack: true)
+        var current = SeriesExceptionsRestorer.Outcome(stayedDeleted: 1, oneOffs: 3)
+        current.firstSlotOneOffs = 1
+        current.firstSlotWithOtherEdits = 1
+        XCTAssertEqual(outcome, current, "known limit: 1 counted where none was deleted on its own")
+        XCTAssertEqual(log.removed, [at(slots[1]), at(slots[2]), at(slots[3])])
+        XCTAssertEqual(log.created, ["C edited", "E1 edited", "E2 edited"], "the calendar as it was")
+        XCTAssertTrue(UndoOperation.seriesExceptionsRestoredNote(outcome, exceptions: exceptions).contains(UndoOperation.collisionOtherEditsHedge(1)))
+    }
+
     /// #560: a batch's answer sums the occurrences written back, as its other counts are, after the window sentence.
     func testTheBatchAnswerSumsTheWrittenBackOccurrences() {
         var one = SeriesExceptionsRestorer.Outcome(stayedDeleted: 1, oneOffs: 1)

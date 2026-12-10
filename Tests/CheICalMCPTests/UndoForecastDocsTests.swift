@@ -159,16 +159,18 @@ final class UndoForecastDocsTests: XCTestCase {
         let english = ["Known limits, stated as conditions on the record, read from the code and not measured; each would be lifted by recording each occurrence's own slot at the delete, once that device read is measured (#673)",
                        "(a) the count is one too low for each recorded edited occurrence, the written-back one included, whose own slot is not a slot of the recreated series inside the windows",
                        "and one too high for each edited occurrence recorded at a later plain occurrence's slot (#659) and each one whose own slot is inside the windows but which the record leaves out",
+                       "and for each further edited occurrence recorded at a slot another record already names (whether a store gives such a record is not measured)",
                        "so what this change adds is the count it gives for that occurrence",
                        "(b) such an occurrence whose own slot the recreated series has outside the windows comes back beside a plain occurrence at that slot that was not there before the delete",
                        "(c) the checks refuse even where (a) and (b) would leave the calendar as it was",
                        "Where nothing falls under (a), every one of those slots is removed, the calendar inside the windows comes back as it was before the delete, and the count is right."]
         try assertOnce(english, in: "README.md")
         try assertOnce(english, in: "CHANGELOG.md")
-        try assertOnce(["已知限制，寫成可以對照紀錄檢查的條件", "(a) 每有一個記錄下來的改過場次（寫回的那個也算）", "(c) 即使 (a)、(b) 都會讓日曆回到原樣，檢查仍會拒絕",
+        try assertOnce(["已知限制，寫成可以對照紀錄檢查的條件", "或記錄在另一筆紀錄已記的時段上（儲存服務會不會給出這樣的紀錄沒有量過）", "(a) 每有一個記錄下來的改過場次（寫回的那個也算）", "(c) 即使 (a)、(b) 都會讓日曆回到原樣，檢查仍會拒絕",
                         "沒有任何場次落在 (a) 時，這些時段都會移除"], in: "README_zh-TW.md")
         try assertOnce(["Known limits, stated as conditions on the record, read from the code (the restore counts the unaccounted slots less one) and not measured, each lifted once each occurrence's own slot is recorded at the delete after that read is measured (#673)",
                         "(c) the checks of (5) refuse even where (a) and (b) would leave the calendar as it was",
+                        "and for each further edited occurrence recorded at a slot another record already names (whether a store gives such a record is not measured);",
                         "SHALL NOT state the count as fact (verify r9 rows 1 and 2; what is written does not change)"],
                        in: "openspec/specs/undo-history-discard/spec.md")
         try assertOnce(["Known limits, because the record holds each edited occurrence's start, not the slot it left (#673)",
@@ -181,6 +183,7 @@ final class UndoForecastDocsTests: XCTestCase {
             let description = declared.first { $0.name == name }?.description ?? ""
             for phrase in ["so these are known limits, stated as conditions on the record (#673 would lift them by recording each occurrence's own slot at the delete, once that read is measured)",
                            "(a) that count is one too low for each recorded edited occurrence, the written-back one included",
+                           "and each further one recorded at a slot another record already names;",
                            "Where nothing falls under (a), the calendar inside the window comes back as it was before the delete and the count is right.",
                            // Verify r9 row 5: the batch sentence follows the refusals made before writing, and the
                            // refusal after the write says what a batch does with it.

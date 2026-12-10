@@ -21,7 +21,8 @@ import Foundation
 ///   recreated series inside the windows (an edit moved it across a window's edge, or its record is stale after a whole
 ///   move and its own slot is past the windows or, through a stand-in, before the first remaining occurrence), and one
 ///   too high for each edited occurrence recorded at a later plain slot (#659) and each one whose own slot is inside the
-///   windows but which the capture did not list (moved more than a year outside, or a stale `/RID=` before them, #665).
+///   windows but which the capture did not list (moved more than a year outside, or a stale `/RID=` before them, #665),
+///   and for each further record that names a slot another record names (`detachedSet` counts that slot once).
 ///   The same terms hold on `main`'s path for every recorded occurrence but C; what W adds is the count for C, which the
 ///   answer states with its condition and does not state as fact when the record holds other edited occurrences
 ///   (`UndoOperation.collisionOtherEditsHedge`);

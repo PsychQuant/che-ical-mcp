@@ -454,35 +454,6 @@ final class SeriesDeleteForecastTests: XCTestCase {
         XCTAssertEqual(forecast.expected, [])
     }
 
-    /// Verify r8 row 15 (r9 row 4): a record that makes the call's undo refuse and drop the entry (#452, a delete of an
-    /// occurrence and the following ones) is checked by the undo before the collision (`verifyBatchMemberRestorable` runs
-    /// first in `undoBatch`), so the undo answers with that refusal, not the collision's; the call then gives no collision
-    /// note, as `main` gave none, in either order.
-    // spec-example: undo-history-discard / a row that drops the call's undo leaves no collision note
-    func testAMarkerThatDropsTheCallsUndoLeavesNoCollisionNote() {
-        let s = weekly(from: date(2027, 3, 1, 10, in: utc), count: 6)
-        let window = DateInterval(start: s[0].addingTimeInterval(-day), end: s[5].addingTimeInterval(day))
-        let refused = UndoOperation.deleteEvent(id: "R", snapshot: UndoSnapshotFixtures.event(title: "Standup", startDate: s[0],
-            recurrence: EKRecurrenceRule(recurrenceWith: .weekly, interval: 1, end: EKRecurrenceEnd(occurrenceCount: 6)), timeZone: utc)
-            .withExceptions(SeriesExceptions(window: window, keptSlots: s,
-                                             detached: [DetachedOccurrence(slot: s[0], snapshot: UndoSnapshotFixtures.event(title: "C", startDate: s[1]))])))
-        XCTAssertEqual(refused.collisionDecision(host: .current), .refuse(.noUnaccountedSlot))
-        let marker = UndoOperation.deleteFollowingOccurrences(title: "Standup")
-        XCTAssertNotNil(marker.batchMemberUndoRefusal)
-        for markerFirst in [false, true] {
-            var queue = RulesAloneForecast()
-            for (record, id) in markerFirst ? [(marker, "M"), (refused, "R")] : [(refused, "R"), (marker, "M")] {
-                queue.recorded(record, identifier: id, anchor: nil, viaStandIn: id == "R")
-            }
-            XCTAssertNil(queue.collisionRefusal, "marker first: \(markerFirst)")
-            XCTAssertTrue(queue.isSuppressed)
-            XCTAssertEqual(queue.expected, [])
-        }
-        var alone = RulesAloneForecast()
-        alone.recorded(refused, identifier: "R", anchor: nil, viaStandIn: true)
-        XCTAssertEqual(alone.collisionRefusal, .noUnaccountedSlot, "without the marker the note stays")
-    }
-
     /// #560 (verify r6 row 2): a record whose undo the collision refuses clears the count forecasts recorded before it and
     /// stops those after it, wherever it sits, and the queue keeps its refusal for the call's note.
     // spec-example: undo-history-discard / a refused row clears the batch's forecasts

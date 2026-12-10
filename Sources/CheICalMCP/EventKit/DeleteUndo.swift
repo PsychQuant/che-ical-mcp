@@ -261,19 +261,13 @@ struct RulesAloneForecast {
     /// #560 (verify r6 row 2): the first recorded member whose undo is refused (`CollisionYield`). It refuses the whole
     /// call's undo too, so no row forecasts anything and the call says so once.
     private(set) var collisionRefusal: CollisionYield.Refusal?
-    /// Verify r8 row 15: a record whose undo refuses and drops the call (`batchMemberUndoRefusal`) was recorded. The undo
-    /// checks it before the collision (`verifyBatchMemberRestorable` runs first in `undoBatch`) and answers with its
-    /// refusal, so no collision note is given then, in either order (as `main` gave none).
-    private var dropsTheCallsUndo = false
 
     mutating func recorded(_ record: UndoOperation, identifier: String, anchor: SeriesDeleteAnchor?, viaStandIn: Bool = false) {
         if record.batchMemberUndoRefusal != nil {
             isSuppressed = true
             pending.removeAll()
-            dropsTheCallsUndo = true
-            collisionRefusal = nil
         }
-        if !dropsTheCallsUndo, collisionRefusal == nil, let found = record.firstCollisionRefusal(host: TimeZone.current) {
+        if collisionRefusal == nil, let found = record.firstCollisionRefusal(host: TimeZone.current) {
             collisionRefusal = found.refusal
             isSuppressed = true
             pending.removeAll()
@@ -476,8 +470,8 @@ extension UndoOperation {
     /// `collisionOtherEditsHedge`. What is written does not depend on either.
     static func collisionWrittenBackNote(_ count: Int, withOtherEdits otherEdits: Int = 0) -> String {
         let note = count == 1
-            ? "Of those one-off events, 1 is an occurrence edited on its own whose record named the series' first slot, which the series' own first occurrence holds; it came back " + writtenBackPlace + ". One slot missing from the record is left out of the count of occurrences deleted on their own, as the slot it is taken to have left; the record holds its start, not that slot, so where that slot is not one the recreated series has inside the checked window, that count is one too low (#560, #673)"
-            : "Of those one-off events, \(count) are occurrences edited on their own whose record named their series' first slot, which the series' own first occurrence holds; each came back " + writtenBackPlace + ". For each, one slot missing from its record is left out of the count of occurrences deleted on their own, as the slot it is taken to have left; a record holds the occurrence's start, not that slot, so where that slot is not one the recreated series has inside the checked window, that count is one too low (#560, #673)"
+            ? "Of those one-off events, 1 is an occurrence edited on its own whose record named the series' first slot, which the series' own first occurrence holds; it came back " + writtenBackPlace + ". One slot missing from the record is left out of the count of occurrences deleted on their own, as the slot it is taken to have left; the record holds its start, not that slot, so where that slot is not one the recreated series has inside the checked window or windows, that count can be one too low (#560, #673)"
+            : "Of those one-off events, \(count) are occurrences edited on their own whose record named their series' first slot, which the series' own first occurrence holds; each came back " + writtenBackPlace + ". For each, one slot missing from its record is left out of the count of occurrences deleted on their own, as the slot it is taken to have left; a record holds the occurrence's start, not that slot, so where that slot is not one the recreated series has inside the checked window or windows, that count can be one too low (#560, #673)"
         return otherEdits > 0 ? note + ". " + collisionOtherEditsHedge(otherEdits) : note
     }
 
@@ -488,7 +482,7 @@ extension UndoOperation {
     /// own occurrence there. The record cannot show which, so the count is not stated as fact for such a record.
     static func collisionOtherEditsHedge(_ series: Int) -> String {
         let which = series == 1 ? "That record also holds" : "The records of \(series) of those series also hold"
-        return which + " other occurrences edited on their own, without their own slots either: that count can be one too low for each of them whose own slot is not one the recreated series has inside the checked window, and one whose own slot the series has outside it came back beside the series' own occurrence there (#560, #673)"
+        return which + " other occurrences edited on their own, without their own slots either: that count can be one too low for each of them whose own slot is not one the recreated series has inside the checked window or windows, or one too high where two of them are recorded at one slot, and one whose own slot the series has outside them came back beside the series' own occurrence there (#560, #673)"
     }
 
     /// #560 (strategy W): what undo_history adds for a record whose colliding occurrence is written back.
