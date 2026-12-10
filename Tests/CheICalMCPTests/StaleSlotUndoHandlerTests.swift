@@ -251,16 +251,33 @@ final class StaleSlotUndoHandlerTests: XCTestCase {
     private let startShown = "2027-01-17T13:30:00+05:30"
     private let slotShown = "2027-01-16T13:30:00+05:30"
 
+    /// `date` as the refusal prints it, in `zone`.
+    private func shown(_ date: Date, in zone: TimeZone) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = zone
+        formatter.dateFormat = "yyyy-MM-dd'T'HH:mm:ssXXXXX"
+        return formatter.string(from: date)
+    }
+
     private func assertNamesStartAndSlot(_ message: String, _ label: String, file: StaticString = #filePath, line: UInt = #line) {
-        XCTAssertTrue(message.contains("started at \(startShown), a whole number of days from the slot its identifier records, \(slotShown);"),
+        XCTAssertTrue(message.contains("started at \(startShown); its identifier records the slot \(slotShown), which an occurrence of its series holds,"),
                       "\(label): the start, then the recorded slot: \(message)", file: file, line: line)
-        XCTAssertTrue(message.contains("none that follows the series' rule starts at \(startShown)."), "\(label): \(message)", file: file, line: line)
+        XCTAssertTrue(message.contains("and none that follows the series' rule starts at \(startShown)."), "\(label): \(message)", file: file, line: line)
         XCTAssertTrue(message.contains("one edited on its own there is a different occurrence."), "\(label): \(message)", file: file, line: line)
-        XCTAssertTrue(message.contains("the occurrence at \(slotShown) is its rule slot come back, and nothing should be created again."),
+        XCTAssertTrue(message.contains("the whole series was not moved after that, the occurrence at \(slotShown) is its rule slot come back, and nothing should be created again."),
                       "\(label): the recorded slot read for a move on its own: \(message)", file: file, line: line)
-        XCTAssertFalse(message.contains("and none starts at"), "\(label): the withdrawn sentence: \(message)", file: file, line: line)
-        for other in ["+08:00", "+00:00", "-08:00", "-07:00", "T08:00:00Z"] {
-            XCTAssertFalse(message.contains(other), "\(label): a time not in the record's zone (\(other)): \(message)", file: file, line: line)
+        XCTAssertTrue(message.contains("the identifier may still record the original slot"), "\(label): \(message)", file: file, line: line)
+        XCTAssertTrue(message.contains("a retried undo is refused again with this text, so give it up then"), "\(label): \(message)", file: file, line: line)
+        for gone in ["and none starts at", "a whole number of days", "reads the same", "the identifier still records the original slot"] {
+            XCTAssertFalse(message.contains(gone), "\(label): the withdrawn wording (\(gone)): \(message)", file: file, line: line)
+        }
+        // Verify round 3, row 9: the start and the slot as the host's zone, UTC or Los Angeles would print them,
+        // computed on whatever host runs this (skipped only where that print equals the record zone's).
+        for zone in [TimeZone.current, TimeZone(identifier: "UTC")!, TimeZone(identifier: "America/Los_Angeles")!] {
+            for date in [slot(2), slot(1)] where shown(date, in: zone) != shown(date, in: kolkata) {
+                XCTAssertFalse(message.contains(shown(date, in: zone)), "\(label): a time in \(zone.identifier): \(message)", file: file, line: line)
+            }
         }
     }
 

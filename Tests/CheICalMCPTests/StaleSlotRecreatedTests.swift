@@ -107,12 +107,13 @@ final class StaleSlotRecreatedTests: XCTestCase {
         }
     }
 
-    /// Verify r1, logic (`StaleSlotCheck.swift:76`): an occurrence moved two hours on its own and deleted by
-    /// its own identifier, whose slot a later write brought back as a plain occurrence. Its `/RID=` is its
-    /// true slot, and `main`'s held answer is right; a start off the day grid of its slot is not a stale
-    /// slot after a whole-period move, so it is answered held.
-    // spec-example: undo-history-discard / #660 an occurrence moved within its day keeps the held answer
-    func testAnOccurrenceMovedWithinItsDayKeepsTheHeldAnswer() throws {
+    /// The accepted cost of verify round 3's decision (2026-12-10): an occurrence moved two hours on its own
+    /// and deleted by its own identifier, whose slot a later write brought back as a plain occurrence. Its
+    /// `/RID=` is its true slot here and `main`'s held answer was right, but the record cannot tell it from a
+    /// stale slot: no occurrence that follows the rule starts at its start, so it is refused. The text says to
+    /// look, and that for an occurrence moved on its own the occurrence at the slot is it, back.
+    // spec-example: undo-history-discard / #660 an occurrence moved within its day whose slot is back is refused, the accepted cost
+    func testAnOccurrenceMovedWithinItsDayWhoseSlotIsBackIsRefused() throws {
         for zone in zones {
             let all = slots(zone)
             let store = FakeSeriesExceptionsStore()
@@ -120,8 +121,8 @@ final class StaleSlotRecreatedTests: XCTestCase {
             let origin = OccurrenceOrigin(series: series, slot: all[3], edited: true)
             let own = UndoSnapshotFixtures.event(title: "Edited", startDate: all[3].addingTimeInterval(7_200), timeZone: zone).withOccurrenceOrigin(origin)
             store.addSeries(id: "S", calendar: own.calendarIdentifier, title: "Standup", slots: all)
-            XCTAssertEqual(try SeriesExceptionsUndo.undoDeleteOccurrence(own, notCarriedOver: [], calendar: own.calendarIdentifier, in: store).outcome,
-                           .editedOccurrenceAlreadyHeld, zone.identifier)
+            assertRefused({ _ = try SeriesExceptionsUndo.undoDeleteOccurrence(own, notCarriedOver: [], calendar: own.calendarIdentifier, in: store) },
+                          store: store, zone.identifier)
         }
     }
 

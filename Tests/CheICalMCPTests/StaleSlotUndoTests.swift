@@ -7,12 +7,11 @@ import XCTest
 /// record's slot is then the moved series' first slot, which the series' own plain first occurrence holds.
 /// `main`'s #321 check found that occurrence and answered that the series already holds the deleted
 /// occurrence, writing nothing while the occurrence's own day stayed empty. Now, where #321's check finds the
-/// recorded slot held, the record is of an occurrence edited on its own, its start is a whole number of days
-/// from its recorded slot at the same wall-clock time in its zone, and no plain occurrence of the series
+/// recorded slot held, the record is of an occurrence edited on its own and no plain occurrence of the series
 /// (under the recorded name, one an undo recreated from it, or one a rename gave it) starts at its start, the
 /// check cannot decide: the undo is refused, nothing is written and the entry is kept (`StaleSlotCheck`;
-/// verify round 1 replaced the first rule, which decided by the holder's name). Store-level, in three host
-/// zones, on the in-memory store.
+/// verify round 1 replaced the first rule, which decided by the holder's name; verify round 3 removed the
+/// day-grid condition). Store-level, in three host zones, on the in-memory store.
 final class StaleSlotUndoTests: XCTestCase {
     private let day: TimeInterval = 86_400
     private let zones = [TimeZone(identifier: "Asia/Taipei")!, TimeZone(identifier: "America/Los_Angeles")!, TimeZone(identifier: "UTC")!]
@@ -96,12 +95,15 @@ final class StaleSlotUndoTests: XCTestCase {
         }
     }
 
-    /// Controls: each of the three conditions false on its own keeps `main`'s held answer.
-    // spec-example: undo-history-discard / #660 shapes outside the three conditions keep the held answer
-    func testShapesOutsideTheThreeConditionsKeepTheHeldAnswer() throws {
+    /// Controls, each with exactly one of the two conditions false (verify round 3, row 9: round 2's controls
+    /// had the start holder false in both): an occurrence edited in place starts at its held slot, so a plain
+    /// occurrence is at its start (condition 2 false); a record not edited on its own whose start is empty
+    /// (condition 1 false). Both keep `main`'s held answer.
+    // spec-example: undo-history-discard / #660 shapes outside the two conditions keep the held answer
+    func testShapesOutsideTheTwoConditionsKeepTheHeldAnswer() throws {
         for zone in zones {
-            // Condition 2: an occurrence edited in place starts at its slot.
             let slots = slots(stepDays: 7, count: 3, in: zone)
+            // Condition 2 false: an occurrence edited in place starts at its slot, which a plain occurrence holds.
             let inPlace = FakeSeriesExceptionsStore()
             inPlace.zone = zone
             _ = inPlace.addSeries(id: "S", calendar: "C", title: "Standup", slots: slots)
@@ -110,18 +112,15 @@ final class StaleSlotUndoTests: XCTestCase {
             XCTAssertEqual(try SeriesExceptionsUndo.undoDeleteOccurrence(inPlaceRecord, notCarriedOver: [], calendar: "C", in: inPlace).outcome,
                            .editedOccurrenceAlreadyHeld, zone.identifier)
 
-            // Condition 1: a record not edited on its own.
+            // Condition 1 false: a record not edited on its own, its slot held, nothing at its start.
             let plain = FakeSeriesExceptionsStore()
             plain.zone = zone
-            _ = plain.addSeries(id: "S", calendar: "C", title: "Standup", slots: slots)
+            _ = plain.addSeries(id: "S", calendar: "C", title: "Standup", slots: [slots[0], slots[1]])
             let plainOrigin = OccurrenceOrigin(series: .init(eventIdentifier: "S", externalIdentifier: "X-S"), slot: slots[1])
             let plainRecord = UndoSnapshotFixtures.event(title: "Standup", startDate: slots[2], timeZone: zone).withOccurrenceOrigin(plainOrigin)
+            XCTAssertFalse(plain.events.contains { UndoPostState.sameInstant($0.start, slots[2]) }, "nothing at its start")
             XCTAssertEqual(try SeriesExceptionsUndo.undoDeleteOccurrence(plainRecord, notCarriedOver: [], calendar: "C", in: plain).outcome,
                            .occurrenceAlreadyHeld, zone.identifier)
-
-            // Verify r1: the third control here pinned a recreated holder at the stale slot as held; that answer
-            // was the false one (`StaleSlotRecreatedTests`). A series that brought the occurrence back at its own
-            // start is the held control now (`testAnOccurrenceOfTheSeriesAtTheDeletedOnesStartKeepsTheHeldAnswer`).
         }
     }
 
@@ -141,22 +140,13 @@ final class StaleSlotUndoTests: XCTestCase {
                        .editedOccurrenceAlreadyHeld, "back at its own start")
     }
 
-    /// The two pure parts: the day grid of condition 2 (in the record's zone, across a daylight-saving
-    /// change), and condition 3's plain occurrence of any of the series' names at the start.
-    func testTheGridAndTheStartHolder() {
+    /// The pure part of condition 2: a plain occurrence of any of the series' names at the start.
+    func testTheStartHolder() {
         let la = TimeZone(identifier: "America/Los_Angeles")!
         let calendar = Calendar.gregorian(in: la)
         let slot = calendar.date(from: DateComponents(year: 2027, month: 3, day: 8, hour: 6))!
         let week = calendar.date(byAdding: .day, value: 7, to: slot)!
         let series = UndoPostState.OccurrenceIDs(eventIdentifier: "S", externalIdentifier: "X-S")
-        let origin = OccurrenceOrigin(series: series, slot: slot, edited: true)
-        XCTAssertTrue(StaleSlotCheck.mayBeStale(origin, recordedStart: week, zone: la), "a week later at 06:00, across the change")
-        XCTAssertFalse(StaleSlotCheck.mayBeStale(origin, recordedStart: week, zone: TimeZone(identifier: "Asia/Taipei")!),
-                       "read in another zone the wall-clock times differ")
-        XCTAssertFalse(StaleSlotCheck.mayBeStale(origin, recordedStart: slot.addingTimeInterval(7_200), zone: la), "within the day")
-        XCTAssertFalse(StaleSlotCheck.mayBeStale(origin, recordedStart: slot.addingTimeInterval(0.5), zone: la), "at the slot")
-        XCTAssertFalse(StaleSlotCheck.mayBeStale(OccurrenceOrigin(series: series, slot: slot), recordedStart: week, zone: la), "not edited")
-
         let renamed = UndoPostState.OccurrenceIDs(eventIdentifier: "G7", externalIdentifier: "X-G7")
         func holds(_ holders: [OccurrenceSlotGuard.SeriesHolder], _ names: [UndoPostState.OccurrenceIDs] = [series]) -> Bool {
             StaleSlotCheck.seriesHoldsTheStart(recordedStart: week, names: names, holders: holders)
