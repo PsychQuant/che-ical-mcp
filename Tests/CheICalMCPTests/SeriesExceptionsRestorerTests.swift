@@ -304,6 +304,7 @@ final class SeriesExceptionsRestorerTests: XCTestCase {
         let (outcome, log) = try run(exceptions, writingBack: true)
         var expected = SeriesExceptionsRestorer.Outcome(stayedDeleted: 1, oneOffs: 2)
         expected.firstSlotOneOffs = 1
+        expected.firstSlotWithOtherEdits = 1
         XCTAssertEqual(outcome, expected)
         XCTAssertEqual(log.removed, [at(slots[1]), at(slots[2]), at(slots[3])])
         XCTAssertEqual(log.created, ["C edited", "B edited"])
@@ -312,8 +313,60 @@ final class SeriesExceptionsRestorerTests: XCTestCase {
         XCTAssertEqual(log.rolledBack, 0)
         let report = UndoOperation.seriesExceptionsRestoredNote(outcome, exceptions: exceptions)
         XCTAssertTrue(report.contains("1 occurrence(s) deleted on their own earlier stayed deleted, 2 occurrence(s) edited on their own came back as separate one-off events"), report)
-        XCTAssertTrue(report.hasSuffix(". " + UndoOperation.collisionWrittenBackNote(1)), report)
+        XCTAssertTrue(report.hasSuffix(". " + UndoOperation.collisionWrittenBackNote(1, withOtherEdits: 1)), report)
         XCTAssertFalse(report.contains("first occurrence was edited or deleted on its own"), report)
+    }
+
+    /// Verify r9 rows 1-2 (#673): the count of occurrences deleted on their own leaves out one slot missing from the record
+    /// as the one the colliding occurrence left, which the record does not hold; it is one too low for each recorded edited
+    /// occurrence whose own slot is not a slot of the recreated series inside the windows, and the record holds no own
+    /// slot. So the answer always says what the count left out and when that is one too low for the colliding occurrence,
+    /// and adds the hedge on the other edited occurrences exactly when the written-back record holds another one: with C
+    /// alone, no hedge; with C and B, the hedge; on `main`'s path (no write-back), with B, neither.
+    func testTheHedgeOnOtherEditedRecordsFollowsTheRecord() throws {
+        let c = detached("C edited", slot: slots[0], startingAt: slots[1])
+        let alone = SeriesExceptions(window: window, keptSlots: [at(slots[0]), at(slots[2])], detached: [c])
+        let (aloneOutcome, _) = try run(alone, writingBack: true)
+        var expectedAlone = SeriesExceptionsRestorer.Outcome(stayedDeleted: 1, oneOffs: 1)
+        expectedAlone.firstSlotOneOffs = 1
+        XCTAssertEqual(aloneOutcome, expectedAlone, "C alone: no other edited record")
+        let aloneReport = UndoOperation.seriesExceptionsRestoredNote(aloneOutcome, exceptions: alone)
+        XCTAssertTrue(aloneReport.hasSuffix(". " + UndoOperation.collisionWrittenBackNote(1)), aloneReport)
+        XCTAssertTrue(aloneReport.contains("as the slot it is taken to have left"), aloneReport)
+        XCTAssertFalse(aloneReport.contains(UndoOperation.collisionOtherEditsHedge(1)), aloneReport)
+        XCTAssertFalse(aloneReport.contains("other occurrences edited on their own"), aloneReport)
+
+        let withB = SeriesExceptions(window: window, keptSlots: [at(slots[0])], detached: [c, detached("B edited", slot: slots[2])])
+        let (withBOutcome, _) = try run(withB, writingBack: true)
+        XCTAssertEqual(withBOutcome.firstSlotWithOtherEdits, 1)
+        let withBReport = UndoOperation.seriesExceptionsRestoredNote(withBOutcome, exceptions: withB)
+        XCTAssertTrue(withBReport.contains(UndoOperation.collisionOtherEditsHedge(1)), withBReport)
+        XCTAssertTrue(withBReport.contains("other occurrences edited on their own"), withBReport)
+
+        let onMain = SeriesExceptions(window: window, keptSlots: [at(slots[0]), at(slots[3])], detached: [detached("B edited", slot: slots[2])])
+        let (mainOutcome, _) = try run(onMain)
+        XCTAssertEqual(mainOutcome.firstSlotWithOtherEdits, 0)
+        XCTAssertEqual(mainOutcome.firstSlotOneOffs, 0)
+        XCTAssertFalse(UndoOperation.seriesExceptionsRestoredNote(mainOutcome, exceptions: onMain).contains("(#560"))
+    }
+
+    /// Verify r9 rows 1-2: a batch's answer gives the hedge when any written-back member's record holds other edited
+    /// occurrences, with how many such series, and not otherwise.
+    func testTheBatchAnswerHedgesOnlyWhereAWrittenBackRecordHoldsOtherEdits() {
+        var plain = SeriesExceptionsRestorer.Outcome(stayedDeleted: 1, oneOffs: 1)
+        plain.firstSlotOneOffs = 1
+        var withOthers = SeriesExceptionsRestorer.Outcome(stayedDeleted: 0, oneOffs: 2)
+        withOthers.firstSlotOneOffs = 1
+        withOthers.firstSlotWithOtherEdits = 1
+        let none = UndoOperation.seriesExceptionsBatchNote([plain, plain])
+        XCTAssertTrue(none.hasSuffix(". " + UndoOperation.collisionWrittenBackNote(2)), none)
+        XCTAssertFalse(none.contains("other occurrences edited on their own"), none)
+        let one = UndoOperation.seriesExceptionsBatchNote([plain, withOthers])
+        XCTAssertTrue(one.hasSuffix(". " + UndoOperation.collisionWrittenBackNote(2, withOtherEdits: 1)), one)
+        XCTAssertTrue(one.contains(UndoOperation.collisionOtherEditsHedge(1)), one)
+        let two = UndoOperation.seriesExceptionsBatchNote([withOthers, withOthers])
+        XCTAssertTrue(two.contains(UndoOperation.collisionOtherEditsHedge(2)), two)
+        XCTAssertNotEqual(UndoOperation.collisionOtherEditsHedge(1), UndoOperation.collisionOtherEditsHedge(2))
     }
 
     /// #560: a batch's answer sums the occurrences written back, as its other counts are, after the window sentence.

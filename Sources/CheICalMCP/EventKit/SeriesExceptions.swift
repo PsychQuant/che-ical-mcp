@@ -447,6 +447,11 @@ enum SeriesExceptionsRestorer {
         /// series' own first occurrence holds; they came back as one-off events at their start, with their edit (they
         /// are counted in `oneOffs` too), and the slot each left is not counted in `stayedDeleted` (`CollisionYield`).
         var firstSlotOneOffs: Int = 0
+        /// Verify r9 rows 1-2 (#673): of the series counted in `firstSlotOneOffs`, those whose record holds other occurrences
+        /// edited on their own. The count of occurrences deleted on their own is one too low for each recorded edited
+        /// occurrence whose own slot is not a slot of the recreated series inside the windows, and the record holds no own
+        /// slot, so the answer hedges that count for them (`UndoOperation.collisionOtherEditsHedge`).
+        var firstSlotWithOtherEdits: Int = 0
     }
 
     /// The sanitized code of a failed write (#398): `eventkit_error_<N>`, `error_<domain>_<N>` for
@@ -575,6 +580,7 @@ enum SeriesExceptionsRestorer {
         let stayedDeleted = unaccounted - (writingBack ? 1 : 0)
         var outcome = Outcome(stayedDeleted: stayedDeleted, oneOffs: created.count, firstOccurrenceKeptFromRule: firstKept)
         outcome.firstSlotOneOffs = writingBack ? 1 : 0
+        outcome.firstSlotWithOtherEdits = writingBack && exceptions.detached.count > 1 ? 1 : 0
         return outcome
     }
 }

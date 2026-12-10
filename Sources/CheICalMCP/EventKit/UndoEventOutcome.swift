@@ -102,7 +102,7 @@ extension UndoOperation {
         note += ". Exceptions outside the checked window or windows (\(seriesExceptionsWindowRule)) are not restored; those occurrences come back from the rules, and an occurrence edited on its own that was moved more than a year outside them is neither restored nor listed, so its slot counts as deleted"
         // #560: occurrences whose record named the first slot and that were written back, summed as the other counts are.
         let writtenBack = applied.map(\.firstSlotOneOffs).reduce(0, +)
-        if writtenBack > 0 { note += ". " + collisionWrittenBackNote(writtenBack) }
+        if writtenBack > 0 { note += ". " + collisionWrittenBackNote(writtenBack, withOtherEdits: applied.map(\.firstSlotWithOtherEdits).reduce(0, +)) }
         return note
     }
 }

@@ -144,8 +144,10 @@ final class CollisionChainUndoTests: XCTestCase {
             XCTAssertNil(chain.seriesRefusal, label)
             var expected = SeriesExceptionsRestorer.Outcome(stayedDeleted: 0, oneOffs: 2)
             expected.firstSlotOneOffs = 1
+            // Verify r9 row 2: the record holds B too, so the answer hedges its count (here the count is right).
+            expected.firstSlotWithOtherEdits = 1
             XCTAssertEqual(chain.seriesOutcome, .seriesWithExceptions(expected), label)
-            XCTAssertTrue(chain.seriesText.hasSuffix(". " + UndoOperation.collisionWrittenBackNote(1)), chain.seriesText)
+            XCTAssertTrue(chain.seriesText.hasSuffix(". " + UndoOperation.collisionWrittenBackNote(1, withOtherEdits: 1)), chain.seriesText)
             XCTAssertEqual(chain.calendar.map { "\($0.day) \($0.title)" }, chain.before.map { "\($0.day) \($0.title)" }, "as before, \(label)")
             let main = try run(onMain: true, zone: zone, deleteB: false)
             XCTAssertFalse(main.calendar.contains { $0.day == 7 }, "main loses C, \(label)")

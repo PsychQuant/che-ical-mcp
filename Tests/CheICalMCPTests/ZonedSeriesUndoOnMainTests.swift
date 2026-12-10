@@ -118,10 +118,10 @@ final class ZonedSeriesUndoOnMainTests: XCTestCase {
 
     // MARK: - #560: a move by one whole period
 
-    /// A weekly or daily rule of six, ending by count, recorded at `start` in `zone`.
-    private func recorded(_ exceptions: SeriesExceptions, stepDays: Int, start: Date, zone: TimeZone, count: Int = 6,
+    /// A weekly or daily rule of six, ending by count, recorded at `start` in `zone`; `count` nil: a rule with no end.
+    private func recorded(_ exceptions: SeriesExceptions, stepDays: Int, start: Date, zone: TimeZone, count: Int? = 6,
                           openRuleBeside: Bool = false) -> EventSnapshot {
-        let rule = EKRecurrenceRule(recurrenceWith: stepDays == 1 ? .daily : .weekly, interval: 1, end: EKRecurrenceEnd(occurrenceCount: count))
+        let rule = EKRecurrenceRule(recurrenceWith: stepDays == 1 ? .daily : .weekly, interval: 1, end: count.map { EKRecurrenceEnd(occurrenceCount: $0) })
         var snapshot = UndoSnapshotFixtures.event(title: "Standup", startDate: start, recurrence: rule, timeZone: zone)
         if openRuleBeside {
             // Verify r6 row 6: the mixed case's snapshot carries both rules, the count and an open one, as the store had them.
@@ -154,10 +154,14 @@ final class ZonedSeriesUndoOnMainTests: XCTestCase {
         let (text, outcome) = try SeriesExceptionsUndo.undoDeleteEvent(snapshot, calendar: snapshot.calendarIdentifier, in: after)
         var expected = SeriesExceptionsRestorer.Outcome(stayedDeleted: stayedDeleted, oneOffs: oneOffs)
         expected.firstSlotOneOffs = 1
+        // Verify r9 rows 1-2: the hedge on other edited occurrences when the record holds another one.
+        let others = (snapshot.exceptions?.detached.count ?? 0) > 1 ? 1 : 0
+        expected.firstSlotWithOtherEdits = others
         XCTAssertEqual(outcome, .seriesWithExceptions(expected), label)
         XCTAssertEqual(calendar(of: after), before, "the calendar as before the delete, \(label)")
         XCTAssertEqual(after.events.count, before.count, "no duplicate, \(label)")
-        XCTAssertTrue(text.hasSuffix(". " + UndoOperation.collisionWrittenBackNote(1)), text)
+        XCTAssertTrue(text.hasSuffix(". " + UndoOperation.collisionWrittenBackNote(1, withOtherEdits: others)), text)
+        XCTAssertEqual(text.contains(UndoOperation.collisionOtherEditsHedge(1)), others == 1, text)
         XCTAssertTrue(text.contains("\(stayedDeleted) occurrence(s) deleted on their own earlier stayed deleted, \(oneOffs) occurrence(s) edited on their own came back"), text)
         XCTAssertFalse(text.contains("first occurrence was edited or deleted on its own"), text)
         return text
@@ -488,15 +492,16 @@ final class ZonedSeriesUndoOnMainTests: XCTestCase {
         }
     }
 
-    /// KNOWN LIMIT (verify r8 rows 1 and 3, #673), recorded as current behaviour, not a requirement: a second stale record
-    /// that names the colliding occurrence's own slot while its own slot lies past the window. A weekly series with no end;
+    /// KNOWN LIMIT (verify r8 rows 1 and 3, r9 rows 1-2, #673), recorded as current behaviour, not a requirement: a second
+    /// stale record whose own slot lies past the window, here naming the colliding occurrence's own slot. A weekly series
+    /// with no end (verify r9 row 7: the record's rule has no end too);
     /// before a whole move 110 weeks later the 111th occurrence (C) and the 221st (D) were retitled, so C's stale `/RID=`
     /// names the moved first slot and D's names C's own slot; then the 50th was deleted on its own. C starts inside the
     /// window, its own slot is held by D's record, and the only unaccounted slot is the 50th's, so the decision writes back.
-    /// The restore counts 0 deleted on their own where one stayed deleted, the answer's "the slot it had left is not
-    /// counted" does not hold, and D, whose own slot is past the window's end, comes back as a one-off beside the rule's
-    /// plain occurrence there. `main` counts 1 and loses C. The record does not show any occurrence's own slot; #673
-    /// (measuring the occurrence date at the delete) is the way out.
+    /// The restore counts 0 deleted on their own where one stayed deleted, and D, whose own slot is past the window's end,
+    /// comes back as a one-off beside the rule's plain occurrence there. The answer does not state the count as fact: the
+    /// record holds another edited occurrence, so it gives the hedge (verify r9 row 2). `main` counts 1 and loses C. The
+    /// record does not show any occurrence's own slot; #673 (measuring the occurrence date at the delete) is the way out.
     // spec-example: undo-history-discard / #560 known limit, a second stale record past the window
     func testKnownLimitASecondStaleRecordPastTheWindowCountsOneTooFew() throws {
         for zone in zones {
@@ -516,18 +521,77 @@ final class ZonedSeriesUndoOnMainTests: XCTestCase {
             XCTAssertEqual(Set(exceptions.detached.map(\.slot)), [moved[0], moved[110]], "D's stale slot is C's own, \(label)")
             XCTAssertTrue(SeriesExceptionsPlanner.inWindows(moved[110], exceptions.windows), label)
             XCTAssertFalse(SeriesExceptionsPlanner.inWindows(moved[220], exceptions.windows), "D's own slot is past the window, \(label)")
-            let snapshot = recorded(exceptions, stepDays: 7, start: moved[0], zone: zone, count: 224)
+            let snapshot = recorded(exceptions, stepDays: 7, start: moved[0], zone: zone, count: nil)
             XCTAssertEqual(CollisionYield.decide(snapshot, host: zone), .writeBack, label)
             let after = FakeSeriesExceptionsStore()
             after.zone = zone
             after.seriesSlots = moved
-            let (_, outcome) = try SeriesExceptionsUndo.undoDeleteEvent(snapshot, calendar: snapshot.calendarIdentifier, in: after)
+            let (text, outcome) = try SeriesExceptionsUndo.undoDeleteEvent(snapshot, calendar: snapshot.calendarIdentifier, in: after)
             var current = SeriesExceptionsRestorer.Outcome(stayedDeleted: 0, oneOffs: 2)
             current.firstSlotOneOffs = 1
+            current.firstSlotWithOtherEdits = 1
             XCTAssertEqual(outcome, .seriesWithExceptions(current), "known limit: 0 counted, 1 stayed deleted, \(label)")
+            XCTAssertTrue(text.hasSuffix(". " + UndoOperation.collisionWrittenBackNote(1, withOtherEdits: 1)), "the hedge, \(label)")
+            XCTAssertTrue(text.contains(UndoOperation.collisionOtherEditsHedge(1)), "the hedge, \(label)")
             XCTAssertEqual(after.events.filter { UndoPostState.sameInstant($0.start, moved[49]) }.count, 0, "the own delete stays deleted, \(label)")
             XCTAssertEqual(after.events.filter { UndoPostState.sameInstant($0.start, moved[220]) }.count, 2,
                            "known limit: D beside the rule's plain occurrence, \(label)")
+        }
+    }
+
+    /// KNOWN LIMIT (verify r9 rows 1-2, #673), recorded as current behaviour, and the condition it rests on. A weekly series
+    /// with no end, moved one week later after its 2nd occurrence (C) and others were retitled, so each retitled
+    /// occurrence's stale `/RID=` names the moved slot one before its own, C's the first slot; one moved slot deleted on its
+    /// own. Three records:
+    /// - r9's shape: D (the 210th) names the 209th moved slot, deleted on its own, while D's own slot is past the window:
+    ///   0 counted where 1 stayed deleted, D beside the rule's plain occurrence at its own slot;
+    /// - a chain: E (the 209th) names the 208th moved slot, deleted on its own, and D names E's own slot, D's own past the
+    ///   window: the same miscount and the same duplicate;
+    /// - the contrast: D (the 101st) names the 100th moved slot, deleted on its own, while D's own slot is inside the window:
+    ///   the count (1) and the calendar are right.
+    /// The count is one too low for each recorded edited occurrence whose own slot is not a slot of the recreated series
+    /// inside the windows; which record names which slot does not matter. The record holds no own slot, so every one of
+    /// the three gives the hedge (the record holds another edited occurrence).
+    func testKnownLimitAStaleRecordWithItsOwnSlotPastTheWindowCountsOneTooFew() throws {
+        // (retitled original indexes besides C's 1, the moved index deleted, its own slot past the window, count, D's own index)
+        let cases: [(label: String, retitled: [Int], deleted: Int, pastWindow: Bool, stayedDeleted: Int, own: Int)] = [
+            ("r9 shape", [209], 208, true, 0, 209),
+            ("chain", [208, 209], 207, true, 0, 209),
+            ("own slot inside", [100], 99, false, 1, 100),
+        ]
+        for zone in zones {
+            for shape in cases {
+                let label = "\(shape.label), \(zone.identifier)"
+                let all = localSlots(stepDays: 7, count: 336, in: zone)
+                let original = Array(all[0..<334]), moved = Array(all[1..<335])
+                let store = FakeSeriesExceptionsStore()
+                let occurrences = store.addSeries(id: "S", calendar: "C", title: "Standup", slots: moved)
+                for index in [1] + shape.retitled {
+                    occurrences[index].id = "S" + zonedRID(original[index])
+                    occurrences[index].external = "X-S" + zonedRID(original[index])
+                    occurrences[index].detached = true
+                    occurrences[index].title = "Edited \(index)"
+                }
+                store.drop(occurrences[shape.deleted])
+                let exceptions = try XCTUnwrap(SeriesExceptionsUndo.capture(of: occurrences[0], in: store, now: moved[0].addingTimeInterval(-30 * day)), label)
+                XCTAssertEqual(exceptions.detached.count, 1 + shape.retitled.count, label)
+                XCTAssertTrue(SeriesExceptionsPlanner.inWindows(moved[shape.deleted], exceptions.windows), label)
+                XCTAssertEqual(!SeriesExceptionsPlanner.inWindows(moved[shape.own], exceptions.windows), shape.pastWindow, label)
+                let snapshot = recorded(exceptions, stepDays: 7, start: moved[0], zone: zone, count: nil)
+                XCTAssertEqual(CollisionYield.decide(snapshot, host: zone), .writeBack, label)
+                let after = FakeSeriesExceptionsStore()
+                after.zone = zone
+                after.seriesSlots = moved
+                let (text, outcome) = try SeriesExceptionsUndo.undoDeleteEvent(snapshot, calendar: snapshot.calendarIdentifier, in: after)
+                var current = SeriesExceptionsRestorer.Outcome(stayedDeleted: shape.stayedDeleted, oneOffs: 1 + shape.retitled.count)
+                current.firstSlotOneOffs = 1
+                current.firstSlotWithOtherEdits = 1
+                XCTAssertEqual(outcome, .seriesWithExceptions(current), label)
+                XCTAssertEqual(after.events.filter { UndoPostState.sameInstant($0.start, moved[shape.deleted]) }.count, 0, "the own delete stays deleted, \(label)")
+                XCTAssertEqual(after.events.filter { UndoPostState.sameInstant($0.start, moved[shape.own]) }.count, shape.pastWindow ? 2 : 1, label)
+                XCTAssertEqual(after.events.filter { UndoPostState.sameInstant($0.start, moved[1]) }.map(\.title), ["Edited 1"], "C back with its edit, \(label)")
+                XCTAssertTrue(text.contains(UndoOperation.collisionOtherEditsHedge(1)), "the hedge, \(label)")
+            }
         }
     }
 
@@ -603,9 +667,9 @@ final class ZonedSeriesUndoOnMainTests: XCTestCase {
                         if is560Cell {
                             divergedFor560 += 1
                             XCTAssertEqual(decision, .writeBack, label)
-                            XCTAssertEqual(main.answer, "Outcome(stayedDeleted: 1, oneOffs: 0, firstOccurrenceKeptFromRule: true, notApplied: false, recreatedFromStandIn: false, firstSlotOneOffs: 0)", label)
+                            XCTAssertEqual(main.answer, "Outcome(stayedDeleted: 1, oneOffs: 0, firstOccurrenceKeptFromRule: true, notApplied: false, recreatedFromStandIn: false, firstSlotOneOffs: 0, firstSlotWithOtherEdits: 0)", label)
                             XCTAssertEqual(main.left.count, 5, "main loses the second slot, \(label)")
-                            XCTAssertEqual(answer, "Outcome(stayedDeleted: 0, oneOffs: 1, firstOccurrenceKeptFromRule: false, notApplied: false, recreatedFromStandIn: false, firstSlotOneOffs: 1)", label)
+                            XCTAssertEqual(answer, "Outcome(stayedDeleted: 0, oneOffs: 1, firstOccurrenceKeptFromRule: false, notApplied: false, recreatedFromStandIn: false, firstSlotOneOffs: 1, firstSlotWithOtherEdits: 0)", label)
                             XCTAssertEqual(Set(left), calendar(of: store), "the calendar as before the delete, \(label)")
                             XCTAssertEqual(left.count, 6, label)
                             // Beside `main`, the calendar differs only by the second occurrence, back with its edit.
