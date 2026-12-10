@@ -261,13 +261,19 @@ struct RulesAloneForecast {
     /// #560 (verify r6 row 2): the first recorded member whose undo is refused (`CollisionYield`). It refuses the whole
     /// call's undo too, so no row forecasts anything and the call says so once.
     private(set) var collisionRefusal: CollisionYield.Refusal?
+    /// Verify r8 row 15: a record whose undo refuses and drops the call (`batchMemberUndoRefusal`) was recorded. The undo
+    /// checks it before the collision (`verifyBatchMemberRestorable` runs first in `undoBatch`) and answers with its
+    /// refusal, so no collision note is given then, in either order (as `main` gave none).
+    private var dropsTheCallsUndo = false
 
     mutating func recorded(_ record: UndoOperation, identifier: String, anchor: SeriesDeleteAnchor?, viaStandIn: Bool = false) {
         if record.batchMemberUndoRefusal != nil {
             isSuppressed = true
             pending.removeAll()
+            dropsTheCallsUndo = true
+            collisionRefusal = nil
         }
-        if collisionRefusal == nil, let found = record.firstCollisionRefusal(host: TimeZone.current) {
+        if !dropsTheCallsUndo, collisionRefusal == nil, let found = record.firstCollisionRefusal(host: TimeZone.current) {
             collisionRefusal = found.refusal
             isSuppressed = true
             pending.removeAll()
