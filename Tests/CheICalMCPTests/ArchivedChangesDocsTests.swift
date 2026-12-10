@@ -8,7 +8,8 @@ import XCTest
 /// requirements of earlier ones (#621 / #622 two of `setup-window-gui`; #625 one more of it and one of
 /// #621's; #658 and its fix rounds the series-rename requirement of #537, then of each earlier #658 change;
 /// #667's fix round two requirements of `edited-occurrence-addressing` that #667 modified;
-/// #669 that of #658's last fix round):
+/// #669 that of #658's last fix round; #660's fix rounds its stale-slot requirement, each replacing the
+/// one before):
 /// each such requirement is compared with the latest delta that modifies it (`supersededLater`).
 final class ArchivedChangesDocsTests: XCTestCase {
 
@@ -68,6 +69,22 @@ final class ArchivedChangesDocsTests: XCTestCase {
         ("idd-560-answer-off-by-one", ["undo-history-discard"], nil),
         // #560 (verify r11, the maintainer's decision): modifies it again (the #673 forecast removed).
         ("idd-560-drop-673-forecast", ["undo-history-discard"], nil),
+        // #660: adds one requirement (the refusal where the slot check cannot decide).
+        ("idd-660-stale-slot-undo-refusal", ["undo-history-discard"], nil),
+        // #660 verify round 1: replaces that requirement.
+        ("idd-660-fix1", ["undo-history-discard"], "- [ ] 3.1 "),
+        // #660 verify round 2: replaces that requirement again (the text, the stated limits, the docs table).
+        ("idd-660-fix2", ["undo-history-discard"], nil),
+        // #660 verify round 3: replaces it once more (condition 2 removed, the maintainer's decision 2026-12-10).
+        ("idd-660-fix3", ["undo-history-discard"], nil),
+        // #660: the accepted cost in its concrete form (the maintainer's decision 2026-12-10, comment 7573910288).
+        ("idd-660-fix3b", ["undo-history-discard"], nil),
+        // #660 verify round 4: the refusal's text simplified (the maintainer's decision 2026-12-10, comment 7575190858).
+        ("idd-660-fix4", ["undo-history-discard"], nil),
+        // #660 verify round 5: the batch case and the accepted cost stated by their properties.
+        ("idd-660-fix5", ["undo-history-discard"], nil),
+        // #660 verify round 6: pins and the batch property's wording.
+        ("idd-660-fix6", ["undo-history-discard"], nil),
     ]
 
     /// The requirements of an archived change that a later change in `changes` modifies. The archive
@@ -95,6 +112,27 @@ final class ArchivedChangesDocsTests: XCTestCase {
         ],
         "idd-658-fix1": [
             "### Requirement: The occurrence slot check follows a series this server renamed",
+        ],
+        "idd-660-stale-slot-undo-refusal": [
+            "### Requirement: An occurrence's own delete is refused where the slot check cannot decide",
+        ],
+        "idd-660-fix1": [
+            "### Requirement: An occurrence's own delete is refused where the slot check cannot decide",
+        ],
+        "idd-660-fix2": [
+            "### Requirement: An occurrence's own delete is refused where the slot check cannot decide",
+        ],
+        "idd-660-fix3": [
+            "### Requirement: An occurrence's own delete is refused where the slot check cannot decide",
+        ],
+        "idd-660-fix3b": [
+            "### Requirement: An occurrence's own delete is refused where the slot check cannot decide",
+        ],
+        "idd-660-fix4": [
+            "### Requirement: An occurrence's own delete is refused where the slot check cannot decide",
+        ],
+        "idd-660-fix5": [
+            "### Requirement: An occurrence's own delete is refused where the slot check cannot decide",
         ],
         "idd-658-fix2": [
             "### Requirement: The occurrence slot check follows a series this server renamed",
