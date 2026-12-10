@@ -75,6 +75,8 @@ final class ArchivedChangesDocsTests: XCTestCase {
         ("idd-660-fix4", ["undo-history-discard"], nil),
         // #660 verify round 5: the batch case and the accepted cost stated by their properties.
         ("idd-660-fix5", ["undo-history-discard"], nil),
+        // #660 verify round 6: pins and the batch property's wording.
+        ("idd-660-fix6", ["undo-history-discard"], nil),
     ]
 
     /// The requirements of an archived change that a later change in `changes` modifies. The archive
@@ -113,6 +115,9 @@ final class ArchivedChangesDocsTests: XCTestCase {
             "### Requirement: An occurrence's own delete is refused where the slot check cannot decide",
         ],
         "idd-660-fix4": [
+            "### Requirement: An occurrence's own delete is refused where the slot check cannot decide",
+        ],
+        "idd-660-fix5": [
             "### Requirement: An occurrence's own delete is refused where the slot check cannot decide",
         ],
         "idd-658-fix2": [
