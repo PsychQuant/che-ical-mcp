@@ -29,8 +29,35 @@ struct SeriesExceptions {
     /// Empty for every other series.
     var extraWindows: [DateInterval] = []
 
+    /// #560 fix round 1: the delete reached the series through a stand-in (#326: its object no longer refreshed and
+    /// its first remaining occurrence stood in). Set at capture from the delete's own resolution; never derived.
+    var readThroughStandIn: Bool = false
+    /// #560 fix round 4: some rule of the series ends by count (`SeriesExceptionsStoreSource.anyRuleEndsByCount`), as the
+    /// capture read it; an open rule beside it does not change this (fix round 3 read the aggregate `SeriesEnd.isCount`,
+    /// which is open then). Set at capture.
+    var anyRuleEndsByCount: Bool = false
+
     /// `window` and `extraWindows`: every slot judged, kept or removed is inside one of them.
     var windows: [DateInterval] { [window] + extraWindows }
+
+    /// #560: a plain occurrence (`keptSlots`) and an occurrence edited on its own (`detached`) are both recorded at the
+    /// series' first slot, inside the windows (to the second). A series holds one occurrence per slot, so the edited
+    /// record's true slot is elsewhere: when an edited occurrence's `/RID=` stays at its old slot while the whole series
+    /// is moved later by n whole periods, the (n+1)-th occurrence's recorded slot is the moved series' first slot. The
+    /// recorded slot need not come from a `/RID=` (`ruleSlot(of:)` falls back to the occurrence date or start). The
+    /// first slot only (a later plain slot claimed twice is #659). An edit of the first occurrence itself is detached at
+    /// the first slot without that slot being kept, so it does not collide. What the undo does is `CollisionYield`'s.
+    func collidesAtFirstSlot(seriesStart: Date) -> Bool {
+        SeriesExceptionsPlanner.inWindows(seriesStart, windows)
+            && keptSlots.contains { UndoPostState.sameInstant($0, seriesStart) }
+            && detached.contains { UndoPostState.sameInstant($0.slot, seriesStart) }
+    }
+
+    /// #560: the edited records at the series' first slot (empty unless `collidesAtFirstSlot`).
+    func claimingFirstSlot(seriesStart: Date) -> [DetachedOccurrence] {
+        guard collidesAtFirstSlot(seriesStart: seriesStart) else { return [] }
+        return detached.filter { UndoPostState.sameInstant($0.slot, seriesStart) }
+    }
 }
 
 /// An occurrence edited on its own: undo recreates it as a one-off event (EventKit cannot put an
@@ -378,6 +405,10 @@ enum SeriesExceptionsRestoreError: Error, Equatable {
     /// The recreated series was deleted again, but a one-off event created for an exception could
     /// not be removed: it remains in the calendar (round 2, C). `code` is the save's.
     case strayOneOffs(Date, code: String)
+    /// #560: the recreated series does not match what the undo decided before writing for the edited record that
+    /// collides with the series' first slot (the rule's expansion and the store disagree); it was deleted again, and
+    /// nothing else had been written.
+    case collisionUnresolved
     /// The recreated series was deleted again; a one-off whose save threw may or may not have been
     /// written and could not be removed, so it may remain. `code` is the save's.
     case oneOffMaybeLeft(Date, code: String)
@@ -408,6 +439,20 @@ enum SeriesExceptionsRestorer {
         /// slot the series does not generate, or no slot at the series' own start), so none was
         /// applied and the series stands as the rules made it (round 2, B).
         var notApplied: Bool = false
+        /// #560 fix round 4: with `notApplied`, the record was read through a stand-in (#326), so the series was
+        /// recreated from its first remaining occurrence and the occurrences before that one stay deleted. Set by
+        /// `SeriesExceptionsUndo.restore`, for the answer only.
+        var recreatedFromStandIn: Bool = false
+        /// #560 (strategy W): occurrences edited on their own whose record named the series' first slot, which the
+        /// series' own first occurrence holds; they came back as one-off events at their start, with their edit (they
+        /// are counted in `oneOffs` too). `stayedDeleted` leaves out one unaccounted slot for each, taken to be the slot it
+        /// left; the record does not hold that slot, so the count can be off (`CollisionYield`'s known limits).
+        var firstSlotOneOffs: Int = 0
+        /// Verify r9 rows 1-2, r11 row 6: of the series counted in `firstSlotOneOffs`, those whose record holds other
+        /// occurrences edited on their own. Each of those can make the count of occurrences deleted on their own one too low
+        /// or one too high, and the record holds no own slot, so the answer hedges that count for them, with no direction
+        /// (`UndoOperation.collisionOtherEditsHedge`).
+        var firstSlotWithOtherEdits: Int = 0
     }
 
     /// The sanitized code of a failed write (#398): `eventkit_error_<N>`, `error_<domain>_<N>` for
@@ -426,10 +471,13 @@ enum SeriesExceptionsRestorer {
 
     /// `generated` lists the recreated series' occurrences inside `exceptions.windows`, as
     /// EventKit expanded the rules; `seriesStart` is the start of the recreated series itself.
+    /// `writingBack`: #560, `CollisionYield.decide` decided before the series was written that the edited record that
+    /// collides with the series' first slot is written back as a one-off (strategy W).
     /// Throws `SeriesExceptionsRestoreError`.
     static func restore<Occurrence, OneOff>(
         exceptions: SeriesExceptions,
         seriesStart: Date,
+        writingBack: Bool = false,
         generated: [(slot: Date, occurrence: Occurrence)],
         remove: (Occurrence) throws -> Void,
         createOneOff: (DetachedOccurrence) throws -> OneOff,
@@ -449,17 +497,41 @@ enum SeriesExceptionsRestorer {
         // #319: the window may start after the series' first occurrence (a series begun more than a
         // few years before the delete), where the listing cannot show it; it is required only inside.
         let firstSlotChecked = SeriesExceptionsPlanner.inWindows(seriesStart, exceptions.windows)
-        guard !firstSlotChecked || isGenerated(seriesStart), exceptions.keptSlots.allSatisfy(isGenerated),
-              exceptions.detached.allSatisfy({ isGenerated($0.slot) }) else {
-            return Outcome(stayedDeleted: 0, oneOffs: 0, notApplied: true)
-        }
+        let matches = (!firstSlotChecked || isGenerated(seriesStart)) && exceptions.keptSlots.allSatisfy(isGenerated)
+            && exceptions.detached.allSatisfy({ isGenerated($0.slot) })
         // The series' first occurrence is its anchor: never removed.
         func isAnchor(_ slot: Date) -> Bool { UndoPostState.sameInstant(seriesStart, slot) }
+        // #560 (strategy W): the edited record that collides with the first slot is written back as a one-off at its
+        // start, with its edit, through `createOneOff` as every other edited record is; the first occurrence stays as the
+        // rule makes it; every slot the record does not account for is removed as on `main`, C's own slot among them
+        // when the premise holds (`CollisionYield.premiseRefusal`, checked again below), so it is not counted as deleted
+        // on its own. A write-back decided before the write takes precedence over the ordinary mismatch below: a
+        // recreated series that lacks a recorded slot, no longer collides with one edited record, leaves no unaccounted
+        // slot or fails a premise check is deleted again and the entry kept (the advance note promised the write-back),
+        // instead of standing from its rules alone.
+        let claiming = exceptions.claimingFirstSlot(seriesStart: seriesStart)
+        func unresolved() throws -> Never {
+            do { try rollbackSeries() } catch { throw SeriesExceptionsRestoreError.rollbackFailed(exclusionsApplied: 0) }
+            throw SeriesExceptionsRestoreError.collisionUnresolved
+        }
+        let detachedSet = InstantSet(exceptions.detached.map(\.slot))
         let allSurplus = SeriesExceptionsPlanner.surplusSlots(generated: generatedSlots, exceptions: exceptions)
         let surplus = allSurplus.filter { !isAnchor($0) }
-        let oneOffsToCreate = exceptions.detached.filter { !isAnchor($0.slot) }
+        let unaccountedSlots = surplus.filter { !detachedSet.contains($0) }
+        let unaccounted = unaccountedSlots.count
+        if writingBack {
+            // Verify r7 row 2: the premise checks of the decision again, against the slots the recreated series has.
+            guard matches, claiming.count == 1, unaccounted >= 1,
+                  CollisionYield.premiseRefusal(exceptions, claiming: claiming, unaccounted: unaccountedSlots) == nil else { try unresolved() }
+        }
+        guard matches else { return Outcome(stayedDeleted: 0, oneOffs: 0, notApplied: true) }
+        // A collision the decision before the write did not show (the recreated series starts elsewhere than recorded, or
+        // the decision was `main`'s path while the store generates every recorded slot) is not restored either.
+        if !claiming.isEmpty, !writingBack { try unresolved() }
+        let applied = exceptions.detached
+        let oneOffsToCreate = writingBack ? applied : applied.filter { !isAnchor($0.slot) }
         let firstKept = allSurplus.contains(where: isAnchor)
-            || exceptions.detached.contains { isAnchor($0.slot) }
+            || (!writingBack && applied.contains { isAnchor($0.slot) })
 
         var exclusionsApplied = 0
         // The executor reports which slot failed, not why; the removal's error is kept here (#398).
@@ -506,9 +578,11 @@ enum SeriesExceptionsRestorer {
             }
         }
 
-        let detachedSet = InstantSet(exceptions.detached.map(\.slot))
-        let stayedDeleted = surplus.filter { !detachedSet.contains($0) }.count
-        return Outcome(stayedDeleted: stayedDeleted, oneOffs: created.count, firstOccurrenceKeptFromRule: firstKept)
+        let stayedDeleted = unaccounted - (writingBack ? 1 : 0)
+        var outcome = Outcome(stayedDeleted: stayedDeleted, oneOffs: created.count, firstOccurrenceKeptFromRule: firstKept)
+        outcome.firstSlotOneOffs = writingBack ? 1 : 0
+        outcome.firstSlotWithOtherEdits = writingBack && exceptions.detached.count > 1 ? 1 : 0
+        return outcome
     }
 }
 

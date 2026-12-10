@@ -69,11 +69,18 @@ extension UndoOperation {
         }
         let applied = restores.filter { !$0.notApplied }
         if !applied.isEmpty { notes.append(seriesExceptionsBatchNote(applied)) }
-        let notApplied = restores.count - applied.count
+        // #560 fix round 4: a series recreated from a stand-in is named apart (`recreatedFromStandInClause`).
+        let notApplied = restores.filter { $0.notApplied && !$0.recreatedFromStandIn }.count
         if notApplied > 0 {
             notes.append(notApplied == 1
                 ? "1 series was restored from its rules alone: its recorded exceptions did not match the occurrences of the recreated series, so none was applied (an occurrence deleted on its own earlier comes back, one edited on its own comes back without its edit)"
                 : "\(notApplied) series were restored from their rules alone: their recorded exceptions did not match the occurrences of the recreated series, so none was applied (an occurrence deleted on its own earlier comes back, one edited on its own comes back without its edit)")
+        }
+        let notAppliedFromStandIn = restores.filter { $0.notApplied && $0.recreatedFromStandIn }.count
+        if notAppliedFromStandIn > 0 {
+            notes.append(notAppliedFromStandIn == 1
+                ? "1 series was restored from its rules alone: its recorded exceptions did not match the occurrences of the recreated series, so none was applied (it was \(recreatedFromStandInClause))"
+                : "\(notAppliedFromStandIn) series were restored from their rules alone: their recorded exceptions did not match the occurrences of the recreated series, so none was applied (each was \(recreatedFromStandInClause))")
         }
         return notes.isEmpty ? nil : notes.joined(separator: ". ")
     }
@@ -93,6 +100,9 @@ extension UndoOperation {
                 : ". In \(firstKept) of them the first occurrence was edited or deleted on its own; it is kept from the rule and not restored as an exception, because removing it would remove the series' anchor"
         }
         note += ". Exceptions outside the checked window or windows (\(seriesExceptionsWindowRule)) are not restored; those occurrences come back from the rules, and an occurrence edited on its own that was moved more than a year outside them is neither restored nor listed, so its slot counts as deleted"
+        // #560: occurrences whose record named the first slot and that were written back, summed as the other counts are.
+        let writtenBack = applied.map(\.firstSlotOneOffs).reduce(0, +)
+        if writtenBack > 0 { note += ". " + collisionWrittenBackNote(writtenBack, withOtherEdits: applied.map(\.firstSlotWithOtherEdits).reduce(0, +), inBatch: true) }
         return note
     }
 }

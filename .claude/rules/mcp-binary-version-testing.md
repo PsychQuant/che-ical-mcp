@@ -1914,6 +1914,39 @@ h. session：`list_events`，同第 c 步。它在 undo 之後才讀，只看得
 隔一分鐘以上 `list_calendars` 兩次：除了依「列出 holder 的舊狀態」那一輪的收尾規則留下、記在本機的日曆，名稱含
 `#537` 的都是 0。
 
+## Release gate：整串移動一個週期之後的整個系列刪除 undo（#560）
+
+**尚未執行。** #560（策略 W，維護者 2026-12-08 的決定）讓整個系列刪除的紀錄在系列第一個時段同時記了沒改過的場次與單獨改過的場次時（`SeriesExceptions.collidesAtFirstSlot`），undo 在寫入之前從紀錄判斷（`CollisionYield.decide`）：紀錄沒有說明的規則時段（不是保留的時段、不是其他改過場次記錄的時段）至少有一個時，把那個改過的場次照其他改過的場次一樣寫回：在它的開始時間以獨立的一次性事件回來、帶著修改；系列第一個場次照規則回來；未說明的時段照原本的方式移除，單獨刪除的數目扣掉那個場次自己留下的時段（前提是那個時段在未說明的時段之中；紀錄只有開始時間，所以 undo 檢查開始時間：在視窗內，經 stand-in 時還要剛好在一個未說明的時段上。已知限制寫成可以對照紀錄檢查的條件，從程式讀出、沒有量過：(a) 每有一個記錄下來的改過場次（寫回的那個也算）自己的時段不是重建的系列在視窗內的時段，單獨刪除的數目就少一；每有一個改過場次記錄在較後一個沒改過場次的時段上（#659），每多一筆記錄在另一筆紀錄也記、沒有沒改過場次佔著的時段上，或自己的時段在視窗內卻不在紀錄裡（#665），就多一；(b) 這樣的場次自己的時段若是重建的系列在視窗外有的時段，它旁邊會多一個刪除前沒有的規則場次；(c) 即使沒有任何場次落在 (a)、(b)，開始於視窗外（視窗之前、之後，或兩個視窗之間）、或經 stand-in 不在未說明時段一秒之內開始的，仍被拒絕。這些限制來自紀錄只有每個改過場次的開始時間，沒有它離開的時段；記錄那個時段的工作由 #673 追蹤。回答給出數目，並說它可能差一個或更多；紀錄裡還有其他改過的場次時，再說可能因其中每一個而差一，多或少都有可能。這個 gate 的步驟不涵蓋這些形狀）；一個都沒有時、改過的場次開始於視窗外、經 stand-in 時不在未說明的時段上開始、第一個時段記了不只一個改過的場次、規則不處理時、或經 stand-in 讀到的紀錄在系列有一條規則以次數結束（旁邊另有沒有結束的規則也算）或那個改過的場次開始於 stand-in 之前時（#662），undo 被拒絕：什麼都不寫、紀錄保留；批次裡有這樣的成員時，整批在讀任何日曆之前就被拒絕，`restore_available` 也一樣。`undo_history` 依同一個判斷列出這筆紀錄會被拒絕，或改過的場次會以帶修改的一次性事件回來。整個系列刪除給 `undo_note`（`RulesAloneOnUndo.collision`，不帶數目），說 undo 會怎麼做，經 stand-in 的實際刪除也給（從紀錄判斷）；dry run 經 stand-in 不給。判斷、restore 與預告只有純函式、記憶體內 store、handler 與原始碼釘選的測試。結果依賴三件只從程式讀出來、工具也看不到的事：移動之後 store 把沒改過的第一個場次記在第一個時段；undo 重建的系列讀回時開始時間等於記錄的開始時間；刪除走的是系列物件還是 stand-in。工具的輸出看不到這三件事（`list_events` 沒有 occurrence date，刪除與 undo 的回應也不說走哪條路），所以這個 gate 只比對看得到的結果，不判定內部原因。
+
+路徑由步驟決定：第 1、2 步沒有刪過任何場次，系列物件照常可讀，預期走系列物件；第 3、4 步先單獨刪掉移動後的第一個場次，依 #326、#335（第一場被刪除的系列，經第一個剩下的場次讀取；#335 的 release gate 第 2 步就是這個刪除）預期走 stand-in。工具不顯示路徑，所以路徑是依步驟預期的，不是觀察到的。
+
+undo 是 stateful，`--cli` 走不到（見上表），所以**出 #560 的那個版本打 tag 之前**，在重啟後的 session MCP 上做，先做行為探測：session 的 `delete_event` 工具說明含 `the edited occurrence comes back as a separate one-off event at its start, with its edit`（#560 寫回的版本加入），沒有就停下，測試表面不是新版。
+
+**每一步用自己的拋棄式 iCloud 日曆**，名稱含 `#560` 與步驟號（例如 `#560 step 1`），用 `--cli` 建，再用 `--cli` 的 `list_calendars` 確認來源是 iCloud：結果在本機依這一步的日曆名稱過濾，只看那一列的來源，其他日曆的名稱、ID 與帳號不顯示、不記下（不是 iCloud 就停下，記成測試環境的問題）。系列的建立、改標題、單獨刪除與整串移動都用 `--cli`（不進 session 的 undo stack）；刪除與 undo 在 session MCP 上做；讀回一律用 `--cli` 的 `list_events`，只列這一步的拋棄式日曆，範圍從第一場前一天到最後一場後兩天，每次記下每一筆的 `title` 與 `start_date`。每一步都有兩次讀回：**刪除之前**（setup 完成後；與步驟寫的形狀不符就停下，這一步不算數，不要把 setup 的失敗當成 undo 的失敗）與 **undo 之後**。刪除之前的讀回之後，再用 session 的 `list_events`（只列這一步的拋棄式日曆，同一個範圍）逐筆比對每一筆的 `(start_date, title)` 與 `--cli` 的讀回相同（不只比場次數與標題：整串移動沒傳到 session 時，場次數與標題可能一樣、日子卻不同）；不同（跨 process 的寫入沒傳到長駐 process 的 store，#287、#511 的同一種檢查）就停下，這一步不算數。
+
+**量測期間沒有別的寫入者**：session MCP 的 undo 歷史是這個 session 共用的，量測期間不讓同一個 session 的其他代理、其他工作或排程寫行事曆或提醒事項（同 #544 第 14 列的前提）；否則下面的檢查與 `undo` 之間可能插進別人的紀錄，`undo` 或 `discard_id` 就會作用在那筆上。
+
+**每次 `undo` 或 `discard_id` 之前**，緊接著（中間不做別的呼叫）：確認 session 的 `delete_event` 回應是 `action: deleted`，並重讀 `undo_history` 確認最上面那筆是這一步的整個系列刪除（`discard_id` 前確認那筆的 id 就是要移除的那筆），記下它列出的說明；`undo_history` 會回傳這個 session 的每一筆紀錄，只看這一步需要的最上面那筆，其他紀錄的說明（可能是使用者真實行事曆的標題）不讀進紀錄、不抄下、不回報；任一項不符就停下，不呼叫 `undo`，這一步不算數（否則 undo 會作用在較舊的紀錄上）。**`undo` 被拒絕時**，這一步的最後一個動作是 `undo` 帶那筆紀錄的 `discard_id` 移除它，再用 `undo_history` 確認它已不在最上面。
+
+1. **每日 +24 小時、經系列物件**（2026-11-17 在 `main` 量過的是每日、十場、有結束日的系列往後移一天；那次的結束日落在哪一天、移動時怎麼寫 `recurrence` 沒有記下，這一步照這裡寫的做）：`--cli` 建 `Asia/Taipei` 06:00 起、每日、十場、`end_date` 為第十場當天的系列，標題用固定的拋棄式標題 → `--cli` `update_event` span `this` 把第二場（第二天）改成另一個拋棄式標題 → `--cli` 用系列 ID、span `all`，`start_time` 為第二天 06:00，同一次呼叫帶 `recurrence`（每日、`end_date` 往後一天，所以仍是十場）。不帶 `recurrence` 時 #509 預期會拒絕，這個形狀沒有試過 → 讀回（刪除之前）：十個場次從第二天起，第三天是改過的標題 → session：`delete_event` span `all`，記下回應的 `undo_note` → 檢查上面的兩項 → `undo`，記下回應 → 讀回（undo 之後）。
+   預期：`undo_note` 是 #560 寫回的那句（`Undo is expected to restore this series with its recorded exceptions:`，含 `as a separate one-off event at its start, with its edit`）、沒有數目；`undo_history` 那筆的說明含 `comes back as a separate one-off event at its start, with its edit (#560)`；undo 回應是依例外還原（`Restored from the series rules with its exceptions`），`0 occurrence(s) deleted on their own earlier stayed deleted, 1 occurrence(s) edited on their own came back`，結尾是 `Of those one-off events, 1 is an occurrence edited on its own whose record named the series' first slot`，沒有「first occurrence was edited or deleted on its own」那句；讀回十個事件，和刪除之前的讀回逐筆相同：**第三天**是改過的標題（一次性事件），其他九天是原本的標題。
+1b. **同第 1 步，另有一個場次被單獨刪除**（沒有量過）：同第 1 步，整串移動之後再用 `--cli` `delete_event` span `this` 刪掉移動後的第五場（第六天）→ 讀回（刪除之前）：九個場次，第三天是改過的標題、第六天沒有場次 → 其餘同第 1 步。
+   預期：`undo_note` 是 #560 寫回的那句；undo 回應是依例外還原，`1 occurrence(s) deleted on their own earlier stayed deleted, 1 occurrence(s) edited on their own came back`，結尾同第 1 步；讀回九個事件，和刪除之前的讀回逐筆相同（第三天是改過的標題，第六天沒有場次）。
+2. **每週 +7 天、經系列物件**（沒有量過）：同第 1 步，換成每週、六場、`start_time` 往後七天、`end_date` 往後七天。預期同第 1 步，讀回六個事件，和刪除之前的讀回逐筆相同（**第三週**那天是改過的標題）。
+3. **每日 +24 小時、經 stand-in、以結束日結束**（沒有量過）：`--cli` 建同第 1 步的系列 → `--cli` 把第三場（第三天）改標題 → `--cli` 用系列 ID、span `all` 往後移一天（同第 1 步帶 `recurrence`）→ `--cli` `delete_event` span `this` 刪掉移動後的第一場（第二天）→ 讀回（刪除之前）：九個場次從第三天起，第四天是改過的標題 → session：`delete_event` span `all`（系列 ID），記下回應 → 檢查上面的兩項 → `undo`，記下回應 → 讀回（undo 之後）。
+   預期：刪除的 `undo_note` 是 #560 寫回的那句（經 stand-in 的實際刪除從紀錄判斷）；undo 回應同第 1 步（依例外還原、`0 … stayed deleted, 1 … came back`、結尾是寫回的那句）；讀回從第三天起的九個事件，和刪除之前的讀回逐筆相同（**第四天**是改過的標題），第二天沒有場次。
+4. **每日 +24 小時、經 stand-in、以次數結束**（沒有量過）：同第 3 步，但建立時用 `occurrence_count: 10` 取代 `end_date`，移動時的 `recurrence` 也帶 `occurrence_count: 10`。讀回（刪除之前）同第 3 步。
+   預期：刪除的 `undo_note` 是 #560 拒絕的那句（`Undo of this series is refused, writing nothing and keeping its entry`，原因是規則以次數結束）；`undo_history` 那筆的說明含 `undo will be refused, writing nothing`；undo 被拒絕，回應以 `Cannot undo the deletion of the recurring event` 開頭、說明同一個原因、以 `call undo with discard_id set to its id.` 結尾；`undo_history` 最上面仍是那筆整個系列刪除；讀回（undo 之後）沒有任何場次（什麼都沒寫）。接著照上面的規則用 `discard_id` 移除它。
+5. **清理**（每次都做，前面任何一步停下也做）：先看 `undo_history` 最上面那筆（其他紀錄同上不抄下），若是這次 gate 的紀錄，逐筆用 `discard_id` 移除（每次 `discard_id` 之前都緊接著重讀 `undo_history`，只看最上面那筆，確認是這次 gate 的）；再用 `--cli` 的 `delete_calendar` 依 ID 刪掉每一步的拋棄式日曆（不在 session MCP 上刪：那裡的 `delete_calendar` 會在 undo 歷史留下會被拒絕的紀錄，壓在使用者自己的紀錄上面）；隔一分鐘以上數兩次：`list_calendars` 的結果在本機依名稱過濾，只留下數目，名稱含 `#560` 的都是 0。
+
+結果與預期不同時，不歸給單一原因，也不推論內部的日期：寫出哪一項看得到的結果與預期不同（`undo_note`、undo 回應、讀回，各用下面列出的回答之一）。
+
+**公開回報（#560 是公開 repo）只寫三樣**：拋棄式場次的標題、每一步得到的是下面哪一個列出的回答、以及判定（符合預期／不符）。不寫事件 ID、來源名稱、日曆名稱，也不貼工具回應的全文：undo 的回應會帶重建事件的新 ID。回應全文、`start_date` 與讀回的紀錄只留在本機。
+
+- `undo_note`（改寫）：#560 寫回的那句／#560 拒絕的那句（寫出原因）／帶數目的那句／沒有／其他。
+- undo 的回應：依例外還原、結尾是寫回的那句（寫出維持刪除與一次性事件的數目）／依例外還原、沒有寫回的那句／只依規則重建／拒絕（寫出原因；已用 `discard_id` 移除）／其他。
+- 讀回：事件數，以及和刪除之前的讀回是否逐筆相同；不同時，預期那一天是原本的標題、改過的標題，還是沒有事件。
+
 ## Release gate：整個系列搬移之後，單獨修改過的場次自己刪除的復原（#660）
 
 **拒絕的條件**（封閉列舉，兩條都成立才拒絕，只在 #321 的檢查認為記錄的時段已被佔著時；verify r3 之後維護者 2026-12-10 的決定拿掉了開始時間的日期格條件）：紀錄是單獨修改過的場次；系列（記錄的名字、復原從它重建的、或本伺服器的改名給它的）沒有依規則的場次（識別碼不帶 `/RID=` 的一般場次）在它開始的時間開始。拒絕時什麼都不寫、保留紀錄，訊息寫出開始時間與記錄的時段。接受的代價：時段其實已經回來、以前回答已在是對的紀錄，也會被拒絕；例如被單獨移動過、時段已由系列帶回來的場次，或時段由系列依規則帶回來、而佔著那個時段的場次之後又被改過的場次。批次的復原裡，場次的成員輪到時才用同一條規則判定（批次裡有系列的成員時，那時它已經復原）：紀錄的時段沒被佔著就寫回；時段被佔著而兩個條件都成立就拒絕（`discard_id` 會放棄保留下來的整筆紀錄，連同它還留著的每個成員）；時段被佔著、但它開始的時間有依規則的場次，就照舊回答已在。例如系列沒有搬移時，系列的紀錄通常已把那個場次的時段記成單獨刪除（識別碼帶 `/RID=` 的列先於系列那一列執行），所以會寫回；整個系列搬移之後（第 7 步），紀錄指著已過時、由重建的系列佔著的時段，那個成員會被拒絕，雖然它真正的時段維持刪除。訊息只寫伺服器知道的事：開始時間、紀錄裡的時段、檢查無法判斷，並請到這兩個地方看；要手動重建，先 `discard_id` 再建立。批次裡，排在它之前復原的成員維持已復原，紀錄保留所有還沒復原的成員，包括這一個。

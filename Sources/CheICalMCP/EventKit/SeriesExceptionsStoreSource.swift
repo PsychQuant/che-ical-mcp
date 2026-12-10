@@ -23,6 +23,11 @@ protocol SeriesExceptionsStoreSource {
     /// count's last possible slot, or unknown. With the series' start it places
     /// `SeriesExceptionsPlanner.deleteWindow`.
     func seriesEnd(of series: Event) -> SeriesExceptionsPlanner.SeriesEnd
+    /// #560 fix round 4: whether some rule of the series ends by count, whatever its other rules do (an open rule
+    /// beside it makes `seriesEnd(of:)` open). The record of a whole-series delete keeps it (`SeriesExceptions`).
+    func anyRuleEndsByCount(of series: Event) -> Bool
+    /// #560: the zone the store expands an all-day series or one with no time zone in (`CollisionYield.zone`).
+    var hostZone: TimeZone { get }
     func startDate(of event: Event) -> Date
     /// The slot the rules gave an occurrence: its `occurrenceDate`, else its start.
     func slot(of occurrence: Event) -> Date
@@ -125,6 +130,12 @@ final class EventKitSeriesExceptionsStore: SeriesExceptionsStoreSource {
         SeriesExceptionsPlanner.seriesEnd(rules: (series.recurrenceRules ?? []).map(DetachedOccurrenceSpan.RuleExtent.init),
                                           firstStart: series.startDate, calendar: Foundation.Calendar.gregorian(in: series.timeZone ?? .current))
     }
+
+    func anyRuleEndsByCount(of series: EKEvent) -> Bool {
+        (series.recurrenceRules ?? []).contains { ($0.recurrenceEnd?.occurrenceCount ?? 0) > 0 }
+    }
+
+    var hostZone: TimeZone { TimeZone.current }
 
     func startDate(of event: EKEvent) -> Date { event.startDate }
 

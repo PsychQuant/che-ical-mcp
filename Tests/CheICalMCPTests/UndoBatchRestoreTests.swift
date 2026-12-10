@@ -1435,6 +1435,58 @@ final class UndoBatchRestoreTests: XCTestCase {
         XCTAssertFalse(message.contains(UndoOperation.seriesRulesRestoreNote), "no series came back without a record: \(message)")
     }
 
+    /// #560: a member whose record holds an edited occurrence at the series' first slot (the second occurrence's stale
+    /// `/RID=` after the whole series was moved a week later; its own slot, week 1, in neither list). Through the real arm
+    /// the record is written back (strategy W): week 1 is removed and the edited occurrence comes back as a one-off at its
+    /// start with its edit, nothing counted as deleted, and the batch text counts it and says so; on `main` week 1 was
+    /// removed and counted as deleted on its own earlier, and the edit dropped. With every slot kept, the record cannot be
+    /// restored as it stands: the real arm refuses before any write to its store.
+    func testABatchMemberWithAnEditedOccurrenceAtTheFirstSlotIsWrittenBackOrRefusesTheBatch() async throws {
+        let store = FakeSeriesExceptionsStore()
+        store.seriesSlots = (0...3).map(exceptionsSlot)
+        let window = DateInterval(start: exceptionsStart.addingTimeInterval(-exceptionsDay), end: exceptionsSlot(3).addingTimeInterval(exceptionsDay))
+        let edited = UndoSnapshotFixtures.event(title: "Standup retitled", startDate: exceptionsSlot(1))
+        let exceptions = SeriesExceptions(window: window, keptSlots: [exceptionsSlot(0), exceptionsSlot(2), exceptionsSlot(3)],
+                                          detached: [DetachedOccurrence(slot: exceptionsSlot(0), snapshot: edited)])
+        let member = UndoOperation.deleteEvent(id: "", snapshot: UndoSnapshotFixtures.event(title: "Standup", weeklyOccurrences: 4, startDate: exceptionsStart)
+            .withExceptions(exceptions))
+
+        let (_, events) = try await runOnStore([member], store)
+        let message = UndoOperation.batchUndoneMessage(count: 1, events: events)
+
+        var expected = SeriesExceptionsRestorer.Outcome(stayedDeleted: 0, oneOffs: 1)
+        expected.firstSlotOneOffs = 1
+        XCTAssertEqual(events, [.seriesWithExceptions(expected)])
+        XCTAssertEqual(store.events.filter { $0.title == "Standup" }.map(\.start).sorted(), [0, 2, 3].map(exceptionsSlot))
+        XCTAssertEqual(store.events.filter { $0.title == "Standup retitled" }.map(\.start), [exceptionsSlot(1)])
+        XCTAssertTrue(message.contains("0 occurrence(s) deleted on their own earlier stayed deleted"), message)
+        XCTAssertTrue(message.contains(UndoOperation.collisionWrittenBackNote(1, inBatch: true)), message)
+
+        let ambiguous = SeriesExceptions(window: window, keptSlots: (0...3).map(exceptionsSlot),
+                                         detached: [DetachedOccurrence(slot: exceptionsSlot(0), snapshot: UndoSnapshotFixtures.event(
+                                             title: "Standup retitled", startDate: exceptionsSlot(1).addingTimeInterval(1800)))])
+        let refusedSnapshot = UndoSnapshotFixtures.event(title: "Standup", weeklyOccurrences: 4, startDate: exceptionsStart).withExceptions(ambiguous)
+        let refused = UndoOperation.deleteEvent(id: "", snapshot: refusedSnapshot)
+        // Verify r7 row 6: through the same real arm, on the store the arm writes to: refused before anything is written.
+        // (The whole batch refused before any member writes, `restore_available` included, is the handler's test,
+        // CollisionRefusalHandlerTests, through the manager's own `undoBatch`.)
+        let fresh = FakeSeriesExceptionsStore()
+        fresh.seriesSlots = (0...3).map(exceptionsSlot)
+        do {
+            _ = try await runOnStore([refused], fresh)
+            XCTFail("the member's undo must be refused")
+        } catch let partial as UndoBatchPartiallyUndoneError {
+            XCTAssertEqual(partial.restoredCount, 0)
+            XCTAssertEqual(partial.remaining.count, 1, "the member is kept")
+        }
+        // The arm itself throws the kept refusal, on the same store.
+        XCTAssertThrowsError(try SeriesExceptionsUndo.undoDeleteEvent(refusedSnapshot, calendar: refusedSnapshot.calendarIdentifier, in: fresh)) { error in
+            XCTAssertEqual((error as? SeriesCollisionUndoRefusal)?.message, CollisionYield.refusal(.noUnaccountedSlot, title: "Standup").message)
+        }
+        XCTAssertEqual(fresh.events.count, 0)
+        XCTAssertFalse(fresh.log.contains { $0.hasPrefix("save") || $0.hasPrefix("remove") }, "\(fresh.log)")
+    }
+
     /// An occurrence whose slot its series already holds wrote nothing: the batch text counts it as
     /// already restored and does not claim its absolute-date alarm moved; an occurrence that came
     /// back as a one-off with that loss is still named.

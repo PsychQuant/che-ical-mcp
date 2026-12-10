@@ -2184,7 +2184,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
             }
             anchor = span == .futureEvents ? SeriesDeleteAnchor(of: masterEvent, viaStandIn: resolved.viaStandIn) : nil
             snapshots = DeletedEventSnapshots(series: masterEvent, removed: occurrence, span: span,
-                                              seriesExceptions: { self.captureSeriesExceptionsForDelete(of: masterEvent, anchor: anchor) })
+                                              seriesExceptions: { self.captureSeriesExceptionsForDelete(of: masterEvent, anchor: anchor, readThroughStandIn: resolved.viaStandIn) })
             try eventStore.remove(occurrence, span: span)
         } else if hadRules {
             throw EventKitError.invalidTimeRange(
@@ -2199,7 +2199,9 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         let kind = snapshots.kind(span: span, seriesResolves: { seriesResolves(identifier: identifier) })
         let record = snapshots.record(for: kind)
         await CalendarUndoManager.shared.record(record)
-        return RulesAloneForecast.expected(of: record, unplacedEdits: { anchor?.forecast(for: snapshots.series) })
+        return RulesAloneForecast.expected(of: record, unplacedEdits: {
+            RulesAloneOnUndo.forecast(for: snapshots.series, anchor: anchor, viaStandIn: span == .futureEvents && resolved.viaStandIn)
+        })
     }
 
     /// Delete an entire recurring event series by removing from the earliest occurrence.
@@ -2239,7 +2241,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         // rebuilds the whole series), consistent with single deleteEvent.
         // #285: a series' exceptions are listed before the removal takes them away.
         let anchor = SeriesDeleteAnchor(of: event, viaStandIn: resolved.viaStandIn)
-        let snapshot = EventSnapshot.recordingSeriesDelete(of: event, capture: { self.captureSeriesExceptionsForDelete(of: event, anchor: anchor) })
+        let snapshot = EventSnapshot.recordingSeriesDelete(of: event, capture: { self.captureSeriesExceptionsForDelete(of: event, anchor: anchor, readThroughStandIn: resolved.viaStandIn) })
         // #538: read before the removal.
         let removedID = DeleteUndoFollow.removedIdentifier(eventIdentifier: event.eventIdentifier, hasRules: event.hasRecurrenceRules)
         if event.hasRecurrenceRules {
@@ -2249,7 +2251,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         }
         markNeedsRefresh()
         await CalendarUndoManager.shared.record(.deleteEvent(id: removedID, snapshot: snapshot))
-        return .series(unplacedEdits: anchor?.forecast(for: snapshot))
+        return .series(unplacedEdits: RulesAloneOnUndo.forecast(for: snapshot, anchor: anchor, viaStandIn: resolved.viaStandIn))
     }
 
     /// #436 (PR #465 verify r1): what the batch's route through the first occurrence refuses, as
@@ -2322,7 +2324,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
                     continue
                 }
                 let anchor = forecast.isSuppressed ? nil : SeriesDeleteAnchor(of: event, viaStandIn: resolved.viaStandIn)
-                let snapshot = EventSnapshot.recordingSeriesDelete(of: event, capture: { self.captureSeriesExceptionsForDelete(of: event, anchor: anchor) })
+                let snapshot = EventSnapshot.recordingSeriesDelete(of: event, capture: { self.captureSeriesExceptionsForDelete(of: event, anchor: anchor, readThroughStandIn: resolved.viaStandIn) })
                 // #538: read before the removal.
                 let removedID = DeleteUndoFollow.removedIdentifier(eventIdentifier: event.eventIdentifier, hasRules: event.hasRecurrenceRules)
                 if event.hasRecurrenceRules {
@@ -2333,7 +2335,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
                 successCount += 1
                 let record = UndoOperation.deleteEvent(id: removedID, snapshot: snapshot)
                 undoOperations.append(record)
-                forecast.recorded(record, identifier: id, anchor: anchor)
+                forecast.recorded(record, identifier: id, anchor: anchor, viaStandIn: resolved.viaStandIn)
             } catch {
                 let code = EventKitErrorSanitizer.writeFailureLog(
                     handler: "deleteEventsBatch",
@@ -2358,7 +2360,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
             failedCount: failures.count,
             failures: failures,
             throughFirstOccurrence: throughFirstOccurrence,
-            rulesAloneOnUndo: forecast.expected
+            rulesAloneOnUndo: forecast.expected, undoRefusedByCollision: forecast.collisionRefusal
         )
     }
 
@@ -2535,7 +2537,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
                     anchor = span == .futureEvents && !forecast.isSuppressed
                         ? SeriesDeleteAnchor(of: masterEvent, viaStandIn: resolvedRow.viaStandIn) : nil
                     snapshots = DeletedEventSnapshots(series: masterEvent, removed: occurrence, span: span,
-                                                      seriesExceptions: { self.captureSeriesExceptionsForDelete(of: masterEvent, anchor: anchor) })
+                                                      seriesExceptions: { self.captureSeriesExceptionsForDelete(of: masterEvent, anchor: anchor, readThroughStandIn: resolvedRow.viaStandIn) })
                     let removedStart = occurrence.startDate, removedSlot = occurrence.occurrenceDate
                     try eventStore.remove(occurrence, span: span)
                     if let removedStart {
@@ -2566,7 +2568,8 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
                 if kind != .wholeEvent || undoSeenWholeIdentifiers.insert(item.identifier).inserted {
                     let record = snapshots.record(for: kind)
                     undoOperations.append(record)
-                    forecast.recorded(record, identifier: item.identifier, anchor: anchor)
+                    forecast.recorded(record, identifier: item.identifier, anchor: anchor,
+                                      viaStandIn: span == .futureEvents && hadRules && item.occurrenceDate != nil && resolvedRow.viaStandIn)
                 }
             } catch {
                 let code = EventKitErrorSanitizer.writeFailureLog(
@@ -2590,7 +2593,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
             failures: failures,
             coveredCount: coveredCount,
             followingOccurrencesDeleted: followingOccurrencesDeleted,
-            rulesAloneOnUndo: forecast.expected
+            rulesAloneOnUndo: forecast.expected, undoRefusedByCollision: forecast.collisionRefusal
         )
     }
 
@@ -3812,6 +3815,10 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         // #244 D3 first: a member that can never be restored refuses and discards the record,
         // which must win over #248 B's refusal below, which keeps it (PR #278 round 2, finding 24).
         try verifyBatchMemberRestorable(.batch(ops), verb: .undo)
+        // #560 (verify r6 row 1): a member whose record the undo refuses (`CollisionYield`) refuses the whole batch here,
+        // before the restore destinations are read and before `restore_available` splits it, so no member is written
+        // and the answer is this refusal, not #248 B's advice to restore what is in place. The entry is kept.
+        if let refusal = UndoOperation.collisionUndoRefusal(ofBatch: ops, host: TimeZone.current) { throw refusal }
         // #287: asked to restore what it can, the batch takes the same steps through
         // `UndoBatchPartialRestore` (`undoBatchRestoringAvailable`).
         if restoreAvailable { return try await undoBatchRestoringAvailable(ops) }
@@ -4561,6 +4568,9 @@ struct BatchDeleteResult {
     /// #539 step 6: the rows whose undo is expected to bring a series back from its rules alone
     /// (`RulesAloneForecast`).
     var rulesAloneOnUndo: [RulesAloneForecast.Row] = []
+    /// #560 (verify r6 row 2): a recorded member's undo is refused (`CollisionYield`), so this call's undo is refused
+    /// whole and restores no row; `rulesAloneOnUndo` is then empty and the call gives one note instead.
+    var undoRefusedByCollision: CollisionYield.Refusal? = nil
 }
 
 struct DuplicatePair: Sendable {

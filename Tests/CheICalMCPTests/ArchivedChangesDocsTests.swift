@@ -61,6 +61,14 @@ final class ArchivedChangesDocsTests: XCTestCase {
         // #666: modifies two other requirements of `edited-occurrence-addressing` (the move row, and the
         // Example "Floating series by start only"), neither of the two #667 modified.
         ("idd-666-move-row-not-measured", ["edited-occurrence-addressing"], nil),
+        // #560 (verify r9): the latest change to the #560 requirement; the twelve earlier #560 changes are not listed
+        // (verify r9 row 9, left as it is), so none of them needs a `supersededLater` entry. Its task 3.1 (the full
+        // suites) was open at the archive and is ticked only after the suites ran, not by archiving.
+        ("idd-560-limits-as-conditions", ["undo-history-discard"], nil),
+        // #560 (verify r10): modifies the same requirement again (the answer names no direction; #673's scope).
+        ("idd-560-answer-off-by-one", ["undo-history-discard"], nil),
+        // #560 (verify r11, the maintainer's decision): modifies it again (the #673 forecast removed).
+        ("idd-560-drop-673-forecast", ["undo-history-discard"], nil),
         // #660: adds one requirement (the refusal where the slot check cannot decide).
         ("idd-660-stale-slot-undo-refusal", ["undo-history-discard"], nil),
         // #660 verify round 1: replaces that requirement.
@@ -82,6 +90,12 @@ final class ArchivedChangesDocsTests: XCTestCase {
     /// The requirements of an archived change that a later change in `changes` modifies. The archive
     /// keeps the text that was decided then; the canonical spec is compared with the later delta.
     static let supersededLater: [String: Set<String>] = [
+        "idd-560-answer-off-by-one": [
+            "### Requirement: An edited occurrence's recorded slot is read as an instant, and a whole-series delete forecasts its undo",
+        ],
+        "idd-560-limits-as-conditions": [
+            "### Requirement: An edited occurrence's recorded slot is read as an instant, and a whole-series delete forecasts its undo",
+        ],
         "setup-window-gui": [
             "### Requirement: Interactive --setup presents TCC dialogs from a foreground app context",
             "### Requirement: The window grants access directly and surfaces the authorization target binary",

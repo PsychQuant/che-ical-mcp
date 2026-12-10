@@ -12,7 +12,10 @@ enum SeriesExceptionsUndo {
     /// around `now`, #319), split into those that stay and those edited on their own. Nil when they
     /// cannot be listed (no identifier or calendar, or no occurrence of the series found inside the
     /// window), so the record says so instead of claiming there were none.
+    /// #560 fix round 1: `readThroughStandIn` says the delete reached the series through a stand-in (#326); it is
+    /// kept on the record (`SeriesExceptions.readThroughStandIn`), so the restore and the forecast tell that route apart.
     static func capture<Store: SeriesExceptionsStoreSource>(of series: Store.Event, in store: Store, now: Date = Date(),
+                                                            readThroughStandIn: Bool = false,
                                                             admitPreview: (([DateInterval], [DateInterval]) -> Bool)? = nil) -> SeriesExceptions? {
         let ids = store.identifiers(of: series)
         guard let id = ids.eventIdentifier, !id.isEmpty, store.hasCalendar(series) else { return nil }
@@ -43,6 +46,8 @@ enum SeriesExceptionsUndo {
             exceptions.seriesStartsBeforeWindow = false
             exceptions.seriesContinuesAfterWindow = placed.seriesContinuesAfter
             exceptions.seriesMayContinueAfterWindow = placed.seriesMayContinueAfter
+            exceptions.readThroughStandIn = readThroughStandIn
+            exceptions.anyRuleEndsByCount = store.anyRuleEndsByCount(of: series)
             return exceptions
         }
         let ranges = SeriesExceptionsPlanner.listingRanges(for: window)
@@ -52,6 +57,8 @@ enum SeriesExceptionsUndo {
         exceptions.seriesStartsBeforeWindow = placed.seriesStartsBefore
         exceptions.seriesContinuesAfterWindow = placed.seriesContinuesAfter
         exceptions.seriesMayContinueAfterWindow = placed.seriesMayContinueAfter
+        exceptions.readThroughStandIn = readThroughStandIn
+        exceptions.anyRuleEndsByCount = store.anyRuleEndsByCount(of: series)
         return exceptions
     }
 
@@ -97,6 +104,7 @@ enum SeriesExceptionsUndo {
     /// before the delete) and recreates each occurrence edited on its own as a one-off event.
     /// All or nothing: a failure deletes `restored` and the one-off events again.
     static func restore<Store: SeriesExceptionsStoreSource>(_ exceptions: SeriesExceptions, of restored: Store.Event,
+                                                            writingBack: Bool = false,
                                                             in store: Store) throws -> SeriesExceptionsRestorer.Outcome {
         let restoredIDs = store.identifiers(of: restored)
         guard let id = restoredIDs.eventIdentifier, !id.isEmpty, store.hasCalendar(restored) else {
@@ -118,8 +126,8 @@ enum SeriesExceptionsUndo {
             }
         }
         do {
-            return try SeriesExceptionsRestorer.restore(
-                exceptions: exceptions, seriesStart: store.startDate(of: restored), generated: generated,
+            var outcome = try SeriesExceptionsRestorer.restore(
+                exceptions: exceptions, seriesStart: store.startDate(of: restored), writingBack: writingBack, generated: generated,
                 remove: { try store.remove($0, span: .thisEvent) },
                 createOneOff: { detached in
                     let oneOff = store.makeEvent()
@@ -141,6 +149,9 @@ enum SeriesExceptionsUndo {
                     try store.remove(oneOff, span: .thisEvent)
                 },
                 rollbackSeries: { try store.remove(restored, span: .futureEvents) })
+            // #560 fix round 4: for the answer: a series recreated from a stand-in leaves what precedes it deleted.
+            if outcome.notApplied, exceptions.readThroughStandIn { outcome.recreatedFromStandIn = true }
+            return outcome
         } catch let error as SeriesExceptionsRestoreError {
             store.markNeedsRefresh()
             throw restoreFailure(error)
@@ -174,6 +185,8 @@ enum SeriesExceptionsUndo {
         case .oneOffMaybeLeft(let date, let code):
             return EventKitError.seriesExceptionsRestoreFailed(
                 reason: "Undo could not recreate the occurrence edited on its own on \(day(date)) (\(code)). The recreated series was deleted again, but that occurrence's save failed in a way that may have written it and it could not be removed: check Calendar for a stray event on that day before retrying undo.")
+        case .collisionUnresolved:
+            return CollisionYield.unresolvedRefusal
         case .rollbackFailed(let applied):
             return UnrecoverableUndoError(
                 message: "Undo recreated the series but could not finish restoring its exceptions, and deleting it again failed too: the series exists with \(applied) occurrence(s) removed, and any occurrences edited on their own that were recreated before the failure may remain (they were removed first where possible). Check Calendar; this undo entry is discarded because a retry would create a second series.")
@@ -256,6 +269,16 @@ enum SeriesExceptionsUndo {
             let answer = held(snapshot, origin)
             return (answer.text, answer.outcome, nil)
         }
+        // #560: decided from the record before anything is written: a refused record writes nothing and keeps its entry,
+        // and one written back (strategy W) tells the restore to write its colliding edited occurrence as a one-off.
+        var writingBack = false
+        if snapshot.restoresFromRules {
+            switch CollisionYield.decide(snapshot, host: store.hostZone) {
+            case .refuse(let refusal): throw CollisionYield.refusal(refusal, title: snapshot.title)
+            case .writeBack: writingBack = true
+            case .none: break
+            }
+        }
         let event = store.makeEvent()
         store.apply(snapshot, to: event, calendar: calendar)
         try store.save(event)
@@ -268,7 +291,7 @@ enum SeriesExceptionsUndo {
         }
         var outcome: SeriesExceptionsRestorer.Outcome?
         if snapshot.restoresFromRules, let exceptions = snapshot.exceptions {
-            outcome = try restore(exceptions, of: event, in: store)
+            outcome = try restore(exceptions, of: event, writingBack: writingBack, in: store)
         }
         let readID = store.identifiers(of: event).eventIdentifier
         let text = UndoOperation.eventRestoredMessage(snapshot: snapshot, newID: readID ?? "unknown",
