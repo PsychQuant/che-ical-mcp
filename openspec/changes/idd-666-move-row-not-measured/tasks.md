@@ -6,9 +6,9 @@
 
 ## 2. 改文字（綠）
 
-- [ ] 2.1 `EditedOccurrenceAddress`：一個共用常數，`request.isFloating` 時在兩個 `.moveRow` 分支的 `Nothing was moved.` 之前加上；註解說 move row 也帶這個說明。驗證：1.1、1.2 綠；既有的 everyCall 迴圈（沒有 `<`、`>`、`&`、#550、原本的日期）照常綠。
-- [ ] 2.2 [P] `Server.swift` 的 `move_events_batch` 說明，#532 那一句之後加同一個說明。驗證：1.3 的說明 pin 綠。
-- [ ] 2.3 [P] `README.md`、`README_zh-TW.md` 的 move row 那一點；CHANGELOG `[Unreleased]` 的 #666 條目（#652 條目與它的 pin 不動）。驗證：1.3 的 docs pin 綠。
+- [x] 2.1 `EditedOccurrenceAddress`：一個共用常數，`request.isFloating` 時在兩個 `.moveRow` 分支的 `Nothing was moved.` 之前加上；註解說 move row 也帶這個說明。驗證：1.1、1.2 綠；既有的 everyCall 迴圈（沒有 `<`、`>`、`&`、#550、原本的日期）照常綠。
+- [x] 2.2 [P] `Server.swift` 的 `move_events_batch` 說明，#532 那一句之後加同一個說明。驗證：1.3 的說明 pin 綠。
+- [x] 2.3 [P] `README.md`、`README_zh-TW.md` 的 move row 那一點；CHANGELOG `[Unreleased]` 的 #666 條目（#652 條目與它的 pin 不動）。驗證：1.3 的 docs pin 綠。
 
 ## 3. 檢查
 
