@@ -251,6 +251,8 @@ enum SeriesExceptionsUndo {
         -> (text: String, outcome: UndoEventOutcome?, newID: String?) {
         if !snapshot.restoresFromRules, let origin = snapshot.occurrenceOrigin,
            seriesHoldsSlot(origin, length: slotLength(of: snapshot), calendar: calendar, in: store) {
+            // #660: an origin reaches here only for an occurrence edited on its own deleted as an event (`recordingSeriesDelete`); a move by copy's fallback records none.
+            try StaleSlotCheck.refuseIfUndecidable(snapshot, origin: origin, kind: .recreateDeleted, length: slotLength(of: snapshot), calendar: calendar, in: store)
             let answer = held(snapshot, origin)
             return (answer.text, answer.outcome, nil)
         }
@@ -295,9 +297,12 @@ enum SeriesExceptionsUndo {
     /// before the slot check and the write (#269 verify; `EventKitManager.undoDeletedOccurrence`).
     /// Returns the text and what the undo did (#323).
     static func undoDeleteOccurrence<Store: SeriesExceptionsStoreSource>(_ snapshot: EventSnapshot, notCarriedOver: [String],
+                                                                         kind: EventRestoreKind = .recreateDeletedOccurrence,
                                                                          calendar: Store.Calendar, in store: Store) throws -> (text: String, outcome: UndoEventOutcome) {
         if let origin = snapshot.occurrenceOrigin,
            seriesHoldsSlot(origin, length: slotLength(of: snapshot), calendar: calendar, in: store) {
+            // #660: a split move's source runs here too (`kind` .undoMoveByCopy); its refusal leaves the copy unlooked-up.
+            try StaleSlotCheck.refuseIfUndecidable(snapshot, origin: origin, kind: kind, length: slotLength(of: snapshot), calendar: calendar, in: store)
             return held(snapshot, origin)
         }
         let event = store.makeEvent()

@@ -381,8 +381,19 @@ final class SeriesRenameTests: XCTestCase {
         let detached = UndoSnapshotFixtures.event(title: "Standup moved", startDate: s1.addingTimeInterval(1800))
             .withOccurrenceOrigin(OccurrenceOrigin(series: recorded, slot: s1, edited: true))
         let (store, calendar) = try renamedStore(notingTheRename: true)
-        let (_, outcome) = try SeriesExceptionsUndo.undoDeleteEvent(detached, calendar: calendar, in: store)
-        XCTAssertEqual(outcome, .editedOccurrenceAlreadyHeld)
+        // #660, the maintainer's decision of 2026-12-10 (https://github.com/PsychQuant/che-ical-mcp/issues/660#issuecomment-7573910288):
+        // an occurrence moved on its own whose slot the series really brought back cannot be told from a stale
+        // slot, so its undo is refused (nothing written, the entry kept), where `main` answered held. An
+        // occurrence edited in place (its start on its slot) keeps the held answer.
+        XCTAssertThrowsError(try SeriesExceptionsUndo.undoDeleteEvent(detached, calendar: calendar, in: store)) { error in
+            XCTAssertFalse(error is UnrecoverableUndoError, "the entry is kept")
+            XCTAssertTrue(error.localizedDescription.contains("cannot decide"), error.localizedDescription)
+        }
+        XCTAssertEqual(store.log.filter { $0.hasPrefix("save") }, ["save series Standup"])
+        let inPlace = UndoSnapshotFixtures.event(title: "Standup retitled", startDate: s1)
+            .withOccurrenceOrigin(OccurrenceOrigin(series: recorded, slot: s1, edited: true))
+        let (_, outcome) = try SeriesExceptionsUndo.undoDeleteEvent(inPlace, calendar: calendar, in: store)
+        XCTAssertEqual(outcome, .editedOccurrenceAlreadyHeld, "after the rename, an occurrence edited in place is held")
         XCTAssertEqual(store.log.filter { $0.hasPrefix("save") }, ["save series Standup"])
     }
 
