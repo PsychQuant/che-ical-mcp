@@ -210,6 +210,9 @@ final class FloatingSeriesUndoMatrixTests: XCTestCase {
         return (.seriesWithExceptions(restore), mapped, true)
     }
 
+    /// #659: the cells whose count differs from `main`'s (counted by `compare560`, read by the matrix test).
+    nonisolated(unsafe) static var divergedFor659 = 0
+
     static func describe(_ decision: CollisionYield.Decision) -> String {
         switch decision {
         case .none: return "none"
@@ -228,8 +231,25 @@ final class FloatingSeriesUndoMatrixTests: XCTestCase {
                             left: [String], before: [String], comparable: (outcome: UndoEventOutcome?, text: String, mapped: Bool), fail: (String) -> Void) {
         switch decision {
         case .none:
-            if comparable.outcome != main.outcome { fail("answer \(String(describing: production.outcome)) where main \(String(describing: main.outcome))") }
-            if comparable.text != main.text { fail("text \(production.text) where main \(main.text)") }
+            // #659: the count of occurrences deleted on their own is `main`'s less one for each stale record (its recorded
+            // slot also kept as plain) whose occurrence starts at an unaccounted slot: at most one per stale record, and
+            // nothing else of the answer, the text or the calendar differs.
+            var mainOutcome = main.outcome, mainText = main.text
+            if case .seriesWithExceptions(let m)? = main.outcome, case .seriesWithExceptions(let p)? = comparable.outcome,
+               p.stayedDeleted < m.stayedDeleted {
+                let stale = mainExceptions.detached.filter { record in mainExceptions.keptSlots.contains { UndoPostState.sameInstant($0, record.slot) } }.count
+                if m.stayedDeleted - p.stayedDeleted > stale { fail("#659: the count is \(m.stayedDeleted - p.stayedDeleted) less than main's with \(stale) stale record(s)") }
+                var mapped = m
+                mapped = SeriesExceptionsRestorer.Outcome(stayedDeleted: p.stayedDeleted, oneOffs: m.oneOffs, firstOccurrenceKeptFromRule: m.firstOccurrenceKeptFromRule,
+                                                           notApplied: m.notApplied)
+                mapped.recreatedFromStandIn = m.recreatedFromStandIn
+                mainOutcome = .seriesWithExceptions(mapped)
+                mainText = main.text.replacingOccurrences(of: "\(m.stayedDeleted) occurrence(s) deleted on their own earlier stayed deleted",
+                                                          with: "\(p.stayedDeleted) occurrence(s) deleted on their own earlier stayed deleted")
+                Self.divergedFor659 += 1
+            }
+            if comparable.outcome != mainOutcome { fail("answer \(String(describing: production.outcome)) where main \(String(describing: main.outcome))") }
+            if comparable.text != mainText { fail("text \(production.text) where main \(main.text)") }
             if production.projection != main.projection { fail("left \(production.projection) where main left \(main.projection)") }
         case .writeBack:
             guard case .seriesWithExceptions(let m)? = main.outcome, case .seriesWithExceptions(let p)? = production.outcome else {
@@ -510,6 +530,7 @@ final class FloatingSeriesUndoMatrixTests: XCTestCase {
 
     /// Every cell of the matrix. The counts are printed for the round's record.
     func testEveryCellIsRestoredAsOnMain() throws {
+        Self.divergedFor659 = 0
         var failures: [String] = []
         var kinds: [String: Int] = [:]
         var byRID: [String: Int] = [:]
@@ -575,6 +596,9 @@ final class FloatingSeriesUndoMatrixTests: XCTestCase {
         print("MATRIX #560 end-dated stand-in collisions \(endDatedLabels.count) stand-in forecasts \(standInForecasts.sorted { $0.key < $1.key }) stand-in answers qualified \(standInAnswersQualified)")
         print("MATRIX main rejected by \(rejectedBy.sorted { $0.key < $1.key }) duplicates by \(duplicateBy.sorted { $0.key < $1.key })")
         XCTAssertEqual(redCells, 0, failures.prefix(12).joined(separator: "\n"))
+        print("MATRIX #659 cells whose count differs from main \(Self.divergedFor659)")
+        // #659: the cells with a stale record at a later plain slot whose occurrence starts at an unaccounted slot.
+        XCTAssertEqual(Self.divergedFor659, 1_980, "#659: the cells whose count alone differs from main")
         // #560 (strategy W): the cells whose production record collides with the series' first slot, each checked against
         // `main` and against the calendar before the delete above (`compare560`). 360 written back, every one through the
         // series object (whatever the route label says), a later move by whole periods (12 h and 36 h are a floating reading

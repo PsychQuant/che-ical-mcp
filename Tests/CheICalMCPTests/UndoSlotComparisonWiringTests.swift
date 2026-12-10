@@ -45,10 +45,16 @@ final class UndoSlotComparisonWiringTests: XCTestCase {
         XCTAssertEqual(count("let unaccounted = unaccountedSlots.count", in: body), 1)
         // #560 (strategy W): `main`'s count less the colliding occurrence's own slot when it is written back; no
         // comparison per slot is added.
-        XCTAssertEqual(count("let stayedDeleted = unaccounted - (writingBack ? 1 : 0)", in: body), 1)
-        XCTAssertEqual(count("InstantSet(", in: body), 2)
-        XCTAssertEqual(count("InstantIndex(", in: body), 1)
-        XCTAssertEqual(count("sameInstant", in: body), 2, "the anchor's one comparison and the lookup's argument label")
+        // #659: less one unaccounted slot for each stale record (its recorded slot also kept) that starts at one; the
+        // kept slots are asked through a set and the unaccounted ones through an index, no scan per record.
+        XCTAssertEqual(count("let stayedDeleted = max(0, unaccounted - (writingBack ? 1 : 0) - vacated)", in: body), 1)
+        XCTAssertEqual(count("let keptSet = InstantSet(exceptions.keptSlots)", in: body), 1)
+        XCTAssertEqual(count("let unaccountedIndex = InstantIndex(unaccountedSlots)", in: body), 1)
+        XCTAssertEqual(count("guard let position = unaccountedIndex.firstPosition(sameInstantAs: start) else { return false }", in: body), 1)
+        XCTAssertEqual(count("InstantSet(", in: body), 3)
+        XCTAssertEqual(count("InstantIndex(", in: body), 2)
+        XCTAssertEqual(count("sameInstant", in: body), 3, "the anchor's one comparison and the two lookups' argument labels")
+        XCTAssertFalse(body.contains("firstIndex(where"))
         XCTAssertEqual(count("func isAnchor(_ slot: Date) -> Bool { UndoPostState.sameInstant(seriesStart, slot) }", in: body), 1)
         XCTAssertFalse(body.contains("generated.first"))
         XCTAssertFalse(body.contains("generatedSlots.contains"))

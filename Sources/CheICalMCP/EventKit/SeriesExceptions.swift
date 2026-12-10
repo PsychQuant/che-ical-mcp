@@ -578,7 +578,22 @@ enum SeriesExceptionsRestorer {
             }
         }
 
-        let stayedDeleted = unaccounted - (writingBack ? 1 : 0)
+        // #659: a record whose recorded slot a plain occurrence also keeps is stale (two occurrences cannot share a rule
+        // slot), so the occurrence left another slot, and that slot is among the unaccounted ones when the record shows it:
+        // the occurrence starts at one of them (an occurrence only retitled starts at the slot it left). One unaccounted
+        // slot is then taken as that slot and not counted as deleted on its own, each slot for one record at most. Where
+        // the occurrence starts at no unaccounted slot the record cannot show which slot it left and the count is left as
+        // it was. The record at the first slot is #560's (`writingBack`), counted above; its start is set aside first.
+        let keptSet = InstantSet(exceptions.keptSlots)
+        let unaccountedIndex = InstantIndex(unaccountedSlots)
+        var taken = Set<Int>()
+        func take(_ start: Date) -> Bool {
+            guard let position = unaccountedIndex.firstPosition(sameInstantAs: start) else { return false }
+            return taken.insert(position).inserted
+        }
+        if writingBack, let colliding = claiming.first { _ = take(colliding.snapshot.startDate) }
+        let vacated = applied.filter { !isAnchor($0.slot) && keptSet.contains($0.slot) }.filter { take($0.snapshot.startDate) }.count
+        let stayedDeleted = max(0, unaccounted - (writingBack ? 1 : 0) - vacated)
         var outcome = Outcome(stayedDeleted: stayedDeleted, oneOffs: created.count, firstOccurrenceKeptFromRule: firstKept)
         outcome.firstSlotOneOffs = writingBack ? 1 : 0
         outcome.firstSlotWithOtherEdits = writingBack && exceptions.detached.count > 1 ? 1 : 0

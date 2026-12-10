@@ -85,6 +85,9 @@ final class ArchivedChangesDocsTests: XCTestCase {
         ("idd-660-fix5", ["undo-history-discard"], nil),
         // #660 verify round 6: pins and the batch property's wording.
         ("idd-660-fix6", ["undo-history-discard"], nil),
+        // #659: modifies the #560 requirement again (the count leaves out the slot a stale record at a later plain
+        // slot left, when the occurrence starts at it).
+        ("idd-659-stale-record-count", ["undo-history-discard"], nil),
     ]
 
     /// The requirements of an archived change that a later change in `changes` modifies. The archive
@@ -94,6 +97,9 @@ final class ArchivedChangesDocsTests: XCTestCase {
             "### Requirement: An edited occurrence's recorded slot is read as an instant, and a whole-series delete forecasts its undo",
         ],
         "idd-560-limits-as-conditions": [
+            "### Requirement: An edited occurrence's recorded slot is read as an instant, and a whole-series delete forecasts its undo",
+        ],
+        "idd-560-drop-673-forecast": [
             "### Requirement: An edited occurrence's recorded slot is read as an instant, and a whole-series delete forecasts its undo",
         ],
         "setup-window-gui": [
