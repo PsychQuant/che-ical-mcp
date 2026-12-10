@@ -82,7 +82,7 @@ The search SHALL run only after the lookup resolved nothing, and before anything
 
 - **GIVEN** series `S` with no time zone, host `Asia/Taipei`, and `S/RID=819835200` (2026-12-24T20:00:00Z, the wall time of the Thursday slot read as UTC) that now starts at 2026-12-26T20:00:00+08:00
 - **WHEN** the edited occurrences are collected for Friday 2026-12-25, for Thursday 2026-12-24 and for Saturday 2026-12-26
-- **THEN** none comes back for Friday and none for Thursday; for Saturday one comes back, and its move row text is `An occurrence of this series that starts on 2026-12-26 was edited on its own, so the series' identifier and that day do not address it. Its identifier is S/RID=819835200: pass it in event_ids, with its occurrence_dates entry set to 2026-12-26, the day it starts. Nothing was moved.`
+- **THEN** none comes back for Friday and none for Thursday; for Saturday one comes back, and its move row text is `An occurrence of this series that starts on 2026-12-26 was edited on its own, so the series' identifier and that day do not address it. Its identifier is S/RID=819835200: pass it in event_ids, with its occurrence_dates entry set to 2026-12-26, the day it starts. In a timed series with no time zone, this move was not measured for an occurrence whose /RID= reads two ways. Nothing was moved.`
 
 #### Scenario: No text prints an original date
 
@@ -247,7 +247,7 @@ code:
 ---
 ### Requirement: Move row names event_ids and the start day
 
-For a `move_events_batch` row, the refusal SHALL be that row's `error`, SHALL say to pass the occurrence's identifier in `event_ids` with its `occurrence_dates` entry set to the day the occurrence starts, and SHALL NOT name `event_id`, a parameter the tool does not have. That day SHALL be printed in the edited occurrence's own time zone (this Mac's zone for an all-day occurrence or one with no zone), the zone in which the call through that identifier reads the entry (measured on iCloud: the day in the series' zone was answered with no occurrence, the day in the occurrence's zone moved it), and the text SHALL say so when that day differs from the day in the series' zone. Limit: on a Google calendar the zone an edited occurrence reports differed between runs (#548, cause not separated), so whether the printed day is accepted there by a later process was not measured. With several occurrences listed, the text prints no day: it prints each start in the series' zone and says to pass the day the occurrence starts, read in that occurrence's own time zone. The other rows of the call SHALL go on.
+For a `move_events_batch` row, the refusal SHALL be that row's `error`, SHALL say to pass the occurrence's identifier in `event_ids` with its `occurrence_dates` entry set to the day the occurrence starts, and SHALL NOT name `event_id`, a parameter the tool does not have. That day SHALL be printed in the edited occurrence's own time zone (this Mac's zone for an all-day occurrence or one with no zone), the zone in which the call through that identifier reads the entry (measured on iCloud: the day in the series' zone was answered with no occurrence, the day in the occurrence's zone moved it), and the text SHALL say so when that day differs from the day in the series' zone. Limit: on a Google calendar the zone an edited occurrence reports differed between runs (#548, cause not separated), so whether the printed day is accepted there by a later process was not measured. With several occurrences listed, the text prints no day: it prints each start in the series' zone and says to pass the day the occurrence starts, read in that occurrence's own time zone. In a timed series with no time zone (not an all-day series, and not one with a time zone), the refusal, with one occurrence listed and with several, SHALL end with `In a timed series with no time zone, this move was not measured for an occurrence whose /RID= reads two ways.` before `Nothing was moved.`: the move it gives was not measured for such an occurrence, as the update refusal of such a series already says of the same move. That sentence SHALL NOT name a tool, a date, #549, #550 or an original date. The other rows of the call SHALL go on.
 
 #### Scenario: A row with an edited occurrence fails alone
 
@@ -266,6 +266,12 @@ For a `move_events_batch` row, the refusal SHALL be that row's `error`, SHALL sa
 - **GIVEN** series `S` in `Asia/Taipei`, and `S/RID=819511200` that starts at 2026-12-21T08:00:00+08:00 and has the zone `America/Los_Angeles` of its own (2026-12-20 there)
 - **WHEN** the row text is built for the requested day 2026-12-21
 - **THEN** it holds `with its occurrence_dates entry set to 2026-12-20, the day it starts (the day in that occurrence's own time zone).`, and the update and delete texts for the same match hold no `2026-12-20`
+
+##### Example: Move row in a series with no time zone
+
+- **GIVEN** a series with no time zone, host `Asia/Taipei`, the match `S/RID=819511200` that starts at 2026-12-21T10:00:00+08:00, and the two matches of the example "Two for one day"
+- **WHEN** the row text is built for the requested day 2026-12-21 with one match and with both, and again for a series in `Asia/Taipei` and for an all-day series
+- **THEN** in the series with no time zone each text holds `In a timed series with no time zone, this move was not measured for an occurrence whose /RID= reads two ways. Nothing was moved.` once and ends with it; in the series with a zone and in the all-day series no text holds `this move was not measured`
 
 ---
 ### Requirement: Identifier echoed only in a known shape
