@@ -95,7 +95,9 @@ final class StaleSlotUndoHandlerTests: XCTestCase {
         let message = try text(result)
         XCTAssertTrue(message.contains("Cannot undo the move of an occurrence of an event (event 'Edited'): the check cannot decide"), message)
         XCTAssertTrue(message.contains("The copy the move made was not looked up; if it is still in the calendar it was moved to, it is the only version that has the occurrence's edit."), message)
-        XCTAssertFalse(message.contains("do not create the occurrence again"), message)
+        for instruction in ["keep it", "Keep it", "do not create the occurrence again"] {
+            XCTAssertFalse(message.contains(instruction), "an instruction about the copy (\(instruction)): \(message)")
+        }
         XCTAssertFalse(message.contains("stays where it was moved to"), message)
         XCTAssertTrue(message.hasSuffix(" " + SeriesUpdateUndo.wayOn), message)
         XCTAssertFalse(store.log.contains { $0.hasPrefix("save") }, "\(store.log)")
@@ -303,6 +305,10 @@ final class StaleSlotUndoHandlerTests: XCTestCase {
         let message = try text(try await undo(history, on: store))
         assertNamesStartAndSlot(message, "split move")
         XCTAssertTrue(message.contains("Look at the calendar the occurrence was moved from, at \(startShown) and at \(slotShown), and judge."), message)
+        // Verify round 6, row 2: the Example's clause that the text gives no instruction about the copy.
+        for instruction in ["keep it", "Keep it", "do not create the occurrence again"] {
+            XCTAssertFalse(message.contains(instruction), "an instruction about the copy (\(instruction)): \(message)")
+        }
     }
 
     // spec-example: undo-history-discard / #660 a batch member's refusal names the start and the recorded slot in the record's zone

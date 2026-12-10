@@ -24,7 +24,8 @@ import Foundation
 /// in-day move after or before a whole-series move, a spring-forward gap, a day with no midnight, a store
 /// shifting by fixed seconds). The shape of the start is not read now.
 ///
-/// The accepted cost, by its property (decisions of 2026-12-10, comments 7573910288 and 7575190858): every
+/// The accepted cost, by its property (it follows from the rule kept by the decision of 2026-12-10, comment
+/// 7573437633; the examples were accepted by comments 7573910288 and 7575190858): every
 /// record the rule refuses although its slot really came back, where `main`'s held answer was right. For
 /// example: an occurrence moved on its own whose slot the series brought back; an occurrence whose slot the
 /// series brought back from its rules alone and whose occurrence at that slot was then edited again (it
@@ -35,10 +36,11 @@ import Foundation
 /// it may show elsewhere if it was moved; the text says so.
 ///
 /// The batch case, by its property: a batch undo undoes its members in turn (newest first), and an
-/// occurrence's member is decided by this rule when its turn comes, after its series' member was undone:
-/// written back when its recorded slot is not held then; refused when the slot is held and both conditions
-/// hold (nothing written; the members undone before it stay undone; the entry keeps the members not yet
-/// undone, this one included). For example: with no series move, `delete_events_batch` with span `all`
+/// occurrence's member is decided by this rule when its turn comes, after its series' member was undone when
+/// the batch has one: written back when its recorded slot is not held then; refused when the slot is held
+/// and both conditions hold (nothing written; the members undone before it stay undone; the entry keeps the
+/// members not yet undone, this one included, and `discard_id` gives up that whole entry); the held answer
+/// as before when the slot is held and an occurrence that follows the rule starts at its start. For example: with no series move, `delete_events_batch` with span `all`
 /// runs rows of identifiers with `/RID=` before the others (`DetachedOccurrenceSpan.occurrenceRowsFirst`)
 /// and the series' row captures before its delete (`recordingSeriesDelete`), so the series' record
 /// normally has that occurrence's slot as deleted on its own and the occurrence is written back; after a
