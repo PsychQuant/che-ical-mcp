@@ -38,7 +38,8 @@ struct SeriesExceptions {
     var anyRuleEndsByCount: Bool = false
 
     /// #665 (a): occurrences edited on their own that the listing found, whose recorded slot is OUTSIDE the windows while
-    /// they start inside them. After a whole-series move by two or more periods the stale `/RID=` of an edited occurrence
+    /// they start inside them. After a whole-series move later by enough periods (the window starts one day before the first
+    /// occurrence: a weekly series moved two weeks, a daily one three days) the stale `/RID=` of an edited occurrence
     /// falls before the windows; judged by that slot alone it was left out of the record, its own slot was removed on undo
     /// as unaccounted and the occurrence was lost. Kept apart from `detached`, whose slots are all inside the windows and
     /// are compared with the recreated series: a stray's recorded slot is compared with nothing. Empty in every record
@@ -569,7 +570,14 @@ enum SeriesExceptionsRestorer {
         // as before #665: the record cannot show the slot it left, and its recorded slot may be a true one outside the
         // windows, where the rule brings its own occurrence back (a one-off would then be one event too many). The anchor
         // is never unaccounted, so a stray that starts at the series' first slot is not written either.
-        let strays = exceptions.strays.filter { take($0.snapshot.startDate) }
+        // The cross-model review of 2026-12-11, second pass: the recorded slot must also be EARLIER than the recreated
+        // series' first slot. Such a slot is no slot of this series, so it is stale and the rule gives nothing there; a
+        // recorded slot at or after the first slot may be a true one outside the windows (an occurrence of a later week
+        // moved onto a vacated slot inside them), where the rule brings its own occurrence back beside the one-off. And
+        // not for a record read through a stand-in: the delete may have left the occurrences before the stand-in (#662).
+        let strays = exceptions.readThroughStandIn ? [] : exceptions.strays.filter {
+            $0.slot < seriesStart && !isAnchor($0.slot) && take($0.snapshot.startDate)
+        }
         let vacated = staleTaken + strays.count
         let oneOffsToCreate = (writingBack ? applied : applied.filter { !isAnchor($0.slot) }) + strays
         let firstKept = allSurplus.contains(where: isAnchor)
@@ -627,7 +635,7 @@ enum SeriesExceptionsRestorer {
         let stayedDeleted = max(0, unaccounted - (writingBack ? 1 : 0) - vacated)
         var outcome = Outcome(stayedDeleted: stayedDeleted, oneOffs: created.count, firstOccurrenceKeptFromRule: firstKept)
         outcome.firstSlotOneOffs = writingBack ? 1 : 0
-        outcome.firstSlotWithOtherEdits = writingBack && exceptions.detached.count + strays.count > 1 ? 1 : 0
+        outcome.firstSlotWithOtherEdits = writingBack && exceptions.detached.count + exceptions.strays.count > 1 ? 1 : 0
         return outcome
     }
 }

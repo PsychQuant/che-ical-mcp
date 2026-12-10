@@ -231,8 +231,8 @@ final class FloatingSeriesUndoMatrixTests: XCTestCase {
             if main.calendar == before { fail("#665: main already had the calendar as before") }
             if p.firstOccurrenceKeptFromRule { fail("#665: as before, yet the first occurrence is said to be kept from the rule") }
         } else if production.calendar == firstKept, p.firstOccurrenceKeptFromRule {
-            // The anchor rule, as on `main`: the series' first occurrence was edited or deleted on its own and is kept from
-            // the rule (a stray that starts at the first slot is that occurrence and is not written).
+            // The anchor rule, as on `main`: the series' first slot holds no plain occurrence in the record and is kept from
+            // the rule (a stray that starts at the first slot is not written: that slot is never unaccounted).
             Self.strayCells["first kept from the rule", default: 0] += 1
         } else {
             Self.strayCells["applied, otherwise", default: 0] += 1
@@ -640,7 +640,7 @@ final class FloatingSeriesUndoMatrixTests: XCTestCase {
         print("MATRIX #665 stray cells \(Self.strayCells.sorted { $0.key < $1.key })")
         // #665 (a): 380 cells hold a stray. In 168 the calendar is the calendar before the delete, where `main` lost the
         // edited occurrence; in 212 the series' first occurrence was edited or deleted on its own and is kept from the rule,
-        // the anchor rule as on `main`. None is applied otherwise.
+        // the anchor rule as on `main` (a stray is never written at the first slot, which is never unaccounted). None is applied otherwise.
         XCTAssertEqual(Self.strayCells, ["as before": 168, "first kept from the rule": 212])
         // #560 (strategy W): the cells whose production record collides with the series' first slot, each checked against
         // `main` and against the calendar before the delete above (`compare560`). 360 written back, every one through the

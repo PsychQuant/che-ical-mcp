@@ -362,12 +362,32 @@ final class SeriesExceptionsRestorerTests: XCTestCase {
     func testAStrayThatStartsAtNoUnaccountedSlotIsLeftToTheRule() throws {
         for start in ["2028-04-11T10:00:00+08:00", six[2], six[0]] {
             let exceptions = withStrays(SeriesExceptions(window: sixWindow, keptSlots: [six[0], six[2], six[3], six[4], six[5]].map(at), detached: []),
-                                        [stray("Edited", recordedAt: "2028-06-05T10:00:00+08:00", startingAt: start)])
+                                        [stray("Edited", recordedAt: "2028-03-20T10:00:00+08:00", startingAt: start)])
             let (outcome, log) = try run(exceptions, generated: six.map(at))
             XCTAssertEqual(outcome, SeriesExceptionsRestorer.Outcome(stayedDeleted: 1, oneOffs: 0), start)
             XCTAssertEqual(log.removed, [at(six[1])], start)
             XCTAssertEqual(log.created, [], start)
         }
+    }
+
+    /// #665 (a), the cross-model review's second pass: a stray whose recorded slot is at or after the series' first slot may
+    /// be a true slot outside the windows: an occurrence of the week after the window moved by its own edit exactly onto a
+    /// slot deleted on its own. Written back, it would stand at that slot while the rule brings its own occurrence back
+    /// after the window: one event more than before the delete. It is left to the rule, as on `main`. Nor is a stray
+    /// written for a record read through a stand-in.
+    // spec-example: undo-history-discard / #665 a stray recorded at or after the first slot is left to the rule
+    func testAStrayRecordedAtOrAfterTheFirstSlotIsLeftToTheRule() throws {
+        let base = SeriesExceptions(window: sixWindow, keptSlots: [six[0], six[2], six[3], six[4], six[5]].map(at), detached: [])
+        let later = withStrays(base, [stray("Moved in", recordedAt: "2028-05-15T10:00:00+08:00", startingAt: six[1])])
+        let (outcome, log) = try run(later, generated: six.map(at))
+        XCTAssertEqual(outcome, SeriesExceptionsRestorer.Outcome(stayedDeleted: 1, oneOffs: 0))
+        XCTAssertEqual(log.created, [])
+        var standIn = withStrays(base, [stray("Edited", recordedAt: "2028-03-20T10:00:00+08:00", startingAt: six[1])])
+        standIn.readThroughStandIn = true
+        let (second, secondLog) = try run(standIn, generated: six.map(at))
+        XCTAssertEqual(second.oneOffs, 0)
+        XCTAssertEqual(second.stayedDeleted, 1)
+        XCTAssertEqual(secondLog.created, [])
     }
 
     /// #665 (a): a slot is taken by one stray at most, and a slot #659 took for a stale record is not taken again.
