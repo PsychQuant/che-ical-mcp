@@ -575,7 +575,10 @@ enum SeriesExceptionsRestorer {
         // recorded slot at or after the first slot may be a true one outside the windows (an occurrence of a later week
         // moved onto a vacated slot inside them), where the rule brings its own occurrence back beside the one-off. And
         // not for a record read through a stand-in: the delete may have left the occurrences before the stand-in (#662).
-        let strays = exceptions.readThroughStandIn ? [] : exceptions.strays.filter {
+        // Third pass: and only when the series' first slot is inside the windows, so that every slot from the first on
+        // is checked up to the windows' end; with the first slot before the windows, the slot the occurrence left may be
+        // one the rule brings back there while its own edit moved it onto a vacated slot inside them.
+        let strays = exceptions.readThroughStandIn || !firstSlotChecked ? [] : exceptions.strays.filter {
             $0.slot < seriesStart && !isAnchor($0.slot) && take($0.snapshot.startDate)
         }
         let vacated = staleTaken + strays.count

@@ -382,6 +382,13 @@ final class SeriesExceptionsRestorerTests: XCTestCase {
         let (outcome, log) = try run(later, generated: six.map(at))
         XCTAssertEqual(outcome, SeriesExceptionsRestorer.Outcome(stayedDeleted: 1, oneOffs: 0))
         XCTAssertEqual(log.created, [])
+        // The series' first slot before the windows (third pass): the slot the occurrence left may be outside them.
+        let lateWindow = DateInterval(start: at("2028-04-09T10:00:00+08:00"), end: at("2028-05-09T10:00:00+08:00"))
+        let early = withStrays(SeriesExceptions(window: lateWindow, keptSlots: [six[1], six[3], six[4], six[5]].map(at), detached: []),
+                               [stray("Edited", recordedAt: "2028-03-20T10:00:00+08:00", startingAt: six[2])])
+        let (third, thirdLog) = try run(early, generated: Array(six.dropFirst()).map(at))
+        XCTAssertEqual(third.oneOffs, 0)
+        XCTAssertEqual(thirdLog.created, [])
         var standIn = withStrays(base, [stray("Edited", recordedAt: "2028-03-20T10:00:00+08:00", startingAt: six[1])])
         standIn.readThroughStandIn = true
         let (second, secondLog) = try run(standIn, generated: six.map(at))
