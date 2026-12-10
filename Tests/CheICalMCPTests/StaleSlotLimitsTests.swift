@@ -192,4 +192,27 @@ final class StaleSlotLimitsTests: XCTestCase {
             }
         }
     }
+
+    /// The accepted cost's second shape (verify round 4, row 3; decision 7575190858): an occurrence edited in
+    /// place (its start on its slot) and deleted on its own, its series deleted and brought back from the rules
+    /// alone, and the occurrence at that slot then edited again, so it carries `/RID=` and is not plain. Refused,
+    /// where `main`'s held answer was right; nothing written, the entry kept.
+    // spec-example: undo-history-discard / #660 an occurrence edited in place whose slot came back and was edited again is refused, the accepted cost
+    func testAnOccurrenceEditedInPlaceWhoseSlotCameBackAndWasEditedAgainIsRefused() throws {
+        for zone in zones {
+            let all = slots(from: DateComponents(year: 2027, month: 3, day: 1), count: 5, in: zone)
+            let store = FakeSeriesExceptionsStore()
+            store.zone = zone
+            let occurrences = store.addSeries(id: "R", calendar: "C", title: "Standup", slots: all)
+            store.noteRecreation(of: series, as: .init(eventIdentifier: "R", externalIdentifier: "X-R"))
+            let again = occurrences[2]
+            again.id = "R" + rid(all[2])
+            again.external = "X-R" + rid(all[2])
+            again.detached = true
+            again.title = "Edited again"
+            let record = UndoSnapshotFixtures.event(title: "Edited", startDate: all[2], timeZone: zone)
+                .withOccurrenceOrigin(OccurrenceOrigin(series: series, slot: all[2], edited: true))
+            assertRefusedWritingNothing(store, record, zone.identifier)
+        }
+    }
 }

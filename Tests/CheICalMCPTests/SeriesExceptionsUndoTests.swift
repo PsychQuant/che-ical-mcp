@@ -479,6 +479,7 @@ final class SeriesExceptionsUndoTests: XCTestCase {
             XCTAssertFalse(error is UnrecoverableUndoError, "the entry is kept")
             XCTAssertTrue(error.localizedDescription.contains("cannot decide"), error.localizedDescription)
         }
+        XCTAssertEqual(store.log.filter { $0.hasPrefix("save") }, ["save series Standup"], "nothing written for the refused record")
         let retitled = UndoSnapshotFixtures.event(title: "Standup (retitled)", startDate: s1).withOccurrenceOrigin(editedOrigin)
 
         let (text, outcome) = try SeriesExceptionsUndo.undoDeleteOccurrence(retitled, notCarriedOver: [], calendar: series.calendarIdentifier, in: store)
@@ -975,7 +976,9 @@ final class SeriesExceptionsUndoTests: XCTestCase {
         // occurrence edited in place (its start on its slot) keeps the held answer.
         XCTAssertThrowsError(try SeriesExceptionsUndo.recreateDeletedEvent(detached, calendar: series.calendarIdentifier, in: store)) { error in
             XCTAssertFalse(error is UnrecoverableUndoError, "the entry is kept")
+            XCTAssertTrue(error.localizedDescription.contains("cannot decide"), error.localizedDescription)
         }
+        XCTAssertEqual(store.log.filter { $0.hasPrefix("save") }, ["save series Standup"], "nothing written for the refused record")
         let inPlace = UndoSnapshotFixtures.event(title: "Standup retitled", startDate: s1).withOccurrenceOrigin(editedOrigin(s1))
         let held = try SeriesExceptionsUndo.recreateDeletedEvent(inPlace, calendar: series.calendarIdentifier, in: store)
 

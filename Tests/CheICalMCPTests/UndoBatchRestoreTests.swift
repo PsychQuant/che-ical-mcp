@@ -1320,10 +1320,14 @@ final class UndoBatchRestoreTests: XCTestCase {
 
     /// #321 (PR #318 round 3, finding 22): `delete_events_batch` with the series' identifier and an
     /// edited occurrence's own identifier records the occurrence as a rule-less `.deleteEvent`
-    /// beside the series. Undo runs the members newest-first, so the series comes back from its rules
-    /// first; the occurrence's record then finds its slot held by the recreated series and writes
-    /// nothing. Before #321 it wrote a one-off there, so the occurrence was there twice. Since #660's
-    /// decision of 2026-12-10 that record is refused (kept, nothing written) instead of answered held.
+    /// beside the series, its row first (the batch runs occurrences' own rows first). The series is
+    /// recorded here without exceptions (its exceptions not captured, so it comes back from its rules
+    /// alone, holding the occurrence's slot): undo runs the members newest-first, so the series comes back
+    /// first; the occurrence's record then finds its slot held by the recreated series and writes nothing.
+    /// Before #321 it wrote a one-off there, so the occurrence was there twice. Since #660's decision of
+    /// 2026-12-10 that record is refused (kept, nothing written) instead of answered held. With the
+    /// exceptions captured, the ordinary case, the slot stays deleted and the occurrence is written back
+    /// (`testAnEditedOccurrenceDeletedBesideItsSeriesIsWrittenBackWhenTheSeriesRecordedItsSlot`).
     // spec-example: undo-history-discard / #660 a delete_events_batch of an occurrence moved on its own beside its series stops at that member, the accepted cost
     func testAnEditedOccurrenceDeletedBesideItsSeriesIsNotRestoredTwice() async throws {
         let store = FakeSeriesExceptionsStore()
@@ -1362,6 +1366,31 @@ final class UndoBatchRestoreTests: XCTestCase {
             XCTAssertEqual(store.events.filter { $0.title == "Standup" }.count, 4)
             XCTAssertEqual(store.events.filter { $0.title == "Standup moved" }.count, 0)
         }
+    }
+
+    /// #660 verify round 4, row 4: the ordinary order. `delete_events_batch` runs an occurrence's own row
+    /// before its series' row (`occurrenceRowsFirst`), and the series' row captures its exceptions before
+    /// its delete, so the occurrence's slot is recorded as deleted on its own. The series' undo keeps it
+    /// deleted, the slot is not held, and the occurrence's member is written back as on `main`: no refusal.
+    // spec-example: undo-history-discard / #660 a delete_events_batch whose series recorded the occurrence's slot as deleted writes the occurrence back
+    func testAnEditedOccurrenceDeletedBesideItsSeriesIsWrittenBackWhenTheSeriesRecordedItsSlot() async throws {
+        let store = FakeSeriesExceptionsStore()
+        store.seriesSlots = (0...3).map(exceptionsSlot)
+        let calendar = UndoSnapshotFixtures.newCalendar()
+        let seriesIDs = UndoPostState.OccurrenceIDs(eventIdentifier: "S", externalIdentifier: "X-S")
+        let occurrence = UndoSnapshotFixtures.event(title: "Standup moved", startDate: exceptionsSlot(2).addingTimeInterval(1800), calendar: calendar)
+            .withOccurrenceOrigin(OccurrenceOrigin(series: seriesIDs, slot: exceptionsSlot(2), edited: true))
+        let exceptions = SeriesExceptions(
+            window: DateInterval(start: exceptionsStart.addingTimeInterval(-exceptionsDay), end: exceptionsSlot(3).addingTimeInterval(exceptionsDay)),
+            keptSlots: [exceptionsSlot(0), exceptionsSlot(1), exceptionsSlot(3)], detached: [])
+        let series = UndoSnapshotFixtures.event(title: "Standup", weeklyOccurrences: 4, startDate: exceptionsStart, calendar: calendar)
+            .withSeriesIdentity(seriesIDs).withExceptions(exceptions)
+
+        let (_, events) = try await runOnStore([.deleteEvent(id: "", snapshot: occurrence), .deleteEvent(id: "", snapshot: series)], store)
+
+        XCTAssertEqual(events.last, .occurrenceOneOff(notCarriedOver: []), "\(events)")
+        XCTAssertEqual(store.events.filter { $0.title == "Standup moved" }.count, 1, "the occurrence is written back once")
+        XCTAssertFalse(store.events.contains { $0.title == "Standup" && $0.start == exceptionsSlot(2) }, "its slot stayed deleted")
     }
 
     // MARK: - #323: the batch text from what the members did
