@@ -88,6 +88,9 @@ final class ArchivedChangesDocsTests: XCTestCase {
         // #659: modifies the #560 requirement again (the count leaves out the slot a stale record at a later plain
         // slot left, when the occurrence starts at it).
         ("idd-659-stale-record-count", ["undo-history-discard"], nil),
+        // #665 (a): modifies the same requirement again (an edited occurrence recorded outside the windows that starts
+        // inside them is kept apart and written back).
+        ("idd-665-stray-records", ["undo-history-discard"], nil),
     ]
 
     /// The requirements of an archived change that a later change in `changes` modifies. The archive
@@ -100,6 +103,9 @@ final class ArchivedChangesDocsTests: XCTestCase {
             "### Requirement: An edited occurrence's recorded slot is read as an instant, and a whole-series delete forecasts its undo",
         ],
         "idd-560-drop-673-forecast": [
+            "### Requirement: An edited occurrence's recorded slot is read as an instant, and a whole-series delete forecasts its undo",
+        ],
+        "idd-659-stale-record-count": [
             "### Requirement: An edited occurrence's recorded slot is read as an instant, and a whole-series delete forecasts its undo",
         ],
         "setup-window-gui": [
