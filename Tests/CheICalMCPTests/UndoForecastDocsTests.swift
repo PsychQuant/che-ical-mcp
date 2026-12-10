@@ -161,28 +161,29 @@ final class UndoForecastDocsTests: XCTestCase {
         let english = ["Known limits, stated as conditions on the record, read from the code and not measured.",
                        "(a) the count is one too low for each recorded edited occurrence, the written-back one included, whose own slot is not a slot of the recreated series inside the windows (for example an edit moved it across a window's edge",
                        "one too high for each further edited occurrence recorded at a slot that another record names and no plain occurrence holds",
-                       "one too high for each edited occurrence whose own slot is inside the windows but which the record leaves out (for example",
+                       "one too high for each edited occurrence whose own slot is inside the windows but which the record leaves out (for example one whose stale `/RID=` lies outside them, #665, or one moved more than a year outside them, which the capture never lists)",
                        "so what this change adds is the count it gives for that occurrence",
                        "(b) such an occurrence whose own slot the recreated series has outside the windows comes back beside a plain occurrence at that slot that was not there before the delete",
                        "(c) the checks refuse even where nothing falls under (a) or (b)",
-                       "would lift (b), (c) and every term of (a) about an occurrence the record holds, #659's and the shared-slot term included",
-                       "it would not lift the term for an occurrence the record leaves out (#665), whose own slot the capture never sees.",
+                       "would let the undo judge each occurrence the capture lists by the slot it left, and so lift (c) and every term of (a) about such an occurrence, #659's, the shared-slot term and #665's stale `/RID=` included",
+                       "for (b) the undo would know where the extra occurrence is, but removing it would take a write outside the windows, which the restore does not make",
+                       "it would not lift the term for an occurrence moved more than a year outside the windows, which the capture never lists.",
                        "The answer gives the count and says it can be off by one or more"]
         try assertOnce(english, in: "README.md")
         try assertOnce(english, in: "CHANGELOG.md")
         try assertOnce(["已知限制，寫成可以對照紀錄檢查的條件", "(a) 每有一個記錄下來的改過場次（寫回的那個也算）", "(c) 即使沒有任何場次落在 (a) 或 (b)，檢查仍會拒絕",
                         "每多一筆改過場次記錄在另一筆紀錄也記的、而且沒有沒改過場次佔著的時段上",
-                        "不在紀錄裡的場次那一項（#665）解除不了", "回答會給出計數，並說它可能差一個或更多"], in: "README_zh-TW.md")
+                        "包括 #659 那一項、共用時段那一項，與 #665 舊 `/RID=` 那一項", "移到視窗外一年以上、擷取從來沒列出的場次那一項解除不了", "回答會給出計數，並說它可能差一個或更多"], in: "README_zh-TW.md")
         try assertOnce(["Known limits, stated as conditions on the record, read from the code (the restore counts the unaccounted slots less one; a kept slot is never among them, and a slot two records name counts once) and not measured",
                         "(c) the checks of (5) refuse even where nothing falls under (a) or (b)",
-                        "it would not lift the term for an occurrence the capture leaves out (#665), whose own slot the capture never sees (verify r10 row 2)",
+                        "it would not lift the term for an occurrence moved more than a year outside the windows, which the capture never lists (verify r10 row 2)",
                         "The answer names no direction for the written-back occurrence and lists no cases"],
                        in: "openspec/specs/undo-history-discard/spec.md")
         try assertOnce(["Known limits, because the record holds each edited occurrence's start, not the slot it left:",
-                        "recording each occurrence's own slot at the delete (#673) would lift all of these but the #665 term",
+                        "recording each occurrence's own slot at the delete (#673) would let the undo count right and decide those checks for every occurrence it lists, #659 and #665 included",
                         "the undo's answer gives the count and says it can be off, #560.",
                         "(known limits of that check are in this package's long description, #673)"], in: "mcpb/manifest.json")
-        try assertOnce(["已知限制寫成可以對照紀錄檢查的條件", "不在紀錄裡的場次那一項（#665）解除不了",
+        try assertOnce(["已知限制寫成可以對照紀錄檢查的條件", "移到視窗外一年以上、從來沒列出的場次那一項解除不了",
                         "只看這一步需要的最上面那筆，其他紀錄的說明（可能是使用者真實行事曆的標題）不讀進紀錄、不抄下、不回報"],
                        in: ".claude/rules/mcp-binary-version-testing.md")
         let declared = CheICalMCPServer.defineTools()
@@ -190,7 +191,7 @@ final class UndoForecastDocsTests: XCTestCase {
             let description = declared.first { $0.name == name }?.description ?? ""
             for phrase in ["so these are known limits, stated as conditions on the record: (a) that count is one too low for each recorded edited occurrence, the written-back one included",
                            "one too high for each further one recorded at a slot that another record names and no plain occurrence holds",
-                           "Recording each occurrence's own slot at the delete, once that read is measured (#673), would lift (b), (c) and every term of (a) about an occurrence the record holds, #659's included; it would not lift the term for an occurrence that was not listed (#665).",
+                           "lifting (c) and every term of (a) about a listed occurrence, #659's and #665's stale /RID= included; for (b) it would know where the extra occurrence is, but removing it would take a write outside the window, which the restore does not make; it would not lift the term for an occurrence moved more than a year outside the window, which is never listed.",
                            "The answer gives that count and says it can be off by one or more",
                            // Verify r9 row 5: the batch sentence follows the refusals made before writing, and the
                            // refusal after the write says what a batch does with it.
@@ -212,7 +213,8 @@ final class UndoForecastDocsTests: XCTestCase {
                          "each would be lifted by recording", "#673 would lift them", "each lifted once each occurrence's own slot",
                          "Where nothing falls under (a), every one of those slots is removed", "Where nothing falls under (a), the calendar",
                          "沒有任何場次落在 (a) 時", "another record already names", "另一筆紀錄已記的時段",
-                         "as the slot it is taken to have left; the record holds its start"]
+                         "as the slot it is taken to have left; the record holds its start", "would lift all of these but the #665 term",
+                         "it would not lift the term for an occurrence the record leaves out (#665)", "不在紀錄裡的場次那一項（#665）解除不了"]
         for document in ["README.md", "README_zh-TW.md", "CHANGELOG.md", "openspec/specs/undo-history-discard/spec.md", "mcpb/manifest.json",
                          ".claude/rules/mcp-binary-version-testing.md", "Sources/CheICalMCP/Server.swift", "Sources/CheICalMCP/EventKit/DeleteUndo.swift"] {
             try assertNone(withdrawn, in: document)

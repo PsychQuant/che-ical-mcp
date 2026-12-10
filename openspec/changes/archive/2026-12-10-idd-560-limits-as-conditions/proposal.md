@@ -1,3 +1,5 @@
+> Note (2026-12-10, #560): this change is superseded by idd-560-answer-off-by-one, which modifies the same requirement again: the answer names no direction, limit (a)'s causes are examples, the shared-slot term counts a slot no plain occurrence holds, and #673's scope is stated from the code. The text below is not rewritten.
+
 ## Problem
 
 PsychQuant/che-ical-mcp#560 verify round 9 (https://github.com/PsychQuant/che-ical-mcp/issues/560#issuecomment-7574075322). The known limits of the write-back were stated as lists of shapes, and each round found a shape a list had missed:

@@ -21,17 +21,20 @@ import Foundation
 ///   recreated series inside the windows (for example an edit moved it across a window's edge, or its record is stale
 ///   after a whole move); one too high for each edited occurrence recorded at a later plain slot (#659); one too high for
 ///   each further record at a slot that another record names and no plain occurrence holds; and one too high for each
-///   edited occurrence whose own slot is inside the windows but which the capture did not list (for example one moved
-///   more than a year outside, or one whose stale `/RID=` lies outside them, #665). The same terms hold on `main`'s path
+///   edited occurrence whose own slot is inside the windows but which the capture did not list (for example one whose
+///   stale `/RID=` lies outside them, #665, or one moved more than a year outside them, never listed; the capture judges
+///   a listed edited occurrence by its recorded slot). The same terms hold on `main`'s path
 ///   for every recorded occurrence but C; what W adds is the count for C;
 ///   (b) such an occurrence whose own slot the recreated series has outside the windows comes back beside a plain
 ///   occurrence there that was not there before the delete (as on `main`, but for C, which `main` loses);
 ///   (c) the premise checks refuse even where nothing falls under (a) or (b): C starting outside the windows (before
 ///   them, past their end, or between a count rule's two windows), or, read through a stand-in, not within a second of
 ///   an unaccounted slot (for example C's time was edited, or C's own slot is another record's recorded slot in a chain).
-///   Recording each occurrence's own slot at the delete (#673) would lift (b), (c) and every term of (a) about an
-///   occurrence the record holds, #659's and the shared-slot term included (the undo could leave out exactly the slots
-///   they left); it would not lift the term for an occurrence the capture did not list (#665), whose slot it never sees.
+///   Recording each occurrence's own slot at the delete (#673) would let the capture and the undo judge each listed
+///   occurrence by the slot it left, lifting (c) and every term of (a) about a listed occurrence, #659's, the shared-slot
+///   term and #665's stale `/RID=` included; for (b) the undo would know where the extra occurrence is, but the restore
+///   writes nothing outside the windows (`surplusSlots`), so removing it would take a new write; it would not lift the
+///   term for an occurrence moved more than a year outside the windows, which the listing never reaches.
 ///   The answer gives the count and says it can be off, with no direction (`UndoOperation.collisionWrittenBackNote`,
 ///   `collisionOtherEditsHedge`).
 /// - `.refuse`: the undo writes nothing and keeps the entry (`SeriesCollisionUndoRefusal`): a record read through a
