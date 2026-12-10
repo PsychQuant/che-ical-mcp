@@ -79,8 +79,9 @@ final class CollisionRefusalHandlerTests: XCTestCase {
         var before = SeriesExceptions(window: window, keptSlots: [s[1], s[2], s[3], s[4], s[5]], detached: [edited(s[1], startingAt: s[1].addingTimeInterval(-3600))])
         before.readThroughStandIn = true
         // Verify r8 row 20 (r9 row 4): the two premise refusals through the same tool, batch, history and forecast checks.
-        // The colliding occurrence starts two days past the window's end, the second slot unaccounted for.
-        let outside = SeriesExceptions(window: window, keptSlots: [s[0], s[2], s[3], s[4], s[5]], detached: [edited(s[0], startingAt: s[6].addingTimeInterval(2 * 86_400))])
+        // The colliding occurrence starts two days past the window's end (the window ends a day after the seventh slot),
+        // the second slot unaccounted for (verify r10 row 7: the fixture now builds the two days its Example names).
+        let outside = SeriesExceptions(window: window, keptSlots: [s[0], s[2], s[3], s[4], s[5]], detached: [edited(s[0], startingAt: window.end.addingTimeInterval(2 * 86_400))])
         // Read through a stand-in (the second; the first deleted on its own), a rule ending by date, the colliding
         // occurrence starting an hour after the third slot, the only one unaccounted for.
         var offMissing = SeriesExceptions(window: window, keptSlots: [s[1], s[3], s[4], s[5]], detached: [edited(s[1], startingAt: s[2].addingTimeInterval(3600))])

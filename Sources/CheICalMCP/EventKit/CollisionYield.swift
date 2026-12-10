@@ -15,23 +15,25 @@ import Foundation
 ///   count, and the calendar coming back as it was, rest on the record's own slots, which it does not hold: it holds each
 ///   edited occurrence's start and recorded slot. The premise is checked through C's start (`premiseRefusal`): C starts
 ///   inside the windows, and, read through a stand-in, at an unaccounted slot. Known limits, as conditions on the record
-///   (verify r9 rows 1-3, read from `SeriesExceptionsRestorer.restore`: the count is the unaccounted slots less one; #673
-///   would lift them by recording each occurrence's own slot at the delete):
+///   (verify r9 rows 1-3, r10 rows 2 and 4, read from `SeriesExceptionsRestorer.restore`: the count is the unaccounted
+///   slots less one; a kept slot is never surplus, and `detachedSet` counts a slot once):
 ///   (a) the count is one too low for each recorded edited occurrence, C included, whose own slot is not a slot of the
-///   recreated series inside the windows (an edit moved it across a window's edge, or its record is stale after a whole
-///   move and its own slot is past the windows or, through a stand-in, before the first remaining occurrence), and one
-///   too high for each edited occurrence recorded at a later plain slot (#659) and each one whose own slot is inside the
-///   windows but which the capture did not list (moved more than a year outside, or a stale `/RID=` before them, #665),
-///   and for each further record that names a slot another record names (`detachedSet` counts that slot once).
-///   The same terms hold on `main`'s path for every recorded occurrence but C; what W adds is the count for C, which the
-///   answer states with its condition and does not state as fact when the record holds other edited occurrences
-///   (`UndoOperation.collisionOtherEditsHedge`);
+///   recreated series inside the windows (for example an edit moved it across a window's edge, or its record is stale
+///   after a whole move); one too high for each edited occurrence recorded at a later plain slot (#659); one too high for
+///   each further record at a slot that another record names and no plain occurrence holds; and one too high for each
+///   edited occurrence whose own slot is inside the windows but which the capture did not list (for example one moved
+///   more than a year outside, or one whose stale `/RID=` lies outside them, #665). The same terms hold on `main`'s path
+///   for every recorded occurrence but C; what W adds is the count for C;
 ///   (b) such an occurrence whose own slot the recreated series has outside the windows comes back beside a plain
 ///   occurrence there that was not there before the delete (as on `main`, but for C, which `main` loses);
-///   (c) the premise checks refuse even where (a) and (b) would leave the calendar as it was: C starting outside the
-///   windows (before them, past their end, or between a count rule's two windows), or, read through a stand-in, not
-///   within a second of an unaccounted slot (C's time edited, or C's own slot another record's recorded slot in a chain).
-///   Where nothing falls under (a), the calendar inside the windows comes back as it was and the count is right.
+///   (c) the premise checks refuse even where nothing falls under (a) or (b): C starting outside the windows (before
+///   them, past their end, or between a count rule's two windows), or, read through a stand-in, not within a second of
+///   an unaccounted slot (for example C's time was edited, or C's own slot is another record's recorded slot in a chain).
+///   Recording each occurrence's own slot at the delete (#673) would lift (b), (c) and every term of (a) about an
+///   occurrence the record holds, #659's and the shared-slot term included (the undo could leave out exactly the slots
+///   they left); it would not lift the term for an occurrence the capture did not list (#665), whose slot it never sees.
+///   The answer gives the count and says it can be off, with no direction (`UndoOperation.collisionWrittenBackNote`,
+///   `collisionOtherEditsHedge`).
 /// - `.refuse`: the undo writes nothing and keeps the entry (`SeriesCollisionUndoRefusal`): a record read through a
 ///   stand-in (#326) where some rule ends by count, or where C starts before the series' start; more than one edited
 ///   record at the first slot; a rule the expansion does not follow; no slot of the rule the record does not account for
@@ -198,8 +200,10 @@ enum CollisionYield {
 
 /// #560: a kept refusal of a whole-series delete's undo (any error but `UnrecoverableUndoError` keeps the entry).
 /// Trusted (sent verbatim) because it is built only in `CollisionYield`: fixed reason strings, and a store-derived title
-/// only through `undoShownTitle`. Verify r9 row 8: the compiler holds that condition, since the only initializer is
-/// `fileprivate`, so nothing outside this file can build one; a new message has to be added here, beside the others.
+/// only through `undoShownTitle`. Verify r9 row 8, r10 row 7: the only initializer is `fileprivate`, which keeps code in
+/// other files and in the test module from building one through it (the memberwise path included). It does not stop
+/// another file of this module from declaring an initializer of its own in an extension; adding a message belongs here,
+/// beside the others.
 struct SeriesCollisionUndoRefusal: LocalizedError, Sendable {
     let message: String
     var errorDescription: String? { message }

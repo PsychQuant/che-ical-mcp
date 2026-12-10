@@ -774,7 +774,7 @@ final class ManifestParityTests: XCTestCase {
         // Verify r8 row 2: the full refusal list, the premise refusals included, and the known limits (#673).
         for phrase in ["(where a slot of the series is missing from the record, the edited occurrence starts inside the checked window and, for a record read through a stand-in, starts at a missing slot)",
                        "no slot missing, the edited occurrence starting outside the window, or, through a stand-in, not at a missing slot)",
-                       "Known limits, because the record holds each edited occurrence's start, not the slot it left (#673)"] {
+                       "Known limits, because the record holds each edited occurrence's start, not the slot it left:"] {
             XCTAssertEqual(packageSummary.components(separatedBy: phrase).count - 1, 1, "mcpb/manifest.json long_description: \(phrase)")
         }
         // The superseded list (a missing slot alone enough for the write-back) is retired.

@@ -64,11 +64,16 @@ final class ArchivedChangesDocsTests: XCTestCase {
         // (verify r9 row 9, left as it is), so none of them needs a `supersededLater` entry. Its task 3.1 (the full
         // suites) was open at the archive and is ticked only after the suites ran, not by archiving.
         ("idd-560-limits-as-conditions", ["undo-history-discard"], nil),
+        // #560 (verify r10): modifies the same requirement again (the answer names no direction; #673's scope).
+        ("idd-560-answer-off-by-one", ["undo-history-discard"], nil),
     ]
 
     /// The requirements of an archived change that a later change in `changes` modifies. The archive
     /// keeps the text that was decided then; the canonical spec is compared with the later delta.
     static let supersededLater: [String: Set<String>] = [
+        "idd-560-limits-as-conditions": [
+            "### Requirement: An edited occurrence's recorded slot is read as an instant, and a whole-series delete forecasts its undo",
+        ],
         "setup-window-gui": [
             "### Requirement: Interactive --setup presents TCC dialogs from a foreground app context",
             "### Requirement: The window grants access directly and surfaces the authorization target binary",
