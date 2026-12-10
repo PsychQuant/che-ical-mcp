@@ -10,7 +10,7 @@ The forecast SHALL model each recorded window from a proven stored first slot, p
 
 With span `all`, a batch dry run SHALL use the existing requested-ID state to answer each ordinary preview row and separate series identities to decide whether to forecast. A forecast key keeps the identifier through the part before `/RID=`, or the whole identifier when that marker is absent. The preview SHALL skip a forecast after a successful earlier row of the same series or after a successful earlier row whose series cannot be identified. A requested ID that differs from the resolved ID without an external identifier tying the row to a series counts as unknown, as does the first-edited-occurrence deletion route. The preview SHALL decide from the event, capture windows and call state whether to admit a forecast capture, and admit at most 16 additional store listings per call for that purpose. A later delete may use a differently placed capture window. A dry run with span `future` gives no forecast.
 
-The count of occurrences deleted on their own SHALL leave out one unaccounted slot for each recorded edited occurrence whose recorded slot a plain occurrence also keeps (a stale record) and that starts at an unaccounted slot, each slot for one record at most (#659); where such an occurrence starts at no unaccounted slot the count SHALL be left as it is.
+The count of occurrences deleted on their own SHALL leave out one unaccounted slot for each recorded edited occurrence whose recorded slot a plain occurrence also keeps (a stale record) and that starts at an unaccounted slot, each slot for one record at most (#659); where such an occurrence starts at no unaccounted slot the count SHALL be left as it is. The start does not prove which slot the occurrence left: where an edit moved it onto a slot deleted on its own while the slot it left is not unaccounted (outside the windows, or named by another record), the count is one too low, a known limit.
 
 #### Scenario: A floating edit comes back as on main
 
@@ -80,6 +80,12 @@ The count of occurrences deleted on their own SHALL leave out one unaccounted sl
 - **GIVEN** a written-back record of six weekly slots, the first, third, fourth and sixth kept: C recorded at the first slot and starting at the second; D recorded at the third slot and starting at the second too
 - **WHEN** it is restored
 - **THEN** the count of occurrences deleted on their own is 1: of the two unaccounted slots one is left out for C, and D, whose start is taken already, leaves none out
+
+##### Example: #659 known limit, an edit moved onto a slot deleted on its own
+
+- **GIVEN** a record of five weekly slots in the window, the third deleted on its own, and an edited occurrence whose own slot is past the window, moved by its own edit onto the third slot's time, its stale `/RID=` naming the fifth slot, which a plain occurrence keeps
+- **WHEN** it is restored
+- **THEN** the third slot is removed and the occurrence written back as before, and the count of occurrences deleted on their own is 0 where one stayed deleted: the occurrence starts at the only unaccounted slot, so that slot is left out although it is not the slot the occurrence left (recorded as current behaviour; before #659 the count read 1)
 
 ##### Example: #560 known limit, two records name one slot
 

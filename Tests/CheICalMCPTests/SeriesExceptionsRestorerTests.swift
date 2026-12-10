@@ -310,6 +310,25 @@ final class SeriesExceptionsRestorerTests: XCTestCase {
         XCTAssertEqual(log.created, ["D1", "D2"])
     }
 
+    /// KNOWN LIMIT of #659's rule (found by the cross-model review of 2026-12-10), recorded as current behaviour, not a
+    /// requirement: the start of an edited occurrence does not prove which slot it left. Five slots in the window; the
+    /// third was deleted on its own; an occurrence whose own slot lies past the window was moved by its own edit onto the
+    /// third slot's time, and its stale `/RID=` names the fifth slot, which a plain occurrence keeps. The only unaccounted
+    /// slot is the third, and the occurrence starts at it, so it is left out: the count reads 0 where one occurrence
+    /// deleted on its own stayed deleted (before #659 it read 1, which was right here). What is removed and written is
+    /// unchanged.
+    // spec-example: undo-history-discard / #659 known limit, an edit moved onto a slot deleted on its own
+    func testKnownLimitAnEditMovedOntoASlotDeletedOnItsOwnCountsOneTooFew() throws {
+        let five = Array(six.prefix(5))
+        let exceptions = SeriesExceptions(window: DateInterval(start: at("2028-04-02T10:00:00+08:00"), end: at("2028-05-02T10:00:00+08:00")),
+                                          keptSlots: [five[0], five[1], five[3], five[4]].map(at),
+                                          detached: [detached("Moved", slot: five[4], startingAt: five[2])])
+        let (outcome, log) = try run(exceptions, generated: five.map(at))
+        XCTAssertEqual(outcome, SeriesExceptionsRestorer.Outcome(stayedDeleted: 0, oneOffs: 1), "known limit: 0 counted, 1 stayed deleted")
+        XCTAssertEqual(log.removed, [at(five[2])])
+        XCTAssertEqual(log.created, ["Moved"])
+    }
+
     /// #659 beside #560's write-back: the colliding record's own slot is the one the write-back already leaves out, so a
     /// stale record that starts at the same instant does not take it again. C recorded at the first slot (kept) starts at
     /// the second; D recorded at the third (kept) starts at the second too; the second and the fifth are unaccounted for.
