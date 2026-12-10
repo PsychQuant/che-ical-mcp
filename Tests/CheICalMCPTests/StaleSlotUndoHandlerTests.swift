@@ -243,9 +243,9 @@ final class StaleSlotUndoHandlerTests: XCTestCase {
 
     /// Verify round 2 (rows 5 to 7): the record's start and its recorded slot, each in the record's zone and
     /// each in its own place in the text, for the two wordings and for a batch member. The record's zone,
-    /// Asia/Kolkata (+05:30, no daylight saving), is none of the suites' host zones (Asia/Taipei, UTC,
-    /// America/Los_Angeles), so a text printed in the host's zone or in UTC fails here, and so does one that
-    /// swaps the start and the slot. The expected strings are literals: `slot(1)` and `slot(2)` are
+    /// Asia/Kolkata (+05:30, no daylight saving), is a zone none of the suites runs in (the host's,
+    /// `TZ=UTC`, `TZ=America/Los_Angeles`), so a text printed in the host's zone or in UTC fails here, and so
+    /// does one that swaps the start and the slot. The expected strings are literals: `slot(1)` and `slot(2)` are
     /// 2027-01-16 and 2027-01-17 at 08:00 UTC.
     private let kolkata = TimeZone(identifier: "Asia/Kolkata")!
     private let startShown = "2027-01-17T13:30:00+05:30"

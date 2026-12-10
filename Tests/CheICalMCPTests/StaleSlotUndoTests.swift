@@ -6,10 +6,13 @@ import XCTest
 /// whole periods (measured on iCloud for a daily +24 h move, #560). Deleted through its own identifier, its
 /// record's slot is then the moved series' first slot, which the series' own plain first occurrence holds.
 /// `main`'s #321 check found that occurrence and answered that the series already holds the deleted
-/// occurrence, writing nothing while the occurrence's own day stayed empty. Now, where the only holder at the
-/// recorded slot belongs to the recorded series itself (no recreation of it noted by this server) and the
-/// occurrence did not start at that slot, the check cannot decide: the undo is refused, nothing is written and
-/// the entry is kept. Store-level, in three host zones, on the in-memory store.
+/// occurrence, writing nothing while the occurrence's own day stayed empty. Now, where #321's check finds the
+/// recorded slot held, the record is of an occurrence edited on its own, its start is a whole number of days
+/// from its recorded slot at the same wall-clock time in its zone, and no plain occurrence of the series
+/// (under the recorded name, one an undo recreated from it, or one a rename gave it) starts at its start, the
+/// check cannot decide: the undo is refused, nothing is written and the entry is kept (`StaleSlotCheck`;
+/// verify round 1 replaced the first rule, which decided by the holder's name). Store-level, in three host
+/// zones, on the in-memory store.
 final class StaleSlotUndoTests: XCTestCase {
     private let day: TimeInterval = 86_400
     private let zones = [TimeZone(identifier: "Asia/Taipei")!, TimeZone(identifier: "America/Los_Angeles")!, TimeZone(identifier: "UTC")!]
