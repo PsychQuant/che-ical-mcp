@@ -4,8 +4,8 @@ import MCP
 import XCTest
 @testable import CheICalMCP
 
-/// #560 (strategy W; refusals kept from the decision of 2026-12-07): the three refused shapes through the `undo` tool and the undo
-/// history. The executor runs the production undo arm (`SeriesExceptionsUndo.undoDeleteEvent`) on an in-memory store, in
+/// #560 (strategy W; refusals kept from the decision of 2026-12-07): the five refused shapes (the two premise refusals
+/// added in verify r9, r8 row 20) through the `undo` tool, the undo history, its listing and the delete's advance note. The executor runs the production undo arm (`SeriesExceptionsUndo.undoDeleteEvent`) on an in-memory store, in
 /// three host zones. Each refusal writes nothing, keeps the entry on top of the history, names its reason without a
 /// calendar name or an identifier, ends with the repo's way on, and `discard_id` then removes the entry.
 final class CollisionRefusalHandlerTests: XCTestCase {
@@ -78,9 +78,18 @@ final class CollisionRefusalHandlerTests: XCTestCase {
         // Read through a stand-in, the colliding edit an hour before it, a rule ending by date.
         var before = SeriesExceptions(window: window, keptSlots: [s[1], s[2], s[3], s[4], s[5]], detached: [edited(s[1], startingAt: s[1].addingTimeInterval(-3600))])
         before.readThroughStandIn = true
+        // Verify r8 row 20 (r9 row 4): the two premise refusals through the same tool, batch, history and forecast checks.
+        // The colliding occurrence starts two days past the window's end, the second slot unaccounted for.
+        let outside = SeriesExceptions(window: window, keptSlots: [s[0], s[2], s[3], s[4], s[5]], detached: [edited(s[0], startingAt: s[6].addingTimeInterval(2 * 86_400))])
+        // Read through a stand-in (the second; the first deleted on its own), a rule ending by date, the colliding
+        // occurrence starting an hour after the third slot, the only one unaccounted for.
+        var offMissing = SeriesExceptions(window: window, keptSlots: [s[1], s[3], s[4], s[5]], detached: [edited(s[1], startingAt: s[2].addingTimeInterval(3600))])
+        offMissing.readThroughStandIn = true
         return [(.noUnaccountedSlot, ambiguous, s[0], EKRecurrenceEnd(occurrenceCount: 6), Array(s[0..<6])),
                 (.countRuleThroughStandIn, count, s[1], EKRecurrenceEnd(occurrenceCount: 5), Array(s[1..<6])),
-                (.editBeforeStandIn, before, s[1], EKRecurrenceEnd(end: s[5].addingTimeInterval(3600)), Array(s[1..<6]))]
+                (.editBeforeStandIn, before, s[1], EKRecurrenceEnd(end: s[5].addingTimeInterval(3600)), Array(s[1..<6])),
+                (.editedStartOutsideWindows, outside, s[0], EKRecurrenceEnd(occurrenceCount: 6), Array(s[0..<6])),
+                (.standInEditOffMissingSlot, offMissing, s[1], EKRecurrenceEnd(end: s[5].addingTimeInterval(3600)), Array(s[1..<6]))]
     }
 
     private func message(_ result: CallTool.Result) throws -> String {
@@ -101,6 +110,11 @@ final class CollisionRefusalHandlerTests: XCTestCase {
                                                           recurrence: EKRecurrenceRule(recurrenceWith: .weekly, interval: 1, end: end), timeZone: zone)
                     .withExceptions(exceptions).withSeriesIdentity(.init(eventIdentifier: seriesID, externalIdentifier: seriesUID))
                 XCTAssertEqual(CollisionYield.decide(snapshot, host: zone), .refuse(refusal), label)
+                // The delete's advance note says the same refusal (verify r8 row 20).
+                let forecast = RulesAloneOnUndo.collisionForecast(of: snapshot, host: zone)
+                XCTAssertEqual(forecast, RulesAloneOnUndo(edits: 0, collision: .refuse(refusal)), label)
+                XCTAssertEqual(forecast.map(CheICalMCPServer.rulesAloneUndoNote),
+                               "Undo of this series is refused, writing nothing and keeping its entry: " + CollisionYield.reason(refusal) + ".", label)
                 for asBatch in [false, true] {
                     let label = "\(label)\(asBatch ? ", a batch member" : "")"
                     let history = CalendarUndoManager()
@@ -109,6 +123,10 @@ final class CollisionRefusalHandlerTests: XCTestCase {
                     await history.record(asBatch ? .batch([.createEvent(id: "other", title: "Other", created: UndoSnapshotFixtures.event(title: "Other")), record]) : record)
                     let before = await history.historySnapshot()
                     let topID = try XCTUnwrap(before.entries.first?.id)
+                    // undo_history lists the entry as one whose undo will be refused (verify r8 row 20).
+                    XCTAssertEqual(before.entries.first?.description, asBatch
+                        ? "Batch (2 operations; undo will be refused, writing nothing, because in one of its series " + CollisionYield.reason(refusal) + "; discard_id gives up every item of this entry)"
+                        : "Deleted event: Standup (undo will be refused, writing nothing: " + CollisionYield.reason(refusal) + "; discard_id gives this entry up)", label)
                     let executor = StoreExecutor(zone: zone, history: history)
                     await executor.setSlots(slots)
                     let server = try await TestServer.make(undoManager: history, undoExecutionSource: executor)

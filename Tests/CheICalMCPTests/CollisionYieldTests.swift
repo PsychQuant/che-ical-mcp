@@ -373,8 +373,13 @@ final class CollisionHistoryListingTests: XCTestCase {
         XCTAssertEqual(UndoOperation.batch([plain, refused]).description,
                        "Batch (2 operations; undo will be refused, writing nothing, because in one of its series " + CollisionYield.reason(.noUnaccountedSlot) + "; discard_id gives up every item of this entry)")
         XCTAssertTrue(UndoOperation.batch([plain, writtenBack]).description.hasSuffix("; " + UndoOperation.collisionWrittenBackListing + ")"), UndoOperation.batch([plain, writtenBack]).description)
+        // Verify r9 row 7: listed as before, the listing `main` gives such a record, not only one without "#560".
         let noCollision = record(kept: [s[1], s[2], s[3], s[4], s[5]], start: s[0], slots: s)
-        XCTAssertFalse(noCollision.description.contains("#560"), noCollision.description)
+        let window = DateInterval(start: s[0].addingTimeInterval(-86_400), end: s[5].addingTimeInterval(86_400))
+        XCTAssertEqual(noCollision.description, "Deleted event: Standup (undo recreates the series and its exceptions within the checked window ("
+                       + UndoOperation.windowRanges([window]) + "): " + UndoOperation.seriesExceptionsListingNote + ")")
+        // `main`'s listing note, word for word (it is not part of this change).
+        XCTAssertEqual(UndoOperation.seriesExceptionsListingNote, "occurrences deleted on their own earlier stay deleted, edited ones come back as one-off events; not for a first occurrence edited or deleted on its own, one moved more than a year outside the checked window or windows, or a record that does not match the recreated series")
     }
 
     /// Verify r7 row 7 (LOW 25): the refused record's listing shows the title through `undoVisibleTitle`, as `main`'s

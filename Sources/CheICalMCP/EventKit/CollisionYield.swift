@@ -186,10 +186,13 @@ enum CollisionYield {
 
 /// #560: a kept refusal of a whole-series delete's undo (any error but `UnrecoverableUndoError` keeps the entry).
 /// Trusted (sent verbatim) because it is built only in `CollisionYield`: fixed reason strings, and a store-derived title
-/// only through `undoShownTitle`. Do not build it from other store text.
+/// only through `undoShownTitle`. Verify r9 row 8: the compiler holds that condition, since the only initializer is
+/// `fileprivate`, so nothing outside this file can build one; a new message has to be added here, beside the others.
 struct SeriesCollisionUndoRefusal: LocalizedError, Sendable {
     let message: String
     var errorDescription: String? { message }
+
+    fileprivate init(message: String) { self.message = message }
 }
 
 extension SeriesCollisionUndoRefusal: TrustedErrorMessage {}

@@ -598,8 +598,11 @@ final class ZonedSeriesUndoOnMainTests: XCTestCase {
     /// Verify r7 row 7 (U4): a series with no time zone is decided in the store's host zone. A weekly series across Los
     /// Angeles' 2027-03-14 offset change, no time zone, its record colliding at the first slot with C starting at the
     /// fourth slot: in the host zone (Los Angeles) the kept slots are the rule's and the fourth is unaccounted for, so C is
-    /// written back; expanded in UTC the kept slots after the change would not be the rule's and the undo would take
-    /// `main`'s path (the first occurrence kept from the rule, C lost).
+    /// written back; expanded in UTC the kept slots after the change would not be the rule's and the decision would be
+    /// `main`'s path (`.none`). Verify r9 row 7: at this head that path does not lose C where the store generates every
+    /// recorded slot, as it does here: the restore meets the collision the decision did not show, deletes the recreated
+    /// series again and refuses, entry kept (`SeriesExceptionsRestorer.restore`); `main` itself keeps the first
+    /// occurrence from the rule and loses C.
     func testASeriesWithoutAZoneIsDecidedInTheHostZone() throws {
         let la = losAngeles
         let s = localSlots(stepDays: 7, count: 6, in: la)
