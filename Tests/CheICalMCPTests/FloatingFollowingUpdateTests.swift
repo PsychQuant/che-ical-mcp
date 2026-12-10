@@ -29,6 +29,28 @@ final class FloatingFollowingUpdateTests: XCTestCase {
                        "the /RID= part alone names one occurrence")
     }
 
+    /// #667: the condition both update paths share (`readsTwoWays`) reads the caller's identifier with
+    /// the occurrence's reported flag, and its `/RID=` digits from either identifier of the occurrence.
+    /// This test runs the condition, not a path: that the second path (the occurrence `occurrence_date`
+    /// selects) passes the caller's identifier is pinned by `FloatingFollowingUpdateWiringTests`
+    /// (`readsTwoWays(occurrence, id: identifier)`) and `FloatingFollowingDeleteWiringTests` (the wrapper
+    /// passes `identifier: id` with the event's flag and both identifiers). Its input is the shape that
+    /// path selects through the series' identifier `S`: the lookup selects an event identified `S`, so
+    /// the digits can only be in its external identifier. A caller's identifier with `/RID=` is in
+    /// `testTheMeasuredIdentifiersAreRefusedWhereTheirOccurrenceHasNoZone`.
+    // spec-example: edited-occurrence-addressing / The condition reads the caller's identifier, not the occurrence's external identifier alone
+    func testTheConditionReadsTheCallersIdentifierNotTheExternalIdentifierAlone() {
+        func refusal(reportedEdited: Bool) -> String? {
+            DetachedOccurrenceSpan.floatingFollowingUpdateRefusal(
+                identifier: series, isDetached: reportedEdited, isAllDay: false, ownZone: nil,
+                eventIdentifier: series, externalIdentifier: edited, zone: taipei)
+        }
+        XCTAssertEqual(refusal(reportedEdited: true), DetachedOccurrenceSpan.floatingFollowingUpdateReason,
+                       "through S, the occurrence reported as edited on its own, the digits in its external identifier")
+        XCTAssertNil(refusal(reportedEdited: false),
+                     "through S, the occurrence not reported as edited on its own: its external identifier alone does not refuse")
+    }
+
     /// Where the delete's condition does not hold, the update goes ahead as on main: the two refusals
     /// read one condition.
     func testTheUpdateAndTheDeleteReadOneCondition() {
