@@ -1322,7 +1322,9 @@ final class UndoBatchRestoreTests: XCTestCase {
     /// edited occurrence's own identifier records the occurrence as a rule-less `.deleteEvent`
     /// beside the series. Undo runs the members newest-first, so the series comes back from its rules
     /// first; the occurrence's record then finds its slot held by the recreated series and writes
-    /// nothing. Before #321 it wrote a one-off there, so the occurrence was there twice.
+    /// nothing. Before #321 it wrote a one-off there, so the occurrence was there twice. Since #660's
+    /// decision of 2026-12-10 that record is refused (kept, nothing written) instead of answered held.
+    // spec-example: undo-history-discard / #660 a delete_events_batch of an occurrence moved on its own beside its series stops at that member, the accepted cost
     func testAnEditedOccurrenceDeletedBesideItsSeriesIsNotRestoredTwice() async throws {
         let store = FakeSeriesExceptionsStore()
         store.seriesSlots = (0...3).map(exceptionsSlot)
@@ -1333,11 +1335,33 @@ final class UndoBatchRestoreTests: XCTestCase {
         let series = UndoSnapshotFixtures.event(title: "Standup", weeklyOccurrences: 4, startDate: exceptionsStart, calendar: calendar)
             .withSeriesIdentity(seriesIDs)
 
-        let (_, events) = try await runOnStore([.deleteEvent(id: "", snapshot: occurrence), .deleteEvent(id: "", snapshot: series)], store)
+        // #660, the maintainer's decision of 2026-12-10 (https://github.com/PsychQuant/che-ical-mcp/issues/660#issuecomment-7573910288):
+        // the occurrence was moved on its own and the series' rules brought its slot back, which the record cannot
+        // tell from a stale slot after a whole-series move. The undo restores the series, then stops at the
+        // occurrence's member, which is refused (nothing written) and kept in the entry, to be given up with
+        // discard_id; `main` answered held. Nothing is written twice, on the first run or on a retry.
+        let saves = { store.log.filter { $0.hasPrefix("save") } }
+        do {
+            _ = try await runOnStore([.deleteEvent(id: "", snapshot: occurrence), .deleteEvent(id: "", snapshot: series)], store)
+            XCTFail("expected the occurrence member to be refused")
+        } catch let partial as UndoBatchPartiallyUndoneError {
+            XCTAssertEqual(partial.restoredCount, 1, "the series was restored")
+            XCTAssertEqual(partial.remaining.compactMap(\.restoredItemTitle), ["Standup moved"], "the occurrence member is kept")
+            XCTAssertTrue(partial.memberError.contains("cannot decide"), partial.memberError)
+            XCTAssertEqual(store.events.filter { $0.title == "Standup moved" }.count, 0, "no second copy of the occurrence")
+            XCTAssertEqual(store.events.filter { $0.title == "Standup" }.count, 4, "the series once")
+            let savedOnce = saves()
 
-        XCTAssertEqual(events, [.seriesFromRules, .editedOccurrenceAlreadyHeld], "round 2: as production records it (edited)")
-        XCTAssertEqual(store.events.filter { $0.title == "Standup moved" }.count, 0, "no second copy of the occurrence")
-        XCTAssertEqual(store.events.filter { $0.title == "Standup" }.count, 4)
+            do {
+                _ = try await runOnStore(partial.remaining, store)
+                XCTFail("the retry is refused again")
+            } catch {
+                XCTAssertTrue(error.localizedDescription.contains("cannot decide"), error.localizedDescription)
+            }
+            XCTAssertEqual(saves(), savedOnce, "a retry writes nothing: the series is not written twice")
+            XCTAssertEqual(store.events.filter { $0.title == "Standup" }.count, 4)
+            XCTAssertEqual(store.events.filter { $0.title == "Standup moved" }.count, 0)
+        }
     }
 
     // MARK: - #323: the batch text from what the members did
