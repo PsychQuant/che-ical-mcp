@@ -6,7 +6,10 @@ import XCTest
 /// archived metadata carries no e-mail, and a task that was open stays open in the archived `tasks.md`
 /// (the maintainer's decision: nothing is marked done by archiving). Later changes in the list modify
 /// requirements of earlier ones (#621 / #622 two of `setup-window-gui`; #625 one more of it and one of
-/// #621's): each such requirement is compared with the latest delta that modifies it (`supersededLater`).
+/// #621's; #658 and its fix rounds the series-rename requirement of #537, then of each earlier #658 change;
+/// #667's fix round two requirements of `edited-occurrence-addressing` that #667 modified;
+/// #669 that of #658's last fix round):
+/// each such requirement is compared with the latest delta that modifies it (`supersededLater`).
 final class ArchivedChangesDocsTests: XCTestCase {
 
     private func repoRoot() throws -> URL {
@@ -40,6 +43,23 @@ final class ArchivedChangesDocsTests: XCTestCase {
         ("idd-621-setup-window-fallback-and-texts", ["setup-permission-flow"], nil),
         // #625: archived after both and modifies the two `--setup` requirements that quote the opening lines.
         ("idd-625-noninteractive-lines", ["setup-permission-flow"], nil),
+        // #658: modifies #537's requirement (the move back, an Example for a rename noted again); its fix
+        // rounds modify it again (the read that asks for the refresh and when, the move-back item by its
+        // property and when a noted return is covered).
+        ("idd-537-series-rename-guard", ["undo-history-discard"], nil),
+        ("idd-658-series-rename-guard-texts", ["undo-history-discard"], nil),
+        ("idd-658-fix1", ["undo-history-discard"], nil),
+        ("idd-658-fix2", ["undo-history-discard"], nil),
+        ("idd-658-fix3", ["undo-history-discard"], nil),
+        // #667: modifies two requirements of `edited-occurrence-addressing`; its fix round modifies both again.
+        ("idd-667-floating-refusal-texts-low-findings", ["edited-occurrence-addressing"], nil),
+        ("idd-667-fix1", ["edited-occurrence-addressing"], nil),
+        // #669: modifies the series-rename requirement again (the stale mark is cleared when the refresh is
+        // asked for; a missed read marks the store stale and reads again).
+        ("idd-669-series-rename-guard-low-findings-left-by", ["undo-history-discard"], nil),
+        // #666: modifies two other requirements of `edited-occurrence-addressing` (the move row, and the
+        // Example "Floating series by start only"), neither of the two #667 modified.
+        ("idd-666-move-row-not-measured", ["edited-occurrence-addressing"], nil),
     ]
 
     /// The requirements of an archived change that a later change in `changes` modifies. The archive
@@ -52,6 +72,25 @@ final class ArchivedChangesDocsTests: XCTestCase {
         ],
         "idd-621-setup-window-fallback-and-texts": [
             "### Requirement: Interactive --setup presents TCC dialogs from a foreground app context",
+        ],
+        "idd-537-series-rename-guard": [
+            "### Requirement: The occurrence slot check follows a series this server renamed",
+        ],
+        "idd-658-series-rename-guard-texts": [
+            "### Requirement: The occurrence slot check follows a series this server renamed",
+        ],
+        "idd-658-fix1": [
+            "### Requirement: The occurrence slot check follows a series this server renamed",
+        ],
+        "idd-658-fix2": [
+            "### Requirement: The occurrence slot check follows a series this server renamed",
+        ],
+        "idd-658-fix3": [
+            "### Requirement: The occurrence slot check follows a series this server renamed",
+        ],
+        "idd-667-floating-refusal-texts-low-findings": [
+            "### Requirement: Span future refusals say what the identifier takes",
+            "### Requirement: A span future update through an occurrence whose recurrence ID reads two ways is refused",
         ],
     ]
 

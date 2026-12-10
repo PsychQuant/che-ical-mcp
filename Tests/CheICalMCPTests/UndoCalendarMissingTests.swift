@@ -312,8 +312,9 @@ final class UndoCalendarMissingTests: XCTestCase {
         return String(rest[..<end])
     }
 
-    /// The one read every single event undo makes of the calendars: access first, then the
-    /// refreshed view, as the batch pre-check and the reminder restore (`reminderListsForRestore`).
+    /// The one read every single event undo makes of the calendars: access first, then the store's
+    /// view after `refreshIfNeeded` (which asks for a background refresh only when the store was marked
+    /// stale, and does not wait for it), as the batch pre-check and the reminder restore (`reminderListsForRestore`).
     func testTheCalendarReadChecksAccessThenRefreshes() throws {
         let read = try body("func eventCalendarsForRestore()")
         XCTAssertTrue(read.contains("{ try await ensureCalendarAccess() refreshIfNeeded() return eventStore.calendars(for: .event) }"), read)

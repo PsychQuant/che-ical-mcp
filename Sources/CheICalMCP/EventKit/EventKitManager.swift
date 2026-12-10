@@ -465,7 +465,8 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
 
     // MARK: - Refresh Management
 
-    /// Refresh EventKit sources if needed (called before read operations)
+    /// Asks EventKit for a refresh of its sources (`refreshSourcesIfNecessary`, which runs in the background
+    /// and is not waited for) when the store was marked stale, and clears the mark when it asks.
     func refreshIfNeeded() {
         if needsRefresh {
             eventStore.refreshSourcesIfNecessary()
@@ -473,7 +474,8 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         }
     }
 
-    /// Mark that EventKit sources need to be refreshed (called after write operations)
+    /// Marks the store stale, so the next `refreshIfNeeded` asks for a refresh; called after writes, and after
+    /// some failed writes and some reads.
     func markNeedsRefresh() {
         needsRefresh = true
         refreshMarks &+= 1
@@ -3966,7 +3968,10 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
 
     /// #269 verify: the calendars a single event undo restores into, and the batch pre-check's read
     /// too. Calendar access is checked first: without it the store lists no calendar, and every
-    /// recorded calendar would be judged missing. Then the refreshed view, as
+    /// recorded calendar would be judged missing. Then the store's view, after asking for a refresh
+    /// only when a call of this server marked the store stale since a refresh was last asked for (a write
+    /// does; some failed writes and some reads do too) (`refreshIfNeeded`: the mark is cleared when the
+    /// refresh is asked for, and the refresh runs in the background and is not waited for), as
     /// `reminderListsForRestore` reads the lists.
     func eventCalendarsForRestore() async throws -> [EKCalendar] {
         try await ensureCalendarAccess()
@@ -3997,9 +4002,10 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
     /// #242: the reminder lists an undo restores into, and the one entry for every caller that
     /// resolves a recorded list with `ReminderSnapshot.resolveList`: `applyReminderSnapshot`, and a
     /// batch undo's pre-check before its first write (PR #282). Reminders access is checked first:
-    /// without it the store lists no list, and every recorded list would be judged missing. The
-    /// refresh runs only when this server has written since its last refresh (`markNeedsRefresh`);
-    /// a list another client or an account sync added in the meantime is not covered by it, which
+    /// without it the store lists no list, and every recorded list would be judged missing. A
+    /// refresh is asked for only when a call of this server marked the store stale since a refresh was
+    /// last asked for (`markNeedsRefresh`: a write does; some failed writes and some reads do too; the mark
+    /// is cleared when the refresh is asked for), and it runs in the background and is not waited for; a list another client or an account sync added in the meantime is not covered by it, which
     /// is what the refusal's retry advice is for. `ReminderUndoWiringTests` pins this body and that
     /// the undo path reads the lists nowhere else.
     func reminderListsForRestore() async throws -> [EKCalendar] {

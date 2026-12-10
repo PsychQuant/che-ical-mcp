@@ -221,17 +221,39 @@ enum EditedOccurrenceAddress {
     /// #549, measured on iCloud (2026-11-13): in a timed series with no time zone, a span `future`
     /// delete through the identifier of an edited occurrence deleted the later occurrences of the
     /// series, left that occurrence itself (edited in place or moved later) and answered `deleted`.
-    /// `delete_event` now refuses that call where the occurrence has no time zone of its own and its
-    /// `/RID=` reads as two instants on this Mac, which is wherever the Mac's offset is not 0 at that
-    /// time (`DetachedOccurrenceSpan.floatingFollowingDeleteRefusal`). This text reads no slot and no
-    /// zone of the match, so it states the condition, delete_event with span 'this' for one occurrence,
-    /// Calendar for the series or the part from an occurrence on (PR #648 verify r3: no route through
-    /// the series' identifier), and that at offset 0 this check does not refuse the call, whose effect
-    /// there was not measured. Said for every such series, whatever the shape of the matched occurrence.
+    /// `delete_event` now refuses that call where the occurrence is timed, has no time zone of its own,
+    /// and the `/RID=` digits of the object it would remove, read as an instant and as the slot's
+    /// wall-clock time written as UTC, give two instants on this Mac (which is so wherever the wall-clock
+    /// time the digits give occurs once on this Mac, not skipped or repeated by a daylight-saving change,
+    /// at an offset that is not 0; without such digits it is not refused)
+    /// (`DetachedOccurrenceSpan.floatingFollowingDeleteRefusal`). This text reads no slot and no zone of
+    /// the match, so it states that condition (#652: the two readings are the condition, the offset only
+    /// explains when they differ), that without the digits, or where the two readings are one instant
+    /// (as at offset 0 outside a daylight-saving change), this check does not refuse the call, whose effect
+    /// there was not measured, delete_event with span 'this' for one occurrence,
+    /// and Calendar for the series or the part from an occurrence on (PR #648 verify r3: no route through
+    /// the series' identifier). Said for every such series, whatever the shape of the matched occurrence.
     /// #550: the same for the update in such a series, where that call is now refused
-    /// (`DetachedOccurrenceSpan.floatingFollowingUpdateRefusal`); it takes the place of `otherWay`.
-    static let floatingUpdateRefused = "In a timed series with no time zone, that call is refused for a timed occurrence with no time zone of its own wherever this Mac's offset from UTC is not 0 at that occurrence's original time, as its /RID= then reads as two different times (#550); to change that occurrence only, use update_event with span 'this' through its identifier (span 'this' takes no recurrence rule, calendar_name or all_day there; use Calendar for those), and to change the series, or the part of it from an occurrence on, use Calendar. At offset 0 this check does not refuse that call, and what that call does there was not measured."
-    static let floatingRefused = "In a timed series with no time zone, that call is refused for a timed occurrence with no time zone of its own wherever this Mac's offset from UTC is not 0 at that occurrence's original time, as its /RID= then reads as two different times (#549: measured on iCloud for an occurrence edited in place and for one moved later, that call answered deleted while that occurrence itself stayed); to delete that occurrence only, use delete_event with span 'this' through its identifier, and to delete the series, or the part of it from an occurrence on, use Calendar. At offset 0 this check does not refuse that call, and what that call does there was not measured."
+    /// (`DetachedOccurrenceSpan.floatingFollowingUpdateRefusal`); it takes the place of `otherWay`. Its
+    /// span 'this' sentence names the three refusals (a rule or clear_recurrence, timed to all-day #564,
+    /// a new calendar_name) only where the store reports the occurrence as edited on its own, as they read
+    /// that, and does not repeat their routes, as neither was measured for such an occurrence (#652 verify
+    /// rounds 1 and 2): the rule one goes through the series' identifier, the calendar_name one copies the
+    /// occurrence out of the series. The README and the update_event description name that move
+    /// (move_events_batch with span 'this', no date); these texts do not name the tool, as within one
+    /// account that route needs an occurrence_dates day the caller would have to work out (PR #648 r3),
+    /// which they do not give (the maintainer's decision on #667). The move row of such a series gives
+    /// that move with its day, and says that it was not measured there (`moveNotMeasured`, #666).
+    static let floatingUpdateRefused = "In a timed series with no time zone, that call is refused for a timed occurrence with no time zone of its own when the occurrence that call would save carries /RID= digits at the end of its identifier or external identifier and those digits, read as an instant and as its original wall-clock time written as UTC, give two different instants on this Mac, which is so wherever the wall-clock time those digits give occurs once on this Mac, not skipped or repeated by a daylight-saving change, at an offset from UTC that is not 0 (#550); without such digits this check does not refuse it. To change that occurrence only, use update_event with span 'this' through its identifier; where the store reports that occurrence as edited on its own, span 'this' there refuses a recurrence rule or clear_recurrence, making that timed occurrence all-day (#564), and a calendar_name other than its current calendar, each with an answer of its own, and this text does not repeat the routes the answers for a rule and for a calendar_name give, as neither was measured for an occurrence whose /RID= reads two ways: the first goes through the series' identifier, and the second, within one account, copies that occurrence out of the series as a single event (across accounts it gives routes for the whole series). To change the series, or the part of it from an occurrence on, use Calendar. Where the two readings are one instant, as at offset 0 outside a daylight-saving change, this check does not refuse that call, and what that call does there was not measured."
+    /// #666: the move row of a timed series with no time zone gives the move through the occurrence's
+    /// identifier (span `this`, with the day it starts), the move `floatingUpdateRefused` says was not
+    /// measured for an occurrence whose `/RID=` reads two ways. The #532 gate has no move-row cell for a
+    /// series with no time zone (the Diagnosis of #666, read from the gate), so the row says so before its
+    /// ending, with one match and with several.
+    /// It names no tool, no date, no #549 or #550 and no original date (the maintainer's decision on
+    /// #666, option (a), worded as the F4 decision of #667).
+    static let moveNotMeasured = "In a timed series with no time zone, this move was not measured for an occurrence whose /RID= reads two ways."
+    static let floatingRefused = "In a timed series with no time zone, that call is refused for a timed occurrence with no time zone of its own when the occurrence that call would remove carries /RID= digits at the end of its identifier or external identifier and those digits, read as an instant and as its original wall-clock time written as UTC, give two different instants on this Mac, which is so wherever the wall-clock time those digits give occurs once on this Mac, not skipped or repeated by a daylight-saving change, at an offset from UTC that is not 0 (#549: measured on iCloud for an occurrence edited in place and for one moved later, that call answered deleted while that occurrence itself stayed); without such digits this check does not refuse it. To delete that occurrence only, use delete_event with span 'this' through its identifier, and to delete the series, or the part of it from an occurrence on, use Calendar. Where the two readings are one instant, as at offset 0 outside a daylight-saving change, this check does not refuse that call, and what that call does there was not measured."
 
     /// The refusal for `call`. `matches` holds at least one occurrence (`miss` asks only then). No
     /// title, calendar name or account is in the text, and no `<`, `>` or `&` (#166). No date in it
@@ -245,6 +267,9 @@ enum EditedOccurrenceAddress {
         case .delete: ending = "Nothing was deleted."
         case .moveRow: ending = "Nothing was moved."
         }
+        // The ending of a move row that gives a move: in a timed series with no time zone that move was
+        // not measured (`moveNotMeasured`, #666). Not used where no occurrence is listed (no move is given).
+        let moveEnding = request.isFloating ? "\(moveNotMeasured) \(ending)" : ending
         func startText(_ match: Match) -> String { OccurrenceStart.string(match.start, zone: match.isAllDay ? host : zone) }
         /// The day it starts, in the series' zone, as the requested day is.
         func startDay(_ match: Match) -> String { day(match.start, in: match.isAllDay ? host : zone) }
@@ -294,7 +319,7 @@ enum EditedOccurrenceAddress {
                 let entry = "with its occurrence_dates entry set to \(own), the day it starts\(ownZone)."
                 let pass = identifier.map { "Its identifier is \($0): pass it in event_ids, \(entry)" }
                     ?? "Use the id list_events shows for it in event_ids, \(entry)"
-                return "\(opening) \(pass) \(ending)"
+                return "\(opening) \(pass) \(moveEnding)"
             }
         }
 
@@ -308,7 +333,7 @@ enum EditedOccurrenceAddress {
         case .delete:
             return "\(several). \(delete(through: "one of those identifiers")) \(ending)"
         case .moveRow:
-            return "\(several): pass the identifier of the one you mean in event_ids, with its occurrence_dates entry set to the day it starts, read in that occurrence's own time zone. \(ending)"
+            return "\(several): pass the identifier of the one you mean in event_ids, with its occurrence_dates entry set to the day it starts, read in that occurrence's own time zone. \(moveEnding)"
         }
     }
 

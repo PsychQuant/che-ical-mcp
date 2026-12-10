@@ -41,8 +41,10 @@ protocol SeriesExceptionsStoreSource {
     /// A new, unsaved event in the store.
     func makeEvent() -> Event
     /// The recorded calendar of `snapshot` as an event undo reads it (#269,
-    /// `EventKitManager.restoreCalendar(for:kind:)`): access checked, the view refreshed, and read
-    /// once more after a miss before `EventKitError.undoCalendarMissing` stands.
+    /// `EventKitManager.restoreCalendar(for:kind:)`): access checked, a refresh asked for
+    /// only when a call of this server marked the store stale since a refresh was last asked for (a write does; some failed writes and some reads do too;
+    /// the mark is cleared when the refresh is asked for, which runs in the background, and the read does not wait for it),
+    /// and, after a miss, the store marked stale and read once more (that read asks for a refresh) before `EventKitError.undoCalendarMissing` stands.
     func restoreCalendar(for snapshot: EventSnapshot, kind: EventRestoreKind) async throws -> Calendar
     /// The recorded calendar of `snapshot` from the calendars the store lists now, without the
     /// #269 read (the one-offs of an exceptions restore, which go into the calendar the recreated
@@ -58,9 +60,15 @@ protocol SeriesExceptionsStoreSource {
     func isStored(_ event: Event) throws -> Bool
     func markNeedsRefresh()
 
-    /// The events in `calendar` from `slot` for `length` (at least a minute), each with its
-    /// identifiers and rule slot, read after a refresh when this server wrote since the last one
-    /// (`OccurrenceSlotGuard`, #321).
+    /// The occurrences of series in `calendar` over `OccurrenceSlotGuard.listingRange(slot:length:)` (from
+    /// 366 days before `slot` to 366 days after its end, `length` at least a minute), each with its
+    /// identifiers and rule slot (`OccurrenceSlotGuard.holder`, #321; a plain one-off event holds no slot and
+    /// is left out). The production store calls `refreshIfNeeded` first, which asks for a refresh
+    /// only when a call of this server marked the store stale since a refresh was last asked for (a write does; some failed writes and some reads do too;
+    /// the mark is cleared when the refresh is asked for); on the undo paths the calendar read just before took
+    /// that request when there was one, so the listing asks only when another call marked the store
+    /// stale in between. The refresh runs in the background, so the listing is not guaranteed to read
+    /// after it.
     func slotHolders(at slot: Date, length: TimeInterval, in calendar: Calendar) -> [OccurrenceSlotGuard.SeriesHolder]
     /// #321: notes that undo recreated the series recorded as `recorded` as `recreated`.
     func noteRecreation(of recorded: UndoPostState.OccurrenceIDs, as recreated: UndoPostState.OccurrenceIDs)

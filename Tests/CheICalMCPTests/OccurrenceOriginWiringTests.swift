@@ -52,7 +52,7 @@ final class OccurrenceOriginWiringTests: XCTestCase {
         // Round 5: the holder is told whether the event is an occurrence of a series.
         XCTAssertEqual(count("hasRecurrenceRules: event.hasRecurrenceRules,", in: holders), 1)
         XCTAssertEqual(count("isDetached: event.isDetached)", in: holders), 1)
-        XCTAssertEqual(count("refreshIfNeeded()", in: holders), 1, "the series an earlier undo recreated is seen")
+        XCTAssertEqual(count("refreshIfNeeded()", in: holders), 1, "a refresh is asked for only when a call marked the store stale since a refresh was last asked for (a write does; some failed writes and some reads do too); the mark is cleared when the refresh is asked for, and the refresh runs in the background")
     }
 
     /// PR #494 round 3: the whole-series undo notes the recreation right after the series is saved,
