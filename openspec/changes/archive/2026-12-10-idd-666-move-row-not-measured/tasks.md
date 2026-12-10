@@ -12,5 +12,5 @@
 
 ## 3. 檢查
 
-- [ ] 3.1 改到的測試類別，接著完整 `swift test` 一次；列出相對 `origin/main` 被刪的測試函式（預期沒有）。
-- [ ] 3.2 封存：metadata 沒有 email、canonical spec 的 `@trace` 區塊沒有被丟掉；links 與 archived 檢查通過，`ArchivedChangesDocsTests` 綠。
+- [x] 3.1 改到的測試類別（`EditedOccurrenceAddress*`、`MoveRowNotMeasuredDocsTests`、`ManifestParityTests`、`FloatingFollowing*`）綠；相對 `origin/main` 沒有被刪的測試函式（新增三個）。完整 `swift test` 在封存之後跑（`ArchivedChangesDocsTests` 要封存後才綠），結果記在 issue 的 Implementation Complete。
+- [x] 3.2 封存：metadata 沒有 email、canonical spec 的 `@trace` 區塊沒有被丟掉；links 與 archived 檢查通過，`ArchivedChangesDocsTests` 綠。
