@@ -19,15 +19,30 @@ import Foundation
 ///    starts at the record's start: had the occurrence come back at its own slot, it would be there.
 /// Otherwise the answer is `main`'s.
 ///
-/// Rounds 1 to 3 of #660's verify each found another stale shape that a guess at the record's shape let
-/// through (a start a whole number of days from the slot at the same wall-clock time: an in-day move after
-/// or before a whole-series move, a spring-forward gap, a day with no midnight, a store shifting by fixed
-/// seconds). The maintainer's decision of 2026-12-10 removed that guess: the shape of the start is not read.
+/// History (until the maintainer's decision of 2026-12-10, comment 7573437633): the rule also read the shape
+/// of the start, and rounds 1 to 3 of #660's verify each found a stale shape that guess let through (an
+/// in-day move after or before a whole-series move, a spring-forward gap, a day with no midnight, a store
+/// shifting by fixed seconds). The shape of the start is not read now.
 ///
-/// The accepted cost: an occurrence moved on its own (within its day or by days) whose slot the series
-/// really brought back is refused where `main`'s held answer was right. Its text prints the start and the
-/// recorded slot, says to look first, and says that if the occurrence was moved on its own and the series
-/// was not moved after that, the occurrence at the recorded slot is it, back, and nothing should be created.
+/// The accepted cost, a closed list of two (decisions of 2026-12-10, comments 7573910288 and 7575190858):
+/// 1. an occurrence moved on its own (within its day or by days) whose slot the series really brought back;
+/// 2. an occurrence edited in place and deleted on its own, whose slot the series brought back from its
+///    rules alone, and whose occurrence at that slot was then edited again (it carries `/RID=`, so it is not
+///    plain).
+/// Both are refused where `main`'s held answer was right; nothing is written. The text says only what the
+/// server knows (the start, the recorded slot, that the check cannot decide) and a safe procedure: look at
+/// both places, and to recreate by hand, give the entry up with `discard_id` first (decision 7575190858).
+///
+/// The batch case (read from the code): `delete_events_batch` with span `all` runs the rows of occurrences'
+/// own identifiers before the others, whatever order they are given in
+/// (`DetachedOccurrenceSpan.occurrenceRowsFirst`, called before `deleteEventSeriesBatch`), and the series'
+/// row captures its exceptions before its delete (`recordingSeriesDelete`). So an occurrence deleted beside
+/// its series is missing when the series is captured: its slot is recorded as deleted on its own, the
+/// series' undo keeps it deleted, the slot is not held, and the occurrence's member is written back as on
+/// `main`. The undo stops at that member (refused) only where the series' recreation does not apply the
+/// slot as deleted: exceptions not captured (the series could not be listed when deleted), the slot outside
+/// the checked window, the series' first occurrence (always kept from the rule), or a record that does not
+/// match the recreated series.
 ///
 /// Not refused, answered as on `main` (a closed list, read from the code):
 /// (a) a plain occurrence of the series, under any of its names, starts at the record's start: the held
@@ -64,10 +79,11 @@ enum StaleSlotCheck {
 
     /// The refusal's text (`EventKitError.undoSlotUndecidable`). The title is shown through
     /// `undoShownTitle`; the start and the recorded slot are the server's own dates, both in the record's
-    /// zone, each in its own place (verify round 2: printing only the start left the reader unable to
-    /// apply the caveat for an occurrence moved on its own). Condition 2 rules out only an occurrence that
-    /// follows the series' rule at the start, so the text says that much and no more. Ends with the
-    /// repo's way on (`SeriesUpdateUndo.wayOn`).
+    /// zone, each in its own place. It says only what the server knows and a safe procedure (verify round 4:
+    /// the case-by-case advice on whether to recreate rested on history the server does not have, and
+    /// "create, then give up" was the wrong order with this server's `create_event`). "Its record names the
+    /// slot": the slot may come from the occurrence date where the identifier carries no `/RID=`. Ends with
+    /// the repo's way on (`SeriesUpdateUndo.wayOn`).
     static func reason(event: String, start: Date, slot: Date, zone: TimeZone, kind: EventRestoreKind) -> String {
         let shown = undoShownTitle(event)
         let named = shown.isEmpty ? "" : " (event '\(shown)')"
@@ -77,18 +93,17 @@ enum StaleSlotCheck {
         formatter.dateFormat = "yyyy-MM-dd'T'HH:mm:ssXXXXX"
         let when = formatter.string(from: start)
         let recorded = formatter.string(from: slot)
-        let atSlot = "the occurrence at \(recorded) is its rule slot come back, and nothing should be created again."
-        let there = "an occurrence there that follows the series' rule is it, back; one edited on its own there is a different occurrence."
+        let discardFirst = "To recreate the occurrence by hand, first give this entry up with discard_id, then create it: a create made first would sit on top of this entry in the undo history."
         let which: String
         let look: String
         switch kind {
         case .undoMoveByCopy:
             which = "the move of an occurrence of an event\(named)"
-            look = "The copy the move made was not looked up: if it is still in the calendar it was moved to, it is the only version that has the occurrence's edit, so keep it and do not create the occurrence again. If it is not there, before creating anything, look at the calendar the occurrence was moved from, at \(when): \(there) If the occurrence had been moved on its own before the split move and the whole series was not moved after that, \(atSlot) If neither holds, the occurrence can be created again by hand; once it has been, a retried undo is refused again with this text, so give it up then."
+            look = "The copy the move made was not looked up: if it is still in the calendar it was moved to, it is the only version that has the occurrence's edit, so keep it and do not create the occurrence again. If it is not there, look at the calendar the occurrence was moved from, at \(when) and at \(recorded), and judge. \(discardFirst)"
         case .recreateDeleted, .recreateDeletedOccurrence, .revertUpdate, .moveBack:
             which = "the deletion of an occurrence of an event\(named)"
-            look = "Before creating anything, look at the calendar at \(when), where the deleted occurrence started: \(there) If the occurrence had been moved on its own and the whole series was not moved after that, \(atSlot) If neither holds, it can be created again by hand; once it has been, a retried undo is refused again with this text, so give it up then."
+            look = "Look at the calendar at \(when) and at \(recorded) and judge. \(discardFirst)"
         }
-        return "Cannot undo \(which): the check cannot decide whether it is already back. The occurrence had been edited on its own and started at \(when); its identifier records the slot \(recorded), which an occurrence of its series holds, and none that follows the series' rule starts at \(when). If the whole series was moved after the edit, the identifier may still record the original slot (#660; measured once, on iCloud), and the occurrence holding it is then another one, which the check cannot tell from an occurrence moved on its own whose slot came back. Nothing was written and this history entry was kept; older undo entries stay blocked until it is undone or given up. \(look) \(SeriesUpdateUndo.wayOn)"
+        return "Cannot undo \(which): the check cannot decide whether it is already back. Nothing was written and this history entry was kept; older undo entries stay blocked until it is undone or given up. The occurrence had been edited on its own and started at \(when); its record names the slot \(recorded), which an occurrence of its series holds, and no occurrence that follows the series' rule starts at \(when). The recorded slot may be stale after a whole-series move (#660; measured once, on iCloud), or it may be the occurrence's true slot come back; the record cannot tell which. \(look) \(SeriesUpdateUndo.wayOn)"
     }
 }
