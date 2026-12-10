@@ -71,6 +71,8 @@ final class ArchivedChangesDocsTests: XCTestCase {
         ("idd-660-fix3", ["undo-history-discard"], nil),
         // #660: the accepted cost in its concrete form (the maintainer's decision 2026-12-10, comment 7573910288).
         ("idd-660-fix3b", ["undo-history-discard"], nil),
+        // #660 verify round 4: the refusal's text simplified (the maintainer's decision 2026-12-10, comment 7575190858).
+        ("idd-660-fix4", ["undo-history-discard"], nil),
     ]
 
     /// The requirements of an archived change that a later change in `changes` modifies. The archive
@@ -103,6 +105,9 @@ final class ArchivedChangesDocsTests: XCTestCase {
             "### Requirement: An occurrence's own delete is refused where the slot check cannot decide",
         ],
         "idd-660-fix3": [
+            "### Requirement: An occurrence's own delete is refused where the slot check cannot decide",
+        ],
+        "idd-660-fix3b": [
             "### Requirement: An occurrence's own delete is refused where the slot check cannot decide",
         ],
         "idd-658-fix2": [
