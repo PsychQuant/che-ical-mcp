@@ -1,5 +1,7 @@
 > Note (2026-12-09, #663): the second item of What Changes says that when the two `--cli` runs read differently, the run records both and reports to #591 without holding the tag. Row 14 as merged is narrower: a differing pair whose row 11 answer is `skipped` falls in class (2) and holds the tag, and #663 points that sentence to the closed list instead of giving it a verdict of its own. The text below is as archived.
 
+> Note (2026-12-10, #663): after the maintainer's decisions of 2026-12-09 and 2026-12-10 (https://github.com/PsychQuant/che-ical-mcp/issues/663#issuecomment-7547232323, https://github.com/PsychQuant/che-ical-mcp/issues/663#issuecomment-7571600431, https://github.com/PsychQuant/che-ical-mcp/issues/663#issuecomment-7572297809 and https://github.com/PsychQuant/che-ical-mcp/issues/663#issuecomment-7573194690), more cases hold the tag than the row 11 `skipped` named above: a row 10 `skipped` whose `id` is not the identifier the read-back's four other occurrences share (weeks two, three, four and six), any row 10 `skipped` when they share none, and a read-back that fails twice (its pass condition now also checks that the setup's edit of the first occurrence landed). Row 14 of the #544 release gate as merged with #663 gives the closed list. The text below is as archived.
+
 ## Why
 
 PR #654 第三輪 verify 留下 #544 release gate 第 13、14 列的三處措辭缺口（#656）。第 13 列把 PR #582 之前的 `main`（`65722b27`）寫成一律回衝突，但那個版本只看比對到的事件有沒有自己的規則，兩條路的回應不同。第 14 列的 tag 規則沒有說第 11 列回 `skipped`（第三場還在，卻告訴呼叫者已經排除）怎麼處置，也把「第 10 列回沒有檢查，第 11 列也會」寫成必然，但兩列是各自重新讀 store 的 `--cli` process。
