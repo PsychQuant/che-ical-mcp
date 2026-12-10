@@ -64,6 +64,8 @@ final class EditedOccurrenceAddressTests: XCTestCase {
     }
     /// #550 fixed: in a series with no time zone, the update text says where that call is refused.
     private let floatingUpdateRefused = "In a timed series with no time zone, that call is refused for a timed occurrence with no time zone of its own when the occurrence that call would save carries /RID= digits at the end of its identifier or external identifier and those digits, read as an instant and as its original wall-clock time written as UTC, give two different instants on this Mac, which is so wherever the wall-clock time those digits give occurs once on this Mac, not skipped or repeated by a daylight-saving change, at an offset from UTC that is not 0 (#550); without such digits this check does not refuse it. To change that occurrence only, use update_event with span 'this' through its identifier; where the store reports that occurrence as edited on its own, span 'this' there refuses a recurrence rule or clear_recurrence, making that timed occurrence all-day (#564), and a calendar_name other than its current calendar, each with an answer of its own, and this text does not repeat the routes the answers for a rule and for a calendar_name give, as neither was measured for an occurrence whose /RID= reads two ways: the first goes through the series' identifier, and the second, within one account, copies that occurrence out of the series as a single event (across accounts it gives routes for the whole series). To change the series, or the part of it from an occurrence on, use Calendar. Where the two readings are one instant, as at offset 0 outside a daylight-saving change, this check does not refuse that call, and what that call does there was not measured."
+    /// #666: the sentence a move row of a timed series with no time zone ends with, before `Nothing was moved.`.
+    private let moveNotMeasured = "In a timed series with no time zone, this move was not measured for an occurrence whose /RID= reads two ways."
     private func futureUpdate(_ day: String, through: String = "that identifier", floating: Bool = false) -> String {
         // PR #648 verify r3: in a series with no time zone no route, span 'this' and Calendar instead.
         let rest = floating ? "\(floatingUpdateRefused) \(offTimeUpdate)" : "\(offTimeUpdate) \(otherWay)"
@@ -532,8 +534,9 @@ final class EditedOccurrenceAddressTests: XCTestCase {
         XCTAssertFalse(request(saturday, host: taipei, allDay: true).isFloating, "an all-day series has no zone either")
 
         let asked = request(saturday, host: taipei, floating: true)
+        // #666: in such a series the move row says the move it gives was not measured.
         XCTAssertEqual(Address.reason(for: .moveRow, matches: [shown], request: asked),
-                       "\(opening("2026-12-26")) Its identifier is \(id): pass it in event_ids, with its occurrence_dates entry set to 2026-12-26, the day it starts. Nothing was moved.")
+                       "\(opening("2026-12-26")) Its identifier is \(id): pass it in event_ids, with its occurrence_dates entry set to 2026-12-26, the day it starts. \(moveNotMeasured) Nothing was moved.")
         // spec-example: edited-occurrence-addressing / Delete in a series with no time zone
         // The span future delete says that the call is refused in such a series where the /RID= reads
         // two ways (#549: it answered deleted and the edited occurrence stayed, in the two shapes
@@ -555,6 +558,36 @@ final class EditedOccurrenceAddressTests: XCTestCase {
                        "\(opening("2026-12-26")) Its identifier is \(id). \(futureUpdate("2026-12-26")) Nothing was written.")
         XCTAssertFalse(Address.reason(for: .update(futureSpan: true), matches: [shown], request: request(saturday, host: taipei, allDay: true))
                         .contains(floatingUpdateRefused), "an all-day series")
+    }
+
+    /// #666: the move row of a timed series with no time zone says that the move it gives was not
+    /// measured for an occurrence whose /RID= reads two ways, as the update refusal of such a series
+    /// says of the same move (#652); with one match and with several, before its ending. A series
+    /// with a zone and an all-day series do not say it. The sentence names no tool, date, #549, #550
+    /// or original date (the maintainer's decision on #666, option (a); the F4 decision of #667).
+    // spec-example: edited-occurrence-addressing / Move row in a series with no time zone
+    func testTheMoveRowOfASeriesWithNoTimeZoneSaysTheMoveWasNotMeasured() {
+        let ending = "\(moveNotMeasured) Nothing was moved."
+        for found in [[inPlace], [inPlace, movedOnto]] {
+            let floating = text(.moveRow, found, floating: true, host: taipei)
+            XCTAssertEqual(floating.components(separatedBy: moveNotMeasured).count - 1, 1, floating)
+            XCTAssertTrue(floating.hasSuffix(ending), floating)
+            for word in ["move_events_batch", "update_event", "#549", "#550", "original date"] {
+                XCTAssertFalse(moveNotMeasured.contains(word), word)
+            }
+            XCTAssertTrue(dates(in: moveNotMeasured).isEmpty)
+            let zoned = text(.moveRow, found, host: taipei)
+            let allDay = Address.reason(for: .moveRow, matches: found, request: request("2026-12-21T00:00:00+08:00", host: taipei, allDay: true))
+            for other in [zoned, allDay] {
+                XCTAssertFalse(other.contains("this move was not measured"), other)
+            }
+            // Only the move row carries it: the other texts of the same series do not.
+            for call in [Address.Call.update(futureSpan: false), .update(futureSpan: true), .delete(futureSpan: false), .delete(futureSpan: true)] {
+                XCTAssertFalse(text(call, found, floating: true, host: taipei).contains("this move was not measured"), "\(call)")
+            }
+        }
+        XCTAssertEqual(text(.moveRow, [inPlace, movedOnto], floating: true, host: taipei),
+                       "More than one occurrence of this series that was edited on its own starts on 2026-12-21: \(dec21) (starts at 2026-12-21T10:00:00+08:00); \(dec14) (starts at 2026-12-21T15:00:00+08:00). The series' identifier and a day do not address an occurrence edited on its own: pass the identifier of the one you mean in event_ids, with its occurrence_dates entry set to the day it starts, read in that occurrence's own time zone. \(ending)")
     }
 
     /// #652: the two texts of a series with no time zone state the condition of `readsTwoWays` (the
