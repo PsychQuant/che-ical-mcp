@@ -53,6 +53,9 @@ final class ArchivedChangesDocsTests: XCTestCase {
         // #667: modifies two requirements of `edited-occurrence-addressing`; its fix round modifies both again.
         ("idd-667-floating-refusal-texts-low-findings", ["edited-occurrence-addressing"], nil),
         ("idd-667-fix1", ["edited-occurrence-addressing"], nil),
+        // #666: modifies two other requirements of `edited-occurrence-addressing` (the move row, and the
+        // Example "Floating series by start only"), neither of the two #667 modified.
+        ("idd-666-move-row-not-measured", ["edited-occurrence-addressing"], nil),
     ]
 
     /// The requirements of an archived change that a later change in `changes` modifies. The archive
