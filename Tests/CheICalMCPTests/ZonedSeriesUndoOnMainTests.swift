@@ -762,6 +762,18 @@ final class ZonedSeriesUndoOnMainTests: XCTestCase {
         }
     }
 
+    /// #665 (a), known limit (the cross-model review of 2026-12-11): strays alone do not make a record. With no kept and no
+    /// recorded slot inside the windows the capture gives none, as before #665, so the undo restores from the rules alone:
+    /// the edit is not applied and occurrences deleted on their own come back (the answer says so).
+    func testStraysAloneDoNotMakeARecord() {
+        let window = DateInterval(start: date(2027, 3, 1, 0, in: utc), duration: 10 * day)
+        let inside = date(2027, 3, 2, 6, in: utc), before = date(2027, 2, 1, 6, in: utc)
+        let row = SeriesExceptionsPlanner.ObservedOccurrence(
+            ids: .init(eventIdentifier: "S" + zonedRID(before), externalIdentifier: "X-S" + zonedRID(before)), isDetached: true,
+            occurrenceDate: inside, startDate: inside, snapshot: UndoSnapshotFixtures.event(title: "Edited", startDate: inside))
+        XCTAssertNil(SeriesExceptionsPlanner.capture([row], of: .init(eventIdentifier: "S", externalIdentifier: "X-S"), windows: [window]))
+    }
+
     /// #665 (a), what is not recorded: an edited occurrence whose recorded slot AND start are outside the windows is left
     /// to the rule as before (a one-off there would stand beside the rule's own occurrence).
     func testAnEditedOccurrenceRecordedAndStartingOutsideTheWindowsIsNotAStray() {

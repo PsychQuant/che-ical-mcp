@@ -23,8 +23,8 @@ import Foundation
 ///   that starts at one is not counted, #659); one too high for
 ///   each further record at a slot that another record names and no plain occurrence holds; and one too high for each
 ///   edited occurrence whose own slot is inside the windows but which the capture leaves out of the record (one moved more than a year
-///   outside them, which is never listed; one whose stale `/RID=` lies outside them while it starts inside them is kept
-///   apart in `strays` and written back, #665). The same terms
+///   outside them, which is never listed; one whose stale `/RID=` lies outside them is kept apart in `strays`
+///   and written back only when it starts inside them at an unaccounted slot, #665). The same terms
 ///   hold on `main`'s path for every recorded occurrence but C; what W adds is the count for C;
 ///   (b) such an occurrence whose own slot the recreated series has outside the windows comes back beside a plain
 ///   occurrence there that was not there before the delete (as on `main`, but for C, which `main` loses);

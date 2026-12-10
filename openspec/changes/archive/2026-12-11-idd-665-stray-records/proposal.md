@@ -5,8 +5,9 @@ After a whole-series move by two or more periods, the stale `/RID=` of an occurr
 ## What Changes
 
 - The capture keeps an edited occurrence whose recorded slot is outside the windows while it starts inside them, apart from the records compared with the recreated series (`SeriesExceptions.strays`).
-- Where the record is applied, the undo writes each of them back as a one-off event at its start, with its edit, and leaves the unaccounted slot it starts at out of the count (the rule of #659).
-- One that starts at the series' first slot is the first occurrence itself: kept from the rule, not written, as a record at the anchor is.
+- Where the record is applied and such an occurrence starts at an unaccounted slot no other record has taken, the undo writes it back as a one-off event at its start, with its edit, and leaves that slot out of the count (the rule of #659).
+- One that starts anywhere else is left to the rule as before: its recorded slot may be a true one outside the windows, where the rule brings its own occurrence back (the cross-model review of 2026-12-11 found the first form, which wrote every such occurrence back, one event too many there).
+- Such occurrences alone do not make a record.
 - The maintainer chose this over the Diagnosis's default (restore from the rules alone) on 2026-12-10.
 
 ## Non-Goals
