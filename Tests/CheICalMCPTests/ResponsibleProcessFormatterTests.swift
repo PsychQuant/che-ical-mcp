@@ -13,7 +13,7 @@ final class ResponsibleProcessFormatterTests: XCTestCase {
             result: .resolved(ResponsibleProcess(pid: 500, path: "/Users/u/bin/CheICalMCP", isSelf: true)))
         XCTAssertTrue(s.contains("TCC attribution"))
         XCTAssertTrue(s.contains("500  /Users/u/bin/CheICalMCP  (this binary)"))
-        XCTAssertTrue(s.contains("CheICalMCP's own grant"))
+        XCTAssertTrue(s.contains("macOS checks CheICalMCP itself for this process."))
     }
 
     func testAppBundleHost_namesTheApp() {
@@ -23,22 +23,20 @@ final class ResponsibleProcessFormatterTests: XCTestCase {
                 pid: 3599, path: "/Applications/Visual Studio Code.app/Contents/MacOS/Electron", isSelf: false)))
         XCTAssertTrue(s.contains("3599  /Applications/Visual Studio Code.app/Contents/MacOS/Electron"))
         XCTAssertFalse(s.contains("(this binary)"))
-        XCTAssertTrue(s.contains("Visual Studio Code's grant"))
+        XCTAssertTrue(s.contains("macOS checks Visual Studio Code for this process."))
     }
 
     func testClaudeCodeHost_explainsItCannotBePromptedAndHowToFix() {
         let advice = ResponsibleProcessFormatter.advice(for: .claudeCode(version: "2.1.309"))
         XCTAssertTrue(advice.contains("Claude Code 2.1.309"))
         XCTAssertTrue(advice.contains("no Calendar or Reminders purpose string"))
-        // Under Claude Code the process was NOT re-executed — the opt-out is one of three
-        // causes, and the advice must not blame it when it was never set (verify of PR #347).
-        XCTAssertTrue(advice.contains("CHE_ICAL_MCP_NO_DISCLAIM"))
-        XCTAssertTrue(advice.contains("CHE_ICAL_MCP_DISCLAIMED"))
-        XCTAssertTrue(advice.contains("re-exec failed"))
-        XCTAssertFalse(advice.contains("Unset CHE_ICAL_MCP_NO_DISCLAIM"))
-        // Status-aware rule: a Claude Code host with full access is kept, so a host-attributed
-        // denial can also mean the grant changed after start-up.
-        XCTAssertTrue(advice.contains("lost it since"))
+        // #671 (#661 item 3): the advice says what this run's lookup read and no longer lists why the
+        // process was not re-executed; the grant-attribution reference holds the start-up decision.
+        XCTAssertEqual(advice, "macOS checks Claude Code 2.1.309 for this process. Claude Code 2.1.309 has no "
+            + "Calendar or Reminders purpose string, so macOS shows no prompt for it (#343).")
+        for gone in ["CHE_ICAL_MCP_NO_DISCLAIM", "CHE_ICAL_MCP_DISCLAIMED", "re-exec failed", "lost it since"] {
+            XCTAssertFalse(advice.contains(gone), gone)
+        }
     }
 
     func testUnavailable_rendersTheReason() {
@@ -76,62 +74,53 @@ final class ResponsibleProcessFormatterTests: XCTestCase {
 
     // MARK: - Shared remedy for a host-attributed denial (#343 verify round 2, row 1)
 
+    // #671: the remedy is one line, the link to the grant-attribution reference. The five tests below keep
+    // their names (#343's verify rounds); each now holds that the step it was written for is no longer
+    // printed by the binary and is in the reference.
+
+    private func reference() throws -> String {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        return try String(contentsOf: root.appendingPathComponent(GrantGuidanceSingleSourceTests.sourcePath), encoding: .utf8)
+    }
+
     func testHostAttributedRemedy_restartsAndPointsAtCheICalMCPsOwnGrant() {
-        let steps = ResponsibleProcessFormatter.hostAttributedRemedy(
-            setupCommand: "'/Users/u/bin/CheICalMCP' --setup", settingsPane: "Calendar", alsoEnable: nil)
-        XCTAssertEqual(steps.count, 3)
-        XCTAssertTrue(steps[0].contains("Restart the MCP client"))
-        XCTAssertTrue(steps[0].contains("CHE_ICAL_MCP_NO_DISCLAIM"))
-        XCTAssertTrue(steps[1].contains("'/Users/u/bin/CheICalMCP' --setup"))
-        XCTAssertTrue(steps[1].contains("CheICalMCP's own grant"))
+        let steps = ResponsibleProcessFormatter.hostAttributedRemedy()
+        XCTAssertEqual(steps, ["What to do: https://github.com/PsychQuant/che-ical-mcp/blob/main/plugin/skills/troubleshoot-tcc/references/grant-attribution.md#3-reading-the-servers-stderr"])
+        XCTAssertEqual(steps, [GrantGuidance.whatToDoForAServer])
     }
 
-    func testHostAttributedRemedy_namesEveryReasonTheReexecDidNotHappen() {
-        // Verify round 3 row 8: only NO_DISCLAIM was named, but an inherited sentinel and a
-        // failed re-exec leave the same state, and a restart fixes neither.
-        let steps = ResponsibleProcessFormatter.hostAttributedRemedy(
-            setupCommand: "'x' --setup", settingsPane: "Calendar", alsoEnable: nil)
-        XCTAssertTrue(steps[0].contains("CHE_ICAL_MCP_DISCLAIMED"))
-        XCTAssertTrue(steps[0].contains("could not re-exec"))
-        // Verify round 3b row 6: the ineffective-sentinel line is the other stderr line that
-        // explains why a restart did not re-execute, and a spawn failure can be transient.
-        XCTAssertTrue(steps[0].contains("is set but another process is still responsible"))
-        XCTAssertFalse(steps[0].contains("a restart does not help"))
+    func testHostAttributedRemedy_namesEveryReasonTheReexecDidNotHappen() throws {
+        // The reasons a start kept a host are the reference's section 1; the remedy names none.
+        let steps = ResponsibleProcessFormatter.hostAttributedRemedy().joined()
+        let reference = try reference()
+        for reason in ["CHE_ICAL_MCP_DISCLAIMED", "CHE_ICAL_MCP_NO_DISCLAIM", "could not re-exec"] {
+            XCTAssertFalse(steps.contains(reason), reason)
+            XCTAssertTrue(reference.contains(reason), "the reference names \(reason)")
+        }
     }
 
-    func testHostAttributedRemedy_treatsTheOptOutAsADeliberateSetting() {
-        // Verify round 3b row 7: the docs describe CHE_ICAL_MCP_NO_DISCLAIM as the user's way to
-        // keep the host's grant, so the remedy must not tell the client to drop it unconditionally.
-        let steps = ResponsibleProcessFormatter.hostAttributedRemedy(
-            setupCommand: "'x' --setup", settingsPane: "Calendar", alsoEnable: nil)
-        XCTAssertTrue(steps[0].contains("to keep the host's grant"), steps[0])
-        XCTAssertTrue(steps[0].contains("only if you want CheICalMCP's own grant instead"), steps[0])
+    func testHostAttributedRemedy_treatsTheOptOutAsADeliberateSetting() throws {
+        // The remedy no longer says to remove a variable; the reference's row S6 says when to.
+        let steps = ResponsibleProcessFormatter.hostAttributedRemedy().joined()
+        XCTAssertFalse(steps.contains("remove"))
+        XCTAssertEqual(try reference().components(separatedBy: "and you want CheICalMCP's own access to be used, remove both").count - 1, 1)
     }
 
     func testHostAttributedRemedy_hasNoControlCharacters_evenForAHostilePath() {
-        // Verify round 3b row 17: the banner prints these steps unescaped, which is safe only
-        // because they are constant prose plus setupCommandHint's output. Pin that premise.
-        for path in ["/tmp/\u{1B}[2J/CheICalMCP", "/tmp/a\u{7F}b/CheICalMCP", "/tmp/c\u{85}d/CheICalMCP", "/Users/o'neil/bin/CheICalMCP"] {
-            let steps = ResponsibleProcessFormatter.hostAttributedRemedy(
-                setupCommand: EventKitManager.setupCommandHint(binaryPath: path),
-                settingsPane: "Calendar / Reminders", alsoEnable: "enable Terminal")
-            for step in steps {
-                XCTAssertFalse(TCCDriftDetector.pathHasControlChars(step), step)
-            }
+        // The banner prints these steps unescaped. Since #671 they hold no path at all.
+        for step in ResponsibleProcessFormatter.hostAttributedRemedy() {
+            XCTAssertFalse(TCCDriftDetector.pathHasControlChars(step), step)
+            XCTAssertFalse(step.contains("--setup"), step)
         }
     }
 
     func testHostAttributedRemedy_includesTheSystemSettingsStep() {
-        // Verify round 3 row 11: the banner had no System Settings step, so for a recorded
-        // "Don't Allow" its only advice was a --setup that cannot re-prompt.
-        let plain = ResponsibleProcessFormatter.hostAttributedRemedy(
-            setupCommand: "'x' --setup", settingsPane: "Calendar / Reminders", alsoEnable: nil)
-        XCTAssertTrue(plain[2].contains("Open System Settings → Privacy & Security → Calendar / Reminders"))
-        XCTAssertTrue(plain[2].contains("Don't Allow"))
-        let app = ResponsibleProcessFormatter.hostAttributedRemedy(
-            setupCommand: "'x' --setup", settingsPane: "Calendar", alsoEnable: "enable Terminal")
-        // Verify round 3b row 15: the host's grant is kept only with full access to both.
-        XCTAssertTrue(app[2].contains("enable Terminal for both Calendar and Reminders to keep using its grant"), app[2])
+        // Since #671 the binary names no switch in System Settings: it does not establish which process
+        // a switch would apply to.
+        for step in ResponsibleProcessFormatter.hostAttributedRemedy() {
+            XCTAssertFalse(step.contains("System Settings"), step)
+            XCTAssertFalse(step.contains("enable"), step)
+        }
     }
 
     private let claudeCodeHost = ResponsibleProcessResult.resolved(ResponsibleProcess(
