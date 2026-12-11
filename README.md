@@ -329,31 +329,9 @@ claude mcp add --scope user --transport stdio che-ical-mcp -- ~/bin/CheICalMCP
 
 On first use, macOS will prompt for **Calendar** and **Reminders** access. Click **Allow** for both.
 
-> **⚠️ macOS Sequoia (15.x) Note:** The permission dialog is attributed to the **parent application** that launched the MCP server, not the binary itself. This means:
->
-> | Environment | Permission Attributed To |
-> |-------------|------------------------|
-> | Claude Desktop | Claude Desktop.app ✅ (works automatically) |
-> | Claude Code in **Terminal.app** | Terminal.app ✅ (works automatically) |
-> | Claude Code in **VS Code** | VS Code ❌ (may not show dialog) |
-> | Claude Code in **iTerm2** | iTerm2 ✅ (works automatically) |
->
-> **If the permission dialog doesn't appear** (common with VS Code), you need to add `NSCalendarsFullAccessUsageDescription` to VS Code's Info.plist:
->
-> ```bash
-> # Add calendar usage description to VS Code
-> /usr/libexec/PlistBuddy -c "Add :NSCalendarsFullAccessUsageDescription string 'VS Code needs calendar access for MCP extensions.'" \
->   "/Applications/Visual Studio Code.app/Contents/Info.plist"
-> /usr/libexec/PlistBuddy -c "Add :NSRemindersFullAccessUsageDescription string 'VS Code needs reminders access for MCP extensions.'" \
->   "/Applications/Visual Studio Code.app/Contents/Info.plist"
->
-> # Re-sign VS Code (required after Info.plist modification)
-> codesign -s - -f --deep "/Applications/Visual Studio Code.app"
->
-> # Restart VS Code, then the permission dialog will appear
-> ```
->
-> **Note:** This modification will be overwritten when VS Code updates. You'll need to re-apply it after each VS Code update.
+Which grant macOS checks, and what to click or switch on: [grant-attribution](plugin/skills/troubleshoot-tcc/references/grant-attribution.md).
+
+Before v1.23.0 this section told VS Code users to add usage descriptions to VS Code's `Info.plist` and re-sign it. From v1.23.0 the binary decides at start-up whose access is used (the reference above, section 1), so that change to VS Code is not needed.
 
 ### Upgrading an existing install
 
@@ -571,7 +549,7 @@ If ambiguity is detected, the error says several calendars have that name and as
 |---------|----------|
 | Server disconnected | Rebuild with `make release && make install` |
 | Permission denied | Grant Calendar/Reminders access in System Settings > Privacy & Security |
-| Permission dialog never appears | See [Grant Permissions](#grant-permissions) for macOS Sequoia workaround |
+| Permission dialog never appears | See [grant-attribution](plugin/skills/troubleshoot-tcc/references/grant-attribution.md) |
 | **Permission denied over SSH** | See [SSH Access](#ssh-access) below |
 | **Permission denied under launchd** | See [launchd / Automation](#launchd--automation) below |
 | **One service denied while every diagnostic reports green** | See [Silent permanent denial after upgrade](#silent-permanent-denial-after-upgrade-154) below |
@@ -585,7 +563,7 @@ If one service (typically Calendar) returns `access denied` while the other work
 
 As of **v1.14.0+ the startup banner surfaces this directly** — a `[drift] TCC.db <service> entry pins a code requirement this binary no longer satisfies` line ([#155](https://github.com/PsychQuant/che-ical-mcp/issues/155)) — when the Security-framework check can confirm the csreq mismatch. Before that, *every* status-API diagnostic (including the banner) reported green, which is exactly what made this class silent. If you hit the denial through Claude Desktop's `.mcpb` install, the denial message itself now names the real blocker and the working paths instead of the dead-end `--setup` ([#158](https://github.com/PsychQuant/che-ical-mcp/issues/158)).
 
-**Fix**: upgrade to **v1.11.0 or later** (the binary now ships both entitlements), restart the host app (full `Cmd+Q` for Claude Desktop), and approve the permission dialog that appears on the first Calendar/Reminders access. Approving rewrites the TCC row keyed to the Developer ID requirement, so it survives all future upgrades. If you accidentally **deny** the dialog, re-enable the corresponding toggle in System Settings → Privacy & Security → Calendars or Reminders.
+**Fix**: upgrade to **v1.11.0 or later** (the binary now ships both entitlements), restart the host app (full `Cmd+Q` for Claude Desktop), and approve the permission dialog that appears on the first Calendar/Reminders access. Approving rewrites the TCC row keyed to the Developer ID requirement, so it survives all future upgrades. If you refuse the dialog by accident, do the step the banner prints under that `[drift]` line.
 
 > ⚠️ **Erratum for the #108-era workaround**: `tccutil reset Calendar com.checheng.CheICalMCP` (or `Reminders`) does **not** work for a bare (non-bundled) binary — it fails with `OSStatus error -10814` (`kLSApplicationNotFoundErr`) because the binary has no LaunchServices registration.
 >
@@ -597,27 +575,17 @@ As of **v1.14.0+ the startup banner surfaces this directly** — a `[drift] TCC.
 
 ### Claude Code updates rotate the host-side grant (#170)
 
-> **Changed in v1.22.0, and again in v1.23.0 ([#343](https://github.com/PsychQuant/che-ical-mcp/issues/343))**: From v1.23.0 the rule depends on the grant macOS checks for this binary, that of its responsible process (which is not always the process that starts it), and it is the same for every host: before any dispatch the binary reads that context's authorization status. If it already has full access to both Calendar and Reminders (Terminal, VS Code, a Claude Code version-number entry, any host), that grant is kept and nothing is re-exec'd. A host that a policy (a configuration profile or Screen Time) restricts for either service keeps its attribution too, because CheICalMCP's own grant is not what that policy covers ([#367](https://github.com/PsychQuant/che-ical-mcp/issues/367)). Otherwise, including a host with only one of the two or one the user denied, the binary re-execs in place as its own responsible process (`posix_spawn` + `POSIX_SPAWN_SETEXEC` + disclaim, the call Claude Desktop's `disclaimer` makes; pid and stdio unchanged), so macOS checks the `CheICalMCP` grant, the one `--setup` creates. This covers the MCP server, `--cli`, `--print-tcc-path` and `--setup`; `--setup` re-execs under any host, because it is the action that creates CheICalMCP's own grant. (v1.22.0 re-exec'd by default only when Claude Code was the responsible process, and under any host when `CHE_ICAL_MCP_FORCE_DISCLAIM` was set.) A rotated Claude Code path has no grant, so after an update the binary re-execs and uses CheICalMCP's own grant instead of going stale.
->
-> **Seeing a re-exec (#361)**: every re-exec writes one line to stderr first, with the host and, except for `--setup`, which reads no status, its Calendar and Reminders status. That line is a server's own record. `--print-tcc-path` reports only its own start, in the context it runs in: when it re-executed, it adds `CHE_ICAL_MCP_DISCLAIMED says this process re-executed at start (...)`, with the reason, the two statuses and the kind of host, also when the re-exec had no effect. A parent process could set that variable with no re-exec at all, so the line is marked as not verified: only values this binary can write are accepted, and anything else reads as not known.
->
-> **Migration from v1.22.0**: under a host other than Claude Code, a context without full access used to keep its own (missing or partial) grant and now uses CheICalMCP's; if that is not granted yet, run `~/bin/CheICalMCP --setup` once in the foreground and restart the client. Under Claude Code, v1.22.0 re-exec'd whatever the status: a version-number entry with full access to both services is now kept, and one without still uses CheICalMCP's grant. A host other than Claude Code with full access is unaffected.
->
-> **Trade-off**: once CheICalMCP's own grant is allowed, any process that runs this binary from a context without full access of its own (another app, a script, a launchd or cron job, a Claude Code session, `--cli` included, and a host the user denied Calendar or Reminders to; not a host a policy restricts, which keeps its attribution, [#367](https://github.com/PsychQuant/che-ical-mcp/issues/367)) reads Calendar and Reminders under that grant without a separate consent. v1.22.0 did this by default only under Claude Code, and for any caller that set `CHE_ICAL_MCP_FORCE_DISCLAIM`, without a notice. `CHE_ICAL_MCP_NO_DISCLAIM=1` keeps host attribution for the environment that sets it; it does not stop another process from running the binary without it. `CHE_ICAL_MCP_FORCE_DISCLAIM=1` re-execs even under a host with a grant of its own, but not under a host a policy restricts (the opt-out wins over it; a re-exec prints one stderr line (#361)).
->
-> **Not verified**: CI does not cover reading the calendar through the re-exec. On 2026-10-28 v1.22.0 read the calendar through a forced re-exec with `--cli`; a re-exec that a Claude Code worker launched through `ClaudeCode.app` triggers by itself, and server mode after the re-exec, have not been observed yet.
->
-> The wording of `--print-tcc-path`, the banner, the access-denied message and `--setup`'s WARNING line recognises Claude Code's native install and the build inside Claude Desktop, both under your home directory, with or without its symlinks resolved; another install (Homebrew, npm) is named by its app or executable, and the re-exec applies all the same (#356).
->
-> The rest of this section applies to v1.21.0 and earlier, to a host that has full access of its own (its grant is kept), and with `CHE_ICAL_MCP_NO_DISCLAIM=1`.
+Under a Claude Code **native install**, the real executable lives at a **versioned path** (`~/.local/share/claude/versions/<version>`; `~/.local/bin/claude` is just a symlink), and macOS records access for it under that path. Every Claude Code update changes the path, so System Settings accumulates bare version numbers (`2.1.202`, `2.1.203`, …) and access recorded for an older one no longer applies to the new one. Root cause is upstream (tracked in [#170](https://github.com/PsychQuant/che-ical-mcp/issues/170): Claude Code would need a stable TCC identity); this repo can only detect and document it.
 
-Under a Claude Code **native install**, the real executable lives at a **versioned path** (`~/.local/share/claude/versions/<version>`; `~/.local/bin/claude` is just a symlink), and macOS TCC keys the host-side Calendar/Reminders grant to that path. **Every Claude Code auto-update rotates the path and silently invalidates the grant** — the classic symptom is "worked yesterday, broken right after an update", with System Settings accumulating stale bare-version-number entries (`2.1.202`, `2.1.203`, …).
+From v1.23.0 ([#343](https://github.com/PsychQuant/che-ical-mcp/issues/343)) the binary decides at start-up whether that host's access or its own is used, so on current versions this matters only in the cases the reference names.
 
-**Fix**: trigger any calendar tool call from Claude Code so macOS re-prompts (or re-creates the entry), then toggle the **newest** version-number entry ON in System Settings → Privacy & Security → Calendars / Reminders. Full checklist: the `troubleshoot-tcc` skill (`/che-ical-mcp:check-tcc`). Root cause is upstream (tracked in [#170](https://github.com/PsychQuant/che-ical-mcp/issues/170) — Claude Code would need a stable TCC identity); this repo can only detect and document it.
+Which grant macOS checks, and what to click or switch on: [grant-attribution](plugin/skills/troubleshoot-tcc/references/grant-attribution.md).
 
 ### SSH Access
 
-> **Since v1.23.0 ([#343](https://github.com/PsychQuant/che-ical-mcp/issues/343))**: an SSH session's context usually has no grant of its own, so by [the rule above](#claude-code-updates-rotate-the-host-side-grant-170) the binary re-execs onto CheICalMCP's own grant, as under any other host. Whether macOS honours that grant over SSH has not been measured ([#382](https://github.com/PsychQuant/che-ical-mcp/issues/382)), so the steps below and the SSH error messages have not been changed for it: they were written before the re-exec, Workaround A is the first thing to try, and Workaround B may not be needed, or may not help, after a re-exec.
+> **Since v1.23.0 ([#343](https://github.com/PsychQuant/che-ical-mcp/issues/343))**: the start-up decision applies over SSH as under any other host. Whether macOS honours CheICalMCP's own access over SSH has not been measured ([#382](https://github.com/PsychQuant/che-ical-mcp/issues/382)), so the steps below and the SSH error messages have not been changed for it: they were written before v1.23.0, Workaround A is the first thing to try, and Workaround B may not be needed, or may not help.
+>
+> Which grant macOS checks, and what to click or switch on: [grant-attribution](plugin/skills/troubleshoot-tcc/references/grant-attribution.md).
 
 macOS TCC (Transparency, Consent, and Control) grants privacy permissions **per-application**. SSH sessions run under `sshd`, which is a different security context — so permissions granted to Terminal or Claude Code locally do **not** carry over to SSH.
 
@@ -628,7 +596,7 @@ macOS TCC (Transparency, Consent, and Control) grants privacy permissions **per-
 
 **Workaround B — Grant Full Disk Access to sshd:**
 1. Open **System Settings → Privacy & Security → Full Disk Access**
-2. Click **+**, press <kbd>⌘</kbd><kbd>⇧</kbd><kbd>G</kbd>, type `/usr/sbin/sshd`, and add it
+2. Use the **+** button, press <kbd>⌘</kbd><kbd>⇧</kbd><kbd>G</kbd>, type `/usr/sbin/sshd`, and add it
 3. Restart the SSH session
 
 > ⚠️ Workaround B grants `sshd` broad file access — only use this on machines you fully control.
@@ -638,19 +606,17 @@ macOS TCC (Transparency, Consent, and Control) grants privacy permissions **per-
 When running CheICalMCP from `launchd`, cron, or other non-interactive automation, macOS TCC cannot show permission dialogs. Use `--setup` to pre-grant permissions:
 
 ```bash
-# Step 1: Run once from Terminal (opens the setup window)
+# Run once from Terminal.app on the Mac (opens the setup window)
 CheICalMCP --setup
-
-# Step 2: In the window, click Grant for Calendar and for Reminders, and Allow in each macOS dialog;
-#         a denied row has its own Open System Settings button. Close the window when both are granted.
-# Step 3: The binary now has permission — launchd jobs can use it
 ```
+
+What to read in that run before pressing anything, and what to do in the window: [section 4 of grant-attribution](plugin/skills/troubleshoot-tcc/references/grant-attribution.md#4-giving-cheicalmcp-its-own-access). For a launchd or `--cli` job whose calls still fail afterwards: [section 5](plugin/skills/troubleshoot-tcc/references/grant-attribution.md#5-checklists).
 
 > **Detection**: CheICalMCP treats a session as non-interactive, where a permission dialog cannot appear, when the process is a direct launchd child, when there is no window-server (GUI login) session, or, for the MCP server only, when the `CI` variable is set; it then gives targeted error messages with `--setup` instructions. `TERM` is not used (#165): a server that a GUI app such as Claude Desktop starts has no `TERM` but is in the GUI session, so it is interactive, and an SSH shell with `TERM` but no GUI session is not. For an indirect launch chain (launchd → Claude Code → CheICalMCP) the parent is not launchd, so the GUI session decides: under a LaunchDaemon, or with no GUI login, it is non-interactive; under a per-user LaunchAgent in the logged-in GUI session it counts as interactive and the access request is made. That reading follows from the rule; it has not been checked on a device.
 >
-> **`--setup` in non-interactive sessions** (#143): if you run `--setup` itself from a non-interactive session (a direct launchd child, or no GUI session; a `CI` variable does not count for `--setup`, #143) and permission is still undetermined, `--setup` now **skips the request and exits non-zero** instead of hanging — a TCC dialog can't appear there, so it prints what to do for each entity rather than blocking. Run `--setup` from a real Terminal and click Grant in the window that opens to get the dialog. (An already-granted binary still reports success even when re-run non-interactively.)
+> **`--setup` in non-interactive sessions** (#143): if you run `--setup` itself from a non-interactive session (a direct launchd child, or no GUI session; a `CI` variable does not count for `--setup`, #143) and permission is still undetermined, `--setup` now **skips the request and exits non-zero** instead of hanging — a TCC dialog can't appear there, so it prints what to do for each entity rather than blocking. Run `--setup` from Terminal.app on the Mac itself; a dialog can appear only there. (An already-granted binary still reports success even when re-run non-interactively.)
 >
-> **Note**: If `--setup` grants permission but the MCP still fails under launchd, TCC may have associated the permission with the parent process. In that case, switch CheICalMCP on in **System Settings → Privacy & Security → Calendar/Reminders**; if it is not listed, run `~/bin/CheICalMCP --setup` (or the `.mcpb` binary's path) from Terminal and click that entity's Grant button in the setup window: a request is what macOS needs before it lists an app in this pane, and opening the window alone sends none (read from the code; not checked on a device). Find the line that starts with `Authorization target:` or `WARNING: macOS will record this grant for` (lines on stderr may come before it). `Authorization target: CheICalMCP …` means the grant is CheICalMCP's. The `WARNING:` line means it goes to the app named there; it lists the possible causes without saying which: `CHE_ICAL_MCP_NO_DISCLAIM` set or `CHE_ICAL_MCP_DISCLAIMED` inherited (unset both and run `--setup` again), or a failed re-exec, which also writes a `could not re-exec` line to stderr and which unsetting them does not change. If that app already has full access to both Calendar and Reminders, both rows show granted and there is nothing to click.
+> Which grant macOS checks, and what to click or switch on: [grant-attribution](plugin/skills/troubleshoot-tcc/references/grant-attribution.md).
 
 ---
 
