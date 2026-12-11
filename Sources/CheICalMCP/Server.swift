@@ -358,6 +358,7 @@ class CheICalMCPServer {
                             "required": .array([.string("frequency")])
                         ]),
                         "timezone": .object(["type": .string("string"), "description": .string("IANA timezone identifier for the event (e.g., 'Europe/Berlin', 'America/New_York'). Sets the event's display timezone in Calendar.app.")]),
+                        "availability": .object(["type": .string("string"), "enum": .array(EventAvailabilityInput.names.map { .string($0) }), "description": .string("How the event shows in free/busy: busy, free, tentative or unavailable (#657). Omit it to keep the calendar's default. It is written only when the calendar supports that value; otherwise the calendar's default stays and the response's availability_note says so. The response's availability is the value read off the event after the save. A skipped duplicate writes nothing, availability included.")]),
                         "structured_location": .object([
                             "type": .string("object"),
                             "description": .string("Structured location with coordinates. If provided, overrides the 'location' text field."),
@@ -445,6 +446,7 @@ class CheICalMCPServer {
                             "required": .array([.string("title")])
                         ]),
                         "timezone": .object(["type": .string("string"), "description": .string("IANA timezone identifier for the event (e.g., 'Europe/Berlin', 'America/New_York'). Sets the event's display timezone. On a recurring series that has started, with span all or span future from an occurrence that has already happened, any identifier other than the event's own (item_timezone) is refused: another spelling of the same zone counts as a change, and so does any zone, this Mac's included, on an event with no zone of its own (item_timezone null). The occurrences repeat at the new zone's wall-clock time, which moved happened ones and lost the last one of a counted series (#478). From an occurrence that has already happened, the event's own identifier is not written again. A zone change over more than one occurrence is also refused while an occurrence deleted on its own is found among them or cannot be ruled out (#503); on a series the check cannot list whole, deletions are checked only up to the date the response reports as deleted_occurrences_checked_until (at least two years from now), so a pass there does not rule out one deleted after that date, which comes back with the write (#506); and over the rest of a series when it may move an occurrence past the end of the series' rule, or when that cannot be checked (#509; a zone without daylight saving on a daily or weekly series keeps the instants), and on a plain monthly or yearly series whose start is or would be on the 29th to 31st it is refused whether or not the series has an end (#513): a zone change alone can move a start on the 1st to the 30th or 31st.")]),
+                        "availability": .object(["type": .string("string"), "enum": .array(EventAvailabilityInput.names.map { .string($0) }), "description": .string("New free/busy value: busy, free, tentative or unavailable (#657). It is written only when the event's calendar (the new one, with calendar_name) supports that value; otherwise the event keeps its value and the response's availability_note says so. The response's availability is the value read off the event after the save. Through the identifier of an occurrence edited on its own with span all or future it is refused, as every field not listed for that route is (#416). An update that writes it on a recurring event cannot be undone, as any update that touches a recurring event (see undo); it was measured on a device on one-off events only.")]),
                         "clear_timezone": .object([
                             "type": .string("boolean"),
                             "description": .string("Set to true to remove the event's own time zone. The server clears the stored zone. On iCloud it read back floating (item_timezone null) immediately, after 90 seconds and after 10 minutes on 2026-11-13. On a Google calendar the series read a time zone again within 90 seconds (#541). Floating calendar times express local wall-clock time. A reader can adjust a time skipped at a daylight-saving change, and display_timezone controls the server's formatted local strings. On iCloud, an occurrence edited while its timed series had no time zone carried its original time as wall-clock time. This server reads a timed RID as an instant and an all-day RID by its local day. On iCloud on a Mac at +08:00, a whole-series time zone write on a series with such an occurrence was refused by the #503 check (#553): the nonzero offset makes this wall-clock reading differ from the intended instant, and the refusal names that cause. The check compares only the dates it lists (#506). Other changes, such as a move after the edit, can leave a stale slot even at UTC. Must be a JSON boolean; strings and numbers are rejected. Omit or JSON null = default. With span all or future, refused on a series that ends by a count of occurrences, or that this call gives a count, whose last occurrence it would drop, unless the result is all-day or the same call clears the rule (#455). Refused like timezone on a recurring series that has started, whatever the zone, as a counted series lost its last occurrence (#455, #478); on a started series with no zone, from an occurrence that has already happened, it writes nothing (a series ending by a count is refused first, #455).")
@@ -913,6 +915,7 @@ class CheICalMCPServer {
                                         "required": .array([.string("frequency")])
                                     ]),
                                     "timezone": .object(["type": .string("string"), "description": .string("IANA timezone identifier (e.g., 'Europe/Berlin')")]),
+                                    "availability": .object(["type": .string("string"), "enum": .array(EventAvailabilityInput.names.map { .string($0) }), "description": .string("As create_event's availability: busy, free, tentative or unavailable, written only where the calendar supports it; the item's result carries availability and, when it differs, availability_note (#657).")]),
                                     "structured_location": .object([
                                         "type": .string("object"),
                                         "description": .string("Structured location with coordinates, checked as create_event's: latitude from -90 to 90 and longitude from -180 to 180, both or neither; radius in meters, greater than 0. A value outside these fails this item"),
@@ -1483,6 +1486,7 @@ class CheICalMCPServer {
 
         let recurrenceRule = try parseRecurrenceRule(from: arguments, defaultTimezone: timezone, allowsExclusions: true)
         let structuredLocation = try parseStructuredLocation(from: arguments)
+        let availability = try EventAvailabilityInput.parse(arguments)   // #657
 
         let result = try await eventWriteSource.createEventValue(EventCreateRequest(
             title: title,
@@ -1497,7 +1501,8 @@ class CheICalMCPServer {
             alarmOffsets: alarmOffsets,
             recurrenceRule: recurrenceRule,
             structuredLocation: structuredLocation,
-            timezone: timezone
+            timezone: timezone,
+            availability: availability
         ))
 
         // #182 — response contract: normalized excluded days + count. Present whenever
@@ -1513,6 +1518,8 @@ class CheICalMCPServer {
             payload["excluded_occurrence_dates"] = excluded.map { EventKitManager.formatExclusionDay($0, timezone: timezone) }
             payload["exclusion_count"] = excluded.count
         }
+        payload.merge(EventAvailabilityInput.responseFields(requested: availability, saved: result.event.availability,
+                                                           skipped: result.isDuplicate)) { $1 }   // #657
         // #372: an all-day date whose written offset puts it on another day than this Mac's zone
         // (created and skipped alike).
         if isAllDay {
@@ -1574,6 +1581,7 @@ class CheICalMCPServer {
             throw ToolError.invalidParameter(ReminderRecurrenceWrite.bothMessage)
         }
         let structuredLocation = try parseStructuredLocation(from: arguments)
+        let availability = try EventAvailabilityInput.parse(arguments)   // #657
         let clearTimezone = try InputValidation.requireOptionalBool(arguments, key: "clear_timezone") ?? false
         if clearTimezone && timezone != nil {
             throw ToolError.invalidParameter("Cannot specify both timezone and clear_timezone")
@@ -1618,13 +1626,15 @@ class CheICalMCPServer {
             applyToAll: spanStr == "all",
             timezone: timezone,
             clearTimezone: clearTimezone,
-            skippedMidnightEndpoint: skippedMidnightEndpoint
+            skippedMidnightEndpoint: skippedMidnightEndpoint,
+            availability: availability
         ))
 
         // #268: the identifier after the save (a move to another account's calendar changes it).
         var response: [String: Any] = ["action": "updated", "title": event.title ?? ""]
         response.merge(UpdatedIdentifier.responseFields(input: eventId, saved: event.eventIdentifier,
                                                         seriesIdentifier: event.seriesIdentifier)) { $1 }
+        response.merge(EventAvailabilityInput.responseFields(requested: availability, saved: event.availability, skipped: false)) { $1 }   // #657
         // #383 verify: the start of the occurrence occurrence_date matched, before the update.
         if let matched = event.matchedOccurrence {
             response["occurrence_start"] = OccurrenceStart.string(matched.start, zone: matched.zone)
@@ -2927,6 +2937,7 @@ class CheICalMCPServer {
                 // Parse recurrence and structured location from batch item
                 let batchRecurrence = try parseRecurrenceRule(from: eventDict, defaultTimezone: batchTimezone, allowsExclusions: true)
                 let batchStructuredLocation = try parseStructuredLocation(from: eventDict)
+                let batchAvailability = try EventAvailabilityInput.parse(eventDict)   // #657: fails this row only
 
                 let batchNotes = eventDict["notes"]?.stringValue
                 let batchLocation = eventDict["location"]?.stringValue
@@ -2945,7 +2956,8 @@ class CheICalMCPServer {
                     alarmOffsets: nil,
                     recurrenceRule: batchRecurrence,
                     structuredLocation: batchStructuredLocation,
-                    timezone: batchTimezone
+                    timezone: batchTimezone,
+                    availability: batchAvailability
                 ))
                 var entry: [String: Any] = [
                     "index": index,
@@ -2956,6 +2968,8 @@ class CheICalMCPServer {
                 if result.isDuplicate {
                     entry["skipped"] = true
                 }
+                entry.merge(EventAvailabilityInput.responseFields(requested: batchAvailability, saved: result.event.availability,
+                                                                  skipped: result.isDuplicate)) { $1 }   // #657
                 // #182 — per-item deterministic exclusion reporting (congruent for
                 // created AND skipped items, including [] — verify finding #12).
                 if let excluded = batchRecurrence?.excludedOccurrenceDates {
@@ -3724,6 +3738,10 @@ class CheICalMCPServer {
             }
             if let organizer = event.organizerFragment {
                 dict["organizer"] = organizer
+            }
+            // #657: left out when the calendar keeps no availability for its events.
+            if let availability = event.formatAvailability {
+                dict["availability"] = availability
             }
             // #240: the reminder shape (#231); absolute_date_local in the zone of the other *_local strings.
             dict["alarms"] = AlarmReadOutput.dictionaries(event.alarmsFragment, absolute: { [dateFormatter] in dateFormatter.string(from: $0) },

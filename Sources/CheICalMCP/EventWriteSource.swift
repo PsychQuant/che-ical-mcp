@@ -28,6 +28,8 @@ struct EventUpdateRequest: Sendable {
     var clearTimezone = false
     /// The first endpoint that needed a skipped-midnight fallback. It requires an all-day result.
     var skippedMidnightEndpoint: String? = nil
+    /// #657: one of `EventAvailabilityInput.names`, written where the calendar supports it.
+    var availability: String? = nil
 }
 
 /// The fields of a `create_event` call (or one `create_events_batch` item), as
@@ -46,6 +48,8 @@ struct EventCreateRequest: Sendable {
     var recurrenceRule: RecurrenceRuleInput? = nil
     var structuredLocation: StructuredLocationInput? = nil
     var timezone: TimeZone? = nil
+    /// #657: one of `EventAvailabilityInput.names`, written where the calendar supports it.
+    var availability: String? = nil
 }
 
 /// A create's saved event, and whether it was an existing duplicate (`skipped`).
@@ -83,6 +87,9 @@ struct EventWriteValue: Sendable, Equatable {
     /// #591: that calendar's name, read off the same calendar object (no other read), for the
     /// `calendar` of a failed similar-events search.
     var calendarTitle: String? = nil
+    /// #657: the event's availability read after the save (for a skipped create, the existing
+    /// event's); nil when the calendar keeps none.
+    var availability: String? = nil
 }
 
 /// #506: what #503's deleted-occurrence check compared, on a series it could not list whole: every
@@ -138,7 +145,8 @@ extension EventWriteValue {
     init(_ event: EKEvent, seriesIdentifier: String? = nil) {
         self.init(eventIdentifier: event.eventIdentifier, title: event.title, isAllDay: event.isAllDay,
                   startDate: event.startDate, endDate: event.endDate, seriesIdentifier: seriesIdentifier,
-                  calendarIdentifier: event.calendar?.calendarIdentifier, calendarTitle: event.calendar?.title)
+                  calendarIdentifier: event.calendar?.calendarIdentifier, calendarTitle: event.calendar?.title,
+                  availability: EventAvailabilityInput.name(of: event.availability))
     }
 }
 
@@ -154,7 +162,7 @@ extension EventKitManager: EventWriteSource {
             structuredLocation: request.structuredLocation, span: request.span,
             occurrenceDate: request.occurrenceDate, applyToAll: request.applyToAll,
             timezone: request.timezone, clearTimezone: request.clearTimezone,
-            skippedMidnightEndpoint: request.skippedMidnightEndpoint)
+            skippedMidnightEndpoint: request.skippedMidnightEndpoint, availability: request.availability)
         var value = EventWriteValue(saved.event, seriesIdentifier: saved.seriesIdentifier)
         value.matchedOccurrence = saved.matchedOccurrence
         value.deletionsChecked = saved.deletionsChecked
@@ -168,7 +176,7 @@ extension EventKitManager: EventWriteSource {
             calendarName: request.calendarName, calendarSource: request.calendarSource,
             isAllDay: request.isAllDay, alarmOffsets: request.alarmOffsets,
             recurrenceRule: request.recurrenceRule, structuredLocation: request.structuredLocation,
-            timezone: request.timezone)
+            timezone: request.timezone, availability: request.availability)
         return EventCreateValue(event: EventWriteValue(result.event), isDuplicate: result.isDuplicate, existingSeriesIdentifier: result.seriesIdentifier)
     }
 

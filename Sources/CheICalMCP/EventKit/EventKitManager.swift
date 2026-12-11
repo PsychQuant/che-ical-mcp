@@ -758,7 +758,8 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         alarmOffsets: [Int]? = nil,
         recurrenceRule: RecurrenceRuleInput? = nil,
         structuredLocation: StructuredLocationInput? = nil,
-        timezone: TimeZone? = nil
+        timezone: TimeZone? = nil,
+        availability: String? = nil
     ) async throws -> CreateEventResult {
         try await ensureCalendarAccess()
 
@@ -895,6 +896,12 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         event.location = location
         event.isAllDay = isAllDay
         event.calendar = calendar
+        // #657: only a value the calendar supports, as for a copy (#272); otherwise its default stays,
+        // and the handler's availability_note says so from the value read after the save.
+        if let name = availability, let wanted = EventAvailabilityInput.availability(named: name),
+           let value = EventSnapshot.availabilityForCopy(source: wanted, supported: calendar.supportedEventAvailabilities) {
+            event.availability = value
+        }
 
         if let urlString = url, let eventURL = URL(string: urlString) {
             event.url = eventURL
@@ -1197,7 +1204,8 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         applyToAll: Bool = false,
         timezone: TimeZone? = nil,
         clearTimezone: Bool = false,
-        skippedMidnightEndpoint: String? = nil
+        skippedMidnightEndpoint: String? = nil,
+        availability: String? = nil
     ) async throws -> (event: EKEvent, seriesIdentifier: String?, matchedOccurrence: MatchedOccurrence?, deletionsChecked: DeletionCheckHorizon?) {
         try await ensureCalendarAccess()
 
@@ -1217,7 +1225,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
                         alarmOffsets: alarmOffsets, recurrenceRule: recurrenceRule, clearRecurrence: clearRecurrence,
                         structuredLocation: structuredLocation, span: span, occurrenceDate: occurrenceDate, applyToAll: applyToAll,
                         timezone: timezone, clearTimezone: clearTimezone,
-                        skippedMidnightEndpoint: skippedMidnightEndpoint)
+                        skippedMidnightEndpoint: skippedMidnightEndpoint, availability: availability)
                 } catch EventKitError.occurrenceAddressRefused(let reason) {
                     // verify r2: the occurrence's texts speak to a caller who named it.
                     throw EventKitError.occurrenceAddressRefused(reason: DetachedOccurrenceSpan.throughSeriesID(reason, allEdited: first.allEdited, firstDeleted: first.firstDeleted))
@@ -1839,6 +1847,13 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
 
         if let newCalendar = newCalendar {
             event.calendar = newCalendar
+        }
+
+        // #657: after the calendar is final, only a value that calendar supports (as undo's restore, #245).
+        if let name = availability, let wanted = EventAvailabilityInput.availability(named: name), let target = event.calendar,
+           let value = EventSnapshot.availabilityToWrite(recorded: wanted, supported: target.supportedEventAvailabilities,
+                                                        current: event.availability) {
+            event.availability = value
         }
 
         // Update alarms
