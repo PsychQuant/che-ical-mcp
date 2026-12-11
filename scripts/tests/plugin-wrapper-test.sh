@@ -131,7 +131,21 @@ case "$url" in
         exit 0 ;;
     https://github.com/PsychQuant/che-ical-mcp/releases/download/*/CheICalMCP.sha256)
         [ -n "${NO_SHA:-}" ] && exit 22
-        if [ -n "${BAD_SHA:-}" ]; then printf '%064d\n' 0; else shasum -a 256 "$RELEASES/whole" | cut -c1-64; fi
+        tag="${url%/CheICalMCP.sha256}"; tag="${tag##*/}"
+        report="CheICalMCP ${tag#v}"
+        [ -f "$RELEASES/asset-$tag.version" ] && report=$(cat "$RELEASES/asset-$tag.version")
+        "$(dirname "$0")/mkfake" "$RELEASES/sum.$$" "$report"
+        if [ -n "${BAD_SHA:-}" ]; then printf '%064d\n' 0; else shasum -a 256 "$RELEASES/sum.$$" | cut -c1-64; fi > "$out"
+        rm -f "$RELEASES/sum.$$"
+        exit 0 ;;
+    https://cdn.example/*/CheICalMCP)
+        # The host a ranged asset is served from: parts only, of the file the probe announced.
+        [ -n "$range" ] || exit 22
+        echo "PART $range" >> "$CURL_LOG"
+        [ -n "${PART_FAIL:-}" ] && [ "${range%%-*}" != 0 ] && exit 22
+        tail -c +$((${range%-*} + 1)) "$RELEASES/whole" | head -c $((${range#*-} - ${range%-*} + 1)) > "$out"
+        # A part one byte short, as a broken proxy would send it.
+        [ -n "${PART_SHORT:-}" ] && [ "${range%%-*}" = 0 ] && { head -c $((${range#*-})) "$out" > "$out.s"; mv "$out.s" "$out"; }
         exit 0 ;;
     https://github.com/PsychQuant/che-ical-mcp/releases/download/*/CheICalMCP)
         if [ -n "${DOWNLOAD_FAIL:-}" ]; then code 000 "" 0; exit 7; fi
@@ -164,12 +178,13 @@ case "$url" in
             if [ "$range" = 0-0 ]; then
                 "$(dirname "$0")/mkfake" "$RELEASES/whole" "CheICalMCP ${tag#v}"
                 printf 'HTTP/2 206\r\ncontent-range: bytes 0-0/%s\r\n' "$(wc -c < "$RELEASES/whole" | tr -d ' ')" > "$hdr"
-                head -c 1 "$RELEASES/whole" > "$out"; code 206; exit 0
+                head -c 1 "$RELEASES/whole" > "$out"
+                url="https://cdn.example/$tag/CheICalMCP"; code 206; exit 0
             fi
-            echo "PART $range" >> "$CURL_LOG"
-            [ -n "${PART_FAIL:-}" ] && [ "${range%%-*}" != 0 ] && exit 22
-            tail -c +$((${range%-*} + 1)) "$RELEASES/whole" | head -c $((${range#*-} - ${range%-*} + 1)) > "$out"
-            exit 0
+        fi
+        # The plain download after a failed part answers with a page.
+        if [ -n "${FALLBACK_PAGE:-}" ] && [ -z "$range" ]; then
+            printf '<html>sign in</html>\n' > "$out"; code 200 "text/html" 0; exit 0
         fi
         echo "SERVED $url" >> "$CURL_LOG"
         report="CheICalMCP ${tag#v}"
@@ -254,7 +269,7 @@ exits_within() {
     return 0
 }
 dead_pid() { /usr/bin/true & local p=$!; wait "$p"; echo "$p"; }
-leftovers() { ls -A "$C/home/bin" | grep -vxE 'CheICalMCP|\.CheICalMCP\.version|\.CheICalMCP\.release|\.CheICalMCP\.last-download' | tr '\n' ' '; }
+leftovers() { ls -A "$C/home/bin" | grep -vxE 'CheICalMCP|\.CheICalMCP\.version|\.CheICalMCP\.release' | tr '\n' ' '; }
 bin_version() { "$BIN" --version </dev/null 2>/dev/null | awk '{print $NF}'; }
 side() { tr -d '[:space:]' < "$SIDE" 2>/dev/null; }
 downloads() { count "$C/curl.log" "SERVED "; }
@@ -761,6 +776,7 @@ run_wrapper RANGES=1
 check "parts: runs the pin" "$(cat "$C/out")" "RAN CheICalMCP 1.23.0 req"
 check "parts: eight parts" "$(count "$C/curl.log" "PART ")" "8"
 check "parts: no whole download" "$(downloads)" "0"
+check "parts: served from the host the asset redirects to" "$(count "$C/curl.log" "https://cdn.example/v1.23.0/CheICalMCP")" "8"
 check "parts: the file is the asset" "$(cksum < "$BIN")" "$(cksum < "$C/releases/whole")"
 check "parts: nothing left behind" "$(leftovers)" ""
 
@@ -773,6 +789,36 @@ check "part fails: runs the pin" "$(cat "$C/out")" "RAN CheICalMCP 1.23.0 req"
 check "part fails: one whole download" "$(downloads)" "1"
 check "part fails: nothing left behind" "$(leftovers)" ""
 
+setup parts-short 1.23.0
+install_existing 1.22.0 1.22.0
+release_json "$C/releases/tag-v1.23.0.json" 1.23.0
+run_wrapper RANGES=1 PART_SHORT=1
+check "short part: one whole download" "$(downloads)" "1"
+check "short part: runs the pin" "$(cat "$C/out")" "RAN CheICalMCP 1.23.0 req"
+
+# 42c2. The plain download after a failed part is a page, or does not match the checksum:
+#       nothing is installed or recorded, and the older binary is not started.
+setup parts-fallback-page 1.23.0
+install_existing 1.22.0 1.22.0
+release_json "$C/releases/tag-v1.23.0.json" 1.23.0
+run_wrapper RANGES=1 PART_FAIL=1 FALLBACK_PAGE=1
+check "fallback page: exit 1" "$RC" "1"
+check "fallback page: no release record" "$(release_record)" ""
+has "fallback page: names the cause" "$C/err" "content type text/html"
+setup parts-fallback-bad-sha 1.23.0
+install_existing 1.22.0 1.22.0
+release_json "$C/releases/tag-v1.23.0.json" 1.23.0
+run_wrapper RANGES=1 PART_FAIL=1 BAD_SHA=1
+check "fallback checksum: exit 1" "$RC" "1"
+check "fallback checksum: binary untouched" "$(bin_version)" "1.22.0"
+setup plain-bad-sha 1.23.0
+install_existing 1.22.0 1.22.0
+release_json "$C/releases/tag-v1.23.0.json" 1.23.0
+run_wrapper BAD_SHA=1
+check "plain checksum: exit 1" "$RC" "1"
+check "plain checksum: binary untouched" "$(bin_version)" "1.22.0"
+check "plain checksum: no release record" "$(release_record)" ""
+
 # 42d. The assembled file does not match the published checksum: not installed, not started.
 setup parts-bad-sha 1.23.0
 install_existing 1.22.0 1.22.0
@@ -783,21 +829,44 @@ check "bad checksum: binary untouched" "$(bin_version)" "1.22.0"
 has "bad checksum: names the cause" "$C/err" "does not match its published checksum"
 check "bad checksum: nothing left behind" "$(leftovers)" ""
 
-# 42e. No published checksum: the parts are installed on their size alone.
+# 42e. The published checksum cannot be read: not installed, not started.
 setup parts-no-sha 1.23.0
 install_existing 1.22.0 1.22.0
 release_json "$C/releases/tag-v1.23.0.json" 1.23.0
 run_wrapper RANGES=1 NO_SHA=1
-check "no checksum: runs the pin" "$(cat "$C/out")" "RAN CheICalMCP 1.23.0 req"
+check "no checksum: exit 1" "$RC" "1"
+check "no checksum: binary untouched" "$(bin_version)" "1.22.0"
+has "no checksum: names the cause" "$C/err" "its published checksum could not be read"
 
-# 43. #703: an upgrade to a pinned release that exists asks for the pinned asset only: one
-#     request, and none for the newest release.
+# 42f. #703: the pinned tag has no release and the newest one takes longer than the wait: the
+#      installed binary runs.
+setup unreleased-slow-latest 1.23.0
+install_existing 1.21.0 1.21.0
+release_json "$C/releases/latest.json" 1.22.0
+run_wrapper SLOW_ASSET=30
+check "unreleased, slow latest: runs the installed binary" "$(cat "$C/out")" "RAN CheICalMCP 1.21.0 req"
+i=0; while [ -d "$C/home/bin/.CheICalMCP.lock" ] && [ "$i" -lt 600 ]; do sleep 0.2; i=$((i + 1)); done
+check "unreleased, slow latest: installed for the next start" "$(bin_version)" "1.22.0"
+
+# 42g. #703: a download that has been running for long is not stale while its process lives.
+setup long-download 1.23.0
+install_existing 1.22.0 1.22.0
+release_json "$C/releases/tag-v1.23.0.json" 1.23.0
+spawn_bg a SLOW_ASSET=8
+wait_download_started
+touch -t 202001010000 "$C/home/bin/.CheICalMCP.lock"
+run_wrapper SLOW_ASSET=8
+wait
+check "long download: one download" "$(downloads)" "1"
+check "long download: the second start runs the pin" "$(cat "$C/out")" "RAN CheICalMCP 1.23.0 req"
+
+# 43. #703: an upgrade to a pinned release that exists asks for the pinned asset and its
+#     checksum, and not for the newest release.
 setup pinned-direct 1.23.0
 install_existing 1.22.0 1.22.0
 release_json "$C/releases/tag-v1.23.0.json" 1.23.0
 run_wrapper
-check "pinned direct: one request" "$(grep -vc "^SERVED " "$C/curl.log" | tr -d ' ')" "1"
-check "pinned direct: it is the pinned asset" "$(grep -v "^SERVED " "$C/curl.log")" "https://github.com/$REPO_PATH/releases/download/v1.23.0/CheICalMCP"
+check "pinned direct: the pinned asset and its checksum, nothing else" "$(grep -v "^SERVED " "$C/curl.log" | tr '\n' ' ')" "https://github.com/$REPO_PATH/releases/download/v1.23.0/CheICalMCP https://github.com/$REPO_PATH/releases/download/v1.23.0/CheICalMCP.sha256 "
 check "pinned direct: runs the pin" "$(cat "$C/out")" "RAN CheICalMCP 1.23.0 req"
 
 # 44. #703: the refusal is about an OLDER binary only. A binary that reports no version, with a

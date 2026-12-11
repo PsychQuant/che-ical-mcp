@@ -2,7 +2,7 @@
 
 ### Requirement: The wrapper starts the server only with a binary that is not older than the plugin's pin
 
-The plugin's wrapper SHALL take the version in `plugin.json` as the pin. When the installed binary reports a version older than the pin, the wrapper SHALL download the pinned release's `CheICalMCP` asset from `https://github.com/<repo>/releases/download/v<pin>/CheICalMCP`. With a pin, it SHALL look up the newest release only after that address answered HTTP 404 without a redirect, and SHALL read it from the redirect of `https://github.com/<repo>/releases/latest`. Every request SHALL start at `github.com`, and the wrapper SHALL NOT address one to `api.github.com`. A response with a text content type SHALL count as a failed download. When the server supports byte ranges, the asset SHALL be downloaded in parts at once and SHALL NOT be installed when its SHA-256 differs from the one published as `CheICalMCP.sha256`; a failed part SHALL lead to one plain download. The wrapper SHALL ignore `~/.curlrc`. The download SHALL run in a background process that a signal to the wrapper does not end. The wrapper SHALL wait up to 20 seconds for a download, its own or the one another wrapper's live lock stands for, and SHALL decide again when another's lock becomes free in that time. A download that has not ended by then SHALL count as a release that could not be installed here.
+The plugin's wrapper SHALL take the version in `plugin.json` as the pin. When the installed binary reports a version older than the pin, the wrapper SHALL download the pinned release's `CheICalMCP` asset from `https://github.com/<repo>/releases/download/v<pin>/CheICalMCP`. With a pin, it SHALL look up the newest release only after that address answered HTTP 404 without a redirect, and SHALL read it from the redirect of `https://github.com/<repo>/releases/latest`. Every lookup and download SHALL start at `github.com` (the parts of an asset go to the address it redirects to), and the wrapper SHALL NOT address one to `api.github.com`. A response with a text content type SHALL count as a failed download. When the server supports byte ranges, the asset SHALL be downloaded in parts at once; a failed part SHALL lead to one plain download. An asset SHALL NOT be installed unless its SHA-256 is the one published as `CheICalMCP.sha256`. The wrapper SHALL ignore `~/.curlrc`. The download SHALL run in a background process that a signal to the wrapper does not end. The wrapper SHALL wait up to 20 seconds for a download, its own or the one another wrapper's live lock stands for, and SHALL decide again when another's lock becomes free in that time. A download that has not ended by then SHALL count as a release that could not be installed here.
 
 After the download section, when the installed binary still reports a version older than the pin, the wrapper SHALL NOT start it and SHALL end with exit status 1 and a line on standard error that names the pinned version, the installed version and the cause. There are two exceptions, in which the installed binary is started with a warning: the pinned asset's address answered HTTP 404 without a redirect (no release, or no such asset, under the pinned tag yet), and the pinned release was downloaded before and its asset reports an older version or no version.
 
@@ -33,13 +33,13 @@ A binary that reports a version newer than the pin SHALL be started without a do
 #### Scenario: No request to the API
 
 - **WHEN** the wrapper downloads or looks up a release
-- **THEN** every request starts at `github.com`, and none goes to `api.github.com`
+- **THEN** every lookup and download starts at `github.com`, and none goes to `api.github.com`
 
 ##### Example: no case asks api.github.com
 
 - **GIVEN** every case of `scripts/tests/plugin-wrapper-test.sh`, whose `curl` stand-in logs each URL
 - **WHEN** the cases have run
-- **THEN** no logged URL contains `api.github.com`, and an upgrade to a pinned release that exists asked for the pinned asset only, and not for the newest release
+- **THEN** no logged URL contains `api.github.com`, and an upgrade to a pinned release that exists asked for the pinned asset and its checksum, and not for the newest release
 
 #### Scenario: The download takes longer than the wrapper waits
 

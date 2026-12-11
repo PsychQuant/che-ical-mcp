@@ -19,12 +19,13 @@
 #   the pinned release's own asset reports an older version or none. A page with a text content
 #   type is a failed download
 # - One download at a time: the download section holds ~/bin/.CheICalMCP.lock (mkdir, with the
-#   holder's pid inside). A lock whose pid is dead, or that is older than 10 minutes, is stale and
-#   taken over at once. A spawn that finds a live lock waits for it within the same 20 s, then
+#   holder's pid inside). A lock whose pid is dead, or is not a wrapper, is stale and taken over
+#   at once; one whose download is still running is not. A spawn that finds a live lock waits for it within the same 20 s, then
 #   looks at what is installed without downloading. The lock is removed only by the process whose pid
 #   it holds.
 # - The download runs in a background process of its own process group, which holds the lock and
-#   leaves its outcome in ~/bin/.CheICalMCP.last-download. The wrapper waits up to 20 s for it.
+#   hands its outcome to the wrapper in ~/bin/.CheICalMCP.result.<pid>. The wrapper waits up to
+#   20 s for it.
 #   A signal to the wrapper (the client giving up) ends the wrapper at once and not the download:
 #   the next start finds the new binary (#703). A TERM to that process stops curl and removes
 #   the temp file and the lock.
@@ -54,11 +55,10 @@ INSTALL_DIR="$HOME/bin"
 BINARY="$INSTALL_DIR/$BINARY_NAME"
 VERSION_FILE="$INSTALL_DIR/.${BINARY_NAME}.version"
 RELEASE_FILE="$INSTALL_DIR/.${BINARY_NAME}.release"
-RESULT_FILE="$INSTALL_DIR/.${BINARY_NAME}.last-download"
+RESULT_FILE="$INSTALL_DIR/.${BINARY_NAME}.result.$$"   # what the background download reports
 LOCK_DIR="$INSTALL_DIR/.${BINARY_NAME}.lock"
 TMP_PREFIX="${BINARY}.download."
 LOCK_WAIT_SECONDS=20       # how long a spawn waits for a download, its own or another's (wall clock)
-LOCK_STALE_MINUTES=10
 LOOKUP_MAX_TIME=5
 ASSET_MAX_TIME=300
 SEGMENTS=8                 # parts of the asset downloaded at once
@@ -221,18 +221,17 @@ decide() {
 # The pid in the lock's pid file (digits only; empty if none).
 lock_pid() { tr -cd '0-9' < "$LOCK_DIR/pid" 2>/dev/null; }
 
-# lock_is_stale → true when the lock's holder is gone: its pid file names a dead process, it has
-# no pid file and is over a minute old (killed between mkdir and writing the pid), or it is
-# older than LOCK_STALE_MINUTES.
+# lock_is_stale → true when the lock's holder is gone: its pid file names a process that is dead
+# or is not a wrapper (a reused pid), or it has no pid file and is over a minute old (killed
+# between mkdir and writing the pid). A download that is still running is never stale.
 lock_is_stale() {
     local pid
     pid=$(lock_pid)
     if [[ -n "$pid" ]]; then
-        kill -0 "$pid" 2>/dev/null || return 0
-    elif find "$LOCK_DIR" -maxdepth 0 -mmin +1 2>/dev/null | grep -q .; then
-        return 0
+        ! ps -o command= -p "$pid" 2>/dev/null | grep -qF "che-ical-mcp-wrapper.sh"
+        return
     fi
-    find "$LOCK_DIR" -maxdepth 0 -mmin +"$LOCK_STALE_MINUTES" 2>/dev/null | grep -q .
+    find "$LOCK_DIR" -maxdepth 0 -mmin +1 2>/dev/null | grep -q .
 }
 
 try_mkdir_lock() {
@@ -243,89 +242,111 @@ try_mkdir_lock() {
 
 # take_lock → 0 when this process now holds the download lock; 1 when a live one is there.
 take_lock() {
+    local pid aside="$LOCK_DIR.stale.$SELF_PID"
     mkdir -p "$INSTALL_DIR" 2>/dev/null
     try_mkdir_lock && return 0
-    if lock_is_stale; then
-        echo "$BINARY_NAME: removing a stale download lock (holder gone)" >&2
-        rm -rf "$LOCK_DIR" 2>/dev/null
-        try_mkdir_lock && return 0
+    pid=$(lock_pid)
+    lock_is_stale || return 1
+    # Moved aside, not removed in place: when another process took the stale lock over in the
+    # meantime, what was moved is its new lock, and it goes back.
+    mv "$LOCK_DIR" "$aside" 2>/dev/null || return 1
+    if [[ "$(tr -cd '0-9' < "$aside/pid" 2>/dev/null)" != "$pid" ]]; then
+        mv "$aside" "$LOCK_DIR" 2>/dev/null
+        return 1
     fi
-    return 1
+    rm -rf "$aside" 2>/dev/null
+    echo "$BINARY_NAME: removing a stale download lock (holder gone)" >&2
+    try_mkdir_lock
 }
 
-# start_download: hands the download and the lock to a background process of its own process
-# group, so that the client ending this wrapper does not end the download (an asset of 27 MB can
-# take longer than the client's connection timeout). Runs under the lock.
+# start_download: the download in a background process of its own process group, so that the
+# client ending this wrapper does not end it (an asset of 27 MB can take longer than the
+# client's connection timeout). That process takes and releases the lock itself.
 start_download() {
     echo "$BINARY_NAME: $REASON — downloading from $REPO..." >&2
-    rm -f "$RESULT_FILE" 2>/dev/null
+    mkdir -p "$INSTALL_DIR" 2>/dev/null
+    rm -f "$RESULT_FILE" "$RESULT_FILE".* 2>/dev/null
     set -m
     download_in_background </dev/null >/dev/null 2>&1 &
     CHILD_PID=$!
     set +m
-    OWN_LOCK=false          # the background process releases it
 }
 
-# The background process. Its outcome goes to $RESULT_FILE before the lock is released:
-#   line 1: <its pid> <download's exit status> <PIN_UNRELEASED>
+# The background process. The last thing it does is to write $RESULT_FILE, which is named after
+# the wrapper that started it:
+#   line 1: <download's exit status, or busy> <PIN_UNRELEASED>
 #   line 2: FAILURE, then download's messages.
+# $RESULT_FILE.unreleased appears as soon as the pinned asset answered 404.
 download_in_background() {
-    local rc
+    local rc=busy
     SELF_PID=$(exec /bin/sh -c 'echo "$PPID"')
-    # bash 3.2 does not run an EXIT trap set in a background function, so the clean-up is called.
+    # bash 3.2 does not run an EXIT trap set in a background function: clean-up is called.
     trap - EXIT
     trap '' HUP
-    trap 'background_cleanup; exit 130' INT
-    trap 'background_cleanup; exit 143' TERM
-    echo "$SELF_PID" > "$LOCK_DIR/pid"
-    OWN_LOCK=true
-    download 2> "$RESULT_FILE.log"
-    rc=$?
-    {
-        echo "$SELF_PID $rc $PIN_UNRELEASED"
-        echo "$FAILURE"
-        cat "$RESULT_FILE.log"
-    } > "$RESULT_FILE.new" 2>/dev/null
-    mv "$RESULT_FILE.new" "$RESULT_FILE" 2>/dev/null
-    background_cleanup
+    trap 'background_stopped' INT TERM
+    : > "$RESULT_FILE.log"
+    if take_lock 2>> "$RESULT_FILE.log"; then
+        # Another wrapper's download may have ended just before the lock was free.
+        load_state
+        decide
+        rc=0
+        if $NEED_DOWNLOAD; then
+            download 2>> "$RESULT_FILE.log"
+            rc=$?
+        fi
+        cleanup
+    fi
+    if kill -0 "$$" 2>/dev/null; then
+        {
+            echo "$rc $PIN_UNRELEASED"
+            echo "$FAILURE"
+            cat "$RESULT_FILE.log"
+        } > "$RESULT_FILE.new" 2>/dev/null
+        rm -f "$RESULT_FILE.log" 2>/dev/null
+        mv "$RESULT_FILE.new" "$RESULT_FILE" 2>/dev/null
+    fi
+    # The wrapper is gone (or goes now): nobody reads the result.
+    kill -0 "$$" 2>/dev/null || rm -f "$RESULT_FILE" "$RESULT_FILE".* 2>/dev/null
 }
-background_cleanup() {
-    rm -f "$RESULT_FILE.log" "$RESULT_FILE.new" 2>/dev/null
+background_stopped() {
+    trap '' TERM
+    kill -TERM 0 2>/dev/null        # its curls: the process leads its own group
     cleanup
+    rm -f "$RESULT_FILE".* 2>/dev/null
+    exit 143
 }
 
-# read_result → 0 when the background download this wrapper started has ended; sets RESULT_RC,
-# PIN_UNRELEASED and FAILURE, and prints its messages.
+# read_result → 0 when the background process has ended; sets RESULT_RC, PIN_UNRELEASED and
+# FAILURE, and prints its messages.
 read_result() {
-    local pid rc unreleased failure
+    local rc unreleased failure
     [[ -f "$RESULT_FILE" ]] || return 1
-    { read -r pid rc unreleased; read -r failure; } < "$RESULT_FILE" 2>/dev/null
-    [[ "$pid" == "$CHILD_PID" ]] || return 1
+    { read -r rc unreleased; read -r failure; } < "$RESULT_FILE" 2>/dev/null
+    tail -n +3 "$RESULT_FILE" >&2 2>/dev/null
+    rm -f "$RESULT_FILE" "$RESULT_FILE".* 2>/dev/null
     RESULT_RC="$rc" FAILURE="$failure" PIN_UNRELEASED=false
     [[ "$unreleased" == true ]] && PIN_UNRELEASED=true
-    tail -n +3 "$RESULT_FILE" >&2 2>/dev/null
     wait "$CHILD_PID" 2>/dev/null
     return 0
 }
 
-# download_section: until LOCK_WAIT_SECONDS have passed, take the download lock when it is free,
-# decide again, and start the download; return as soon as it ends or is not needed. By the
-# clock, not by a count of sleeps: on a busy machine each sleep takes longer, and the wait has
-# to stay under the client's connection timeout.
+# download_section: until LOCK_WAIT_SECONDS have passed, start the download when no other
+# process holds the lock; return as soon as it ends or is not needed. By the clock, not by a
+# count of sleeps: on a busy machine each sleep takes longer, and the wait has to stay under
+# the client's connection timeout.
 download_section() {
     local deadline=$((SECONDS + LOCK_WAIT_SECONDS))
     while :; do
-        if [[ -z "$CHILD_PID" ]] && take_lock; then
-            # Another wrapper's download may have ended just before the lock was free.
+        if [[ -z "$CHILD_PID" ]] && { [[ ! -d "$LOCK_DIR" ]] || lock_is_stale; }; then
             load_state
             decide
-            if ! $NEED_DOWNLOAD; then
-                release_lock
-                return
-            fi
+            $NEED_DOWNLOAD || return
             start_download
         fi
-        [[ -n "$CHILD_PID" ]] && read_result && return
+        if [[ -n "$CHILD_PID" ]] && read_result; then
+            [[ "$RESULT_RC" == busy ]] || return
+            RESULT_RC="" CHILD_PID=""       # another process took the lock first: wait for it
+        fi
         (( SECONDS < deadline )) || return
         sleep 0.25
     done
@@ -349,10 +370,10 @@ wait_curls() {
 #
 # The first request asks for one byte. A server that answers 206 with the total size is then
 # asked for the file in SEGMENTS parts at once: GitHub's asset host limits each connection, so
-# the parts take about a third of the time of one connection. The assembled file has to have
-# the total size and the checksum the release publishes next to the asset (<URL>.sha256, when it
-# can be read). A part that fails leads to one plain download. A server that ignores the range
-# and answers 200 has sent the whole file with the first request.
+# the parts take about a third of the time of one connection. A part that fails leads to one
+# plain download. A server that ignores the range and answers 200 has sent the whole file with
+# the first request. Either way the file is accepted only with the SHA-256 the release publishes
+# next to the asset (<URL>.sha256).
 #
 # NOT_PUBLISHED is true only when the address asked for answered 404 without a redirect: that is
 # how GitHub answers for a tag with no release or no such asset. A response whose content type
@@ -375,34 +396,42 @@ fetch_asset() {
         NOT_PUBLISHED=true
     fi
     [[ "$rc" == 0 ]] || return "$rc"
-    case "$ctype" in
-        [Tt][Ee][Xx][Tt]/*) HTTP_CODE="${HTTP_CODE:-none}, content type ${ctype%%;*}"; return 1 ;;
-    esac
-    [[ "$HTTP_CODE" == 206 ]] || return 0
-
-    total=$(grep -i '^content-range:' "$TMP_FILE.hdr" 2>/dev/null | tail -1 | sed 's|.*/||' | tr -cd '0-9')
-    if [[ -n "$total" ]] && [[ -n "$effective" ]] && (( total >= SEGMENTS )) \
-        && fetch_segments "$effective" "$total"; then
-        checksum_matches "$1" && return 0
-        HTTP_CODE="206, the file does not match its published checksum"
-        return 1
+    if text_response "$ctype"; then return 1; fi
+    if [[ "$HTTP_CODE" == 206 ]]; then
+        total=$(tr -d '\r' < "$TMP_FILE.hdr" 2>/dev/null | grep -iE '^content-range: bytes 0-0/[1-9][0-9]{0,9}$' | tail -1 | sed 's|.*/||')
+        if [[ -z "$total" ]] || [[ -z "$effective" ]] || (( total < SEGMENTS )) \
+            || ! fetch_segments "$effective" "$total"; then
+            # One plain download.
+            curl -q -fsSL --max-time "$ASSET_MAX_TIME" -w '%{http_code}\n%{content_type}\n' \
+                "$1" -o "$TMP_FILE" > "$TMP_FILE.code" 2>/dev/null </dev/null &
+            CURL_PID=$!
+            wait_curls
+            rc=$?
+            { read -r HTTP_CODE; read -r ctype; } < "$TMP_FILE.code" 2>/dev/null
+            CURL_RC=$rc
+            [[ "$rc" == 0 ]] || return "$rc"
+            if text_response "$ctype"; then return 1; fi
+        fi
     fi
-    curl -q -fsSL --max-time "$ASSET_MAX_TIME" "$1" -o "$TMP_FILE" 2>/dev/null </dev/null &
-    CURL_PID=$!
-    wait_curls
-    rc=$?
-    CURL_RC=$rc
-    return "$rc"
+    # Every way to get here: the file is an asset only with the checksum its release publishes.
+    checksum_matches "$1"
+}
+
+# text_response TYPE → true for a text content type, and says so in HTTP_CODE.
+text_response() {
+    case "$1" in
+        [Tt][Ee][Xx][Tt]/*) HTTP_CODE="${HTTP_CODE:-none}, content type ${1%%;*}"; return 0 ;;
+    esac
+    return 1
 }
 
 # fetch_segments URL TOTAL → the file in SEGMENTS parts at once, assembled in $TMP_FILE.
 fetch_segments() {
-    local i from to
-    i=0
+    local i=0 from to
     while (( i < SEGMENTS )); do
         from=$(( $2 * i / SEGMENTS ))
         to=$(( $2 * (i + 1) / SEGMENTS - 1 ))
-        curl -q -fsSL --max-time "$ASSET_MAX_TIME" --retry 2 -r "$from-$to" "$1" -o "$TMP_FILE.p$i" 2>/dev/null </dev/null &
+        curl -q -fsSL --max-time "$ASSET_MAX_TIME" -r "$from-$to" "$1" -o "$TMP_FILE.p$i" 2>/dev/null </dev/null &
         CURL_PID="$CURL_PID $!"
         i=$((i + 1))
     done
@@ -410,19 +439,29 @@ fetch_segments() {
     : > "$TMP_FILE"
     i=0
     while (( i < SEGMENTS )); do
+        from=$(( $2 * i / SEGMENTS ))
+        to=$(( $2 * (i + 1) / SEGMENTS - 1 ))
+        [[ "$(wc -c < "$TMP_FILE.p$i" 2>/dev/null | tr -d ' ')" == $((to - from + 1)) ]] || return 1
         cat "$TMP_FILE.p$i" >> "$TMP_FILE" 2>/dev/null || return 1
         rm -f "$TMP_FILE.p$i" 2>/dev/null
         i=$((i + 1))
     done
-    [[ "$(wc -c < "$TMP_FILE" | tr -d ' ')" == "$2" ]]
 }
 
-# checksum_matches URL → false when <URL>.sha256 gives a checksum and $TMP_FILE has another one.
+# checksum_matches URL → true only when <URL>.sha256 can be read and $TMP_FILE has that SHA-256.
 checksum_matches() {
-    local want
-    want=$(curl -q -fsSL --max-time "$ASSET_MAX_TIME" "$1.sha256" 2>/dev/null </dev/null | head -1 | cut -c1-64)
-    [[ "$want" =~ ^[0-9a-f]{64}$ ]] || return 0
-    [[ "$(shasum -a 256 "$TMP_FILE" 2>/dev/null | cut -c1-64)" == "$want" ]]
+    local want=""
+    curl -q -fsSL --max-time "$ASSET_MAX_TIME" "$1.sha256" -o "$TMP_FILE.sha" 2>/dev/null </dev/null &
+    CURL_PID=$!
+    wait_curls && want=$(head -1 "$TMP_FILE.sha" 2>/dev/null | cut -c1-64)
+    if [[ ! "$want" =~ ^[0-9a-f]{64}$ ]]; then
+        HTTP_CODE="$HTTP_CODE, its published checksum could not be read"
+        return 1
+    fi
+    if [[ "$(shasum -a 256 "$TMP_FILE" 2>/dev/null | cut -c1-64)" != "$want" ]]; then
+        HTTP_CODE="$HTTP_CODE, the file does not match its published checksum"
+        return 1
+    fi
 }
 
 # pinned_release_ships_older → true when the pinned release was downloaded before and its asset
@@ -446,6 +485,7 @@ download() {
             cleanup_tmp
             if $NOT_PUBLISHED; then
                 PIN_UNRELEASED=true
+                : > "$RESULT_FILE.unreleased"
                 URL=""
             else
                 FAILURE="the download of release v${DESIRED_VERSION} failed (HTTP status ${HTTP_CODE:-none}, curl exit ${CURL_RC})"
@@ -540,6 +580,12 @@ PIN_UNRELEASED=false       # the pinned tag answered 404: nobody can install it 
 FAILURE=""                 # why the pinned release was not installed here
 CHILD_PID=""               # the background download this wrapper started
 RESULT_RC=""               # its exit status, once it has ended
+# Result files of starts that are gone.
+for f in "$INSTALL_DIR/.${BINARY_NAME}.result."*; do
+    [[ -e "$f" ]] || continue
+    p="${f#"$INSTALL_DIR/.${BINARY_NAME}.result."}"
+    kill -0 "${p%%.*}" 2>/dev/null || rm -f "$f" 2>/dev/null
+done
 load_state
 decide
 if $NEED_DOWNLOAD; then
@@ -551,6 +597,7 @@ if $NEED_DOWNLOAD; then
         load_state
         decide
         if $NEED_DOWNLOAD; then
+            [[ -f "$RESULT_FILE.unreleased" ]] && PIN_UNRELEASED=true
             if [[ -n "$CHILD_PID" ]]; then
                 FAILURE="its download has not ended after $LOCK_WAIT_SECONDS s and goes on in the background"
             elif [[ -d "$LOCK_DIR" ]]; then
@@ -580,4 +627,5 @@ fi
 
 cleanup
 trap - EXIT
+[[ -n "$RESULT_RC" ]] && rm -f "$RESULT_FILE" "$RESULT_FILE".* 2>/dev/null
 exec "$BINARY" "$@"

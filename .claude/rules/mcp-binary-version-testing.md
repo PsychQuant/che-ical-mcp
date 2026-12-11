@@ -55,7 +55,7 @@ wrapper 一次，stdin 給 EOF 讓 server 下載完即退出，再驗版本與 s
 
 ```bash
 WRAPPER=~/.claude/plugins/cache/<mp>/<plugin>/<newest-ver>/bin/*-wrapper.sh
-timeout 90 $WRAPPER </dev/null 2>&1 | head -5   # 看到 "installed vX.Y.Z" 即成功
+timeout 90 $WRAPPER </dev/null 2>&1 | head -5   # 看到 "installed vX.Y.Z" 即成功；看到 "goes on in the background"（#703）就等一兩分鐘再驗
 ~/bin/<Binary> --version && cat ~/bin/.<Binary>.version
 ```
 

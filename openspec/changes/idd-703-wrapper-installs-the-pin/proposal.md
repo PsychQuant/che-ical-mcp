@@ -1,6 +1,6 @@
 ## Why
 
-After v1.24.0 the plugin was updated and a restarted session kept running the 1.23.0 binary (#703). The wrapper found the asset to download only through `api.github.com`, unauthenticated; an answer without an asset URL made it print one warning and start the old binary. The maintainer decided on 2026-12-11 that the server starts only once the binary matches the plugin's version; the two exceptions are in the spec.
+After v1.24.0 the plugin was updated and a restarted session kept running the 1.23.0 binary (#703). The wrapper found the asset to download only through `api.github.com`, unauthenticated; an answer without an asset URL made it print one warning and start the old binary. The maintainer decided on 2026-12-11 that the server starts only once the binary is at least the plugin's version; the two exceptions are in the spec.
 
 ## What Changes
 
