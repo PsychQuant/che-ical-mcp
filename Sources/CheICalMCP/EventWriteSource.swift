@@ -91,7 +91,10 @@ struct EventWriteValue: Sendable, Equatable {
     /// event's); nil when the calendar keeps none.
     var availability: String? = nil
     /// #657: whether the event's calendar after the save supports the value the call passed; nil
-    /// when the call passed none (or, for a skipped create, nothing was written).
+    /// when the call passed none (or, for a skipped create, nothing was written). It is read again
+    /// after the save, from the calendar the write checked (the same object: a move assigns it before
+    /// the check), so it is the write's own answer unless that calendar's supported values changed
+    /// during the save, which is not covered (review round 3).
     var availabilitySupported: Bool? = nil
 }
 
