@@ -175,6 +175,8 @@ final class TCCDriftCsreqMismatchTests: XCTestCase {
         XCTAssertFalse(banner.contains("' --print-tcc-path"), banner)
         XCTAssertFalse(banner.contains("Privacy & Security → kTCCService"), banner)
         XCTAssertFalse(banner.contains("tccutil"), banner)
-        XCTAssertTrue(banner.contains("manual remediation"))
+        // #671: it names no pane at all; the step is the link to the reference.
+        XCTAssertFalse(banner.contains("manual remediation"), banner)
+        XCTAssertTrue(banner.contains("[drift]   → (unrecognized TCC service 'kTCCServiceBogus') \(GrantGuidance.whatToDoForAServer)"), banner)
     }
 }

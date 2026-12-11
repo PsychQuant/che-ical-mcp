@@ -93,6 +93,8 @@ final class ArchivedChangesDocsTests: XCTestCase {
         ("idd-665-stray-records", ["undo-history-discard"], nil),
         // #672: a new capability (one source for grant-attribution guidance, its rows checked against the code).
         ("idd-672-grant-guidance-single-source", ["grant-guidance-single-source"], nil),
+        // #671: the binary's printed texts link to that source; modifies four requirements of setup-permission-flow.
+        ("idd-671-printed-grant-texts", ["setup-permission-flow", "grant-guidance-single-source"], nil),
     ]
 
     /// The requirements of an archived change that a later change in `changes` modifies. The archive
@@ -117,6 +119,12 @@ final class ArchivedChangesDocsTests: XCTestCase {
         ],
         "idd-621-setup-window-fallback-and-texts": [
             "### Requirement: Interactive --setup presents TCC dialogs from a foreground app context",
+            "### Requirement: The window grants access directly and surfaces the authorization target binary",
+        ],
+        // #671 modifies both again (the opening lines and the lines after the status link to the reference).
+        "idd-625-noninteractive-lines": [
+            "### Requirement: Interactive --setup presents TCC dialogs from a foreground app context",
+            "### Requirement: Non-interactive --setup reports status without blocking on a dialog",
         ],
         "idd-537-series-rename-guard": [
             "### Requirement: The occurrence slot check follows a series this server renamed",
