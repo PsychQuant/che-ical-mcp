@@ -84,7 +84,8 @@ fake_binary() { "$TMP/stub/mkfake" "$1" "CheICalMCP $2"; }
 # logged; any other URL fails.
 cat > "$TMP/stub/curl" <<'EOF'
 #!/bin/bash
-url="" out="" fail_flag="" wfmt=""
+url="" out="" fail_flag="" wfmt="" follow="" noconfig="" first="${1:-}"
+[ "$first" = -q ] && noconfig=1
 while [ $# -gt 0 ]; do
     case "$1" in
         -o) out="$2"; shift ;;
@@ -92,19 +93,28 @@ while [ $# -gt 0 ]; do
         --max-time) max_time="$2"; shift ;;
         http*) url="$1" ;;
         -*) case "$1" in -*f*) [ "${1#--}" = "$1" ] && fail_flag=1 ;; esac
-            [ "$1" = --fail ] && fail_flag=1 ;;
+            case "$1" in -*L*) [ "${1#--}" = "$1" ] && follow=1 ;; esac
+            [ "$1" = --fail ] && fail_flag=1
+            [ "$1" = --location ] && follow=1 ;;
     esac
     shift
 done
+# ~/.curlrc must not be read: -q has to be the first argument of every call.
+[ -n "$noconfig" ] || echo "UNEXPECTED no -q first: $url" >> "$CURL_LOG"
 echo "$url" >> "$CURL_LOG"
 echo "${max_time:-none} $url" >> "$CURL_LOG.max-time"
 # The newest release is the one latest.json names (its asset URL carries the tag).
 latest_tag=""
 [ -f "$RELEASES/latest.json" ] && latest_tag=$(grep -oE '/releases/download/[^/]+/CheICalMCP"' "$RELEASES/latest.json" | head -1 | cut -d/ -f4)
-code() { case "$wfmt" in *http_code*) printf '%s' "$1" ;; esac; }
+# code <status> [content type] [effective url] — what -w prints for the wrapper's format.
+code() {
+    case "$wfmt" in *http_code*) printf '%s %s %s' "$1" "${2-application/octet-stream}" "${3-$url}" ;; esac
+}
 case "$url" in
     https://github.com/PsychQuant/che-ical-mcp/releases/latest)
         [ -n "${LOOKUP_FAIL:-}" ] && exit 7
+        # Following the redirect would lose it: %{redirect_url} is empty after -L.
+        [ -n "$follow" ] && exit 0
         case "$wfmt" in *redirect_url*)
             [ -n "$latest_tag" ] && printf 'https://github.com/PsychQuant/che-ical-mcp/releases/tag/%s' "$latest_tag" ;;
         esac
@@ -113,6 +123,18 @@ case "$url" in
         if [ -n "${DOWNLOAD_FAIL:-}" ]; then code 000; exit 7; fi
         [ -n "$out" ] || exit 2
         tag="${url%/CheICalMCP}"; tag="${tag##*/}"
+        # An asset is served from another host: without -L the answer is the 302 and no file.
+        if [ -z "$follow" ]; then code 302; exit 0; fi
+        # The host the asset redirects to answers 404 (not the address asked for).
+        if [ -n "${CDN_404:-}" ]; then
+            code 404 "" "https://release-assets.example/$tag/CheICalMCP"
+            [ -n "$fail_flag" ] && exit 22
+            printf 'Not Found\n' > "$out"; exit 0
+        fi
+        # A proxy or portal answers 200 with its own page.
+        if [ -n "${PORTAL_PAGE:-}" ]; then
+            printf '<html>sign in</html>\n' > "$out"; code 200 "text/html; charset=utf-8"; exit 0
+        fi
         if [ ! -f "$RELEASES/tag-$tag.json" ] && [ "$tag" != "$latest_tag" ]; then
             code 404
             [ -n "$fail_flag" ] && exit 22
@@ -487,7 +509,13 @@ setup lock-held 1.23.0
 install_existing 1.22.0 1.22.0
 release_json "$C/releases/tag-v1.23.0.json" 1.23.0
 mkdir "$C/home/bin/.CheICalMCP.lock"
+t0=$(date +%s)
 run_wrapper
+waited=$(( $(date +%s) - t0 ))
+# Only a lower bound: on a loaded machine a single sleep can take minutes. The wait is by the
+# clock, and the upper bound is the wrapper's own LOCK_WAIT_SECONDS.
+[ "$waited" -ge 18 ] && ok "lock held: waited 20 s" || bad "lock held: waited 20 s (only $waited s)"
+check "lock held: the wait is 20 s by the clock" "$(grep -c '^LOCK_WAIT_SECONDS=20 ' "$WRAPPER")" "1"
 check "lock held: no download" "$(downloads)" "0"
 check "lock held: exit 1" "$RC" "1"
 check "lock held: the older binary is not started" "$(cat "$C/out")" ""
@@ -693,6 +721,55 @@ mkdir -p "$C/home/bin"; "$TMP/stub/mkfake" "$BIN" "garbage"
 release_json "$C/releases/tag-v1.23.0.json" 1.23.0
 run_wrapper DOWNLOAD_FAIL=1
 hasnt "unreadable, download fails: no refusal" "$C/err" "is not started"
+check "unreadable, download fails: exit 0" "$RC" "0"
+check "unreadable, download fails: the installed binary runs" "$(cat "$C/out")" "RAN garbage req"
+
+# 45. #703: a 404 from the host the pinned asset redirects to is not "no release yet": the
+#     pinned release exists, so the older binary is not started.
+setup cdn-404 1.23.0
+install_existing 1.22.0 1.22.0
+release_json "$C/releases/tag-v1.23.0.json" 1.23.0
+run_wrapper CDN_404=1
+check "cdn 404: exit 1" "$RC" "1"
+check "cdn 404: the older binary is not started" "$(cat "$C/out")" ""
+has "cdn 404: names the cause" "$C/err" "the download of release v1.23.0 failed (HTTP status 404)"
+check "cdn 404: the newest release is not asked" "$(count "$C/curl.log" "/releases/latest")" "0"
+
+# 46. #703: a page with status 200 and a text content type is not an asset: nothing is
+#     installed or recorded, and the older binary is not started.
+setup portal-page 1.23.0
+install_existing 1.22.0 1.22.0
+release_json "$C/releases/tag-v1.23.0.json" 1.23.0
+run_wrapper PORTAL_PAGE=1
+check "portal page: exit 1" "$RC" "1"
+check "portal page: the older binary is not started" "$(cat "$C/out")" ""
+check "portal page: installed binary kept on disk" "$(bin_version)" "1.22.0"
+check "portal page: no release record" "$(release_record)" ""
+check "portal page: nothing left behind" "$(leftovers)" ""
+has "portal page: names the cause" "$C/err" "content type text/html"
+
+# 47. #703: a wrapper that waited for another one's lock decides again once the lock is gone.
+#     Here the pinned tag has no release: the waiter learns that itself and runs the binary.
+setup lock-released-unreleased 1.23.0
+install_existing 1.22.0 1.22.0
+release_json "$C/releases/latest.json" 1.22.0
+mkdir "$C/home/bin/.CheICalMCP.lock"
+( sleep 2; rmdir "$C/home/bin/.CheICalMCP.lock" ) &
+run_wrapper
+wait
+check "lock released, unreleased pin: runs the installed binary" "$(cat "$C/out")" "RAN CheICalMCP 1.22.0 req"
+hasnt "lock released, unreleased pin: no refusal" "$C/err" "is not started"
+
+# 48. #703: the pinned release ships an older version (recorded), and the installed binary was
+#     since replaced by a still older one while the download fails: started, as the record says
+#     the pinned release cannot bring the pin.
+setup shipped-older-then-swapped 1.23.0
+install_existing 1.21.0 1.21.0
+echo "1.23.0 1.22.0" > "$C/home/bin/.CheICalMCP.release"
+release_json "$C/releases/tag-v1.23.0.json" 1.23.0
+run_wrapper DOWNLOAD_FAIL=1
+check "shipped older, swapped: runs the installed binary" "$(cat "$C/out")" "RAN CheICalMCP 1.21.0 req"
+hasnt "shipped older, swapped: no refusal" "$C/err" "is not started"
 
 hasnt "no case reached an unexpected URL" <(cat "$TMP"/*/curl.log) "UNEXPECTED"
 

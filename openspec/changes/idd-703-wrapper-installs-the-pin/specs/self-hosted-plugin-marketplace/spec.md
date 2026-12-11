@@ -2,9 +2,9 @@
 
 ### Requirement: The wrapper starts the server only with a binary that is not older than the plugin's pin
 
-The plugin's wrapper SHALL take the version in `plugin.json` as the pin. When the installed binary reports a version older than the pin, the wrapper SHALL download the pinned release's `CheICalMCP` asset from `https://github.com/<repo>/releases/download/v<pin>/CheICalMCP`. It SHALL look up the newest release only after that address answered HTTP 404, and SHALL read it from the redirect of `https://github.com/<repo>/releases/latest`. The wrapper SHALL NOT send a request to `api.github.com`.
+The plugin's wrapper SHALL take the version in `plugin.json` as the pin. When the installed binary reports a version older than the pin, the wrapper SHALL download the pinned release's `CheICalMCP` asset from `https://github.com/<repo>/releases/download/v<pin>/CheICalMCP`. With a pin, it SHALL look up the newest release only after that address itself (not a host it redirects to) answered HTTP 404, and SHALL read it from the redirect of `https://github.com/<repo>/releases/latest`. Every request SHALL start at `github.com`, and the wrapper SHALL NOT send a request to `api.github.com`. A response with a text content type SHALL count as a failed download.
 
-After the download section, when the installed binary still reports a version older than the pin, the wrapper SHALL NOT start it and SHALL end with exit status 1 and a line on standard error that names the pinned version, the installed version and the cause. There are two exceptions, in which the installed binary is started with a warning: the pinned asset's address answered HTTP 404 (the pinned tag has no release yet), and the pinned release was downloaded before and its asset reports an older version or no version.
+After the download section, when the installed binary still reports a version older than the pin, the wrapper SHALL NOT start it and SHALL end with exit status 1 and a line on standard error that names the pinned version, the installed version and the cause. There are two exceptions, in which the installed binary is started with a warning: the pinned asset's address itself answered HTTP 404 (no release, or no such asset, under the pinned tag yet), and the pinned release was downloaded before and its asset reports an older version or no version.
 
 A binary that reports a version newer than the pin SHALL be started without a download. A binary that reports no version is outside this requirement.
 
@@ -33,7 +33,7 @@ A binary that reports a version newer than the pin SHALL be started without a do
 #### Scenario: No request to the API
 
 - **WHEN** the wrapper downloads or looks up a release
-- **THEN** every request goes to `github.com`, and none to `api.github.com`
+- **THEN** every request starts at `github.com`, and none goes to `api.github.com`
 
 ##### Example: no case asks api.github.com
 

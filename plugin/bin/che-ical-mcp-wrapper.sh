@@ -7,14 +7,17 @@
 #   sidecar: downloads when the binary is missing, cannot report a version, or reports one
 #   older than the pin; never replaces a binary newer than the pin (--self-update, make install)
 # - Downloads the pinned release from its fixed address (releases/download/v<pin>/CheICalMCP).
-#   HTTP 404 there means the pinned tag has no release yet: only then the newest release is
-#   looked up, from the redirect of releases/latest. No request goes to api.github.com (#703)
+#   HTTP 404 from that address itself means the pinned tag has no release or no asset yet: with
+#   a pin, only then the newest release is looked up, from the redirect of releases/latest
+#   (without a pin and without a binary, the newest release is looked up at once). Requests start
+#   at github.com and follow its redirects; none goes to api.github.com (#703)
 # - Starts the server only with a binary that is not older than the pin (#703). An installed
 #   binary that reports an older version is not started when the pinned release could not be
 #   installed here (network or HTTP error, the file could not be replaced, another wrapper still
 #   installing): the wrapper ends with exit 1 and says why. It is started, with a warning, when
-#   the pinned tag has no release yet, or when the pinned release's own asset reports an older
-#   version or none
+#   the pinned asset's address answers 404 (no release or no asset under that tag yet), or when
+#   the pinned release's own asset reports an older version or none. A page with a text content
+#   type is a failed download
 # - One download at a time: the download section holds ~/bin/.CheICalMCP.lock (mkdir, with the
 #   holder's pid inside). A lock whose pid is dead, or that is older than 10 minutes, is stale and
 #   taken over at once. A spawn that finds a live lock waits up to 20 s for it, then looks at
@@ -50,7 +53,7 @@ VERSION_FILE="$INSTALL_DIR/.${BINARY_NAME}.version"
 RELEASE_FILE="$INSTALL_DIR/.${BINARY_NAME}.release"
 LOCK_DIR="$INSTALL_DIR/.${BINARY_NAME}.lock"
 TMP_PREFIX="${BINARY}.download."
-LOCK_WAIT_TICKS=80          # × 0.25 s: how long a spawn waits for another wrapper's download
+LOCK_WAIT_SECONDS=20       # how long a spawn waits for another wrapper's download (wall clock)
 LOCK_STALE_MINUTES=10
 LOOKUP_MAX_TIME=5
 ASSET_MAX_TIME=300
@@ -126,7 +129,7 @@ not_newer() {
 # (.../releases/tag/vX.Y.Z); empty when it cannot be read. No API request.
 latest_release_version() {
     local loc
-    loc=$(curl -sI --max-time "$LOOKUP_MAX_TIME" -o /dev/null -w '%{redirect_url}' \
+    loc=$(curl -q -sI --max-time "$LOOKUP_MAX_TIME" -o /dev/null -w '%{redirect_url}' \
         "https://github.com/$REPO/releases/latest" 2>/dev/null </dev/null || true)
     if [[ "$loc" =~ /releases/tag/v?([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
         echo "${BASH_REMATCH[1]}"
@@ -241,28 +244,61 @@ take_lock() {
         rm -rf "$LOCK_DIR" 2>/dev/null
         try_mkdir_lock && return 0
     fi
-    local i=0
-    while [[ -d "$LOCK_DIR" ]] && (( i < LOCK_WAIT_TICKS )); do sleep 0.25; i=$((i + 1)); done
+    # By the clock, not by a count of sleeps: on a busy machine each sleep takes longer, and the
+    # wait has to stay under the client's connection timeout.
+    local until=$((SECONDS + LOCK_WAIT_SECONDS))
+    while [[ -d "$LOCK_DIR" ]] && (( SECONDS < until )); do sleep 0.25; done
+    # The other wrapper is done: take the lock and decide again as it did (what it learned, such
+    # as a pinned tag with no release yet, is not written anywhere).
+    [[ -d "$LOCK_DIR" ]] || { try_mkdir_lock && return 0; }
     return 1
 }
 
 # fetch_asset URL → downloads into a new temp file ($TMP_FILE) in the background and waits for
 # it, so a trapped signal interrupts the wait instead of waiting for curl. HTTP_CODE holds the
-# status of the last response (000 when there was none).
+# status of the last response (000 when there was none). NOT_PUBLISHED is true only when the
+# address asked for itself answered 404, not a host it redirected to: that is how GitHub answers
+# for a tag with no release or no such asset. A response whose content type is text (a proxy's
+# or a portal's page with status 200) is a failed download, not an asset. ~/.curlrc is not read.
 fetch_asset() {
-    local f rc
-    HTTP_CODE=""
+    local f rc status ctype effective
+    HTTP_CODE="" NOT_PUBLISHED=false
     for f in "${TMP_PREFIX}"?????? "${TMP_PREFIX}"??????.code; do [[ -e "$f" ]] && rm -f "$f" 2>/dev/null; done
     TMP_FILE=$(mktemp "${TMP_PREFIX}XXXXXX" 2>/dev/null) || { TMP_FILE=""; return 1; }
-    curl -fsSL --max-time "$ASSET_MAX_TIME" -w '%{http_code}' "$1" -o "$TMP_FILE" \
-        > "$TMP_FILE.code" 2>/dev/null </dev/null &
+    curl -q -fsSL --max-time "$ASSET_MAX_TIME" -w '%{http_code} %{content_type} %{url_effective}' \
+        "$1" -o "$TMP_FILE" > "$TMP_FILE.code" 2>/dev/null </dev/null &
     CURL_PID=$!
     wait "$CURL_PID"
     rc=$?
     CURL_PID=""
-    HTTP_CODE=$(tr -cd '0-9' < "$TMP_FILE.code" 2>/dev/null)
+    status=$(head -1 "$TMP_FILE.code" 2>/dev/null)
     rm -f "$TMP_FILE.code" 2>/dev/null
+    # `<code> <content type, may be empty or hold spaces> <effective url>`
+    if [[ "$status" =~ ^([0-9]{3})\ (.*)\ ([^\ ]+)$ ]]; then
+        HTTP_CODE="${BASH_REMATCH[1]}" ctype="${BASH_REMATCH[2]}" effective="${BASH_REMATCH[3]}"
+    elif [[ "$status" =~ ^([0-9]{3})\ +([^\ ]*)$ ]]; then
+        HTTP_CODE="${BASH_REMATCH[1]}" ctype="" effective="${BASH_REMATCH[2]}"
+    else
+        HTTP_CODE="" ctype="" effective=""
+    fi
+    if [[ "$rc" == 22 ]] && [[ "$HTTP_CODE" == 404 ]] && [[ "$effective" == "$1" ]]; then
+        NOT_PUBLISHED=true
+    fi
+    if [[ "$rc" == 0 ]]; then
+        case "$ctype" in
+            text/*|TEXT/*|Text/*) HTTP_CODE="${HTTP_CODE:-none}, content type ${ctype%%;*}"; return 1 ;;
+        esac
+    fi
     return "$rc"
+}
+
+# pinned_release_ships_older → true when the pinned release was downloaded before and its asset
+# reported a version older than the pin, or none (the record names the pinned tag).
+pinned_release_ships_older() {
+    [[ -n "$DESIRED_VERSION" ]] && [[ "$LAST_RELEASE_TAG" == "$DESIRED_VERSION" ]] || return 1
+    [[ "$LAST_RELEASE_REPORTED" == unusable ]] && return 0
+    [[ "$LAST_RELEASE_REPORTED" =~ $VERSION_RE ]] \
+        && [[ "$(compare_versions "$LAST_RELEASE_REPORTED" "$DESIRED_VERSION")" == -1 ]]
 }
 
 # download: fetch the release to install, probe it, and install or keep. Runs under the lock.
@@ -277,7 +313,7 @@ download() {
         URL="https://github.com/$REPO/releases/download/v$DESIRED_VERSION/$BINARY_NAME"
         if ! fetch_asset "$URL"; then
             cleanup_tmp
-            if [[ "$HTTP_CODE" == 404 ]]; then
+            if $NOT_PUBLISHED; then
                 PIN_UNRELEASED=true
                 URL=""
             else
@@ -388,7 +424,11 @@ if $NEED_DOWNLOAD; then
         if $NEED_DOWNLOAD; then
             if [[ -x "$BINARY" ]]; then
                 NOTE="WARNING — another wrapper is downloading; running the installed v${ACTUAL_VERSION:-unknown} for now"
-                FAILURE="another start of the plugin is still installing it"
+                if [[ -d "$LOCK_DIR" ]]; then
+                    FAILURE="another start of the plugin is still installing it"
+                else
+                    FAILURE="the download lock $LOCK_DIR could not be created"
+                fi
             else
                 echo "$BINARY_NAME: ERROR — another wrapper is still installing $BINARY_NAME; try again shortly" >&2
                 exit 1
@@ -402,7 +442,7 @@ fi
 load_state
 if [[ -n "$DESIRED_VERSION" ]] && [[ "$ACTUAL_VERSION" =~ $VERSION_RE ]] \
     && [[ "$(compare_versions "$ACTUAL_VERSION" "$DESIRED_VERSION")" == -1 ]] \
-    && ! $PIN_UNRELEASED && ! release_offers_nothing_newer "$DESIRED_VERSION"; then
+    && ! $PIN_UNRELEASED && ! pinned_release_ships_older; then
     echo "$BINARY_NAME: ERROR — the plugin wants v${DESIRED_VERSION} and the installed binary reports v${ACTUAL_VERSION}: ${FAILURE:-release v${DESIRED_VERSION} was not installed}. The older binary is not started. Start the server again to retry, or install v${DESIRED_VERSION} by hand: https://github.com/$REPO/releases/tag/v${DESIRED_VERSION}" >&2
     exit 1
 fi
