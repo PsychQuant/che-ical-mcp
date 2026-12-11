@@ -16,8 +16,8 @@ static BOOL CheICalRespondsToTravelTime(EKEvent *event, BOOL setter) {
 }
 
 BOOL CheICalEventTravelTime(EKEvent *event, NSTimeInterval *seconds, NSString * _Nullable * _Nonnull exceptionName) {
-    if (!CheICalRespondsToTravelTime(event, NO)) { return NO; }
     @try {
+        if (!CheICalRespondsToTravelTime(event, NO)) { return NO; }
         id value = [event valueForKey:@"travelTime"];
         if (![value isKindOfClass:[NSNumber class]]) { return NO; }
         *seconds = [(NSNumber *)value doubleValue];
@@ -29,8 +29,8 @@ BOOL CheICalEventTravelTime(EKEvent *event, NSTimeInterval *seconds, NSString * 
 }
 
 BOOL CheICalEventSetTravelTime(EKEvent *event, NSTimeInterval seconds, NSString * _Nullable * _Nonnull exceptionName) {
-    if (!CheICalRespondsToTravelTime(event, YES)) { return NO; }
     @try {
+        if (!CheICalRespondsToTravelTime(event, YES)) { return NO; }
         [event setValue:@(seconds) forKey:@"travelTime"];
         return YES;
     } @catch (NSException *exception) {

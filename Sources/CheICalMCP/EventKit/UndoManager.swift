@@ -226,7 +226,10 @@ struct EventSnapshot {
             event.availability = value
         }
 
-        // Travel time (#628): written back when it differs and can be written here.
+        // Travel time (#628): written back when it differs and can be written here. A snapshot holds a
+        // value only where the key could be read in this process, so a write that then fails is an
+        // exception from EventKit; the event is then saved without it and the undo does not say so
+        // (a known limit, review round 1).
         if let travelTime, EventTravelTime.seconds(of: event) != travelTime {
             EventTravelTime.write(travelTime, to: event)
         }

@@ -2758,7 +2758,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
             })
             undo = outcome.undo
             return (outcome.value.eventIdentifier ?? "",
-                    Self.fieldsNotCarriedOver(from: subject, to: outcome.value) + planned.notCarriedOver)
+                    Self.fieldsNotCarriedOver(from: subject, to: outcome.value, sourceTravelTime: copied.travelTime) + planned.notCarriedOver)
         }
 
         let result = try EventMoveExecutor.run(
@@ -2851,11 +2851,13 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
     }
 
     /// Fields the source actually had that `makeCopy` did not keep (#226).
-    static func fieldsNotCarriedOver(from source: EKEvent, to copy: EKEvent) -> [String] {
+    /// `sourceTravelTime`: the source's travel time read before a move removed it (#628 review
+    /// round 1); otherwise it is read off `source`.
+    static func fieldsNotCarriedOver(from source: EKEvent, to copy: EKEvent, sourceTravelTime: Double?? = nil) -> [String] {
         lostFields(hasCoordinates: source.structuredLocation?.geoLocation != nil,
                    sourceAvailability: source.availability,
                    copyAvailability: copy.availability,
-                   sourceTravelTime: EventTravelTime.seconds(of: source), copyTravelTime: EventTravelTime.seconds(of: copy))
+                   sourceTravelTime: sourceTravelTime ?? EventTravelTime.seconds(of: source), copyTravelTime: EventTravelTime.seconds(of: copy))
     }
 
     static func lostFields(hasCoordinates: Bool,
@@ -2864,7 +2866,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
                            sourceTravelTime: Double? = nil, copyTravelTime: Double? = nil) -> [String] {
         var lost: [String] = []
         // #628: a travel time the source had and the copy did not keep.
-        if let source = sourceTravelTime, source > 0, copyTravelTime != source { lost.append("travel_time") }
+        if let source = sourceTravelTime, source > 0, copyTravelTime.map({ $0.rounded() != source.rounded() }) ?? true { lost.append("travel_time") }
         if hasCoordinates { lost.append("structured_location") }
         // A source without availability (`.notSupported`: subscribed, holiday or local
         // calendars) had nothing to lose (#272 verify).

@@ -34,7 +34,7 @@ extension EventSnapshot {
         // #245 D1 (a): recorded, and written back by both event arms, so compared like the rest.
         check("availability") { $0.availability == $1.availability }
         // #628: recorded and written back by both event arms.
-        check("travel_time") { $0.travelTime == $1.travelTime }
+        check("travel_time") { EventTravelTime.same($0.travelTime, $1.travelTime) }
         // `apply` writes `location` unconditionally, and EventKit couples it with the place (a new
         // string replaces the place, `nil` clears it; checked in memory), so the place round-trips.
         check("structured_location") { Self.samePlace(recorded: $0, current: $1) }

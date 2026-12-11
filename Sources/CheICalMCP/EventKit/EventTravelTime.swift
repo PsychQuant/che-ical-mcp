@@ -24,16 +24,20 @@ enum EventTravelTime {
         return minutes
     }
 
-    /// Whether this event can be given a travel time here; nothing is read or written.
-    static func isAvailable(on event: EKEvent) -> Bool {
-        event.responds(to: NSSelectorFromString("travelTime")) && event.responds(to: NSSelectorFromString("setTravelTime:"))
-    }
-
-    /// The travel time in seconds; nil when it cannot be read here.
+    /// The travel time in seconds; nil when it cannot be read here, or is not a finite number of
+    /// seconds from 0 to a year (review round 1: a NaN would trap the conversion to minutes).
     static func seconds(of event: EKEvent) -> Double? {
         var seconds: TimeInterval = 0
         var exceptionName: NSString?
-        return CheICalEventTravelTime(event, &seconds, &exceptionName) ? seconds : nil
+        guard CheICalEventTravelTime(event, &seconds, &exceptionName), seconds.isFinite, (0...31_536_000).contains(seconds) else { return nil }
+        return seconds
+    }
+
+    /// Whether two recorded travel times are the same for undo's comparisons: equal to the whole
+    /// second, and the same when either could not be read (unknown is not a change, review round 1).
+    static func same(_ one: Double?, _ other: Double?) -> Bool {
+        guard let one, let other else { return true }
+        return one.rounded() == other.rounded()
     }
 
     /// Writes `seconds`; false, with nothing written, when it cannot be written here.
@@ -45,7 +49,8 @@ enum EventTravelTime {
 
     /// Whole minutes, as the tools give and take them.
     static func minutes(_ seconds: Double?) -> Int? {
-        seconds.map { Int(($0 / 60).rounded()) }
+        guard let seconds, seconds.isFinite else { return nil }
+        return Int(exactly: (seconds / 60).rounded())
     }
 
     /// The response fields of a write that passed a value: the minutes read off the event after the

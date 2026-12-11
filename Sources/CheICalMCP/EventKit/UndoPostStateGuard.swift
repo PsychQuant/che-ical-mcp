@@ -259,6 +259,7 @@ enum UndoPostState {
             || !sameTimeZone(one.timeZone, all.timeZone, at: one.startDate)
             || !EventSnapshot.samePlace(recorded: all, current: one)
             || !sameOccurrenceAvailability(one.availability, all.availability)
+            || !EventTravelTime.same(one.travelTime, all.travelTime)   // #628
     }
 
     /// #563: whether an occurrence starting at `start` is on `slot`. The instant comparison, as
@@ -328,6 +329,7 @@ enum UndoPostState {
         let ownPlace = one.structuredLocationLat != nil && !EventSnapshot.samePlace(recorded: all, current: one)
         let ownZone = !sameTimeZone(one.timeZone, all.timeZone, at: one.startDate)
         let ownAvailability = !sameOccurrenceAvailability(one.availability, all.availability)
+            || !EventTravelTime.same(one.travelTime, all.travelTime)   // #628: carried to a new series like availability
         return .init(firstSlotGone: firstSlotGone,
                      location: (one.location ?? "") != (all.location ?? "") || !EventSnapshot.samePlace(recorded: all, current: one),
                      other: ownAlarms || one.isAllDay != all.isAllDay || ownPlace || ownZone || ownAvailability,

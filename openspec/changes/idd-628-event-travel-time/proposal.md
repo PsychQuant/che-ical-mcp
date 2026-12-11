@@ -7,7 +7,7 @@ Apple Calendar events have a Travel Time field, and an agent planning a trip cou
 - `create_event`, `create_events_batch` (each item) and `update_event` take `travel_time_minutes`, an integer from 0 to 1440; 0 clears it.
 - Reads and writes go through two Objective-C functions that check the key exists and catch an exception in their own frame (as #288); where the key is missing the call is refused with `TRAVEL_TIME_UNSUPPORTED` and nothing is written.
 - The response gives the value read back after the save; event reads return it when it is above 0.
-- The event snapshot records it, so delete-undo and update-undo write it back and the post-state guard compares it; copies carry it.
+- The event snapshot records it, so delete-undo and update-undo on one-off events write it back and the post-state guard compares it (to the whole second, unknown counting as unchanged); copies carry it.
 
 Measured on iCloud on 2026-12-12 with a locally signed build through `--cli`: 30, 45, 20 and 10 minutes were kept and read back the same in a new process, also about 100 seconds later; 0 cleared it; every occurrence of a weekly series created with 20 read 20; `copy_event` carried 45 minutes to another calendar. Not measured: Google and Exchange, a macOS whose EventKit lacks the key, and undo after such a write (a release-gate step); whether Calendar shows it was not looked at.
 

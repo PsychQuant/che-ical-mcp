@@ -10,7 +10,7 @@
 ## 3. Undo and copies
 
 - [x] 3.1 Snapshot, apply, masked apply, post-state guard
-- [x] 3.2 Copies carry it; fields_not_carried_over names it
+- [x] 3.2 Copies carry it; not_carried_over names it
 
 ## 4. Tests and texts
 

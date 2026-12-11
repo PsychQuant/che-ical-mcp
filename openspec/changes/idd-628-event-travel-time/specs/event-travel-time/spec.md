@@ -54,7 +54,7 @@ Event reads in standard detail, and through `fields`, SHALL include `travel_time
 
 ### Requirement: Undo and copies keep the travel time
 
-The undo snapshot of an event SHALL record its travel time where it can be read. A delete-undo and an update-undo SHALL write it back when it differs, the post-state guard SHALL compare it as `travel_time`, and `keep_later_edits` SHALL treat it as a group of its own. A copy SHALL carry the source's travel time, and `fields_not_carried_over` SHALL name `travel_time` when the copy did not keep it.
+The undo snapshot of an event SHALL record its travel time where it can be read. A delete-undo and an update-undo SHALL write it back when it differs, the post-state guard SHALL compare it as `travel_time`, and `keep_later_edits` SHALL treat it as a group of its own. A copy SHALL carry the source's travel time, and `not_carried_over` SHALL name `travel_time` when the copy did not keep it. The post-state guard SHALL compare travel times to the whole second and SHALL count a value that cannot be read on either side as unchanged. An occurrence edited on its own only in travel time SHALL count as edited for #416 and for the create-undo of its series.
 
 #### Scenario: A snapshot restores the travel time
 
