@@ -132,17 +132,14 @@ The texts the binary prints or returns about missing Calendar or Reminders acces
 
 | Constant | Anchor | Printed by |
 |---|---|---|
-| `GrantGuidance.readingURL` | `#3-reading-the-servers-stderr` | the banner |
+| `GrantGuidance.readingURL` | `#3-reading-the-servers-stderr` | the banner, its lines for another install's record included |
 | `GrantGuidance.toolErrorURL` | `#from-a-tool-error` | access-denied, insufficient-access and unknown-state responses |
-| `GrantGuidance.setupURL` | `#4-giving-cheicalmcp-its-own-access` | `--setup`, `--print-tcc-path`, the banner's lines for another install's record and for Reminders beside a restricted Calendar |
+| `GrantGuidance.setupURL` | `#4-giving-cheicalmcp-its-own-access` | `--setup`, `--print-tcc-path`, the banner's lines for Reminders beside a restricted Calendar |
 
 <!-- @trace
-source: idd-671-fix1
+source: idd-671-fix2
 updated: 2026-12-11
 code:
-  - Tests/CheICalMCPTests/MCPBInstallSanitizerTests.swift
-  - Tests/CheICalMCPTests/SetupCommandTests.swift
-  - Tests/CheICalMCPTests/AccessDeniedMessageTests.swift
   - Tests/CheICalMCPTests/PrintedGrantTextsTests.swift
-  - Tests/CheICalMCPTests/TCCDriftDetectorTests.swift
+  - Tests/CheICalMCPTests/AccessDeniedMessageTests.swift
 -->

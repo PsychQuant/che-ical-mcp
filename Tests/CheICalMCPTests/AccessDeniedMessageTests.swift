@@ -200,7 +200,7 @@ final class AccessDeniedMessageTests: XCTestCase {
     func testGenericBranch_unchanged() {
         XCTAssertEqual(message(attribution: .selfBinary), """
             Calendar access denied.
-            Process macOS checks, by a lookup made when this answer was written: CheICalMCP.
+            Process macOS checks, by a lookup made when this answer was written: CheICalMCP (this binary).
             This server's --setup command: \(hint)
             \(whatToDo)
             """)
@@ -269,7 +269,7 @@ final class AccessDeniedMessageTests: XCTestCase {
         let msg = message(denied: true, attribution: .selfBinary, restricted: true)
         XCTAssertEqual(msg, """
             Calendar access is restricted on this Mac (TCC status `restricted`): a configuration profile (MDM) or a Screen Time restriction controls it, so no prompt will appear and no switch in System Settings changes it. Only whoever manages this Mac can allow it.
-            Process macOS checks, by a lookup made when this answer was written: CheICalMCP.
+            Process macOS checks, by a lookup made when this answer was written: CheICalMCP (this binary).
             \(whatToDo)
             """)
         XCTAssertFalse(msg.contains("--setup"), msg)

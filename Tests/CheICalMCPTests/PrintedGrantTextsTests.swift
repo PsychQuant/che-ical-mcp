@@ -42,6 +42,7 @@ final class PrintedGrantTextsTests: XCTestCase {
     private static let staleProcess = "the step for processes still running an older binary; the reference says it does not depend on which process macOS checks"
     private static let manager = "a policy restriction: whoever manages the Mac is the only one who can change it, and the reference says the same"
     private static let otherInstall = "names an install that does not depend on this server's access; not a step toward it"
+    /// A literal is listed as the scan reads it: without its interpolations.
     static let allowed: [(file: String, literal: String, reason: String)] = [
         ("Sources/CheICalMCP/EventKit/EventKitManager.swift", "nothing here changes it; ask whoever manages this Mac)", manager),
         ("Sources/CheICalMCP/EventKit/TCCDriftDetector.swift",
@@ -51,11 +52,11 @@ final class PrintedGrantTextsTests: XCTestCase {
         ("Sources/CheICalMCP/EventKit/EventKitManager.swift",
          "The event lookup failed, so this event may still exist. Do not create it again; try again, and restart the server if this keeps happening", notAccess),
         ("Sources/CheICalMCP/EventKit/EventKitManager.swift",
-         "Nothing was written: the \\(WriteStorePool<AnyObject>.capacity) separate stores this server writes reminders through are all in use by other calls, or a new one could not see any data (too many stores open in this process). Try again when other calls have finished; if it persists, restart the server.", notAccess),
+         "Nothing was written: the  separate stores this server writes reminders through are all in use by other calls, or a new one could not see any data (too many stores open in this process). Try again when other calls have finished; if it persists, restart the server.", notAccess),
         ("Sources/CheICalMCP/EventKit/TCCDriftDetector.swift",
-         "[drift]   → (binary path contains control chars; manual remediation: pkill the stale processes for binary at \\(safePath), then fully restart your Claude Code / Desktop host)", staleProcess),
+         "[drift]   → (binary path contains control chars; manual remediation: pkill the stale processes for binary at , then fully restart your Claude Code / Desktop host)", staleProcess),
         ("Sources/CheICalMCP/EventKit/TCCDriftDetector.swift",
-         "[drift]   → pkill -f \\(shellSingleQuote(runningBinaryPath)) && fully restart your Claude Code / Desktop host", staleProcess),
+         "[drift]   → pkill -f  && fully restart your Claude Code / Desktop host", staleProcess),
     ]
 
     static func literals(of source: String) -> [String] {
