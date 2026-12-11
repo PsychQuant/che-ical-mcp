@@ -91,6 +91,8 @@ final class ArchivedChangesDocsTests: XCTestCase {
         // #665 (a): modifies the same requirement again (an edited occurrence recorded outside the windows that starts
         // inside them is kept apart and written back).
         ("idd-665-stray-records", ["undo-history-discard"], nil),
+        // #672: a new capability (one source for grant-attribution guidance, its rows checked against the code).
+        ("idd-672-grant-guidance-single-source", ["grant-guidance-single-source"], nil),
     ]
 
     /// The requirements of an archived change that a later change in `changes` modifies. The archive

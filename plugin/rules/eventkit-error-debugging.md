@@ -23,7 +23,7 @@ Pre-v1.9.0 you could rationalize "maybe the cache is stale, retry will work"; po
 - ❌ Don't retry the same tool hoping the cache "refreshes" (post-v1.9.0 there is no cache)
 - ❌ Don't immediately suggest user reinstall — reinstall doesn't fix TCC state, it only adds friction
 - ❌ Don't blame transient errors — TCC errors are not transient
-- ❌ Don't tell user to "restart Claude Desktop" as the first action — that only helps if TCC was just granted (Step 4 of troubleshoot-tcc), not as a generic fix
+- ❌ Don't tell user to "restart Claude Desktop" as the first action — read what the server printed first (the `troubleshoot-tcc` skill)
 - ❌ Don't drift into code investigation (re-reading EventKitManager.swift, etc.) until TCC state is ruled out
 
 ## When this rule does NOT apply
@@ -34,7 +34,7 @@ Pre-v1.9.0 you could rationalize "maybe the cache is stale, retry will work"; po
 
 ## Reference
 
-- `troubleshoot-tcc` skill — full 6-step diagnostic walkthrough (binary layer + host-app / responsible-process layer, #168; from v1.23.0, the server is its own responsible process whenever the host has no full Calendar and Reminders access of its own, and `--print-tcc-path` names the process macOS checks, #343)
+- `troubleshoot-tcc` skill — the diagnostic walkthrough; whose access macOS looks at and what to do are in its `references/grant-attribution.md` (#168, #343)
 - `/check-tcc` — quick state read
 - `mcpb/README.md` (v1.8.1+) — user-facing setup guide
 - Issue #108 (closed) — full RCA + falsified cdhash hypothesis + corrected cache anti-pattern
