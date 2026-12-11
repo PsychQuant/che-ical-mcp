@@ -232,18 +232,6 @@ enum SeriesExceptionsPlanner {
         windows.contains { inWindow(slot, $0) }
     }
 
-    /// #695 row 3: whether the windows, taken together, are one stretch of time. Two windows with time between them
-    /// leave slots there that the record never judged. Windows that overlap or touch leave none.
-    static func windowsLeaveNoGap(_ windows: [DateInterval]) -> Bool {
-        let sorted = windows.sorted { $0.start < $1.start }
-        guard var end = sorted.first?.end else { return true }
-        for window in sorted.dropFirst() {
-            if window.start > end { return false }
-            end = max(end, window.end)
-        }
-        return true
-    }
-
     /// Round 4: `capture(_:of:window:)` over several windows: a slot counts when it is inside any
     /// of them. The first is the record's `window`, the rest its `extraWindows`. Nil when none of
     /// the series' occurrences was listed inside any.
@@ -590,10 +578,12 @@ enum SeriesExceptionsRestorer {
         // Third pass: and only when the series' first slot is inside the windows, so that every slot from the first on
         // is checked up to the windows' end; with the first slot before the windows, the slot the occurrence left may be
         // one the rule brings back there while its own edit moved it onto a vacated slot inside them.
-        // #695 row 3: and only when the windows leave no gap. With a gap (two windows of a rule that ends by count), the
-        // slot the occurrence left may be one in the gap, which the rule brings back there.
-        let straysChecked = firstSlotChecked && SeriesExceptionsPlanner.windowsLeaveNoGap(exceptions.windows)
-        let strays = exceptions.readThroughStandIn || !straysChecked ? [] : exceptions.strays.filter {
+        // #695 row 3, KNOWN LIMIT: with two windows and time between them (a rule that ends by count, deleted years
+        // after its first occurrence) the slots in between were not judged, so the slot the occurrence left may be one
+        // of those, which the rule brings back: the one-off is then one event too many. Leaving such a record's strays
+        // to the rule was tried and taken out again (the cross-model review of 2026-12-11): the record cannot tell
+        // that shape from an occurrence that was only retitled, which would then be removed and not written.
+        let strays = exceptions.readThroughStandIn || !firstSlotChecked ? [] : exceptions.strays.filter {
             $0.slot < seriesStart && !isAnchor($0.slot) && take($0.snapshot.startDate)
         }
         let vacated = staleTaken + strays.count
