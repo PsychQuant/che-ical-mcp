@@ -175,20 +175,10 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
     /// row 14).
     static func setupCommandHint(binaryPath: String) -> String {
         guard !TCCDriftDetector.pathHasControlChars(binaryPath) else {
-            return "run the binary at \(EventKitErrorSanitizer.escapeForStderr(binaryPath)) with --setup "
+            return "the binary at \(TCCDriftDetector.escapeBidiControls(EventKitErrorSanitizer.escapeForStderr(binaryPath))), with the flag --setup "
                 + "(its path has control characters, so no command is printed)"
         }
         return "\(TCCDriftDetector.shellSingleQuote(binaryPath)) --setup"
-    }
-
-    /// What stands where `tccutil reset <service> com.checheng.CheICalMCP` stood (#357): that
-    /// command fails with -10814 for a bare binary (no LaunchServices registration, README
-    /// erratum). Round 4 (R1): no new remedy prose — this is the sentence main already uses in
-    /// the self-attributed, already-denied access-denied branch, with the pane name, and #382 as
-    /// the pointer to the open device question. Round 5: "on, or off and on", because these
-    /// surfaces do not see an off switch. No reset of any kind.
-    static func switchOnStep(pane: String) -> String {
-        "switch CheICalMCP on, or off and on, in System Settings → Privacy & Security → \(pane) (#382)"
     }
 
     /// The "Re-prompt" section of `--print-tcc-path`, built here (not inline in `main.swift`)
@@ -198,10 +188,12 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         calendarStatus: EKAuthorizationStatus,
         remindersStatus: EKAuthorizationStatus
     ) -> String {
+        // #671: the command is this binary's own; what a run of it prints and what to do is in the
+        // reference. No switch is named: this section does not know which process macOS checks.
         var lines = [
-            "Re-prompt (run from Terminal, NOT over SSH):",
+            "This binary's --setup command:",
             "  \(setupCommandHint(binaryPath: binaryPath))",
-            "  If that does not restore access: " + switchOnStep(pane: "Calendar / Reminders"),
+            "  \(GrantGuidance.whatToDoInSetup)",
         ]
         // #368: a `restricted` status comes from a configuration profile or Screen Time; no
         // prompt appears for it, so nothing in this section can change it.
@@ -252,163 +244,49 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         attribution: ResponsibleHostKind? = nil,
         restrictedByPolicy: Bool = false
     ) -> String {
+        // #671: every branch says what this call read, in the same order: the status, the process
+        // its lookup named (`GrantGuidance.checkedLine`, the one sentence that names a process), the
+        // session, this server's own `--setup` command, and the link to the reference for what to do.
+        var lines: [String] = []
         if restrictedByPolicy {
-            let checked: String
-            switch attribution {
-            case .selfBinary?: checked = "CheICalMCP"
-            case .claudeCode?: checked = "Claude Code"
-            case .appBundle(let name)? where ResponsibleProcessFormatter.responseSafeAppName(name) != nil: checked = name
-            default: checked = "the process macOS checks for this server (`CheICalMCP --print-tcc-path` shows which one)"
-            }
-            return """
-            \(type) access is restricted on this Mac (TCC status `restricted`): a configuration \
-            profile (MDM) or a Screen Time restriction controls it, so no prompt will appear and \
-            the System Settings switch cannot change it. Ask whoever manages this Mac to allow \
-            \(type) access for \(checked).
-            """
+            lines.append("\(type) access is restricted on this Mac (TCC status `restricted`): a configuration "
+                + "profile (MDM) or a Screen Time restriction controls it, so no prompt will appear and no "
+                + "switch in System Settings changes it. Only whoever manages this Mac can allow it.")
+        } else if deniedByStatus {
+            // The gate carries `denied` and `restricted` alike, and the restriction is read again when this
+            // text is written, so the status is given as either (the cross-model review of 2026-12-11).
+            lines.append("\(type) access denied. The status this server's check read was `denied` or "
+                + "`restricted`, for which macOS shows this server no prompt.")
+        } else {
+            lines.append("\(type) access denied.")
         }
-        if isSSH && isNonInteractive {
-            return """
-            \(type) access denied (SSH + non-interactive session detected). \
-            macOS TCC does not carry privacy permissions to SSH sessions, \
-            and permission dialogs cannot appear in non-interactive environments. Workarounds:
-            1. Run 'CheICalMCP --setup' once from Terminal on the target Mac (not over SSH)
-            2. Or manually add CheICalMCP in: \
-            System Settings → Privacy & Security → \(type)
-            3. Or grant Full Disk Access to /usr/sbin/sshd: \
-            System Settings → Privacy & Security → Full Disk Access → add sshd
-            4. After any step, restart both the SSH session and the non-interactive job \
-            (launchd service, CI runner, etc.)
-            """
-        }
+        lines.append(GrantGuidance.checkedLine(attribution))
         if isSSH {
-            return """
-            \(type) access denied (SSH session detected). \
-            macOS TCC does not carry privacy permissions to SSH sessions. Workarounds:
-            1. Run CheICalMCP once LOCALLY first to trigger the TCC permission dialog
-            2. Or grant Full Disk Access to /usr/sbin/sshd: \
-            System Settings → Privacy & Security → Full Disk Access → add sshd
-            3. After either step, restart the SSH session
-            """
+            lines.append("`SSH_CLIENT` or `SSH_CONNECTION` is set in this server's environment.")
         }
         if isNonInteractive {
-            return """
-            \(type) access denied (non-interactive session detected — launchd / CI runner / no TTY). \
-            macOS TCC cannot show permission dialogs in non-interactive sessions. Workarounds:
-            1. Run this binary's setup once from Terminal to trigger the TCC permission dialog: \
-            \(setupHint)
-            2. Or switch CheICalMCP on, or off and on, in System Settings → Privacy & Security → \(type) \
-            (if it is not listed, step 1 adds it: an app appears there once it requests access)
-            3. After granting permission, restart the non-interactive job (launchd service, CI runner, etc.)
-            """
+            lines.append("This server treated its session as non-interactive and requested no access (it does so "
+                + "when its parent is launchd, it has no GUI login session, or `CI` is set in its environment).")
         }
-        // #154 dead-end signature under the `.mcpb` install: TCC status was already `.denied`
-        // at the gate, so a bare `--setup` cannot re-prompt (the status-first check skips
-        // requestFullAccess unless the status is `.notDetermined`). Recommending `--setup`
-        // here actively misleads — Terminal `--setup` reads the *lying* `.fullAccess` legacy
-        // row and no-ops, while the MCP context stays denied. Name the real blocker (#63032)
-        // and point at the paths that actually work. (#158)
-        if isMCPB && deniedByStatus {
-            return """
-            \(type) access denied (Claude Desktop `.mcpb` install; macOS TCC already reports this \
-            binary as denied — not a first-run prompt). Re-running `--setup` will NOT fix this: the \
-            status-first check only calls requestFullAccess on `.notDetermined`, so an already-denied \
-            status short-circuits. This is the #154 signature — a stale Developer-ID TCC row \
-            csreq-mismatches and reads back denied in the MCP context, while a Terminal `--setup`/`--cli` \
-            sees the *lying* `.fullAccess` row and no-ops. Real blocker: csreq mismatch on a legacy \
-            pinned row + Claude Desktop attribution lacking usage strings \
-            (ref anthropics/claude-code#63032, https://github.com/anthropics/claude-code/issues/63032). \
-            What actually works:
-            1. Use the Claude Code plugin install path — a different spawn chain that avoids Claude.app's \
-            `disclaimer` wrapper entirely (see #132): in Claude Code, run \
-            `claude plugin install che-ical-mcp@psychquant-claude-plugins`
-            2. Or \(switchOnStep(pane: type))
-            3. Or, for one-off calendar data, fall back to `.ics` import
-            4. Track the upstream fix: anthropics/claude-code#63032 (and #58239)
-            """
-        }
-        // #133 / #163: first-run under `.mcpb` (status was `.notDetermined`, or the dialog could not
-        // present) — here `--setup` from a foreground Terminal context IS the fix, because the status
-        // is still requestable. Distinct from the `deniedByStatus` dead end above.
         if isMCPB {
-            return """
-            \(type) access denied (Claude Desktop `.mcpb` install). On macOS 14+ the TCC \
-            permission dialog only presents from a foreground app context, so grant THIS \
-            binary access by running its setup once from Terminal:
-            1. \(setupHint)
-            2. Click Allow on the \(type) dialog, then fully quit + reopen Claude Desktop (Cmd+Q)
-            3. If still denied after granting (a signed-binary entitlement edge case still \
-            under investigation), use the Claude Code plugin install path, which avoids \
-            Claude.app's `disclaimer` wrapper — in Claude Code, run: \
-            `claude plugin install che-ical-mcp@psychquant-claude-plugins`
-            4. Background / follow / 👍 the upstream tracker: \
-            anthropics/claude-code#58239 (https://github.com/anthropics/claude-code/issues/58239)
-            """
-        }
-        // #343: name the process macOS actually checks. The old step "Enable access for the
-        // MCP server or Terminal" named neither of them under the Claude Code daemon.
-        switch attribution {
-        case .selfBinary?:
-            if deniedByStatus {
-                // macOS already recorded "Don't Allow": no prompt will appear and --setup cannot
-                // re-prompt (the #154 / #158 dead end), so do not promise one.
-                // `tccutil reset <service> com.checheng.CheICalMCP` is not offered: for a bare
-                // binary it fails with -10814 (no LaunchServices registration; README erratum).
-                return """
-                \(type) access denied. \(ResponsibleProcessFormatter.advice(for: .selfBinary))
-                macOS already has a "Don't Allow" recorded for CheICalMCP, so no prompt will appear.
-                1. Switch CheICalMCP on in System Settings → Privacy & Security → \(type)
-                2. Restart Claude Desktop/Code
-                """
+            lines.append("This binary's path contains `Claude Extensions/local.mcpb.`, as a Claude Desktop `.mcpb` install's does.")
+            if deniedByStatus && !restrictedByPolicy {
+                // #154 / #158: a `denied` status under the `.mcpb` install can be a TCC record made for
+                // an older build, which this binary no longer satisfies.
+                lines.append("A `denied` status here can be the #154 case: a TCC record made for an older "
+                    + "build that this binary no longer satisfies (anthropics/claude-code#63032). Not "
+                    + "dependent on this access: the Claude Code plugin install "
+                    + "(`claude plugin install che-ical-mcp@psychquant-claude-plugins`)"
+                    + (type == "Calendar" ? ", or `.ics` import for one-off calendar data." : "."))
             }
-            return """
-            \(type) access denied. \(ResponsibleProcessFormatter.advice(for: .selfBinary))
-            1. Allow the macOS prompt for CheICalMCP, or run its setup from Terminal: \(setupHint)
-            2. Open System Settings → Privacy & Security → \(type) and switch CheICalMCP on (instead of step 1)
-            3. Restart Claude Desktop/Code
-            """
-        // A host is checked and has no grant: the steps are the same ones the banner prints
-        // (#343 verify round 2, row 1), so the two cannot contradict each other.
-        case .claudeCode(let version)?:
-            return ([
-                "\(type) access denied. \(ResponsibleProcessFormatter.advice(for: .claudeCode(version: version)))",
-            ] + numbered(ResponsibleProcessFormatter.hostAttributedRemedy(
-                setupCommand: setupHint, settingsPane: type, alsoEnable: nil)))
-                .joined(separator: "\n")
-        case .appBundle(let name)?:
-            // The name comes from a path anyone can create and is returned to an MCP client, so
-            // only a plain name is echoed (round 2, row 9).
-            let app = ResponsibleProcessFormatter.responseSafeAppName(name)
-            let checked = app.map { "\($0)'s grant" } ?? "the grant of the app that launched this server"
-            let toggle = app.map { "enable \($0)" }
-                ?? "enable the app that launched this server (`CheICalMCP --print-tcc-path` shows its name)"
-            let steps = ResponsibleProcessFormatter.hostAttributedRemedy(
-                setupCommand: setupHint, settingsPane: type, alsoEnable: toggle)
-            return (["\(type) access denied. macOS checks \(checked) here, not CheICalMCP's."] + numbered(steps))
-                .joined(separator: "\n")
-        case .otherExecutable?, .unknown?:
-            return ([
-                "\(type) access denied. macOS checks another process here, not CheICalMCP "
-                    + "(run `CheICalMCP --print-tcc-path` to see which one).",
-            ] + numbered(ResponsibleProcessFormatter.hostAttributedRemedy(
-                setupCommand: setupHint, settingsPane: type, alsoEnable: nil)))
-                .joined(separator: "\n")
-        case nil:
-            return """
-            \(type) access denied. Please grant permission:
-            1. Open System Settings → Privacy & Security → \(type)
-            2. Enable access for CheICalMCP, or for the process macOS checks here \
-            (run `CheICalMCP --print-tcc-path` to see which one)
-            3. Or grant this exact binary access by running its setup from Terminal: \
-            \(setupHint)
-            4. Restart Claude Desktop/Code
-            """
         }
+        if !restrictedByPolicy {
+            lines.append("This server's --setup command: \(setupHint)")
+        }
+        lines.append(GrantGuidance.whatToDoForAToolError)
+        return lines.joined(separator: "\n")
     }
 
-    private static func numbered(_ steps: [String]) -> [String] {
-        steps.enumerated().map { "\($0.offset + 1). \($0.element)" }
-    }
 
     /// Whether the current status of `typeName`'s service is `.restricted` (#343 verify
     /// round 2, row 9). The gate reports `.denied` and `.restricted` alike as `deniedByStatus`;
@@ -4288,18 +4166,17 @@ enum EventKitError: LocalizedError {
             )
         case .insufficientAccess(let type):
             return """
-            \(type) access is write-only — read operations need full access. To upgrade:
-            1. Open System Settings → Privacy & Security → \(type)
-            2. Find CheICalMCP and switch from "Write only" to "Full access"
-            3. Restart Claude Desktop/Code
-            (write-only access is a macOS 14+ partial-grant state introduced for privacy-conscious workflows; read operations explicitly cannot fall back silently)
+            \(type) access is write-only: this server's tools need full access \
+            (write-only is the partial state macOS 14 introduced; no tool falls back to it).
+            \(GrantGuidance.checkedLine(EventKitManager.currentAttribution()))
+            This server's --setup command: \(EventKitManager.resolvedSetupCommandHint())
+            \(GrantGuidance.whatToDoForAToolError)
             """
         case .unknownAuthState(let type, let statusValue):
             return """
             \(type) access in unknown authorization state (raw value: \(statusValue)). This build doesn't recognize the EKAuthorizationStatus case macOS returned — likely a future macOS adding a new partial-access state. Workarounds:
-            1. Run 'CheICalMCP --setup' from Terminal to force a fresh authorization round-trip
-            2. Or \(EventKitManager.switchOnStep(pane: type))
-            3. Or update CheICalMCP to a newer release that recognizes the new state
+            A release that recognizes the state is needed to read it; that alone grants no access.
+            \(GrantGuidance.whatToDoForAToolError)
             """
         case .unsupportedEntityType(let rawValue):
             return """

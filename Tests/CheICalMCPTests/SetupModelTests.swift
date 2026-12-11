@@ -55,15 +55,15 @@ final class SetupModelTests: XCTestCase {
 
     func testInitReadsPerEntityStatus() {
         let probe = FakeProbe(event: .fullAccess, reminder: .denied)
-        let model = SetupModel(probe: probe, binaryPath: "/x/CheICalMCP")
+        let model = SetupModel(target: .cheICalMCP, probe: probe, binaryPath: "/x/CheICalMCP")
         XCTAssertEqual(model.calendar, .granted)
         XCTAssertEqual(model.reminders, .denied)
         XCTAssertEqual(model.binaryPath, "/x/CheICalMCP")
     }
 
     func testIsReady() {
-        XCTAssertTrue(SetupModel(probe: FakeProbe(event: .fullAccess, reminder: .fullAccess), binaryPath: "/x").isReady)
-        XCTAssertFalse(SetupModel(probe: FakeProbe(event: .fullAccess, reminder: .denied), binaryPath: "/x").isReady)
+        XCTAssertTrue(SetupModel(target: .cheICalMCP, probe: FakeProbe(event: .fullAccess, reminder: .fullAccess), binaryPath: "/x").isReady)
+        XCTAssertFalse(SetupModel(target: .cheICalMCP, probe: FakeProbe(event: .fullAccess, reminder: .denied), binaryPath: "/x").isReady)
     }
 
     // MARK: - Grant
@@ -71,7 +71,7 @@ final class SetupModelTests: XCTestCase {
     func testGrantSuccessFlipsToGranted() async {
         let probe = FakeProbe(event: .notDetermined)
         probe.onRequest = { entity in probe.statuses[entity] = .fullAccess }  // simulate user Allow
-        let model = SetupModel(probe: probe, binaryPath: "/x")
+        let model = SetupModel(target: .cheICalMCP, probe: probe, binaryPath: "/x")
         XCTAssertEqual(model.calendar, .notDetermined)
         await model.grant(.event)
         XCTAssertEqual(model.calendar, .granted)
@@ -80,7 +80,7 @@ final class SetupModelTests: XCTestCase {
 
     func testGrantErrorSetsSanitizedErrorState() async {
         let probe = FakeProbe(event: .notDetermined, requestResult: .failure(ControlCharError()))
-        let model = SetupModel(probe: probe, binaryPath: "/x")
+        let model = SetupModel(target: .cheICalMCP, probe: probe, binaryPath: "/x")
         await model.grant(.event)
         guard case .error(let msg) = model.calendar else {
             return XCTFail("expected .error, got \(model.calendar)")
@@ -93,7 +93,7 @@ final class SetupModelTests: XCTestCase {
 
     func testRefreshRereadsStatus() {
         let probe = FakeProbe(event: .notDetermined)
-        let model = SetupModel(probe: probe, binaryPath: "/x")
+        let model = SetupModel(target: .cheICalMCP, probe: probe, binaryPath: "/x")
         XCTAssertEqual(model.calendar, .notDetermined)
         probe.statuses[.event] = .fullAccess
         model.refresh()
@@ -103,7 +103,7 @@ final class SetupModelTests: XCTestCase {
     // MARK: - start() idempotency (no leaked second timer)
 
     func testStartStopIdempotent() {
-        let model = SetupModel(probe: FakeProbe(), binaryPath: "/x")
+        let model = SetupModel(target: .cheICalMCP, probe: FakeProbe(), binaryPath: "/x")
         XCTAssertFalse(model.isPolling)
         model.start()
         XCTAssertTrue(model.isPolling)

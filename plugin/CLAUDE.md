@@ -19,7 +19,7 @@ macOS Calendar & Reminders MCP server with native EventKit integration. Binary s
 - `/week` — This week's events overview
 - `/quick-event` — Fast event creation flow
 - `/remind` — Quick reminder creation
-- `/check-tcc` — Print current TCC state + ready-to-paste re-prompt commands (v1.9.1+)
+- `/check-tcc` — Print current TCC state and this binary's `--setup` command (v1.9.1+)
 
 ### Rules (`rules/`)
 

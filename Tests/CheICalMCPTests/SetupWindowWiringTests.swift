@@ -16,7 +16,7 @@ final class SetupWindowWiringTests: XCTestCase {
         XCTAssertTrue(SourcePins.ranges(of: "DispatchSemaphore", in: window).isEmpty, "no semaphore in SetupWindow.swift")
         XCTAssertTrue(SourcePins.ranges(of: ".wait()", in: window).isEmpty, "nothing waits on the main actor")
         XCTAssertTrue(SourcePins.ranges(of: "requestBoth", in: window).isEmpty, "the window path issues no headless request")
-        let run = try XCTUnwrap(SourcePins.body(of: "static func run() -> Never", in: try SourcePins.source("SetupWindow.swift")))
+        let run = try XCTUnwrap(SourcePins.body(of: "static func run(target: SetupGrantTarget) -> Never", in: try SourcePins.source("SetupWindow.swift")))
         XCTAssertEqual(SourcePins.ranges(ofPattern: #"#else\s*#error\("#, in: run).count, 1,
                        "run()'s non-AppKit branch is a compile-time #error")
         XCTAssertEqual(SourcePins.ranges(of: "app.run()", in: run).count, 1)

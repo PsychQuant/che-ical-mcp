@@ -71,10 +71,10 @@ Terminal prints these two lines, then the line that section 4 of grant-attributi
 
 ```
 CheICalMCP Setup — opening the setup window...
-(Nothing is requested until you click a Grant button there; macOS shows its permission dialog for a row that is not yet determined, and a denied row gets none and has its own Open System Settings button. Close the window to finish.)
+(Nothing is requested until a Grant button is clicked there. Before using the window, read the next line: https://github.com/PsychQuant/che-ical-mcp/blob/main/plugin/skills/troubleshoot-tcc/references/grant-attribution.md#4-giving-cheicalmcp-its-own-access. Close the window to finish.)
 ```
 
-A window titled **CheICalMCP — Calendar & Reminders Setup** opens. It lists Calendar and Reminders with their current status and shows the path of the binary being authorized ([#164](https://github.com/PsychQuant/che-ical-mcp/issues/164)).
+A window titled **CheICalMCP — Calendar & Reminders Setup** opens. It lists Calendar and Reminders with their current status and shows the path of the binary that runs it, labelled `This binary:` ([#164](https://github.com/PsychQuant/che-ical-mcp/issues/164)).
 
 What to read in Terminal before pressing anything, and what to do for each row of the window: [section 4 of grant-attribution](https://github.com/PsychQuant/che-ical-mcp/blob/main/plugin/skills/troubleshoot-tcc/references/grant-attribution.md#4-giving-cheicalmcp-its-own-access). This archive does not contain that file; the link opens it on GitHub.
 
@@ -88,7 +88,7 @@ Quit and reopen Claude Desktop. Calendar tool calls should now succeed.
 
 ### Dialog doesn't appear at all
 
-TCC may have a stale `denied` record blocking the new prompt. Switch CheICalMCP on, or off and on, in System Settings → Privacy & Security → Calendar / Reminders ([#382](https://github.com/PsychQuant/che-ical-mcp/issues/382)). Then re-run Step 3.
+TCC may hold a `denied` record that blocks the prompt ([#154](https://github.com/PsychQuant/che-ical-mcp/issues/154), [#382](https://github.com/PsychQuant/che-ical-mcp/issues/382)). Since #671 the binary prints no switch to change for it; the reference linked under the next heading says what its output tells and what to collect.
 
 **Last resort**, only on CheICalMCP v1.11.0 or later: `tccutil reset Calendar` (or `tccutil reset Reminders`) without a bundle id clears that permission for **every app** on the Mac, and command-line tools or hosts recorded by version number may not ask again. The user decides and runs it; an agent must not.
 

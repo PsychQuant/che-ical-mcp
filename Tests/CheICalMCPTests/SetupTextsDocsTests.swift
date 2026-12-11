@@ -74,7 +74,7 @@ final class SetupTextsDocsTests: XCTestCase {
         // #672: what to click is in the grant-attribution source; the note says only where to run it.
         XCTAssertEqual(count("Run `--setup` from Terminal.app on the Mac itself.", in: block), 1)
         XCTAssertFalse(block.contains("prints manual-grant instructions"))
-        XCTAssertEqual(count("prints what to do for each entity rather than blocking", in: block), 1)
+        XCTAssertEqual(count("prints each entity's state and a link to the reference rather than blocking", in: block), 1)
     }
 
     /// The doc comments of `openingLines` and `requestBoth` say the non-interactive path requests nothing.
@@ -111,10 +111,14 @@ final class SetupTextsDocsTests: XCTestCase {
         XCTAssertEqual(count("#### Scenario: The non-interactive run's opening lines say nothing is requested", in: spec), 1)
         XCTAssertEqual(count("it SHALL NOT print the non-interactive path's opening lines on this path", in: spec), 1)
         XCTAssertEqual(count("the binary SHALL print that the session is non-interactive and nothing is requested", in: spec), 1)
-        XCTAssertEqual(count("#### Scenario: The non-interactive run says what to do for each entity not granted", in: spec), 1)
+        // #671: the lines after the status say each state and link to the reference; the three sentences
+        // #625 held here (what to do per state, which app to change) are gone from the spec.
+        XCTAssertFalse(spec.contains("#### Scenario: The non-interactive run says what to do for each entity not granted"))
+        XCTAssertEqual(count("#### Scenario: The non-interactive run says the state of each entity not granted and links to the reference", in: spec), 1)
+        XCTAssertEqual(count("No line of this path SHALL tell the reader to click, switch on or upgrade anything", in: spec), 1)
         XCTAssertFalse(spec.contains("It SHALL refer to the app the grant belongs to"))
-        XCTAssertEqual(count("it SHALL name the app to change as the one on that run's `Authorization target:` or `WARNING: macOS will record this grant for` line", in: spec), 1)
-        XCTAssertEqual(count("it SHALL say only that this run was detected as non-interactive", in: spec), 1)
+        XCTAssertFalse(spec.contains("it SHALL name the app to change as the one on that run's"))
+        XCTAssertEqual(count("SHALL say that nothing was requested because this run was detected as non-interactive", in: spec), 1)
         let gate = try repoFile(".claude/rules/mcp-binary-version-testing.md")
         XCTAssertFalse(gate.contains("Requesting Calendar & Reminders permissions"))
         XCTAssertEqual(count("沒有非互動路徑的那兩行（`CheICalMCP Setup — non-interactive session: …`）", in: gate), 1)

@@ -1660,19 +1660,21 @@ create-undo 有狀態（undo stack 在長駐 process 裡），`--cli` 走不到�
 
 **出 #622 的那個版本打 tag 之前，由使用者在場**，用剛 build 的 binary 從 Terminal 跑 `--setup`（代理不要跑，也不要按視窗裡的任何按鈕；不要為了這一步撤銷或重設真實的權限）：
 
-1. Terminal 印的前兩行是 `CheICalMCP Setup — opening the setup window...` 與 `(Nothing is requested until you click a Grant button there; …)`，沒有非互動路徑的那兩行（`CheICalMCP Setup — non-interactive session: …`）。
+1. Terminal 印的前兩行是 `CheICalMCP Setup — opening the setup window...` 與 `(Nothing is requested until a Grant button is clicked there. Before using the window, read the next line: <說明文件第 4 節的網址>. Close the window to finish.)`（#671），沒有非互動路徑的那兩行（`CheICalMCP Setup — non-interactive session: …`）。
 2. 視窗開著、什麼都還沒按時，不出現 macOS 的權限對話框。
 3. 剛好有一列是 denied、write-only 或 error 時（不要為了這一步去改權限）：那一列有「Open System Settings」，按下去打開的是那一列的設定頁（Reminders 那一列開「提醒事項」，Calendar 那一列開「行事曆」）；granted 的那一列沒有這個按鈕。兩列都是 granted 時，記成沒有驗到。
 4. 兩列都 granted 時視窗顯示 `Both granted — Calendar & Reminders ready.`，關掉視窗後 `--setup` 結束、回到 shell。
 5. 版面：視窗固定 480×460、不能縮放。有一列顯示 Grant 與「Open System Settings」兩個按鈕時（例如那一列是 denied），記下兩個按鈕、狀態文字與底部的 binary 路徑是否完整可見，沒有被裁切；`.mcpb` 安裝的路徑較長，有的話也看一次。有裁切就回報到 #622，不算這一步通過。
-6. 非互動路徑（#625）：由使用者自己從另一台機器用 SSH 連進這台 Mac，跑同一個 binary 的 `--setup`（不要為了這一步改權限）。照 `main.swift` 與 `SelfDisclaim` 讀出的順序：stderr 可能先有 `[che-ical-mcp]` 開頭的行（`--setup: re-executing …`；re-exec 失敗時再加一行 `could not re-exec …`），有或沒有都記錄，不算失敗。stdout 依序是：判為非互動時的 `WARNING: --setup appears to be running in a non-interactive session.` 與 `Permission dialogs cannot appear here. …` 兩行與一個空行；開頭兩行；一行 `Authorization target: …` 或 `WARNING: macOS will record this grant for …`（這一行是哪一種，有或沒有 `WARNING:` 都記錄，不算失敗）；空行；每一項一行狀態；有沒授權的項目時，一個空行、`What to do:` 與每一項一行；最後以 0（都已授權）或 1 結束。SSH 會不會被判為非互動沒有量過：印出的是互動路徑的 `CheICalMCP Setup — opening the setup window...` 時，記下來，這一步不判定。判定只看兩件事：開頭兩行與下面兩行逐字相同；不出現對話框、不開視窗。不送出請求這一步看不到（沒有對話框不代表沒有送出請求），由單元測試 `testEvaluateEntity_nonInteractive_neverRequests_forAnyStatus` 與 `requestBoth` 只有一個呼叫且傳 `true` 的原始碼 pin 保證。結果記在 #625；沒有 SSH 的環境就記成沒有驗到（開頭兩行與每一項的說明有單元測試，`main.swift` 與 `requestBoth` 有原始碼 pin）。
+6. 非互動路徑（#625）：由使用者自己從另一台機器用 SSH 連進這台 Mac，跑同一個 binary 的 `--setup`（不要為了這一步改權限）。照 `main.swift` 與 `SelfDisclaim` 讀出的順序：stderr 可能先有 `[che-ical-mcp]` 開頭的行（`--setup: re-executing …`；re-exec 失敗時再加一行 `could not re-exec …`），有或沒有都記錄，不算失敗。stdout 依序是：判為非互動時的 `WARNING: --setup appears to be running in a non-interactive session.` 與 `Permission dialogs cannot appear here.` 兩行與一個空行；開頭兩行；一行 `Authorization target: …` 或 `WARNING: macOS will record this grant for …`（這一行是哪一種，有或沒有 `WARNING:` 都記錄，不算失敗）；空行；每一項一行狀態；有沒授權的項目時，一個空行、`Not granted:`、每一項一行（只寫狀態）與一行 `What to do: <說明文件第 4 節的網址>`（#671）；最後以 0（都已授權）或 1 結束。SSH 會不會被判為非互動沒有量過：印出的是互動路徑的 `CheICalMCP Setup — opening the setup window...` 時，記下來，這一步不判定。判定只看兩件事：開頭兩行與下面兩行逐字相同；不出現對話框、不開視窗。不送出請求這一步看不到（沒有對話框不代表沒有送出請求），由單元測試 `testEvaluateEntity_nonInteractive_neverRequests_forAnyStatus` 與 `requestBoth` 只有一個呼叫且傳 `true` 的原始碼 pin 保證。結果記在 #625；沒有 SSH 的環境就記成沒有驗到（開頭兩行與每一項的說明有單元測試，`main.swift` 與 `requestBoth` 有原始碼 pin）。
 
    ```
    CheICalMCP Setup — non-interactive session: reporting Calendar & Reminders access; nothing is requested.
-   (No permission dialog can appear here. To grant access, run this same binary with --setup from Terminal.app in this user's logged-in desktop session on the Mac; in the window that opens, click Grant for an entity not yet decided. For one that is denied or write-only, its Open System Settings button only opens the System Settings pane, where access is switched on or upgraded to full access (unless a policy restricts it).)
+   (No permission dialog can appear here. What to do: https://github.com/PsychQuant/che-ical-mcp/blob/main/plugin/skills/troubleshoot-tcc/references/grant-attribution.md#4-giving-cheicalmcp-its-own-access)
    ```
 
-結果記在 #622；第 3 步沒驗到，就在 release note 照 CHANGELOG 的寫法說明。
+7. 視窗上的文字（#671）：標題下面有一句說這一次的授權記在誰名下，要和 Terminal 那一行一致：Terminal 是 `Authorization target: CheICalMCP (…)` 時，視窗寫 `A grant made in this window is recorded for CheICalMCP (the Authorization target line this run printed before the window opened).`；Terminal 是 `WARNING: macOS will record this grant for …` 時，視窗寫 `A grant made in this window is NOT recorded for CheICalMCP: …`；Terminal 是 `Authorization target: unknown (…)` 時，視窗寫 `This run could not find which process a grant made here is recorded for: …`。每一列的狀態文字只寫狀態（`full access granted`、`write-only (partial)`、`denied or restricted`、`not yet determined`），不寫要按哪個按鈕；路徑前的標籤是 `This binary:`。兩邊對不上就回報到 #671，不算這一步通過。
+
+結果記在 #622（第 7 步記在 #671）；第 3 步沒驗到，就在 release note 照 CHANGELOG 的寫法說明。
 
 ## Release gate：有時間的場次單獨改成全天（#564）
 

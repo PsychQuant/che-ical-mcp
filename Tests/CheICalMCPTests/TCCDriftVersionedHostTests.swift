@@ -135,7 +135,8 @@ final class TCCDriftVersionedHostTests: XCTestCase {
             pid: 123, bundleID: "com.checheng.CheICalMCP", calendarAccessGranted: false)
         XCTAssertTrue(banner.contains(versionedHostPath))
         XCTAssertTrue(banner.contains("no Calendar or Reminders purpose string"))
-        XCTAssertTrue(banner.contains("CHE_ICAL_MCP_NO_DISCLAIM"))
+        // #671 (#661 item 3): the cause list is gone from the banner; the reference holds the start-up decision.
+        XCTAssertFalse(banner.contains("CHE_ICAL_MCP_NO_DISCLAIM"))
         XCTAssertTrue(banner.contains("#343"))
     }
 
@@ -146,7 +147,7 @@ final class TCCDriftVersionedHostTests: XCTestCase {
         let banner = TCCDriftDetector.formatBanner(
             report: report, version: "1.22.0", runningBinaryPath: runningPath,
             pid: 123, bundleID: "com.checheng.CheICalMCP", calendarAccessGranted: false)
-        XCTAssertTrue(banner.contains("Visual Studio Code's grant"))
+        XCTAssertTrue(banner.contains("[drift]   → macOS checks Visual Studio Code for this process.\n"), banner)
     }
 
     func testBanner_hostSignal_printsTheSharedRemedyWithSetupOnce() {
@@ -159,10 +160,11 @@ final class TCCDriftVersionedHostTests: XCTestCase {
         let banner = TCCDriftDetector.formatBanner(
             report: report, version: "1.22.0", runningBinaryPath: runningPath,
             pid: 123, bundleID: "com.checheng.CheICalMCP", calendarAccessGranted: false)
-        XCTAssertTrue(banner.contains("Restart the MCP client"))
-        XCTAssertTrue(banner.contains("Open System Settings → Privacy & Security → Calendar / Reminders"))
-        XCTAssertTrue(banner.contains("'\(runningPath)' --setup"))
-        XCTAssertEqual(banner.components(separatedBy: "--setup").count - 1, 1, banner)
+        // #671: the shared remedy is one line, the link; the banner and the access-denied answer both end in it.
+        XCTAssertEqual(banner.components(separatedBy: "[drift]   → \(GrantGuidance.whatToDoForAServer)\n").count - 1, 1, banner)
+        XCTAssertFalse(banner.contains("Restart the MCP client"), banner)
+        XCTAssertFalse(banner.contains("Open System Settings"), banner)
+        XCTAssertFalse(banner.contains("--setup"), banner)
     }
 
     func testBanner_hostSignal_quotesAnApostropheOnce() {
@@ -175,8 +177,9 @@ final class TCCDriftVersionedHostTests: XCTestCase {
         let banner = TCCDriftDetector.formatBanner(
             report: report, version: "1.22.0", runningBinaryPath: path,
             pid: 123, bundleID: "com.checheng.CheICalMCP", calendarAccessGranted: false)
-        XCTAssertTrue(banner.contains("'/Users/o'\\''neil/bin/CheICalMCP' --setup"), banner)
-        XCTAssertFalse(banner.contains("'\\\\''"), banner)
+        // #671: the host signal prints no command, so there is no quoting to get wrong; the path is not in its steps.
+        XCTAssertFalse(banner.contains("--setup"), banner)
+        XCTAssertFalse(banner.components(separatedBy: "\n").contains { $0.hasPrefix("[drift]") && $0.contains("o'neil") }, banner)
     }
 
     func testBanner_hostSignal_withAControlCharacterPath_printsNoCopyPasteCommand() {
@@ -189,7 +192,7 @@ final class TCCDriftVersionedHostTests: XCTestCase {
             pid: 123, bundleID: "com.checheng.CheICalMCP", calendarAccessGranted: false)
         XCTAssertFalse(banner.unicodeScalars.contains { $0.value == 0x1B })
         XCTAssertFalse(banner.contains("' --setup"), "no runnable command for a path with control characters")
-        XCTAssertTrue(banner.contains("Restart the MCP client"))
+        XCTAssertTrue(banner.contains("[drift]   → \(GrantGuidance.whatToDoForAServer)"), banner)
     }
 
     func testBanner_keepsSetupLineWithoutAHostSignal() {

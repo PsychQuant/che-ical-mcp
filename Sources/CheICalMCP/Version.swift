@@ -37,13 +37,13 @@ enum AppVersion {
         Options:
           --version, -v    Show version information
           --help, -h       Show this help message
-          --setup          Request Calendar & Reminders permissions and exit.
-                           Run this once from Terminal before using with launchd
-                           or other non-interactive environments.
+          --setup          Open the setup window, which requests access only when
+                           a Grant button is clicked; in a non-interactive session,
+                           report Calendar & Reminders access and request nothing.
           --print-tcc-path Print binary's runtime path, bundle ID, current TCC
                            authorization status, execution context (parent process
-                           chain — the status is context-dependent), and ready-to-
-                           paste --setup/sqlite3 commands. Diagnostic helper for
+                           chain — the status is context-dependent), this binary's
+                           --setup command and a sqlite3 query. Diagnostic helper for
                            .mcpb-installed users who need to locate the extracted
                            binary for --setup.
           --self-update    Check GitHub Releases for a newer binary, download
