@@ -28,6 +28,14 @@ BOOL CheICalEventTravelTime(EKEvent *event, NSTimeInterval *seconds, NSString * 
     }
 }
 
+BOOL CheICalEventCanSetTravelTime(EKEvent *event) {
+    @try {
+        return CheICalRespondsToTravelTime(event, YES);
+    } @catch (NSException *exception) {
+        return NO;
+    }
+}
+
 BOOL CheICalEventSetTravelTime(EKEvent *event, NSTimeInterval seconds, NSString * _Nullable * _Nonnull exceptionName) {
     @try {
         if (!CheICalRespondsToTravelTime(event, YES)) { return NO; }

@@ -40,6 +40,12 @@ enum EventTravelTime {
         return one.rounded() == other.rounded()
     }
 
+    /// Whether the key is there to be written on this event; nothing is read or written. `updateEvent`
+    /// asks before it assigns any field, so its refusal comes before the first write (#373).
+    static func canWrite(_ event: EKEvent) -> Bool {
+        CheICalEventCanSetTravelTime(event)
+    }
+
     /// Writes `seconds`; false, with nothing written, when it cannot be written here.
     @discardableResult
     static func write(_ seconds: Double, to event: EKEvent) -> Bool {

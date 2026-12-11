@@ -24,4 +24,8 @@ BOOL CheICalEventTravelTime(EKEvent *event, NSTimeInterval *seconds, NSString * 
 /// respond to both `travelTime` and `setTravelTime:`, or the write raises (then `exceptionName` is set).
 BOOL CheICalEventSetTravelTime(EKEvent *event, NSTimeInterval seconds, NSString * _Nullable * _Nonnull exceptionName);
 
+/// #628 review round 1: whether the event responds to both `travelTime` and `setTravelTime:`; nothing
+/// is read or written, and an exception from the check is caught here and answers NO.
+BOOL CheICalEventCanSetTravelTime(EKEvent *event);
+
 NS_ASSUME_NONNULL_END
