@@ -915,7 +915,7 @@ class CheICalMCPServer {
                                         "required": .array([.string("frequency")])
                                     ]),
                                     "timezone": .object(["type": .string("string"), "description": .string("IANA timezone identifier (e.g., 'Europe/Berlin')")]),
-                                    "availability": .object(["type": .string("string"), "enum": .array(EventAvailabilityInput.names.map { .string($0) }), "description": .string("As create_event's availability: busy, free, tentative or unavailable, written only where the calendar supports it; the item's result carries availability (left out when the calendar keeps none) and, when it is not the value passed, availability_note (#657).")]),
+                                    "availability": .object(["type": .string("string"), "enum": .array(EventAvailabilityInput.names.map { .string($0) }), "description": .string("As create_event's availability: busy, free, tentative or unavailable, written only where the calendar supports it; the item's result carries availability (left out when the calendar keeps none, and when a skipped item answers a series it was checked against, #544, #578) and, when it is not the value passed, availability_note (#657).")]),
                                     "structured_location": .object([
                                         "type": .string("object"),
                                         "description": .string("Structured location with coordinates, checked as create_event's: latitude from -90 to 90 and longitude from -180 to 180, both or neither; radius in meters, greater than 0. A value outside these fails this item"),

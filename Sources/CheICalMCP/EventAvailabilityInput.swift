@@ -60,12 +60,12 @@ enum EventAvailabilityInput {
             if saved != requested {
                 fields["availability_note"] = "This call wrote nothing: the existing event was left as it is, availability included."
             }
-        } else if saved == nil {
-            fields["availability_note"] = "This calendar keeps no availability for its events, so \(requested) was not written."
         } else if supported == false {
             fields["availability_note"] = "This calendar does not support \(requested) for events, so it was not written."
         } else if saved != requested {
-            fields["availability_note"] = "\(requested) was written, but the event read back as \(saved ?? "") after the save."
+            // The write's check passed or is not known: state only what was read back.
+            fields["availability_note"] = saved.map { "The event read back as \($0) after the save, not \(requested)." }
+                ?? "The event read back with no availability after the save, not \(requested)."
         }
         return fields
     }

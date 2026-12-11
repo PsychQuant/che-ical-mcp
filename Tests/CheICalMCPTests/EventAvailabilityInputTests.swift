@@ -54,16 +54,23 @@ final class EventAvailabilityInputTests: XCTestCase {
         for supported: Bool? in [true, nil] {
             let fields = EventAvailabilityInput.responseFields(requested: "free", saved: "busy", skipped: false, supported: supported)
             let note = fields["availability_note"] as? String
-            XCTAssertTrue(note?.contains("read back as busy") == true, "\(String(describing: supported)): \(String(describing: note))")
+            XCTAssertEqual(note, "The event read back as busy after the save, not free.", "\(String(describing: supported))")
             XCTAssertFalse(note?.contains("does not support") == true)
         }
         XCTAssertNil(EventAvailabilityInput.responseFields(requested: "free", saved: "free", skipped: false, supported: true)["availability_note"])
     }
 
-    func testACalendarWithoutAvailabilityIsNoted() {
-        let fields = EventAvailabilityInput.responseFields(requested: "free", saved: nil, skipped: false, supported: false)
-        XCTAssertNil(fields["availability"])
-        XCTAssertTrue((fields["availability_note"] as? String)?.contains("keeps no availability") == true)
+    func testNoValueReadBackIsNoted() {
+        // A calendar that keeps none fails the write's check.
+        let none = EventAvailabilityInput.responseFields(requested: "free", saved: nil, skipped: false, supported: false)
+        XCTAssertNil(none["availability"])
+        XCTAssertTrue((none["availability_note"] as? String)?.contains("does not support free") == true)
+        // A check that passed, or one not known, with nothing read back: only what was read.
+        for supported: Bool? in [true, nil] {
+            let fields = EventAvailabilityInput.responseFields(requested: "free", saved: nil, skipped: false, supported: supported)
+            XCTAssertNil(fields["availability"])
+            XCTAssertEqual(fields["availability_note"] as? String, "The event read back with no availability after the save, not free.")
+        }
     }
 
     func testASkippedDuplicateSaysNothingWasWritten() {
