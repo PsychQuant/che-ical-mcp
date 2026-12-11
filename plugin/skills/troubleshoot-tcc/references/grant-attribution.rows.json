@@ -131,7 +131,7 @@
         "conclusion": "host:drift-line",
         "stderr": "The banner has `[drift] EventKit not granted, and macOS checks a host instead of CheICalMCP (#343)`",
         "checks": "The host its `[drift]   responsible process:` line names (`(no path reported)` names none), which has no full Calendar and Reminders access. These lines do not say why the start kept that host.",
-        "action": "If `CHE_ICAL_MCP_NO_DISCLAIM` or `CHE_ICAL_MCP_DISCLAIMED` is set in the server's environment, nothing re-executed because of it. To use CheICalMCP's own access instead, remove both, restart the client and read the new start. To keep the host, that host needs full access to both Calendar and Reminders; whether System Settings has an entry for it depends on the host, so read section 2 before changing anything. If neither is set, collect what section 2 lists and report it."
+        "action": "If `CHE_ICAL_MCP_NO_DISCLAIM` or `CHE_ICAL_MCP_DISCLAIMED` is set in the server's environment and you want CheICalMCP's own access to be used, remove both, restart the client and read the new start. To keep the host, that host needs full access to both Calendar and Reminders; whether System Settings has an entry for it depends on the host, so read section 2 before changing anything. If neither is set, collect what section 2 lists and report it."
       },
       {
         "id": "S7",
@@ -226,7 +226,7 @@
         "conclusion": "cheicalmcp",
         "line": "`Authorization target: CheICalMCP (<path>)`",
         "goes": "CheICalMCP, as the binary at that path (`(no path reported)` when macOS gave none).",
-        "action": "For a row the window shows as not determined, click its Grant button and allow the macOS prompt. A row it shows as denied is either a refusal, which is changed in System Settings → Privacy & Security for that entity by switching CheICalMCP on, or a policy restriction, which the window shows the same way and which only whoever manages this Mac can lift. For a write-only row, change CheICalMCP to full access there. For a row that shows an error, run `--setup` again; if the error stays, collect what section 2 lists and report it. Builds with #622 give a denied, write-only or error row an Open System Settings button. If both rows show granted, there is nothing to click."
+        "action": "For a row the window shows as not determined, click its Grant button and allow the macOS prompt. A row it shows as denied is either a refusal, which is changed in System Settings → Privacy & Security for that entity by switching CheICalMCP on, or a policy restriction, which the window shows the same way and which only whoever manages this Mac can lift. For a write-only row, change CheICalMCP to full access there. For a row that shows an error, run `--setup` again; if the error stays, collect what section 2 lists and report it. Builds with #622 give a denied, write-only or error row an Open System Settings button. System Settings can list more than one `CheICalMCP`, one for each install, and does not show their paths: when it lists more than one, this file cannot say which is this binary's, so change none and collect what section 2 lists. If both rows show granted, there is nothing to click."
       },
       {
         "id": "T2",

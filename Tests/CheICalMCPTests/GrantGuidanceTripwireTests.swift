@@ -237,6 +237,8 @@ final class GrantGuidanceTripwireTests: XCTestCase {
                 let parts = link.components(separatedBy: "#")
                 XCTAssertLessThanOrEqual(parts.count, 2, link)
                 let target = parts[0]
+                // The `.mcpb` archive does not contain the source, so the bundle guide links to it on GitHub.
+                if file.hasPrefix("mcpb/") { XCTAssertTrue(target.hasPrefix("https://"), "\(file): \(link)") }
                 if target.hasPrefix("https://") {
                     XCTAssertEqual(target, "https://github.com/PsychQuant/che-ical-mcp/blob/main/" + sourcePath, "\(file): \(link)")
                 } else {

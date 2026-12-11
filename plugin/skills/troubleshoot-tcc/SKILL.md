@@ -73,7 +73,7 @@ Take the first row of [the table in section 3](references/grant-attribution.md#3
 
 ### Step 4: A code requirement the binary no longer satisfies (#154)
 
-When the banner prints a `[drift] TCC.db … entry pins a code requirement this binary no longer satisfies` line, read what section 3 of the reference says about `TCC.db` lines, then the repository README's section "Silent permanent denial after upgrade (#154)". Change nothing in System Settings from that line alone.
+When the banner prints a `[drift] TCC.db … entry pins a code requirement this binary no longer satisfies` line, read what section 3 of the reference says about `TCC.db` lines: the line may be about another install's record, so change nothing in System Settings from it. Collect what section 2 of the reference lists and report it.
 
 > **Never `tccutil reset <service> com.checheng.CheICalMCP`: it fails with `OSStatus error -10814` for this bare binary, which has no LaunchServices registration** (#357).
 
