@@ -397,6 +397,26 @@ final class SeriesExceptionsRestorerTests: XCTestCase {
         XCTAssertEqual(secondLog.created, [])
     }
 
+    /// #695 row 3, KNOWN LIMIT recorded as current behaviour: "the first slot is inside the windows" is not "every slot
+    /// from the first to the windows' end is checked" when the record has two windows with time between them (a rule that
+    /// ends by count, deleted years after its first occurrence). Six weekly slots; the first three in one window, the
+    /// sixth in the other, the fourth and fifth in between; the second is unaccounted for and the stray starts at it. The
+    /// stray is written back. Where it is an occurrence that was only retitled, that is right. Where it is the occurrence
+    /// of the fourth slot, moved by its own edit onto the second, the rule brings its own occurrence back at the fourth
+    /// and the one-off is one event too many; the record cannot tell the two apart. Leaving it to the rule would remove
+    /// the retitled occurrence and not write it.
+    // spec-example: undo-history-discard / #695 known limit, a stray of a record whose windows leave a gap is written
+    func testKnownLimitAStrayOfARecordWhoseWindowsLeaveAGapIsWritten() throws {
+        var gapped = SeriesExceptions(window: DateInterval(start: at("2028-04-02T10:00:00+08:00"), end: at("2028-04-19T10:00:00+08:00")),
+                                      keptSlots: [six[0], six[2], six[5]].map(at), detached: [])
+        gapped.extraWindows = [DateInterval(start: at("2028-05-07T10:00:00+08:00"), end: at("2028-05-09T10:00:00+08:00"))]
+        gapped = withStrays(gapped, [stray("Edited", recordedAt: "2028-03-20T10:00:00+08:00", startingAt: six[1])])
+        let (outcome, log) = try run(gapped, generated: [six[0], six[1], six[2], six[5]].map(at))
+        XCTAssertEqual(outcome, SeriesExceptionsRestorer.Outcome(stayedDeleted: 0, oneOffs: 1))
+        XCTAssertEqual(log.removed, [at(six[1])])
+        XCTAssertEqual(log.created, ["Edited"])
+    }
+
     /// #665 (a): a slot is taken by one stray at most, and a slot #659 took for a stale record is not taken again.
     func testAnUnaccountedSlotIsTakenByOneStrayAtMost() throws {
         let exceptions = withStrays(SeriesExceptions(window: sixWindow, keptSlots: [six[0], six[2], six[3], six[4]].map(at), detached: []),
@@ -405,6 +425,18 @@ final class SeriesExceptionsRestorerTests: XCTestCase {
         let (outcome, log) = try run(exceptions, generated: six.map(at))
         XCTAssertEqual(outcome, SeriesExceptionsRestorer.Outcome(stayedDeleted: 1, oneOffs: 1))
         XCTAssertEqual(log.created, ["A"])
+    }
+
+    /// #695 row 2, KNOWN LIMIT recorded as current behaviour: one set of taken slots serves the count and the choice of
+    /// which stray is written. A stale record of #659 (recorded at the kept third slot, starting at the second) takes the
+    /// second slot first; a stray that starts at the same instant is then not written, and its edit does not come back.
+    func testKnownLimitARecordWrittenBackAnywayTakesTheSlotBeforeAStray() throws {
+        let base = SeriesExceptions(window: sixWindow, keptSlots: [six[0], six[2], six[3], six[4], six[5]].map(at),
+                                    detached: [detached("Stale", slot: six[2], startingAt: six[1])])
+        let exceptions = withStrays(base, [stray("Stray", recordedAt: "2028-03-20T10:00:00+08:00", startingAt: six[1])])
+        let (outcome, log) = try run(exceptions, generated: six.map(at))
+        XCTAssertEqual(outcome, SeriesExceptionsRestorer.Outcome(stayedDeleted: 0, oneOffs: 1))
+        XCTAssertEqual(log.created, ["Stale"], "the stray is not written: the slot at its start was taken")
     }
 
     /// #665: a stray whose write fails is named by its start (where it is written), not by its recorded slot.
