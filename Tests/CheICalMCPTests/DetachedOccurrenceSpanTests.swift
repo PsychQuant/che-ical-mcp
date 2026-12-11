@@ -276,7 +276,8 @@ final class DetachedOccurrenceSpanTests: XCTestCase {
     /// Every key `update_event` has: the schema's, and those the handler reads that the schema does
     /// not list (`url`). A key added to either fails here until it is put in one of the lists, and
     /// until then the code refuses it, so a new field is never let through unmeasured.
-    private let refusedKeys: Set<String> = ["clear_timezone", "calendar_name", "calendar_source", "clear_recurrence"]
+    // #657: availability is refused through an occurrence edited on its own with span all or future (not measured there).
+    private let refusedKeys: Set<String> = ["clear_timezone", "calendar_name", "calendar_source", "clear_recurrence", "availability"]
     private let ownTimeKeys = DetachedOccurrenceSpan.seriesTimeUpdateFields
 
     func testEveryKeyOfUpdateEventIsClassified() throws {
@@ -1076,7 +1077,7 @@ final class DetachedOccurrenceSpanTests: XCTestCase {
         let manager = SourceScan.collapsingWhitespace(SourceScan.strippingComments(try SourcePins.source("EventKit/EventKitManager.swift")))
         XCTAssertTrue(manager.contains("if applyToAll, let first = try firstEditedOccurrenceID(of: identifier) {"), "update")
         XCTAssertTrue(manager.contains("} catch EventKitError.occurrenceAddressRefused(let reason) { throw EventKitError.occurrenceAddressRefused(reason: DetachedOccurrenceSpan.throughSeriesID(reason, allEdited: first.allEdited, firstDeleted: first.firstDeleted)) }"), "verify r2: the text says the series' id")
-                XCTAssertTrue(manager.contains("return (saved.event, UpdatedIdentifier.seriesThroughOccurrence(saved: saved.event.eventIdentifier), saved.matchedOccurrence, saved.deletionsChecked)"), "#506: the horizon result rides along")
+                XCTAssertTrue(manager.contains("return (saved.event, UpdatedIdentifier.seriesThroughOccurrence(saved: saved.event.eventIdentifier), saved.matchedOccurrence, saved.deletionsChecked, saved.availabilitySupported)"), "#506: the horizon result rides along (and #657's support check)")
         // PR #648 verify: #549's refusal through that route is given the series route's text.
         XCTAssertTrue(manager.contains("if let first = try firstEditedOccurrenceID(of: identifier) { do { try await deleteEvent(identifier: first.id, span: .futureEvents) } catch EventKitError.occurrenceAddressRefused(let reason) where reason == DetachedOccurrenceSpan.floatingFollowingDeleteReason { throw EventKitError.occurrenceAddressRefused(reason: DetachedOccurrenceSpan.floatingThroughSeriesDeleteReason(batch: false, firstDeleted: first.firstDeleted)) } return .firstEditedOccurrence(id: first.id) }"), "delete")
         XCTAssertTrue(manager.contains("if let first = try firstEditedOccurrenceID(of: id), let occurrence = try freshEvent(id: first.id) {"), "the batch, by event_ids and by date range (#427)")

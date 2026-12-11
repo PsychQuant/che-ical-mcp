@@ -291,7 +291,8 @@ final class FirstRemainingOccurrenceTests: XCTestCase {
         // `DetachedOccurrenceSpanTests`). Move and copy resolve without it.
         for name in ["func updateEvent(", "func deleteEvent(identifier", "func deleteEventSeries("] {
             let from = try XCTUnwrap(source.range(of: name), name)
-            let body = String(source[from.upperBound...].prefix(3600))
+            // 4000 since #657 added a parameter and a tuple element to updateEvent's signature (was 3600).
+            let body = String(source[from.upperBound...].prefix(4000))
             XCTAssertTrue(body.contains("notFoundError(id: "), name)
         }
         for name in ["func deleteEventSeriesBatch(", "func deleteEventsBatch("] {

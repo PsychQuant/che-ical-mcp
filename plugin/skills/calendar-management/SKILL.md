@@ -55,6 +55,7 @@ list_reminders          → See tasks by list or completion status
 | View schedule | `list_events` | start_date, end_date, calendar_name |
 | Quick view | `list_events_quick` | range: "today", "tomorrow", "this_week", week_starts_on |
 | Create event | `create_event` | title, start_time, end_time, calendar_name (required) |
+| Mark free or busy | `create_event`, `update_event`, `create_events_batch` | availability: busy, free, tentative or unavailable; written only where the calendar supports it (iCloud: free and busy), and the response's availability_note says when it was not kept (#657) |
 | Search | `search_events` | keyword/keywords, match_mode ("any"/"all") |
 | Check availability | `check_conflicts` | start_time, end_time |
 

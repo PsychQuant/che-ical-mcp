@@ -2015,3 +2015,20 @@ undo 是 stateful，`--cli` 走不到（見上表），所以**出 #560 的那�
 **回報到 #660 與 #679 的內容**（公開 issue）：只寫每一步的判定（符合／不符合，及不符合時是哪一句預期沒出現）、場次數、第 1 步的「等於／不等於」與第 6 步 (b) 的「跟著／沒跟著」「等於／不等於」；不貼工具的
 原始輸出、id、`/RID=` 數字，也不寫拋棄式日曆以外的任何日曆名稱。結束後依 id 刪掉拋棄式日曆，隔一分鐘以上數兩次殘留，每次都是 `list_calendars` 的
 結果在本機依名稱過濾後只留下數目，名稱含 `#660` 的都是 0。
+
+## Release gate：availability 的 undo（#657）
+
+#657 的寫入在 iCloud 上用本機簽章的 build 以 `--cli` 量過（2026-12-12，結果見 #657）。undo 是 stateful，`--cli` 走不到（見上表），
+而 #236 的 guard 會比對 `availability`。這一節**不擋 tag**；出 #657 的版本之後，在重啟後的 session MCP 上（行為探測：`create_event`
+帶 `availability` 時回應有 `availability`），只用名稱含 `#657` 的拋棄式日曆：
+
+1. `create_event` 一次性全天事件帶 `availability: free` → 等至少 60 秒、什麼都不改 → `undo` 要刪掉它。以 `availability` 拒絕，
+   就是同步後值變了，記下讀回的值回報到 #657。
+2. `create_event` 一次性事件不帶 `availability` → `update_event` 帶 `availability: free` → `undo`：用 `--cli` 的 `list_events`
+   （只列這個日曆）讀回原本的值。
+3. `update_event` 帶 `availability: free` → 用 `--cli` 改標題 → `undo` 帶 `keep_later_edits: true`：`availability` 回到原本的值，
+   標題是 `--cli` 寫的。
+4. 有 Google 或 Exchange 帳號時（沒有就記成無法執行），在該來源手動建的拋棄式日曆上 `create_event` 帶 `tentative`，記下回應的
+   `availability` 與 `availability_note`，再用 `--cli` 讀回。
+
+結果記在 #657。結束後依 id 刪掉拋棄式日曆，隔一分鐘以上 `list_calendars` 兩次，名稱含 `#657` 的都是 0。

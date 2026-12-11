@@ -635,6 +635,9 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         /// #544: set on a skipped retry with exclusions whose match was an occurrence edited on its own:
         /// the identifier of the series the retry was checked against.
         var seriesIdentifier: String? = nil
+        /// #657: the answer of the write's support check for the value passed; nil when none was
+        /// passed or nothing was written.
+        var availabilitySupported: Bool? = nil
     }
 
     /// Find an existing event that matches by title and start date on the same calendar.
@@ -758,7 +761,8 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         alarmOffsets: [Int]? = nil,
         recurrenceRule: RecurrenceRuleInput? = nil,
         structuredLocation: StructuredLocationInput? = nil,
-        timezone: TimeZone? = nil
+        timezone: TimeZone? = nil,
+        availability: String? = nil
     ) async throws -> CreateEventResult {
         try await ensureCalendarAccess()
 
@@ -895,6 +899,14 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         event.location = location
         event.isAllDay = isAllDay
         event.calendar = calendar
+        // #657: only a value the calendar supports, as for a copy (#272); otherwise its default stays,
+        // and the handler's availability_note says so from the value read after the save.
+        var availabilitySupported: Bool?
+        if let name = availability, let wanted = EventAvailabilityInput.availability(named: name) {
+            let value = EventSnapshot.availabilityForCopy(source: wanted, supported: calendar.supportedEventAvailabilities)
+            availabilitySupported = value != nil
+            if let value { event.availability = value }
+        }
 
         if let urlString = url, let eventURL = URL(string: urlString) {
             event.url = eventURL
@@ -957,7 +969,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         let createdID = event.eventIdentifier ?? ""
         await CalendarUndoManager.shared.record(.createEvent(id: createdID, title: event.title ?? title,
                                                              created: postWriteSnapshot(eventID: createdID, saved: event)))
-        return CreateEventResult(event: event, isDuplicate: false)
+        return CreateEventResult(event: event, isDuplicate: false, availabilitySupported: availabilitySupported)
     }
 
     /// #182 — pre-save exclusion window validation. Static + EventKit-free so CI can
@@ -1197,8 +1209,9 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         applyToAll: Bool = false,
         timezone: TimeZone? = nil,
         clearTimezone: Bool = false,
-        skippedMidnightEndpoint: String? = nil
-    ) async throws -> (event: EKEvent, seriesIdentifier: String?, matchedOccurrence: MatchedOccurrence?, deletionsChecked: DeletionCheckHorizon?) {
+        skippedMidnightEndpoint: String? = nil,
+        availability: String? = nil
+    ) async throws -> (event: EKEvent, seriesIdentifier: String?, matchedOccurrence: MatchedOccurrence?, deletionsChecked: DeletionCheckHorizon?, availabilitySupported: Bool?) {
         try await ensureCalendarAccess()
 
         // #236 (PR #259 verify #5): refreshed, so the snapshot undo restores is not a stale copy
@@ -1209,7 +1222,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
             // #428: the series reaches no stand-in, and its first occurrence was edited on its own:
             // the same write through that occurrence's own id, which answers for the series.
             if applyToAll, let first = try firstEditedOccurrenceID(of: identifier) {
-                let saved: (event: EKEvent, seriesIdentifier: String?, matchedOccurrence: MatchedOccurrence?, deletionsChecked: DeletionCheckHorizon?)
+                let saved: (event: EKEvent, seriesIdentifier: String?, matchedOccurrence: MatchedOccurrence?, deletionsChecked: DeletionCheckHorizon?, availabilitySupported: Bool?)
                 do {
                     saved = try await updateEvent(
                         identifier: first.id, fields: fields, title: title, startDate: startDate, endDate: endDate, notes: notes,
@@ -1217,7 +1230,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
                         alarmOffsets: alarmOffsets, recurrenceRule: recurrenceRule, clearRecurrence: clearRecurrence,
                         structuredLocation: structuredLocation, span: span, occurrenceDate: occurrenceDate, applyToAll: applyToAll,
                         timezone: timezone, clearTimezone: clearTimezone,
-                        skippedMidnightEndpoint: skippedMidnightEndpoint)
+                        skippedMidnightEndpoint: skippedMidnightEndpoint, availability: availability)
                 } catch EventKitError.occurrenceAddressRefused(let reason) {
                     // verify r2: the occurrence's texts speak to a caller who named it.
                     throw EventKitError.occurrenceAddressRefused(reason: DetachedOccurrenceSpan.throughSeriesID(reason, allEdited: first.allEdited, firstDeleted: first.firstDeleted))
@@ -1227,7 +1240,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
                     throw EventKitError.seriesWriteRefused(reason: DetachedOccurrenceSpan.throughSeriesIDStartedRule(reason, allEdited: first.allEdited))
                 }
                 return (saved.event, UpdatedIdentifier.seriesThroughOccurrence(saved: saved.event.eventIdentifier), saved.matchedOccurrence,
-                        saved.deletionsChecked)
+                        saved.deletionsChecked, saved.availabilitySupported)
             }
             throw notFoundError(id: identifier)
         }
@@ -1841,6 +1854,17 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
             event.calendar = newCalendar
         }
 
+        // #657: after the calendar is final, only a value that calendar supports (as undo's restore, #245).
+        // The answer of this check goes back with the result, for the response's note.
+        var availabilitySupported: Bool?
+        if let name = availability, let wanted = EventAvailabilityInput.availability(named: name), let target = event.calendar {
+            availabilitySupported = EventSnapshot.availabilityForCopy(source: wanted, supported: target.supportedEventAvailabilities) != nil
+            if let value = EventSnapshot.availabilityToWrite(recorded: wanted, supported: target.supportedEventAvailabilities,
+                                                             current: event.availability) {
+                event.availability = value
+            }
+        }
+
         // Update alarms
         if let offsets = alarmOffsets {
             // Remove existing alarms
@@ -1930,7 +1954,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
             masterRefreshed: masterRefreshed,
             master: masterRefreshed ? masterEvent.eventIdentifier : nil,
             occurrence: event.eventIdentifier)
-        return (event, seriesIdentifier, matchedOccurrence, deletionsChecked)
+        return (event, seriesIdentifier, matchedOccurrence, deletionsChecked, availabilitySupported)
     }
 
     /// The zone a date-only `occurrence_date` is read in for `delete_event` and
