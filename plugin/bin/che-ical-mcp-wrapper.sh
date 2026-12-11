@@ -247,46 +247,44 @@ take_lock() {
     # By the clock, not by a count of sleeps: on a busy machine each sleep takes longer, and the
     # wait has to stay under the client's connection timeout.
     local until=$((SECONDS + LOCK_WAIT_SECONDS))
-    while [[ -d "$LOCK_DIR" ]] && (( SECONDS < until )); do sleep 0.25; done
-    # The other wrapper is done: take the lock and decide again as it did (what it learned, such
-    # as a pinned tag with no release yet, is not written anywhere).
-    [[ -d "$LOCK_DIR" ]] || { try_mkdir_lock && return 0; }
+    # When the other wrapper is done, take the lock and decide again as it did (what it learned,
+    # such as a pinned tag with no release yet, is not written anywhere). A third wrapper may
+    # take it first: then wait on, until the deadline.
+    while (( SECONDS < until )); do
+        sleep 0.25
+        (( SECONDS < until )) || break
+        [[ -d "$LOCK_DIR" ]] || { try_mkdir_lock && return 0; }
+    done
     return 1
 }
 
 # fetch_asset URL → downloads into a new temp file ($TMP_FILE) in the background and waits for
 # it, so a trapped signal interrupts the wait instead of waiting for curl. HTTP_CODE holds the
-# status of the last response (000 when there was none). NOT_PUBLISHED is true only when the
-# address asked for itself answered 404, not a host it redirected to: that is how GitHub answers
+# status of the last response (000 when there was none) and CURL_RC curl's exit code.
+# NOT_PUBLISHED is true only when the address asked for answered 404 without a redirect: that is how GitHub answers
 # for a tag with no release or no such asset. A response whose content type is text (a proxy's
 # or a portal's page with status 200) is a failed download, not an asset. ~/.curlrc is not read.
 fetch_asset() {
-    local f rc status ctype effective
-    HTTP_CODE="" NOT_PUBLISHED=false
+    local f rc ctype redirects
+    HTTP_CODE="" CURL_RC=none NOT_PUBLISHED=false
     for f in "${TMP_PREFIX}"?????? "${TMP_PREFIX}"??????.code; do [[ -e "$f" ]] && rm -f "$f" 2>/dev/null; done
     TMP_FILE=$(mktemp "${TMP_PREFIX}XXXXXX" 2>/dev/null) || { TMP_FILE=""; return 1; }
-    curl -q -fsSL --max-time "$ASSET_MAX_TIME" -w '%{http_code} %{content_type} %{url_effective}' \
+    curl -q -fsSL --max-time "$ASSET_MAX_TIME" -w '%{http_code}\n%{num_redirects}\n%{content_type}\n' \
         "$1" -o "$TMP_FILE" > "$TMP_FILE.code" 2>/dev/null </dev/null &
     CURL_PID=$!
     wait "$CURL_PID"
     rc=$?
     CURL_PID=""
-    status=$(head -1 "$TMP_FILE.code" 2>/dev/null)
+    HTTP_CODE="" redirects="" ctype=""
+    { read -r HTTP_CODE; read -r redirects; read -r ctype; } < "$TMP_FILE.code" 2>/dev/null
+    CURL_RC=$rc
     rm -f "$TMP_FILE.code" 2>/dev/null
-    # `<code> <content type, may be empty or hold spaces> <effective url>`
-    if [[ "$status" =~ ^([0-9]{3})\ (.*)\ ([^\ ]+)$ ]]; then
-        HTTP_CODE="${BASH_REMATCH[1]}" ctype="${BASH_REMATCH[2]}" effective="${BASH_REMATCH[3]}"
-    elif [[ "$status" =~ ^([0-9]{3})\ +([^\ ]*)$ ]]; then
-        HTTP_CODE="${BASH_REMATCH[1]}" ctype="" effective="${BASH_REMATCH[2]}"
-    else
-        HTTP_CODE="" ctype="" effective=""
-    fi
-    if [[ "$rc" == 22 ]] && [[ "$HTTP_CODE" == 404 ]] && [[ "$effective" == "$1" ]]; then
+    if [[ "$rc" == 22 ]] && [[ "$HTTP_CODE" == 404 ]] && [[ "$redirects" == 0 ]]; then
         NOT_PUBLISHED=true
     fi
     if [[ "$rc" == 0 ]]; then
         case "$ctype" in
-            text/*|TEXT/*|Text/*) HTTP_CODE="${HTTP_CODE:-none}, content type ${ctype%%;*}"; return 1 ;;
+            [Tt][Ee][Xx][Tt]/*) HTTP_CODE="${HTTP_CODE:-none}, content type ${ctype%%;*}"; return 1 ;;
         esac
     fi
     return "$rc"
@@ -317,7 +315,7 @@ download() {
                 PIN_UNRELEASED=true
                 URL=""
             else
-                FAILURE="the download of release v${DESIRED_VERSION} failed (HTTP status ${HTTP_CODE:-none})"
+                FAILURE="the download of release v${DESIRED_VERSION} failed (HTTP status ${HTTP_CODE:-none}, curl exit ${CURL_RC})"
                 if [[ -x "$BINARY" ]]; then
                     echo "$BINARY_NAME: WARNING — $FAILURE" >&2
                     return 0

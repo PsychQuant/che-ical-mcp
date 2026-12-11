@@ -74,7 +74,7 @@ process 的 inode）— 本 session 的探測結果不會因此改變，下次 s
 - 已安裝的 binary 比 plugin 的版本舊、而這一版又裝不起來時，wrapper 以 1 結束、不啟動舊 binary，stderr 寫出 plugin 的版本、已安裝的版本與原因。這時 session 裡看到的是 server 連線失敗，不是舊版的工具。
 - 兩種情況照舊啟動已安裝的 binary 並印警告：釘住的資產網址本身回 404（那個 tag 還沒有 release 或沒有資產；發版 commit 進預設 branch 到 release 發布之間就是這樣），以及釘住的 release 自己的資產回報較舊的版本或沒有版本。
 
-所以行為探測仍然要做：server 連得上不代表是新版（上面第一種情況）；連不上時先讀 plugin server 的 log 找 `The older binary is not started` 那一行。
+所以行為探測仍然要做：server 連得上不代表是新版（上面這兩種情況）；連不上時先讀 plugin server 的 log 找 `The older binary is not started` 那一行。
 
 ## 事故記錄（為什麼是規則不是備忘）
 

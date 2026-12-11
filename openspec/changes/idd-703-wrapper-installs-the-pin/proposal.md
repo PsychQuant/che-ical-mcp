@@ -1,12 +1,12 @@
 ## Why
 
-After v1.24.0 the plugin was updated and a restarted session kept running the 1.23.0 binary (#703). The wrapper found the asset to download only through `api.github.com`, unauthenticated; an answer without an asset URL made it print one warning and start the old binary. The maintainer decided on 2026-12-11 that the server starts only with the pinned version.
+After v1.24.0 the plugin was updated and a restarted session kept running the 1.23.0 binary (#703). The wrapper found the asset to download only through `api.github.com`, unauthenticated; an answer without an asset URL made it print one warning and start the old binary. The maintainer decided on 2026-12-11 that the server starts only once the binary matches the plugin's version; the two exceptions are in the spec.
 
 ## What Changes
 
 - The wrapper downloads the pinned release from its fixed address and reads the newest release from the redirect of `releases/latest`. No request goes to `api.github.com`.
 - An installed binary older than the pin is not started when the pinned release could not be installed here; the wrapper ends with exit 1 and names the pin, the installed version and the cause.
-- The wait for another wrapper's download goes from 5 s to 20 s.
+- The wait for another wrapper's download goes from 5 s to 20 s, and the waiting wrapper decides again when the lock is free.
 
 ## Non-Goals
 
