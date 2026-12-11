@@ -8,7 +8,8 @@ import XCTest
 /// client to restart) unless it is on the allowed list below, with its reason.
 ///
 /// The scan reads string literals only, by patterns: a step phrased outside the patterns, or built from
-/// pieces at run time, is not seen.
+/// pieces at run time, is not seen. Nor is a literal written inside an interpolation of another literal, or
+/// the rest of a line after `//` when the line holds an odd number of quote characters before it.
 final class PrintedGrantTextsTests: XCTestCase {
 
     private static let root = URL(fileURLWithPath: #filePath)
@@ -24,6 +25,7 @@ final class PrintedGrantTextsTests: XCTestCase {
         "Sources/CheICalMCP/SetupWindow.swift",
         "Sources/CheICalMCP/main.swift",
         "Sources/CheICalMCP/Version.swift",
+        "Sources/CheICalMCP/SelfDisclaimRecord.swift",
     ]
 
     /// What counts as a step. Each is matched without regard to case.
@@ -33,12 +35,20 @@ final class PrintedGrantTextsTests: XCTestCase {
         #"\bgrant via\b"#, #"\bopen system settings →"#, #"\bupgrade (it|cheicalmcp) to\b"#, #"\bgrant full disk access\b"#,
         #"\brun (it|this|the binary|its setup|`?--setup)\b"#, #"\bapprove\b"#, #"\bre-run\b"#,
         #"\bupgrade to\b"#, #"\bmanual remediation\b"#, #"\bturn (it|cheicalmcp) on\b"#,
+        #"\bplugin install\b"#, #"\bask whoever\b"#,
     ]
 
     /// Literals that match a pattern and stay, each with the reason.
     private static let notAccess = "not about Calendar or Reminders access"
     private static let staleProcess = "the step for processes still running an older binary; the reference says it does not depend on which process macOS checks"
+    private static let manager = "a policy restriction: whoever manages the Mac is the only one who can change it, and the reference says the same"
+    private static let otherInstall = "names an install that does not depend on this server's access; not a step toward it"
     static let allowed: [(file: String, literal: String, reason: String)] = [
+        ("Sources/CheICalMCP/EventKit/EventKitManager.swift", "nothing here changes it; ask whoever manages this Mac)", manager),
+        ("Sources/CheICalMCP/EventKit/TCCDriftDetector.swift",
+         "[banner] Calendar access is restricted by a policy (configuration profile or Screen Time); --setup cannot change it — ask whoever manages this Mac to allow Calendar access for the process macOS checks", manager),
+        ("Sources/CheICalMCP/EventKit/EventKitManager.swift", "dependent on this access: the Claude Code plugin install ", otherInstall),
+        ("Sources/CheICalMCP/EventKit/EventKitManager.swift", "(`claude plugin install che-ical-mcp@psychquant-claude-plugins`)", otherInstall),
         ("Sources/CheICalMCP/EventKit/EventKitManager.swift",
          "The event lookup failed, so this event may still exist. Do not create it again; try again, and restart the server if this keeps happening", notAccess),
         ("Sources/CheICalMCP/EventKit/EventKitManager.swift",
@@ -71,7 +81,10 @@ final class PrintedGrantTextsTests: XCTestCase {
     }
 
     static func isStep(_ literal: String) -> Bool {
-        stepPatterns.contains { literal.range(of: $0, options: [.regularExpression, .caseInsensitive]) != nil }
+        // A multi-line literal keeps its line breaks and indentation: a phrase written across two lines
+        // is matched after runs of whitespace are made one space.
+        let text = literal.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+        return stepPatterns.contains { text.range(of: $0, options: [.regularExpression, .caseInsensitive]) != nil }
     }
 
     func testNoPrintedTextGivesAStep() throws {
@@ -123,8 +136,8 @@ final class PrintedGrantTextsTests: XCTestCase {
         let prefix = "https://github.com/PsychQuant/che-ical-mcp/blob/main/"
         XCTAssertEqual(GrantGuidance.sourceURL, prefix + GrantGuidanceSingleSourceTests.sourcePath)
         let source = try String(contentsOf: Self.root.appendingPathComponent(GrantGuidanceSingleSourceTests.sourcePath), encoding: .utf8)
-        let anchors = source.components(separatedBy: "\n").filter { $0.hasPrefix("## ") }.map(Self.anchor(ofHeading:))
-        for url in [GrantGuidance.readingURL, GrantGuidance.setupURL] {
+        let anchors = source.components(separatedBy: "\n").filter { $0.hasPrefix("## ") || $0.hasPrefix("### ") }.map(Self.anchor(ofHeading:))
+        for url in [GrantGuidance.readingURL, GrantGuidance.setupURL, GrantGuidance.toolErrorURL] {
             XCTAssertTrue(url.hasPrefix(GrantGuidance.sourceURL + "#"), url)
             let anchor = String(url.dropFirst(GrantGuidance.sourceURL.count))
             XCTAssertEqual(anchors.filter { $0 == anchor }.count, 1, "\(anchor) is a heading of the source, once: \(anchors)")
@@ -133,5 +146,52 @@ final class PrintedGrantTextsTests: XCTestCase {
         XCTAssertEqual(GrantGuidance.setupURL, GrantGuidance.sourceURL + "#4-giving-cheicalmcp-its-own-access")
         XCTAssertEqual(GrantGuidance.whatToDoForAServer, "What to do: " + GrantGuidance.readingURL)
         XCTAssertEqual(GrantGuidance.whatToDoInSetup, "What to do: " + GrantGuidance.setupURL)
+        XCTAssertEqual(GrantGuidance.toolErrorURL, GrantGuidance.sourceURL + "#from-a-tool-error")
+        XCTAssertEqual(GrantGuidance.whatToDoForAToolError, "What to do: " + GrantGuidance.toolErrorURL)
+        // The part a tool error links to is inside section 3, before its table.
+        let part = try XCTUnwrap(source.range(of: "\n### From a tool error\n"))
+        let section3 = try XCTUnwrap(source.range(of: "\n## 3. Reading the server's stderr\n"))
+        let table = try XCTUnwrap(source.range(of: "<!-- rows:server -->"))
+        XCTAssertLessThan(section3.lowerBound, part.lowerBound)
+        XCTAssertLessThan(part.lowerBound, table.lowerBound)
+    }
+
+    /// A path that holds a bidirectional control gets no runnable command, and the control is written out
+    /// (the cross-model review of 2026-12-11): a viewer would show such a path in another order.
+    func testAPathWithABidiControlGetsNoRunnableCommand() {
+        for control in ["\u{202E}", "\u{2066}", "\u{200F}", "\u{061C}"] {
+            let path = "/Users/u/bin/\(control)PCM/CheICalMCP"
+            XCTAssertTrue(TCCDriftDetector.pathHasControlChars(path))
+            let hint = EventKitManager.setupCommandHint(binaryPath: path)
+            XCTAssertFalse(hint.contains("' --setup"), hint)
+            XCTAssertFalse(hint.unicodeScalars.contains(where: TCCDriftDetector.isBidiControl), hint)
+            XCTAssertTrue(hint.contains("\\u{"), hint)
+            XCTAssertTrue(hint.hasSuffix("(its path has control characters, so no command is printed)"), hint)
+        }
+        XCTAssertFalse(TCCDriftDetector.pathHasControlChars("/Users/u/bin/行事曆/CheICalMCP"))
+        XCTAssertEqual(TCCDriftDetector.escapeBidiControls("a\u{202E}b"), "a\\u{202E}b")
+        XCTAssertEqual(EventKitManager.setupCommandHint(binaryPath: "/Users/u/bin/CheICalMCP"), "'/Users/u/bin/CheICalMCP' --setup")
+    }
+
+    /// The setup window's model publishes on the main actor. The attribute sits on the class: when the
+    /// target type was added above it (#671) the attribute went to that type instead, and a Grant click
+    /// then published from another executor (the cross-model review of 2026-12-11).
+    func testTheSetupModelIsOnTheMainActor() throws {
+        let source = try String(contentsOf: Self.root.appendingPathComponent("Sources/CheICalMCP/SetupWindow.swift"), encoding: .utf8)
+        XCTAssertEqual(source.components(separatedBy: "@MainActor\nfinal class SetupModel: ObservableObject {").count - 1, 1)
+        XCTAssertNil(source.range(of: #"@MainActor\s*(///[^\n]*\n\s*)*enum "#, options: .regularExpression))
+    }
+
+    /// A line of the banner that reports a restriction is followed by the link, like every other line about
+    /// missing access.
+    func testTheRestrictedBannerLinesAreFollowedByTheLink() {
+        let restricted = TCCDriftDetector.formatBanner(
+            report: DriftReport(signals: [], skipReasons: []), version: "1.0.0", runningBinaryPath: "/Users/u/bin/CheICalMCP",
+            pid: 1, bundleID: "com.checheng.CheICalMCP", calendarAccessGranted: false, calendarRestricted: true, remindersStatus: .fullAccess)
+        XCTAssertTrue(restricted.contains("for the process macOS checks\n[banner] \(GrantGuidance.whatToDoForAServer)\n"), restricted)
+        let host = TCCDriftDetector.formatBanner(
+            report: DriftReport(signals: [.hostRestrictedByPolicy(host: .appBundle(name: "Terminal"), hostPath: "/x")], skipReasons: []),
+            version: "1.0.0", runningBinaryPath: "/Users/u/bin/CheICalMCP", pid: 1, bundleID: "com.checheng.CheICalMCP")
+        XCTAssertTrue(host.hasSuffix("[drift]   → \(GrantGuidance.whatToDoForAServer)\n"), host)
     }
 }

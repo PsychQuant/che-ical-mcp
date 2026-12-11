@@ -96,14 +96,14 @@ final class SetupCommandTests: XCTestCase {
         // non-interactive context (CI runner / no TTY), not just launchd. The
         // generalized copy names the non-interactive job explicitly.
         XCTAssertTrue(
-            message.contains("non-interactive session (launchd, a CI runner, or no GUI login session)"),
+            message.contains("non-interactive session (its parent is launchd, it has no GUI login session, or `CI` is set in its environment)"),
             "the session line is not launchd-specific — see #144")
     }
 
     func testAccessDeniedNormalMessage() {
         let error = EventKitError.accessDenied(type: "Calendar", isSSH: false, isNonInteractive: false)
         let message = error.errorDescription ?? ""
-        XCTAssertTrue(message.hasSuffix(GrantGuidance.whatToDoForAServer), "#671: it links to the reference")
+        XCTAssertTrue(message.hasSuffix(GrantGuidance.whatToDoForAToolError), "#671: it links to the reference")
         XCTAssertFalse(message.contains("non-interactive"), "Normal error should not mention non-interactive")
         XCTAssertFalse(message.contains("SSH"), "Normal error should not mention SSH")
     }

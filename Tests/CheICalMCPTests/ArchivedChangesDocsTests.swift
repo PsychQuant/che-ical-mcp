@@ -95,6 +95,8 @@ final class ArchivedChangesDocsTests: XCTestCase {
         ("idd-672-grant-guidance-single-source", ["grant-guidance-single-source"], nil),
         // #671: the binary's printed texts link to that source; modifies four requirements of setup-permission-flow.
         ("idd-671-printed-grant-texts", ["setup-permission-flow", "grant-guidance-single-source"], nil),
+        // #671, review round 1: modifies two of those requirements and the one #671 added to the single-source spec.
+        ("idd-671-fix1", ["setup-permission-flow", "grant-guidance-single-source"], nil),
     ]
 
     /// The requirements of an archived change that a later change in `changes` modifies. The archive
@@ -120,6 +122,11 @@ final class ArchivedChangesDocsTests: XCTestCase {
         "idd-621-setup-window-fallback-and-texts": [
             "### Requirement: Interactive --setup presents TCC dialogs from a foreground app context",
             "### Requirement: The window grants access directly and surfaces the authorization target binary",
+        ],
+        "idd-671-printed-grant-texts": [
+            "### Requirement: Permission-denied responses surface the resolvable binary path and --setup command",
+            "### Requirement: The window grants access directly and surfaces the authorization target binary",
+            "### Requirement: The binary's printed texts say what the run read and link to the source",
         ],
         // #671 modifies both again (the opening lines and the lines after the status link to the reference).
         "idd-625-noninteractive-lines": [

@@ -1672,7 +1672,7 @@ create-undo 有狀態（undo stack 在長駐 process 裡），`--cli` 走不到�
    (No permission dialog can appear here. What to do: https://github.com/PsychQuant/che-ical-mcp/blob/main/plugin/skills/troubleshoot-tcc/references/grant-attribution.md#4-giving-cheicalmcp-its-own-access)
    ```
 
-7. 視窗上的文字（#671）：標題下面有一句說這一次的授權記在誰名下，要和 Terminal 那一行一致：Terminal 是 `Authorization target: CheICalMCP (…)` 時，視窗寫 `A grant made in this window is recorded for CheICalMCP (this run's Authorization target line in Terminal).`；Terminal 是 `WARNING: macOS will record this grant for …` 時，視窗寫 `A grant made in this window is NOT recorded for CheICalMCP: …`；Terminal 是 `Authorization target: unknown (…)` 時，視窗寫 `This run could not find which process a grant made here is recorded for: …`。每一列的狀態文字只寫狀態（`full access granted`、`write-only (partial)`、`denied or restricted`、`not yet determined`），不寫要按哪個按鈕；路徑前的標籤是 `This binary:`。兩邊對不上就回報到 #671，不算這一步通過。
+7. 視窗上的文字（#671）：標題下面有一句說這一次的授權記在誰名下，要和 Terminal 那一行一致：Terminal 是 `Authorization target: CheICalMCP (…)` 時，視窗寫 `A grant made in this window is recorded for CheICalMCP (the Authorization target line this run printed before the window opened).`；Terminal 是 `WARNING: macOS will record this grant for …` 時，視窗寫 `A grant made in this window is NOT recorded for CheICalMCP: …`；Terminal 是 `Authorization target: unknown (…)` 時，視窗寫 `This run could not find which process a grant made here is recorded for: …`。每一列的狀態文字只寫狀態（`full access granted`、`write-only (partial)`、`denied or restricted`、`not yet determined`），不寫要按哪個按鈕；路徑前的標籤是 `This binary:`。兩邊對不上就回報到 #671，不算這一步通過。
 
 結果記在 #622（第 7 步記在 #671）；第 3 步沒驗到，就在 release note 照 CHANGELOG 的寫法說明。
 

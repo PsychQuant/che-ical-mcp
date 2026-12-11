@@ -59,7 +59,7 @@ final class MCPBInstallSanitizerTests: XCTestCase {
         let err = EventKitError.accessDenied(type: "Calendar", isSSH: false, isNonInteractive: false)
         let msg = err.errorDescription ?? ""
         // #671: the answer links to the grant-attribution reference and names no pane.
-        XCTAssertTrue(msg.hasSuffix(GrantGuidance.whatToDoForAServer), msg)
+        XCTAssertTrue(msg.hasSuffix(GrantGuidance.whatToDoForAToolError), msg)
         XCTAssertFalse(msg.contains("Open System Settings"), msg)
         XCTAssertFalse(msg.contains("anthropics/claude-code#58239"),
             "non-mcpb context must NOT spam users with the upstream-tracker workaround")

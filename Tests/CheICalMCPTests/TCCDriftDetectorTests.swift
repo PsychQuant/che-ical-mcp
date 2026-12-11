@@ -329,14 +329,15 @@ final class TCCDriftDetectorTests: XCTestCase {
         let b = restrictedCalendarBanner(reminders: .notDetermined)
         XCTAssertTrue(b.contains("Calendar access is restricted by a policy"), b)
         // #671: the line says the status and this binary's own command, and the next line links to the reference.
-        XCTAssertTrue(b.contains("[banner] Reminders access not granted — status notDetermined; this binary's --setup command: '\(runningPath)' --setup\n[banner] \(GrantGuidance.whatToDoForAServer)\n"), b)
+        XCTAssertTrue(b.contains("[banner] Reminders access not granted — status notDetermined; this binary's --setup command: '\(runningPath)' --setup\n[banner] For Reminders: \(GrantGuidance.whatToDoInSetup)\n"), b)
         XCTAssertFalse(b.contains("grant via"), b)
     }
 
     func testRestrictedCalendar_deniedReminders_offersTheSwitchNotSetup() {
         let b = restrictedCalendarBanner(reminders: .denied)
         // #671: no switch is named; the line says a `--setup` run does not ask again, then the link.
-        XCTAssertTrue(b.contains("[banner] Reminders access denied — a --setup run does not ask again from this status\n[banner] \(GrantGuidance.whatToDoForAServer)\n"), b)
+        XCTAssertTrue(b.contains("[banner] Reminders access denied\n[banner] For Reminders: \(GrantGuidance.whatToDoInSetup)\n"), b)
+        XCTAssertFalse(b.contains("does not ask again"), "the status may be a host's, and a --setup run may read another: \(b)")
         XCTAssertFalse(b.contains("switch that entry"), b)
         XCTAssertFalse(b.contains("Don't Allow"), "a denied status is not proof the switch is off (#154): \(b)")
         XCTAssertFalse(b.contains("for CheICalMCP"), "the status may be a host's (round 3): \(b)")
@@ -345,7 +346,7 @@ final class TCCDriftDetectorTests: XCTestCase {
 
     func testRestrictedCalendar_writeOnlyReminders_offersOptionsFullAccess() {
         let b = restrictedCalendarBanner(reminders: .writeOnly)
-        XCTAssertTrue(b.contains("[banner] Reminders access is write-only\n[banner] \(GrantGuidance.whatToDoForAServer)\n"), b)
+        XCTAssertTrue(b.contains("[banner] Reminders access is write-only\n[banner] For Reminders: \(GrantGuidance.whatToDoInSetup)\n"), b)
         XCTAssertFalse(b.contains("Options…"), "#671: no control is named: \(b)")
         XCTAssertFalse(b.contains("' --setup"), b)
     }
@@ -478,9 +479,10 @@ final class TCCDriftDetectorTests: XCTestCase {
                                                            runningBinaryPath: path, recordedClient: "/o/CheICalMCP")],
                                 skipReasons: []),
             version: "1.0.0", runningBinaryPath: path, pid: 1, bundleID: bundleID)
-        // #671: a path mismatch names no command at all, for a clean path or this one: its step is the link.
-        XCTAssertTrue(banner.contains("[drift]   TCC entry:   /o/CheICalMCP\n[drift]   → \(GrantGuidance.whatToDoForAServer)\n"), banner)
-        XCTAssertFalse(banner.contains("--setup"), banner)
+        // #671: this binary is named without a runnable command (its path has a control character), then the
+        // link to the section that says what to read in a `--setup` run.
+        XCTAssertTrue(banner.contains("[drift]   TCC entry:   /o/CheICalMCP\n[drift]   → this binary: "), banner)
+        XCTAssertTrue(banner.contains("(its path has control chars, so no command is printed)\n[drift]   → \(GrantGuidance.whatToDoInSetup)\n"), banner)
         XCTAssertFalse(banner.contains("tccutil"), banner)
         XCTAssertFalse(banner.contains("' --setup"), banner)
     }
@@ -528,10 +530,9 @@ final class TCCDriftDetectorTests: XCTestCase {
         XCTAssertTrue(banner.contains("TCC.db Calendar entry path mismatch"))
         // #357: the bundle-id reset is gone; a path mismatch gives this binary's --setup only
         // (the recorded row belongs to another install).
-        // #671: the step is the link to the reference. The record is another install's, and the line does not
-        // establish which process macOS checks, so no command is named.
-        XCTAssertTrue(banner.contains("[drift]   → \(GrantGuidance.whatToDoForAServer)"), banner)
-        XCTAssertFalse(banner.contains("' --setup"), banner)
+        // #671: this binary's own command (a command, not a claim about whose grant is checked), then the link
+        // to the section that says what to read in that run before using its window.
+        XCTAssertTrue(banner.contains("[drift]   → this binary's --setup command: '\(runningPath)' --setup\n[drift]   → \(GrantGuidance.whatToDoInSetup)\n"), banner)
         XCTAssertFalse(banner.contains("tccutil"), banner)
         XCTAssertTrue(banner.contains("3 stale CheICalMCP processes running"))
         XCTAssertTrue(banner.contains("pkill -f"))
