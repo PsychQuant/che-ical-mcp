@@ -333,7 +333,7 @@ claude mcp add --scope user --transport stdio che-ical-mcp -- ~/bin/CheICalMCP
 
 macOS 檢查哪一個授權、要按什麼或開哪個開關：見 [grant-attribution](plugin/skills/troubleshoot-tcc/references/grant-attribution.md)（英文）。
 
-v1.23.0 之前，這一段要 VS Code 的使用者在 VS Code 的 `Info.plist` 加上用途說明並重新簽章。v1.23.0 起 binary 在啟動時決定用誰的存取權（上面那份文件的第 1 節），不需要再改 VS Code。
+v1.23.0 之前，這一段要 VS Code 的使用者在 VS Code 的 `Info.plist` 加上用途說明並重新簽章。v1.23.0 起 binary 在啟動時決定用誰的存取權（上面那份文件的第 1 節）；本文件不再建議修改 VS Code。
 
 ### 升級既有安裝
 
@@ -546,7 +546,7 @@ claude -p "Run: ~/bin/CheICalMCP --cli list_events_quick --range today"
 |------|----------|
 | Server disconnected | 重新編譯 `make release && make install` |
 | 權限被拒絕 | 在系統設定 > 隱私權與安全性中授予行事曆/提醒事項存取權限 |
-| 權限對話框沒有出現 | 參考[授予權限](#授予權限)中的 macOS Sequoia 解決方案 |
+| 權限對話框沒有出現 | 見 [grant-attribution](plugin/skills/troubleshoot-tcc/references/grant-attribution.md)（英文） |
 | **SSH 連線時權限被拒** | 參考下方 [SSH 存取](#ssh-存取) |
 | 找不到行事曆 | 確認行事曆在 macOS 行事曆 App 中可見 |
 | 提醒事項未同步 | 在系統設定中檢查 iCloud 同步 |

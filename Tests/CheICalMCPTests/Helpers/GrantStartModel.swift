@@ -69,7 +69,8 @@ enum GrantStartModel {
         }
     }
 
-    enum Reexec: String, CaseIterable { case tookEffect, failed, noEffect, lookupFailsAfter }
+    /// `lookupFailsThenHost`: after the re-exec the start-up lookup fails, and a later one names the host.
+    enum Reexec: String, CaseIterable { case tookEffect, failed, noEffect, lookupFailsAfter, lookupFailsThenHost }
 
     enum Variables: String, CaseIterable {
         case none, optOut, inherited, optOutAndInherited, force, forceAndOptOut
@@ -197,16 +198,18 @@ enum GrantStartModel {
             switch scenario.reexec {
             case .failed:
                 startup.append(failedMessage)
-            case .tookEffect, .noEffect, .lookupFailsAfter:
+            case .tookEffect, .noEffect, .lookupFailsAfter, .lookupFailsThenHost:
+                var atStart = final
                 switch scenario.reexec {
-                case .tookEffect: final = Responsible.own.result
-                case .lookupFailsAfter: final = Responsible.unavailable.result
+                case .tookEffect: final = Responsible.own.result; atStart = final
+                case .lookupFailsAfter: final = Responsible.unavailable.result; atStart = final
+                case .lookupFailsThenHost: atStart = Responsible.unavailable.result; final = Responsible.terminal.result
                 default: break
                 }
                 var environment = scenario.variables.environment
                 environment[SelfDisclaim.disclaimedSentinel] = record.encoded
                 let second = SelfDisclaim.decide(
-                    arguments: arguments, environment: environment, responsible: final,
+                    arguments: arguments, environment: environment, responsible: atStart,
                     hostAuthorization: { HostAuthorization(calendar: .notDetermined, reminders: .notDetermined) })
                 if second == .skip(.disclaimIneffective) { startup.append(ineffectiveMessage) }
             }
@@ -274,16 +277,18 @@ enum GrantStartModel {
             }
             let named = (all ?? []) + (any ?? [])
             switch startup {
+            case nil: break
             case "none"?: if !start.startup.isEmpty { return false }
             case "only"?:
                 let prefixes = named.compactMap { literal[$0] }
                 if !start.startup.allSatisfy({ line in prefixes.contains { line.hasPrefix($0) } }) { return false }
-            default: break
+            default: return false   // a value this does not know matches nothing
             }
             switch banner {
+            case nil: break
             case "printed"?: if start.banner == nil { return false }
             case "absent"?: if start.banner != nil { return false }
-            default: break
+            default: return false
             }
             if let all, !all.allSatisfy(has) { return false }
             if let any, !any.contains(where: has) { return false }

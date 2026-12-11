@@ -12,7 +12,7 @@ Statements about whose Calendar and Reminders grant macOS checks for CheICalMCP,
 #### Scenario: The printed lines do not tell
 
 - **WHEN** a start's lines match a row whose conclusion is that they do not tell which process macOS checks
-- **THEN** the row's action is to collect and report, or to change the server's environment and read a new start, and it names no entry to switch on
+- **THEN** the row's action is to do nothing while the tools work, to collect and report, or to change the server's environment and read a new start, and it names no entry to switch on
 
 ##### Example: where each document points
 
@@ -26,7 +26,7 @@ Statements about whose Calendar and Reminders grant macOS checks for CheICalMCP,
 
 ### Requirement: The source's tables are rendered from rows that are checked against the code
 
-The tables of the source SHALL be rendered from `grant-attribution.rows.json`, and a test SHALL fail when the committed tables differ from that rendering. A test SHALL run the starts the code can produce, taking the start-up decision from `SelfDisclaim.decide`, the start-up lines from `SelfDisclaimRecord.startLine` and the messages of `main.swift`, the banner from `TCCDriftDetector` and the `--setup` line from `ResponsibleProcessFormatter.setupTargetLine`, and SHALL assert: every start matches a row; a row that names CheICalMCP is the first match only when CheICalMCP is the process checked; a row that names a host only when a host is; every row is matched by some start. The cells a reader matches on SHALL quote the line kinds the row's signature names and no other, and every quoted line SHALL be the start of a line the code prints.
+The tables of the source SHALL be rendered from `grant-attribution.rows.json`, and a test SHALL fail when the committed tables differ from that rendering. A test SHALL run the starts of a model of the binary's start-up (its limits are stated in the model), taking the start-up decision from `SelfDisclaim.decide`, the start-up lines from `SelfDisclaimRecord.startLine` and the messages of `main.swift`, the banner from `TCCDriftDetector` and the `--setup` line from `ResponsibleProcessFormatter.setupTargetLine`, and SHALL assert: every start matches a row; a row that names CheICalMCP is the first match only when CheICalMCP is the process checked; a row that names a host only when a host is; every row is matched by some start. The cells a reader matches on SHALL quote the line kinds the row's signature names and no other, and every quoted line SHALL be the start of a line the code prints.
 
 #### Scenario: A row's conclusion is changed to say more
 
@@ -40,16 +40,14 @@ The tables of the source SHALL be rendered from `grant-attribution.rows.json`, a
 
 ##### Example: mutations of the rows, each turning the tests red (2026-12-11)
 
-| Row | Mutation | Failures |
-|---|---|---|
-| S10 | conclusion set to CheICalMCP | 200 |
-| S9 | conclusion set to CheICalMCP | 154 |
-| S6 | conclusion set to CheICalMCP | 240 |
-| S8 | conclusion set to a host | 268 |
-| S11 | removed | 3040 |
-| S4 | signature emptied | 3051 |
-| T2 | conclusion set to CheICalMCP | 1003 |
-| T2b | removed | 400 |
+| Row | Mutation |
+|---|---|
+| S10, S9, S6 | conclusion set to CheICalMCP |
+| S8 | conclusion set to a host |
+| S11 | removed |
+| S4 | signature emptied |
+| T2 | conclusion set to CheICalMCP |
+| T2b | removed |
 
 ### Requirement: A copy of the guidance outside the source fails a test
 

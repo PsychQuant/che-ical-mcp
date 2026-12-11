@@ -148,7 +148,8 @@ final class GrantGuidanceSingleSourceTests: XCTestCase {
                     continue
                 }
                 // The line names the host by its app, or says it has no path to name it by.
-                let named = scenario.responsible == .unnamedHost ? "(no path reported)" : "Terminal"
+                let unnamed = scenario.responsible == .unnamedHost && !(start.reexecuted && scenario.reexec == .lookupFailsThenHost)
+                let named = unnamed ? "(no path reported)" : "Terminal"
                 let prefix = try XCTUnwrap(rows.lines["driftHost"])
                 for line in start.lines where line.hasPrefix(prefix) {
                     XCTAssertTrue(line.contains(named), "\(row.id): the drift line names \(named): \(line)")
@@ -196,9 +197,11 @@ final class GrantGuidanceSingleSourceTests: XCTestCase {
                 case "inherited":
                     XCTAssertTrue(scenario.variables.hasInherited && !start.reexecuted, "\(scenario)")
                 case "reexecDidNotWork":
-                    XCTAssertTrue(start.reexecuted, "\(scenario)")
+                    XCTAssertTrue(start.reexecuted && scenario.reexec != .lookupFailsThenHost, "\(scenario)")
                 case "lookupFailedAtStart":
                     XCTAssertEqual(scenario.responsible, .unavailableThenHost, "\(scenario)")
+                case "lookupsDisagreed":
+                    XCTAssertTrue(start.reexecuted && scenario.reexec == .lookupFailsThenHost, "\(scenario)")
                 case let other:
                     XCTFail("unknown cause \(other)")
                 }
@@ -261,7 +264,9 @@ final class GrantGuidanceSingleSourceTests: XCTestCase {
                 }
                 quote = quote.trimmingCharacters(in: .whitespaces)
                 // The line kind whose literal the quote is, or opens, or is opened by.
-                let key = rows.lines.first { quote.hasPrefix($0.value) || $0.value.hasPrefix(quote) }?.key
+                // The longest literal wins, in key order, so the answer does not depend on dictionary order.
+                let key = rows.lines.filter { quote.hasPrefix($0.value) || $0.value.hasPrefix(quote) }
+                    .sorted { ($0.value.count, $1.key) > ($1.value.count, $0.key) }.first?.key
                 return (parts[index], key)
             }
         }
@@ -287,6 +292,30 @@ final class GrantGuidanceSingleSourceTests: XCTestCase {
             default: opening = ["Another process, not CheICalMCP", "The host", "The process named there"]
             }
             XCTAssertTrue(opening.contains(where: second.hasPrefix), "\(row.id) is checked as \(conclusion) but reads: \(second)")
+        }
+    }
+
+    /// A signature's order and its `startup` and `banner` words are enforced: lines in the other order do not
+    /// match, and a word the matcher does not know matches nothing.
+    func testASignaturesOrderAndWordsAreEnforced() throws {
+        let rows = try rows()
+        let s2 = try XCTUnwrap(rows.server.rows.first { $0.id == "S2" })
+        let reexec = try XCTUnwrap(rows.lines["reexecUnusable"]) + " …", ineffective = try XCTUnwrap(rows.lines["ineffective"]) + " …"
+        func start(_ lines: [String]) -> GrantStartModel.Start {
+            GrantStartModel.Start(startup: lines, banner: nil, target: nil, checked: .notKnown, reexecuted: true)
+        }
+        XCTAssertTrue(s2.signature.matches(start([reexec, ineffective]), lines: rows.lines))
+        XCTAssertFalse(s2.signature.matches(start([ineffective, reexec]), lines: rows.lines))
+        XCTAssertNotNil(s2.signature.order)
+        var odd = GrantStartModel.Signature()
+        odd.startup = "onyl"
+        XCTAssertFalse(odd.matches(start([]), lines: rows.lines))
+        odd = GrantStartModel.Signature()
+        odd.banner = "print"
+        XCTAssertFalse(odd.matches(start([]), lines: rows.lines))
+        for row in rows.server.rows + rows.setup.rows + (rows.setup.causes ?? []) {
+            XCTAssertTrue([nil, "none", "only"].contains(row.signature.startup), row.id)
+            XCTAssertTrue([nil, "printed", "absent"].contains(row.signature.banner), row.id)
         }
     }
 

@@ -44,10 +44,10 @@ final class SetupWindowDocsTests: XCTestCase {
         XCTAssertEqual(step3.components(separatedBy: "grant-attribution.md#4-giving-cheicalmcp-its-own-access)").count - 1, 1,
                        "Step 3 links to the source's section on the window once")
         let source = try repoFile(GrantGuidanceSingleSourceTests.sourcePath)
-        XCTAssertEqual(source.components(separatedBy: "(builds with #622 give that row an Open System Settings button)").count - 1, 1,
+        XCTAssertEqual(source.components(separatedBy: "Builds with #622 give a denied, write-only or error row an Open System Settings button.").count - 1, 1,
                        "the source names a denied row's own settings button once")
-        XCTAssertEqual(step3.components(separatedBy: "or a `WARNING:` line when the grant will be recorded for another app").count - 1, 1,
-                       "the line after the two is not always an Authorization target line")
+        // #672: Step 3 no longer explains the line after the two; the source's section 4 does.
+        XCTAssertFalse(step3.contains("or a `WARNING:` line when the grant will be recorded for another app"))
     }
 
     func testTheLaunchdBlockSaysAWindowOpens() throws {

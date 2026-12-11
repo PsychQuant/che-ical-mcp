@@ -331,7 +331,7 @@ On first use, macOS will prompt for **Calendar** and **Reminders** access. Click
 
 Which grant macOS checks, and what to click or switch on: [grant-attribution](plugin/skills/troubleshoot-tcc/references/grant-attribution.md).
 
-Before v1.23.0 this section told VS Code users to add usage descriptions to VS Code's `Info.plist` and re-sign it. From v1.23.0 the binary decides at start-up whose access is used (the reference above, section 1), so that change to VS Code is not needed.
+Before v1.23.0 this section told VS Code users to add usage descriptions to VS Code's `Info.plist` and re-sign it. From v1.23.0 the binary decides at start-up whose access is used (the reference above, section 1); this guide no longer recommends changing VS Code.
 
 ### Upgrading an existing install
 
@@ -549,7 +549,7 @@ If ambiguity is detected, the error says several calendars have that name and as
 |---------|----------|
 | Server disconnected | Rebuild with `make release && make install` |
 | Permission denied | Grant Calendar/Reminders access in System Settings > Privacy & Security |
-| Permission dialog never appears | See [grant-attribution](plugin/skills/troubleshoot-tcc/references/grant-attribution.md) |
+| Permission dialog never appears | See [grant-attribution](plugin/skills/troubleshoot-tcc/references/grant-attribution.md#3-reading-the-servers-stderr) |
 | **Permission denied over SSH** | See [SSH Access](#ssh-access) below |
 | **Permission denied under launchd** | See [launchd / Automation](#launchd--automation) below |
 | **One service denied while every diagnostic reports green** | See [Silent permanent denial after upgrade](#silent-permanent-denial-after-upgrade-154) below |
@@ -614,7 +614,7 @@ What to read in that run before pressing anything, and what to do in the window:
 
 > **Detection**: CheICalMCP treats a session as non-interactive, where a permission dialog cannot appear, when the process is a direct launchd child, when there is no window-server (GUI login) session, or, for the MCP server only, when the `CI` variable is set; it then gives targeted error messages with `--setup` instructions. `TERM` is not used (#165): a server that a GUI app such as Claude Desktop starts has no `TERM` but is in the GUI session, so it is interactive, and an SSH shell with `TERM` but no GUI session is not. For an indirect launch chain (launchd → Claude Code → CheICalMCP) the parent is not launchd, so the GUI session decides: under a LaunchDaemon, or with no GUI login, it is non-interactive; under a per-user LaunchAgent in the logged-in GUI session it counts as interactive and the access request is made. That reading follows from the rule; it has not been checked on a device.
 >
-> **`--setup` in non-interactive sessions** (#143): if you run `--setup` itself from a non-interactive session (a direct launchd child, or no GUI session; a `CI` variable does not count for `--setup`, #143) and permission is still undetermined, `--setup` now **skips the request and exits non-zero** instead of hanging — a TCC dialog can't appear there, so it prints what to do for each entity rather than blocking. Run `--setup` from Terminal.app on the Mac itself; a dialog can appear only there. (An already-granted binary still reports success even when re-run non-interactively.)
+> **`--setup` in non-interactive sessions** (#143): if you run `--setup` itself from a non-interactive session (a direct launchd child, or no GUI session; a `CI` variable does not count for `--setup`, #143) and permission is still undetermined, `--setup` now **skips the request and exits non-zero** instead of hanging — a TCC dialog can't appear there, so it prints what to do for each entity rather than blocking. Run `--setup` from Terminal.app on the Mac itself. (An already-granted binary still reports success even when re-run non-interactively.)
 >
 > Which grant macOS checks, and what to click or switch on: [grant-attribution](plugin/skills/troubleshoot-tcc/references/grant-attribution.md).
 

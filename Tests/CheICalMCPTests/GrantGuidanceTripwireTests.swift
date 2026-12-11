@@ -35,7 +35,7 @@ final class GrantGuidanceTripwireTests: XCTestCase {
     /// The heading a README's record of past releases starts at; the text from there to the next heading of
     /// the same level is not scanned.
     static let versionHistory: [String: String] = [
-        "README.md": "## Version History", "README_zh-TW.md": "## 版本歷史", "plugin/README.md": "## Version",
+        "README.md": "## Version History", "README_zh-TW.md": "## 版本歷史", "plugin/README.md": "### Changelog",
     ]
 
     static let patterns: [String] = [
@@ -78,6 +78,15 @@ final class GrantGuidanceTripwireTests: XCTestCase {
     static let pointer = try! NSRegularExpression(pattern:
         #"^(?:> |- )?Which grant macOS checks, and what to click or switch on: \[grant-attribution\]\(([^)\s]+)\)\.$|^(?:> |- )?macOS 檢查哪一個授權、要按什麼或開哪個開關：見 \[grant-attribution\]\(([^)\s]+)\)（英文）。$"#)
 
+    private static let anyLink = try! NSRegularExpression(pattern: #"\]\(([^)\s]*grant-attribution\.md[^)\s]*)\)"#)
+
+    /// The target of every markdown link to the source in a unit.
+    static func sourceLinks(_ unit: String) -> [String] {
+        anyLink.matches(in: unit, range: NSRange(unit.startIndex..., in: unit)).compactMap {
+            Range($0.range(at: 1), in: unit).map { String(unit[$0]) }
+        }
+    }
+
     static func pointerLink(_ unit: String) -> String? {
         let whole = NSRange(unit.startIndex..., in: unit)
         guard let match = pointer.firstMatch(in: unit, range: whole) else { return nil }
@@ -88,28 +97,26 @@ final class GrantGuidanceTripwireTests: XCTestCase {
     }
 
     /// Flagged units that stay, each with its reason. `file` is the path from the repository root; `unit` is
-    /// the whole unit, or its opening when it ends with `…` (a long sentence that is not about grants).
+    /// the whole unit, so a sentence added to it is flagged again.
     static let allowed: [(file: String, unit: String, reason: String)] = [
         ("README.md", "On first use, macOS prompts for **Calendar** and **Reminders** access — click **Allow**.", firstUse),
         ("README.md", "Click **Allow** for both.", firstUse),
         ("plugin/README.md", "On first use, macOS will prompt for **Calendar** and **Reminders** access - click \"Allow\".", firstUse),
-        ("README_zh-TW.md", "首次使用時，macOS 會跳出**行事曆**與**提醒事項**的存取請求 — 點選**允許**。…", firstUse),
+        ("README_zh-TW.md", "首次使用時，macOS 會跳出**行事曆**與**提醒事項**的存取請求 — 點選**允許**。想從原始碼建置、就地升級，或在 SSH／launchd／VS Code 下執行？完整說明見下方 [安裝方式](#安裝方式)。", firstUse),
         ("README_zh-TW.md", "首次使用時，macOS 會詢問**行事曆**和**提醒事項**存取權限。請點選**允許**。", firstUse),
         ("README.md", "> Instead: Switch CheICalMCP on, or off and on, in System Settings → Privacy & Security → Calendar / Reminders ([#382](https://github.com/PsychQuant/che-ical-mcp/issues/382)).", staleRecord),
         ("mcpb/README.md", "Switch CheICalMCP on, or off and on, in System Settings → Privacy & Security → Calendar / Reminders ([#382](https://github.com/PsychQuant/che-ical-mcp/issues/382)).", staleRecord),
-        ("mcpb/README.md", "(Nothing is requested until you click a Grant button there; …",
+        ("mcpb/README.md", "(Nothing is requested until you click a Grant button there; macOS shows its permission dialog for a row that is not yet determined, and a denied row gets none and has its own Open System Settings button.",
          "the second line an interactive `--setup` prints, quoted; `testTheQuotedSetupLineIsTheOneTheCodePrints` holds it to the code"),
-        ("README.md", "A followed entry is checked like any other (#236): …", "about undo entries, not grants"),
-        ("plugin/rules/modules/lodging.md", "The record is found by scanning the entries' `reservation` field, …", "about lodging records, not grants"),
-        ("plugin/skills/itinerary-check/SKILL.md", "The output is UTF-8 JSON (`trip_folder`, …", "about the itinerary check's output, not grants"),
+        ("README.md", "A followed entry is checked like any other (#236): an edit made in between is refused, naming the field, and so is a field that the recreate or this server's own later operations changed (a weekly reminder's create after its completion and its next occurrence's delete: `due_date` and `start_date`), with a text that names this server's own later operations among the possible sources (#540).", "about undo entries, not grants"),
+        ("plugin/rules/modules/lodging.md", "The record is found by scanning the entries' `reservation` field, and a record counts for a message only when it has the same normalised reservation number **and** the same property, **and** the message states no dates or states the record's check-in and check-out days (a notice for the same number on other days is shown with the record and asked about); a record with the number and another property (a reused number), a record written before #365 (it has no property), and any record that a message naming no property meets are shown next to the message and the user is asked; they suppress nothing by themselves.", "about lodging records, not grants"),
+        ("plugin/skills/itinerary-check/SKILL.md", "The output is UTF-8 JSON (`trip_folder`, `complete`, `total`, `unreadable`, `files`); a `complete: false` list stopped early or could not open or list a folder (or check an entry), and `unreadable` counts stored names that hold a control or format character (a newline, a bidi override, a zero-width space) or are not text: the helper never prints them, and the report counts them as not read.", "about the itinerary check's output, not grants"),
     ]
     private static let firstUse = "the install step for the first prompt of a new install; whose prompt it is, and what to do when none appears, is in the source"
     private static let staleRecord = "the remedy the binary prints for a TCC record it no longer satisfies (#154, #382), in the section about that record; the source says when it helps"
 
     static func isAllowed(_ entry: (file: String, unit: String, reason: String), _ file: String, _ unit: String) -> Bool {
-        guard entry.file == file else { return false }
-        if entry.unit.hasSuffix("…") { return unit.hasPrefix(entry.unit.dropLast()) }
-        return entry.unit == unit
+        entry.file == file && entry.unit == unit
     }
 
     /// The line `mcpb/README.md` quotes from an interactive `--setup` is the line the code prints.
@@ -206,7 +213,7 @@ final class GrantGuidanceTripwireTests: XCTestCase {
         XCTAssertEqual(Self.units("One. Two | three\nfour").count, 4)
     }
 
-    /// Every pointer leads to the source and to a heading it has.
+    /// Every link to the source, in a pointer sentence or not, leads to the source and to a heading it has.
     func testEveryPointerResolvesToAHeadingOfTheSource() throws {
         let sourcePath = GrantGuidanceSingleSourceTests.sourcePath
         let source = try String(contentsOf: Self.root.appendingPathComponent(sourcePath), encoding: .utf8)
@@ -220,8 +227,8 @@ final class GrantGuidanceTripwireTests: XCTestCase {
         var found = 0
         for file in try files() {
             for unit in Self.units(try scannedText(file)) {
-                guard let link = Self.pointerLink(unit) else { continue }
-                found += 1
+                if Self.pointerLink(unit) != nil { found += 1 }
+                for link in Self.sourceLinks(unit) {
                 let parts = link.components(separatedBy: "#")
                 XCTAssertLessThanOrEqual(parts.count, 2, link)
                 let target = parts[0]
@@ -233,6 +240,7 @@ final class GrantGuidanceTripwireTests: XCTestCase {
                     XCTAssertEqual(resolved, Self.root.appendingPathComponent(sourcePath).standardizedFileURL.path, "\(file): \(link)")
                 }
                 if parts.count == 2 { XCTAssertTrue(anchors.contains(parts[1]), "\(file): no heading for #\(parts[1])") }
+                }
             }
         }
         // The skill, the three READMEs, the bundle guide, the command and the plugin notes each hold one or more.

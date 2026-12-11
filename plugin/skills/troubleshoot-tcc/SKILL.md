@@ -28,7 +28,7 @@ User-reported symptoms that map to TCC issues:
 
 ### Step 1: Identify the failing host + locate its binary
 
-There are **two independent installs**, each with its own binary path and its own TCC grant. First ask: which host is failing?
+There are **two independent installs**, each with its own binary path. First ask: which host is failing?
 
 ```bash
 # Claude Desktop (.mcpb install)
@@ -41,8 +41,6 @@ ls ~/bin/CheICalMCP 2>/dev/null
 Expected: Desktop → a path under `local.mcpb.che-cheng.che-ical-mcp/server/CheICalMCP`; Claude Code → `~/bin/CheICalMCP`.
 
 If the relevant one is empty → not installed. Send user to https://github.com/PsychQuant/che-ical-mcp/releases/latest
-
-> Granting one install does **not** cover the other — they are separate TCC clients.
 
 ### Step 2: Read what the failing server printed at start-up
 
@@ -75,7 +73,7 @@ Take the first row of [the table in section 3](references/grant-attribution.md#3
 
 ### Step 4: A code requirement the binary no longer satisfies (#154)
 
-When the banner prints a `[drift] TCC.db … entry pins a code requirement this binary no longer satisfies` line, do the step printed under it.
+When the banner prints a `[drift] TCC.db … entry pins a code requirement this binary no longer satisfies` line, and the row matched in Step 3 establishes that CheICalMCP is the process macOS looks at, do the step printed under it. Section 3 of the reference says why the row comes first.
 
 > **Never `tccutil reset <service> com.checheng.CheICalMCP`: it fails with `OSStatus error -10814` for this bare binary, which has no LaunchServices registration** (#357).
 

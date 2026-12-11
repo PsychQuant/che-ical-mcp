@@ -71,8 +71,8 @@ final class SetupTextsDocsTests: XCTestCase {
         let block = try section("### launchd / Automation", in: try repoFile("README.md"))
         XCTAssertFalse(block.contains("Run `--setup` from a real Terminal to trigger the dialog."))
         XCTAssertFalse(block.contains("Run `--setup` from a real Terminal and click Grant in the window that opens to get the dialog."))
-        // #672: what to click is in the grant-attribution source; the note says only where a dialog can appear.
-        XCTAssertEqual(count("Run `--setup` from Terminal.app on the Mac itself; a dialog can appear only there.", in: block), 1)
+        // #672: what to click is in the grant-attribution source; the note says only where to run it.
+        XCTAssertEqual(count("Run `--setup` from Terminal.app on the Mac itself.", in: block), 1)
         XCTAssertFalse(block.contains("prints manual-grant instructions"))
         XCTAssertEqual(count("prints what to do for each entity rather than blocking", in: block), 1)
     }

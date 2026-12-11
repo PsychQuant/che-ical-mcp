@@ -67,7 +67,7 @@ BINARY=$(find ~/Library/Application\ Support/Claude -name CheICalMCP 2>/dev/null
 "$BINARY" --setup
 ```
 
-Terminal prints these two lines, then a line naming the process macOS records the grant for: `Authorization target: …`, or a `WARNING:` line when the grant will be recorded for another app:
+Terminal prints these two lines, then the line that section 4 of grant-attribution (linked below) is about:
 
 ```
 CheICalMCP Setup — opening the setup window...

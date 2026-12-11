@@ -31,7 +31,7 @@ Run the v1.9.0+ binary's `--print-tcc-path` diagnostic, then present the output 
 
    | Status | Meaning | Next step |
    |---|---|---|
-   | `fullAccess (granted)` | ✅ OK | Tools should work |
+   | `fullAccess (granted)` | Granted in the context this ran in | See step 4 |
    | `notDetermined` | Never asked in the context this ran in | See step 4 |
    | `denied` | Refused in the context this ran in | See step 4 |
    | `writeOnly` | Partial access | See step 4 |

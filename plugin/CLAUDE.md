@@ -75,5 +75,5 @@ Use `calendar-management` skill as the entry point — it covers tool selection,
 - v1.9.0+ checks status per-call so user-driven changes (a System Settings switch / future macOS policy shifts) surface immediately
 - `--mcpb` install path: `~/Library/Application Support/Claude/Claude Extensions/local.mcpb.che-cheng.che-ical-mcp/server/CheICalMCP`
 - Never offer `tccutil reset <service> com.checheng.CheICalMCP`: it fails with `OSStatus error -10814` for this bare binary (no LaunchServices registration; README erratum, #357).
-- For a TCC record the binary no longer satisfies (#154): do the step the banner prints under its `[drift] TCC.db …` line (#382).
+- For a TCC record the binary no longer satisfies (#154): do the step the banner prints under its `[drift] TCC.db …` line (#382), once the reference's table establishes that CheICalMCP is the process macOS looks at.
 - Which grant macOS checks, and what to click or switch on: [grant-attribution](skills/troubleshoot-tcc/references/grant-attribution.md). That file holds the start-up decision (#343), its trade-off, the tables for the server's stderr and for `--setup`, and what applied before v1.23.0 (#168, #170). Do not restate any of it here or in another document: `GrantGuidanceTripwireTests` fails on a sentence that does (#672).
