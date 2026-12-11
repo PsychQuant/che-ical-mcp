@@ -91,7 +91,7 @@ Over SSH, or anywhere without a GUI session (a launchd daemon), no macOS prompt 
 
 ## Checklists per install
 
-They are in [section 5 of the reference](references/grant-attribution.md#5-checklists): Claude Desktop (`.mcpb`), Claude Code (plugin), launchd and `--cli` jobs, and SSH. For v1.21.0 and earlier, see [section 6](references/grant-attribution.md#6-v1210-and-earlier).
+They are in [section 5 of the reference](references/grant-attribution.md#5-checklists): Claude Desktop (`.mcpb`), Claude Code (plugin), launchd and `--cli` jobs, and SSH. For v1.22.0 and earlier, see [section 6](references/grant-attribution.md#6-v1220-and-earlier).
 
 After any change, restart the client (for Claude Desktop, quit with Cmd+Q; closing the window is not enough) and read the new start as in Step 2.
 

@@ -148,7 +148,7 @@ final class GrantGuidanceSingleSourceTests: XCTestCase {
                     continue
                 }
                 // The line names the host by its app, or says it has no path to name it by.
-                let named = scenario.responsible == .terminal ? "Terminal" : "(no path reported)"
+                let named = scenario.responsible == .unnamedHost ? "(no path reported)" : "Terminal"
                 let prefix = try XCTUnwrap(rows.lines["driftHost"])
                 for line in start.lines where line.hasPrefix(prefix) {
                     XCTAssertTrue(line.contains(named), "\(row.id): the drift line names \(named): \(line)")
@@ -190,11 +190,15 @@ final class GrantGuidanceSingleSourceTests: XCTestCase {
                 matched[cause.id, default: 0] += 1
                 switch try XCTUnwrap(cause.cause) {
                 case "optOut":
-                    XCTAssertTrue(scenario.variables.hasOptOut && !scenario.variables.hasInherited && !start.reexecuted, "\(scenario)")
+                    // Set, or the other variable was there and the lookup failed at start-up: the cell says both.
+                    let flapped = scenario.variables.hasInherited && scenario.responsible == .unavailableThenHost
+                    XCTAssertTrue(!start.reexecuted && (flapped || (scenario.variables.hasOptOut && !scenario.variables.hasInherited)), "\(scenario)")
                 case "inherited":
                     XCTAssertTrue(scenario.variables.hasInherited && !start.reexecuted, "\(scenario)")
                 case "reexecDidNotWork":
                     XCTAssertTrue(start.reexecuted, "\(scenario)")
+                case "lookupFailedAtStart":
+                    XCTAssertEqual(scenario.responsible, .unavailableThenHost, "\(scenario)")
                 case let other:
                     XCTFail("unknown cause \(other)")
                 }
@@ -240,6 +244,52 @@ final class GrantGuidanceSingleSourceTests: XCTestCase {
         XCTAssertGreaterThan(checked, 15)
     }
 
+    /// What a reader matches on is what the machine matches on: every printed line a row's first cell quotes
+    /// is a line kind its signature names, every line kind the signature requires is quoted there, and the
+    /// second cell opens with the conclusion the row is checked for.
+    func testEachRowsCellsSayWhatItsSignatureAndConclusionSay() throws {
+        let rows = try rows()
+        let starts = ["[che-ical-mcp]", "[drift]", "[banner]", "Authorization target:", "WARNING:"]
+        func kinds(in cell: String) -> [(quote: String, key: String?)] {
+            let parts = cell.components(separatedBy: "`")
+            return stride(from: 1, to: parts.count, by: 2).compactMap { index -> (String, String?)? in
+                var quote = parts[index]
+                // A bare tag (`[che-ical-mcp]`) names no line.
+                guard starts.contains(where: quote.hasPrefix), !starts.contains(quote), quote != "[drift]" else { return nil }
+                for stop in [" …", "(…)", "<"] {
+                    if let range = quote.range(of: stop) { quote = String(quote[..<range.lowerBound]) }
+                }
+                quote = quote.trimmingCharacters(in: .whitespaces)
+                // The line kind whose literal the quote is, or opens, or is opened by.
+                let key = rows.lines.first { quote.hasPrefix($0.value) || $0.value.hasPrefix(quote) }?.key
+                return (parts[index], key)
+            }
+        }
+        let all = rows.server.rows.map { ($0, $0.stderr, $0.checks) } + rows.setup.rows.map { ($0, $0.line, $0.goes) }
+            + (rows.setup.causes ?? []).map { ($0, $0.stderr, Optional<String>.none) }
+        for (row, first, second) in all {
+            let cell = try XCTUnwrap(first)
+            let signature = row.signature
+            let named = Set((signature.all ?? []) + (signature.any ?? []) + (signature.none ?? []) + (signature.order ?? []).flatMap { $0 })
+            for (quote, key) in kinds(in: cell) {
+                let key = try XCTUnwrap(key, "\(row.id) quotes a line the rows file has no kind for: \(quote)")
+                XCTAssertTrue(named.contains(key), "\(row.id) quotes `\(quote)`, which its signature does not name")
+            }
+            let quoted = Set(kinds(in: cell).compactMap(\.key))
+            for key in (signature.all ?? []) + (signature.any ?? []) {
+                XCTAssertTrue(quoted.contains(key), "\(row.id) requires \(key), which its first cell does not quote")
+            }
+            guard let second, let conclusion = row.conclusion else { continue }
+            let opening: [String]
+            switch conclusion {
+            case "cheicalmcp": opening = ["CheICalMCP"]
+            case "not-told": opening = ["Not told"]
+            default: opening = ["Another process, not CheICalMCP", "The host", "The process named there"]
+            }
+            XCTAssertTrue(opening.contains(where: second.hasPrefix), "\(row.id) is checked as \(conclusion) but reads: \(second)")
+        }
+    }
+
     /// Section 1 lists the steps of `SelfDisclaim.decide` in the order the code takes them.
     func testTheStartUpStepsAreInTheCodesOrder() throws {
         let code = try SourcePins.source("SelfDisclaim.swift")
@@ -253,13 +303,22 @@ final class GrantGuidanceSingleSourceTests: XCTestCase {
             from = found.upperBound
         }
         let text = try source()
-        let steps = ["1. `CHE_ICAL_MCP_DISCLAIMED` is set:", "2. The command is `--version`", "3. `CHE_ICAL_MCP_NO_DISCLAIM` is set:",
-                     "4. The responsible process cannot be looked up:", "5. CheICalMCP is already its own responsible process:",
-                     "6. The command is `--setup`", "7. A policy restricts the host's", "8. `CHE_ICAL_MCP_FORCE_DISCLAIM` is set:",
-                     "9. The host has full access to both", "10. Otherwise: re-exec."]
+        // Each step in full, so a change of what a step concludes is a change of this list.
+        let steps = [
+            "1. `CHE_ICAL_MCP_DISCLAIMED` is set: no re-exec. If another process is still responsible, it prints the `CHE_ICAL_MCP_DISCLAIMED is set but another process is still responsible for this one` line.",
+            "2. The command is `--version`, `-v`, `--help`, `-h` or `--self-update`: no re-exec.",
+            "3. `CHE_ICAL_MCP_NO_DISCLAIM` is set: no re-exec, and no line.",
+            "4. The responsible process cannot be looked up: no re-exec, and it prints the `responsible process unavailable` line.",
+            "5. CheICalMCP is already its own responsible process: nothing to do, and no line.",
+            "6. The command is `--setup` (without `--print-tcc-path`) under a host: re-exec.",
+            "7. A policy restricts the host's Calendar or Reminders access: no re-exec, and no line (#367).",
+            "8. `CHE_ICAL_MCP_FORCE_DISCLAIM` is set: re-exec.",
+            "9. The host has full access to both Calendar and Reminders: its grant is kept, and no line.",
+            "10. Otherwise: re-exec.",
+        ]
         var at = text.startIndex
         for step in steps {
-            XCTAssertEqual(text.components(separatedBy: step).count - 1, 1, step)
+            XCTAssertEqual(text.components(separatedBy: step + "\n").count - 1, 1, step)
             let found = try XCTUnwrap(text.range(of: step, range: at..<text.endIndex), step)
             at = found.upperBound
         }

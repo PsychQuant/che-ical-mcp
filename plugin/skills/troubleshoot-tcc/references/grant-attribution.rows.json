@@ -19,11 +19,21 @@
     "targetUnknown": "Authorization target: unknown ("
   },
   "server": {
-    "columns": ["Row", "The server's stderr, one start", "What macOS checks for the server", "What to do"],
+    "columns": [
+      "Row",
+      "The server's stderr, one start",
+      "What macOS checks for the server",
+      "What to do"
+    ],
     "rows": [
       {
         "id": "S1",
-        "signature": {"any": ["unavailable", "skipAttribution"]},
+        "signature": {
+          "any": [
+            "unavailable",
+            "skipAttribution"
+          ]
+        },
         "conclusion": "not-told",
         "stderr": "`[che-ical-mcp] responsible process unavailable (…)`, or `[banner] TCC attribution check skipped: …`",
         "checks": "Not told by these lines: the lookup failed.",
@@ -31,31 +41,78 @@
       },
       {
         "id": "S2",
-        "signature": {"any": ["reexecUnusable", "reexecForced"], "all": ["ineffective"]},
+        "signature": {
+          "any": [
+            "reexecUnusable",
+            "reexecForced"
+          ],
+          "all": [
+            "ineffective"
+          ],
+          "order": [
+            [
+              "reexecUnusable",
+              "reexecForced"
+            ],
+            [
+              "ineffective"
+            ]
+          ]
+        },
         "conclusion": "host:reexec-line",
         "stderr": "A re-executing line (`[che-ical-mcp] re-executing so macOS checks CheICalMCP's own …` or `[che-ical-mcp] CHE_ICAL_MCP_FORCE_DISCLAIM is set: re-executing …`), then `[che-ical-mcp] CHE_ICAL_MCP_DISCLAIMED is set but another process is still responsible for this one …`",
         "checks": "Another process, not CheICalMCP: the re-exec did not take effect (read from the code; not observed on a device). The re-executing line names the host as it was read before the attempt; `an unknown host` names none.",
-        "action": "Unsetting variables changes nothing. Collect what section 2 lists and report it. Before switching on the named host's entry, read section 2."
+        "action": "Collect what section 2 lists and report it. Before switching on the named host's entry, read section 2. If `CHE_ICAL_MCP_FORCE_DISCLAIM` is set, removing it makes the next start keep a host that has full access instead of trying again; no other variable changes this."
       },
       {
         "id": "S3",
-        "signature": {"any": ["reexecUnusable", "reexecForced"], "all": ["failed"]},
+        "signature": {
+          "any": [
+            "reexecUnusable",
+            "reexecForced"
+          ],
+          "all": [
+            "failed"
+          ],
+          "order": [
+            [
+              "reexecUnusable",
+              "reexecForced"
+            ],
+            [
+              "failed"
+            ]
+          ]
+        },
         "conclusion": "host:reexec-line",
-        "stderr": "A re-executing line, then `[che-ical-mcp] could not re-exec as its own responsible process (…)`",
+        "stderr": "A re-executing line (`[che-ical-mcp] re-executing so macOS checks CheICalMCP's own …` or `[che-ical-mcp] CHE_ICAL_MCP_FORCE_DISCLAIM is set: re-executing …`), then `[che-ical-mcp] could not re-exec as its own responsible process (…)`",
         "checks": "Another process, not CheICalMCP: the re-exec failed, for the reason in the parentheses. The re-executing line names the host as it was read before the attempt; `an unknown host` names none.",
         "action": "As in row S2."
       },
       {
         "id": "S4",
-        "signature": {"all": ["ineffective"], "none": ["reexecUnusable", "reexecForced"]},
+        "signature": {
+          "all": [
+            "ineffective"
+          ],
+          "none": [
+            "reexecUnusable",
+            "reexecForced"
+          ]
+        },
         "conclusion": "host:drift-line",
-        "stderr": "`[che-ical-mcp] CHE_ICAL_MCP_DISCLAIMED is set but another process is still responsible for this one …` with no re-executing line before it in this start",
+        "stderr": "`[che-ical-mcp] CHE_ICAL_MCP_DISCLAIMED is set but another process is still responsible for this one …` with no re-executing line (`[che-ical-mcp] re-executing so macOS checks CheICalMCP's own …` or `[che-ical-mcp] CHE_ICAL_MCP_FORCE_DISCLAIM is set: re-executing …`) before it in this start",
         "checks": "Another process, not CheICalMCP: `CHE_ICAL_MCP_DISCLAIMED` was inherited, so nothing re-executed. The banner's `[drift]   responsible process:` line names it when that line is printed (`(no path reported)` names none).",
         "action": "Remove `CHE_ICAL_MCP_DISCLAIMED` from the server's environment, restart the client and read the new start."
       },
       {
         "id": "S5",
-        "signature": {"startup": "none", "all": ["driftPolicy"]},
+        "signature": {
+          "startup": "none",
+          "all": [
+            "driftPolicy"
+          ]
+        },
         "conclusion": "host:drift-line",
         "stderr": "No `[che-ical-mcp]` line; the banner has `[drift] EventKit access is restricted by a policy, and macOS checks a host instead of CheICalMCP (#367)`",
         "checks": "The host its `[drift]   responsible process:` line names (`(no path reported)` names none), which a policy restricts.",
@@ -63,15 +120,24 @@
       },
       {
         "id": "S6",
-        "signature": {"startup": "none", "all": ["driftUngranted"]},
+        "signature": {
+          "startup": "none",
+          "all": [
+            "driftUngranted"
+          ]
+        },
         "conclusion": "host:drift-line",
         "stderr": "No `[che-ical-mcp]` line; the banner has `[drift] EventKit not granted, and macOS checks a host instead of CheICalMCP (#343)`",
         "checks": "The host its `[drift]   responsible process:` line names (`(no path reported)` names none), which has no full Calendar and Reminders access. These lines do not say why the start kept that host.",
-        "action": "If `CHE_ICAL_MCP_NO_DISCLAIM` is set in the server's environment, remove it, restart the client and read the new start. If it is not set, collect what section 2 lists and report it."
+        "action": "If `CHE_ICAL_MCP_NO_DISCLAIM` is set in the server's environment, the host was kept on purpose: to keep it, give that host access (switch its own entry on in System Settings → Privacy & Security → Calendar and Reminders); to use CheICalMCP's own access instead, remove the variable, restart the client and read the new start. If the variable is not set, collect what section 2 lists and report it."
       },
       {
         "id": "S7",
-        "signature": {"all": ["bannerCalendarPolicy"]},
+        "signature": {
+          "all": [
+            "bannerCalendarPolicy"
+          ]
+        },
         "conclusion": "cheicalmcp",
         "stderr": "The banner has `[banner] Calendar access is restricted by a policy …`",
         "checks": "CheICalMCP: the banner's lookup named this binary (read from the code), and a policy restricts its Calendar access.",
@@ -79,7 +145,11 @@
       },
       {
         "id": "S8",
-        "signature": {"all": ["bannerCalendarNotGranted"]},
+        "signature": {
+          "all": [
+            "bannerCalendarNotGranted"
+          ]
+        },
         "conclusion": "cheicalmcp",
         "stderr": "The banner has `[banner] Calendar access not granted —`",
         "checks": "CheICalMCP: the banner's lookup named this binary (read from the code), and its Calendar access is not granted.",
@@ -87,52 +157,94 @@
       },
       {
         "id": "S9",
-        "signature": {"startup": "only", "any": ["reexecUnusable", "reexecForced"]},
+        "signature": {
+          "startup": "only",
+          "any": [
+            "reexecUnusable",
+            "reexecForced"
+          ]
+        },
         "conclusion": "not-told",
-        "stderr": "A re-executing line and no other `[che-ical-mcp]` line in this start",
+        "stderr": "A re-executing line (`[che-ical-mcp] re-executing so macOS checks CheICalMCP's own …` or `[che-ical-mcp] CHE_ICAL_MCP_FORCE_DISCLAIM is set: re-executing …`) and no other `[che-ical-mcp]` line in this start",
         "checks": "Not told by these lines: CheICalMCP when the re-exec took effect, but the same lines are printed when the lookup after the re-exec failed (read from the code).",
         "action": "No entry to switch on follows from these lines. If the tools work, nothing is needed. If they fail, collect what section 2 lists and report it."
       },
       {
         "id": "S10",
-        "signature": {"startup": "none", "banner": "printed", "none": ["skipAttribution", "driftPolicy", "driftUngranted", "bannerCalendarPolicy", "bannerCalendarNotGranted"]},
+        "signature": {
+          "startup": "none",
+          "banner": "printed",
+          "none": [
+            "skipAttribution",
+            "driftPolicy",
+            "driftUngranted",
+            "bannerCalendarPolicy",
+            "bannerCalendarNotGranted"
+          ],
+          "all": [
+            "bannerHead"
+          ]
+        },
         "conclusion": "not-told",
-        "stderr": "No `[che-ical-mcp]` line; the banner is printed and has none of the `[drift]` and `[banner]` lines of rows S1 and S5 to S8",
+        "stderr": "No `[che-ical-mcp]` line; the banner (`[banner] che-ical-mcp …`) is printed and has none of these: `[banner] TCC attribution check skipped: …`, the two `[drift]` lines of rows S5 and S6 (`[drift] EventKit access is restricted by a policy, and macOS checks a host instead of CheICalMCP (#367)`, `[drift] EventKit not granted, and macOS checks a host instead of CheICalMCP (#343)`), `[banner] Calendar access is restricted by a policy …`, `[banner] Calendar access not granted —`",
         "checks": "Not told by these lines: a server that is its own responsible process and whose Calendar access is granted, or a host that had full Calendar and Reminders access when the server started, or a lookup that was never made because access was full.",
         "action": "No entry to switch on follows from these lines. If the tools fail, restart the client and read the new start; if it reads the same, collect what section 2 lists and report it."
       },
       {
         "id": "S11",
-        "signature": {"startup": "none", "banner": "absent"},
+        "signature": {
+          "startup": "none",
+          "banner": "absent",
+          "none": [
+            "bannerHead"
+          ]
+        },
         "conclusion": "not-told",
-        "stderr": "No `[che-ical-mcp]` line and no banner",
+        "stderr": "No `[che-ical-mcp]` line and no banner (no `[banner] che-ical-mcp …` line)",
         "checks": "Not told by these lines: an MCP server with `CHE_ICAL_MCP_NO_BANNER` set, or a `--cli` run, under any process.",
         "action": "For an MCP server, remove `CHE_ICAL_MCP_NO_BANNER` from its environment, restart the client and read the new start. For a `--cli` job, collect what section 2 lists and report it."
       }
     ]
   },
   "setup": {
-    "columns": ["Row", "The `--setup` run's line", "Where a grant made in this run goes", "What to do"],
+    "columns": [
+      "Row",
+      "The `--setup` run's line",
+      "Where a grant made in this run goes",
+      "What to do"
+    ],
     "rows": [
       {
         "id": "T1",
-        "signature": {"all": ["targetSelf"]},
+        "signature": {
+          "all": [
+            "targetSelf"
+          ]
+        },
         "conclusion": "cheicalmcp",
         "line": "`Authorization target: CheICalMCP (<path>)`",
-        "goes": "CheICalMCP, as the binary at that path.",
-        "action": "For a row the window shows as not determined, click its Grant button and allow the macOS prompt. For a row it shows as denied or write-only, use that row's Open System Settings button and switch CheICalMCP on there, or change it to full access. If both rows show granted, there is nothing to click."
+        "goes": "CheICalMCP, as the binary at that path (`(no path reported)` when macOS gave none).",
+        "action": "For a row the window shows as not determined, click its Grant button and allow the macOS prompt. For a row it shows as denied or write-only, open System Settings → Privacy & Security for that entity and switch CheICalMCP on there, or change it to full access (builds with #622 give that row an Open System Settings button). The window shows a policy restriction as denied too, and no switch lifts that: only whoever manages this Mac can. If both rows show granted, there is nothing to click."
       },
       {
         "id": "T2",
-        "signature": {"all": ["targetHost"]},
+        "signature": {
+          "all": [
+            "targetHost"
+          ]
+        },
         "conclusion": "host:target-line",
         "line": "`WARNING: macOS will record this grant for <app>, not CheICalMCP (…)`",
-        "goes": "The app named there, not CheICalMCP.",
+        "goes": "The process named there (an app, a program's path, or `an unknown process`), not CheICalMCP.",
         "action": "Do not click Grant. The line lists its possible causes without saying which; this run's `[che-ical-mcp]` lines on stderr tell them apart (the causes below)."
       },
       {
         "id": "T3",
-        "signature": {"all": ["targetUnknown"]},
+        "signature": {
+          "all": [
+            "targetUnknown"
+          ]
+        },
         "conclusion": "not-told",
         "line": "`Authorization target: unknown (…)`",
         "goes": "Not told: this binary could not name the process.",
@@ -142,27 +254,65 @@
     "causes": [
       {
         "id": "T2a",
-        "signature": {"startup": "none"},
+        "signature": {
+          "startup": "none"
+        },
         "cause": "optOut",
         "stderr": "No `[che-ical-mcp]` line",
-        "meaning": "`CHE_ICAL_MCP_NO_DISCLAIM` is set in this shell.",
-        "action": "Unset it and run `--setup` again."
+        "meaning": "`CHE_ICAL_MCP_NO_DISCLAIM` is set in the environment this run received. The same output follows when `CHE_ICAL_MCP_DISCLAIMED` was there and the lookup failed at start-up (read from the code).",
+        "action": "Remove both where they are set (in a shell, `unset`; in a wrapper or launcher, there) and run `--setup` again."
       },
       {
         "id": "T2b",
-        "signature": {"all": ["ineffective"], "none": ["reexecSetup"]},
+        "signature": {
+          "all": [
+            "ineffective"
+          ],
+          "none": [
+            "reexecSetup"
+          ]
+        },
         "cause": "inherited",
         "stderr": "`[che-ical-mcp] CHE_ICAL_MCP_DISCLAIMED is set but another process is still responsible for this one …` with no `[che-ical-mcp] --setup: re-executing …` line before it",
-        "meaning": "`CHE_ICAL_MCP_DISCLAIMED` was inherited by this shell (with `CHE_ICAL_MCP_NO_DISCLAIM` set as well, this is still the only line).",
-        "action": "Unset both and run `--setup` again."
+        "meaning": "`CHE_ICAL_MCP_DISCLAIMED` was in the environment this run received (with `CHE_ICAL_MCP_NO_DISCLAIM` set as well, this is still the only line).",
+        "action": "Remove both where they are set (in a shell, `unset`; in a wrapper or launcher, there) and run `--setup` again."
       },
       {
         "id": "T2c",
-        "signature": {"all": ["reexecSetup"], "any": ["ineffective", "failed"]},
+        "signature": {
+          "all": [
+            "reexecSetup"
+          ],
+          "any": [
+            "ineffective",
+            "failed"
+          ],
+          "order": [
+            [
+              "reexecSetup"
+            ],
+            [
+              "ineffective",
+              "failed"
+            ]
+          ]
+        },
         "cause": "reexecDidNotWork",
-        "stderr": "`[che-ical-mcp] --setup: re-executing …`, then the `CHE_ICAL_MCP_DISCLAIMED is set but another process is still responsible` line or `[che-ical-mcp] could not re-exec as its own responsible process (…)`",
+        "stderr": "`[che-ical-mcp] --setup: re-executing …`, then `[che-ical-mcp] CHE_ICAL_MCP_DISCLAIMED is set but another process is still responsible for this one …` or `[che-ical-mcp] could not re-exec as its own responsible process (…)`",
         "meaning": "The re-exec failed or did not take effect (the second read from the code; not observed on a device).",
         "action": "Unsetting variables changes nothing, and this run cannot make CheICalMCP's grant. Collect what section 2 lists and report it."
+      },
+      {
+        "id": "T2d",
+        "signature": {
+          "all": [
+            "unavailable"
+          ]
+        },
+        "cause": "lookupFailedAtStart",
+        "stderr": "`[che-ical-mcp] responsible process unavailable (…)`",
+        "meaning": "The lookup failed at start-up, so nothing re-executed; the lookup made for this line then named another process (read from the code; not observed on a device).",
+        "action": "Run `--setup` again. If the line is still there, collect what section 2 lists and report it."
       }
     ]
   }

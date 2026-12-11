@@ -10,6 +10,11 @@ import Foundation
 /// What is modelled: the `switch startupDecision` of `main.swift`, which cannot run in a test. Its three
 /// messages are read from the source of `main.swift`; the re-exec itself is an input of the scenario
 /// (it took effect, failed, did not take effect, or the lookup after it failed).
+///
+/// Its limits: the TCC database and the process list are empty, so no `[drift] TCC.db` or stale-process
+/// line is printed; a lookup that fails gives the status of `ownAccess`, an arbitrary input, since the
+/// code does not know whose status EventKit then reports; and the later lookups (the banner's, `--setup`'s)
+/// differ from the first only in the ways `Responsible` and `Reexec` list.
 enum GrantStartModel {
 
     enum Access: String, CaseIterable {
@@ -34,7 +39,8 @@ enum GrantStartModel {
     }
 
     enum Responsible: String, CaseIterable {
-        case own, terminal, unnamedHost, unavailable
+        /// `unavailableThenHost`: the lookup fails at the start-up decision and names a host afterwards.
+        case own, terminal, unnamedHost, unavailable, unavailableThenHost
 
         static let terminalPath = "/Applications/Utilities/Terminal.app/Contents/MacOS/Terminal"
 
@@ -43,11 +49,12 @@ enum GrantStartModel {
             case .own: return .resolved(ResponsibleProcess(pid: 10, path: "/opt/che/CheICalMCP", isSelf: true))
             case .terminal: return .resolved(ResponsibleProcess(pid: 11, path: Self.terminalPath, isSelf: false))
             case .unnamedHost: return .resolved(ResponsibleProcess(pid: 12, path: nil, isSelf: false))
-            case .unavailable: return .unavailable(reason: "lookup failed")
+            case .unavailable, .unavailableThenHost: return .unavailable(reason: "lookup failed")
             }
         }
 
-        var isHost: Bool { self == .terminal || self == .unnamedHost }
+        /// What the lookups after the start-up decision return, when no re-exec changes it.
+        var later: ResponsibleProcessResult { self == .unavailableThenHost ? Responsible.terminal.result : result }
     }
 
     enum Command: String, CaseIterable {
@@ -84,15 +91,17 @@ enum GrantStartModel {
     struct Scenario: CustomStringConvertible {
         let variables: Variables
         let responsible: Responsible
-        /// The access of the host, when a host is responsible at any point of the start.
+        /// The access of the host when the start-up decision reads it.
         let hostAccess: Access
+        /// The access of the host when the banner reads it, later in the same start.
+        let hostAccessAtBanner: Access
         /// The access of CheICalMCP's own grant; also what is read when the lookup is unavailable.
         let ownAccess: Access
         let command: Command
         let reexec: Reexec
 
         var description: String {
-            "\(variables.rawValue)/\(responsible.rawValue)/host:\(hostAccess.rawValue)/own:\(ownAccess.rawValue)/"
+            "\(variables.rawValue)/\(responsible.rawValue)/host:\(hostAccess.rawValue)>\(hostAccessAtBanner.rawValue)/own:\(ownAccess.rawValue)/"
                 + "\(command.rawValue)/\(reexec.rawValue)"
         }
 
@@ -104,9 +113,13 @@ enum GrantStartModel {
                         for ownAccess in Access.allCases {
                             for command in Command.allCases {
                                 for reexec in Reexec.allCases {
-                                    out.append(Scenario(
-                                        variables: variables, responsible: responsible, hostAccess: hostAccess,
-                                        ownAccess: ownAccess, command: command, reexec: reexec))
+                                    // The host's access changes between the two reads in one way: it had
+                                    // full access and lost some of it.
+                                    for later in hostAccess == .full ? [Access.full, .remindersMissing, .none] : [hostAccess] {
+                                        out.append(Scenario(
+                                            variables: variables, responsible: responsible, hostAccess: hostAccess,
+                                            hostAccessAtBanner: later, ownAccess: ownAccess, command: command, reexec: reexec))
+                                    }
                                 }
                             }
                         }
@@ -172,7 +185,7 @@ enum GrantStartModel {
             })
 
         var startup: [String] = []
-        var final = first
+        var final = scenario.responsible.later
         var reexecuted = false
         switch decision {
         case .reexec(let reason):
@@ -216,7 +229,7 @@ enum GrantStartModel {
             access = scenario.ownAccess
         case .resolved(let process):
             checked = .host(name: SelfDisclaimRecord.hostName(process.kind))
-            access = scenario.hostAccess
+            access = scenario.hostAccessAtBanner
         }
 
         var banner: [String]?
@@ -251,6 +264,8 @@ enum GrantStartModel {
         var all: [String]?
         var any: [String]?
         var none: [String]?
+        /// Groups of line kinds: the first line of each group comes before the first line of the next.
+        var order: [[String]]?
 
         func matches(_ start: Start, lines literal: [String: String]) -> Bool {
             func has(_ key: String) -> Bool {
@@ -273,6 +288,15 @@ enum GrantStartModel {
             if let all, !all.allSatisfy(has) { return false }
             if let any, !any.contains(where: has) { return false }
             if let none, none.contains(where: has) { return false }
+            if let order {
+                var last = -1
+                for group in order {
+                    let prefixes = group.compactMap { literal[$0] }
+                    guard let index = start.lines.firstIndex(where: { line in prefixes.contains { line.hasPrefix($0) } }),
+                          index > last else { return false }
+                    last = index
+                }
+            }
             return true
         }
     }
