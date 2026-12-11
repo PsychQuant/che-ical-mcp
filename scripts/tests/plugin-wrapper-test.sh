@@ -144,6 +144,8 @@ case "$url" in
         echo "PART $range" >> "$CURL_LOG"
         [ -n "${PART_FAIL:-}" ] && [ "${range%%-*}" != 0 ] && exit 22
         tail -c +$((${range%-*} + 1)) "$RELEASES/whole" | head -c $((${range#*-} - ${range%-*} + 1)) > "$out"
+        # A part of the right size with other bytes.
+        [ -n "${PART_WRONG:-}" ] && [ "${range%%-*}" = 0 ] && { tr 'a-z' 'b-za' < "$out" > "$out.s"; mv "$out.s" "$out"; }
         # A part one byte short, as a broken proxy would send it.
         [ -n "${PART_SHORT:-}" ] && [ "${range%%-*}" = 0 ] && { head -c $((${range#*-})) "$out" > "$out.s"; mv "$out.s" "$out"; }
         exit 0 ;;
@@ -775,6 +777,7 @@ release_json "$C/releases/tag-v1.23.0.json" 1.23.0
 run_wrapper RANGES=1
 check "parts: runs the pin" "$(cat "$C/out")" "RAN CheICalMCP 1.23.0 req"
 check "parts: eight parts" "$(count "$C/curl.log" "PART ")" "8"
+check "parts: the checksum is asked for once" "$(count "$C/curl.log" "CheICalMCP.sha256")" "1"
 check "parts: no whole download" "$(downloads)" "0"
 check "parts: served from the host the asset redirects to" "$(count "$C/curl.log" "https://cdn.example/v1.23.0/CheICalMCP")" "8"
 check "parts: the file is the asset" "$(cksum < "$BIN")" "$(cksum < "$C/releases/whole")"
@@ -795,6 +798,13 @@ release_json "$C/releases/tag-v1.23.0.json" 1.23.0
 run_wrapper RANGES=1 PART_SHORT=1
 check "short part: one whole download" "$(downloads)" "1"
 check "short part: runs the pin" "$(cat "$C/out")" "RAN CheICalMCP 1.23.0 req"
+
+setup parts-wrong 1.23.0
+install_existing 1.22.0 1.22.0
+release_json "$C/releases/tag-v1.23.0.json" 1.23.0
+run_wrapper RANGES=1 PART_WRONG=1
+check "wrong part: one whole download" "$(downloads)" "1"
+check "wrong part: runs the pin" "$(cat "$C/out")" "RAN CheICalMCP 1.23.0 req"
 
 # 42c2. The plain download after a failed part is a page, or does not match the checksum:
 #       nothing is installed or recorded, and the older binary is not started.
