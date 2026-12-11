@@ -19,15 +19,16 @@ final class PluginSkillsListDocsTests: XCTestCase {
     /// comment) fails the test instead of being skipped.
     private func listedSkills() throws -> [String] {
         let text = try String(contentsOf: try repoRoot().appendingPathComponent("plugin/CLAUDE.md"), encoding: .utf8)
-        let lines = text.components(separatedBy: "\n")
+        let lines = text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).map(String.init)
         let start = try XCTUnwrap(lines.firstIndex(of: "### Skills (`skills/`)"), "no Skills section in plugin/CLAUDE.md")
         var names: [String] = []
         for line in lines[(start + 1)...] {
-            if line.hasPrefix("#") { break }
+            if line.range(of: "^#{1,6} ", options: .regularExpression) != nil { break }
             if line.trimmingCharacters(in: .whitespaces).isEmpty { continue }
             let rest = line.dropFirst(4)
             guard line.hasPrefix("- **"), let end = rest.range(of: "** — "),
-                  rest[..<end.lowerBound].allSatisfy({ $0.isLetter || $0.isNumber || $0 == "-" }), !rest[..<end.lowerBound].isEmpty else {
+                  rest[..<end.lowerBound].allSatisfy({ $0.isLetter || $0.isNumber || $0 == "-" }), !rest[..<end.lowerBound].isEmpty,
+                  !rest[end.upperBound...].trimmingCharacters(in: .whitespaces).isEmpty else {
                 XCTFail("a line of the Skills list is not `- **name** — …`: \(line)")
                 continue
             }
