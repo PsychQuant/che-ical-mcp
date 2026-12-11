@@ -61,6 +61,11 @@ final class EventTravelTimeTests: XCTestCase {
         let target = try snap(nil), saved = try snap(2700), now = try snap(3600)
         XCTAssertEqual(saved.changedFields(in: now, restoring: target), ["travel_time"])
         XCTAssertEqual(saved.changedFields(in: now, restoring: try snap(3600)), [])
+        // Review round 5: the target exemption is exact, and an unseen write with a value to restore refuses.
+        XCTAssertEqual(try snap(1800).changedFields(in: try snap(30.4), restoring: try snap(29.6)), ["travel_time"])
+        XCTAssertEqual(target.changedFields(in: try snap(3600), restoring: try snap(1800)), ["travel_time"])
+        XCTAssertEqual(target.changedFields(in: try snap(1800), restoring: try snap(1800)), [])
+        XCTAssertEqual(target.changedFields(in: try snap(3600), restoring: nil), [])
         // keep_later_edits: read before, unread after the update — its group is restored.
         XCTAssertEqual(UndoKeepLaterEdits.changedByUpdate(old: try snap(1800), saved: target), ["travel_time"])
         XCTAssertEqual(UndoKeepLaterEdits.changedByUpdate(old: target, saved: target), [])

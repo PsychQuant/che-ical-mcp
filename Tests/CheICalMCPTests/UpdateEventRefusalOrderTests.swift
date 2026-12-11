@@ -90,6 +90,7 @@ final class UpdateEventRefusalOrderTests: XCTestCase {
         let write = try XCTUnwrap(lines.firstIndex { $0.contains("!EventTravelTime.write(") }, "updateEvent writes the travel time")
         let firstWrite = try XCTUnwrap(lines.firstIndex(where: isEventWrite), "updateEvent writes the event")
         XCTAssertLessThan(write, firstWrite)
+        guard write < firstWrite else { return }
         let between = lines[(write + 1)..<firstWrite].map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         XCTAssertEqual(between, ["event.rollback()", "throw EventKitError.travelTimeUnsupported", "}"])
         XCTAssertEqual(lines.filter { $0.contains("EventTravelTime.write(") }.count, 1, "one travel time write")
