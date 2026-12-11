@@ -206,6 +206,18 @@ final class PrintedGrantTextsTests: XCTestCase {
         XCTAssertEqual(EventKitManager.setupCommandHint(binaryPath: "/Users/u/bin/CheICalMCP"), "'/Users/u/bin/CheICalMCP' --setup")
     }
 
+    /// The banner writes a bidirectional control out wherever it prints the binary's path, and gives no
+    /// runnable command for such a path.
+    func testTheBannerWritesABidiControlOut() {
+        let path = "/Users/u/bin/\u{202E}PCM/CheICalMCP"
+        let banner = TCCDriftDetector.formatBanner(
+            report: DriftReport(signals: [.tccPathMismatch(service: "kTCCServiceCalendar", runningBinaryPath: path, recordedClient: "/o/CheICalMCP")], skipReasons: []),
+            version: "1.0.0", runningBinaryPath: path, pid: 1, bundleID: "com.checheng.CheICalMCP", calendarAccessGranted: false)
+        XCTAssertTrue(banner.contains("[banner] binary: /Users/u/bin/\\u{202E}PCM/CheICalMCP"), banner)
+        XCTAssertTrue(banner.contains("[banner] Calendar access not granted — binary at /Users/u/bin/\\u{202E}PCM/CheICalMCP (its path has control chars, so no command is printed)"), banner)
+        XCTAssertFalse(banner.contains("' --setup"), banner)
+    }
+
     /// The setup window's model publishes on the main actor. The attribute sits on the class: when the
     /// target type was added above it (#671) the attribute went to that type instead, and a Grant click
     /// then published from another executor (the cross-model review of 2026-12-11).
