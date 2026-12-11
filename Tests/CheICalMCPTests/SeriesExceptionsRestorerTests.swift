@@ -397,6 +397,43 @@ final class SeriesExceptionsRestorerTests: XCTestCase {
         XCTAssertEqual(secondLog.created, [])
     }
 
+    /// #695 row 3: "the first slot is inside the windows" is not "every slot from the first to the windows' end is
+    /// checked" when the record has two windows with a gap between them (a rule that ends by count, deleted years after
+    /// its first occurrence). An occurrence whose own slot is in the gap, moved by its own edit onto a vacated slot inside
+    /// a window and carrying a stale `/RID=` before the first slot, would be written back while the rule brings its own
+    /// occurrence back in the gap: one event more than before the delete. So a stray is written only when the windows
+    /// leave no gap. Six weekly slots; the first three in one window, the sixth in the other, the fourth and fifth in the
+    /// gap; the second is unaccounted for and the stray starts at it.
+    // spec-example: undo-history-discard / #695 a stray is left to the rule when the windows leave a gap
+    func testAStrayIsLeftToTheRuleWhenTheWindowsLeaveAGap() throws {
+        var gapped = SeriesExceptions(window: DateInterval(start: at("2028-04-02T10:00:00+08:00"), end: at("2028-04-19T10:00:00+08:00")),
+                                      keptSlots: [six[0], six[2], six[5]].map(at), detached: [])
+        gapped.extraWindows = [DateInterval(start: at("2028-05-07T10:00:00+08:00"), end: at("2028-05-09T10:00:00+08:00"))]
+        gapped = withStrays(gapped, [stray("Edited", recordedAt: "2028-03-20T10:00:00+08:00", startingAt: six[1])])
+        XCTAssertFalse(SeriesExceptionsPlanner.windowsLeaveNoGap(gapped.windows))
+        let (outcome, log) = try run(gapped, generated: [six[0], six[1], six[2], six[5]].map(at))
+        XCTAssertEqual(outcome, SeriesExceptionsRestorer.Outcome(stayedDeleted: 1, oneOffs: 0))
+        XCTAssertEqual(log.removed, [at(six[1])])
+        XCTAssertEqual(log.created, [])
+
+        // Two windows that overlap (the shape a count rule records, #527) leave no gap: the stray is written, as with one.
+        var overlapping = SeriesExceptions(window: DateInterval(start: at("2028-04-20T10:00:00+08:00"), end: at("2028-05-09T10:00:00+08:00")),
+                                           keptSlots: [six[0], six[2], six[3], six[4], six[5]].map(at), detached: [])
+        overlapping.extraWindows = [DateInterval(start: at("2028-04-02T10:00:00+08:00"), end: at("2028-04-26T10:00:00+08:00"))]
+        overlapping = withStrays(overlapping, [stray("Edited", recordedAt: "2028-03-20T10:00:00+08:00", startingAt: six[1])])
+        XCTAssertTrue(SeriesExceptionsPlanner.windowsLeaveNoGap(overlapping.windows))
+        let (second, secondLog) = try run(overlapping, generated: six.map(at))
+        XCTAssertEqual(second, SeriesExceptionsRestorer.Outcome(stayedDeleted: 0, oneOffs: 1))
+        XCTAssertEqual(secondLog.created, ["Edited"])
+
+        // Windows that only touch (one ends where the next starts) leave no gap either; one window never does.
+        let touching = [DateInterval(start: at(six[0]), end: at(six[2])), DateInterval(start: at(six[2]), end: at(six[4]))]
+        XCTAssertTrue(SeriesExceptionsPlanner.windowsLeaveNoGap(touching))
+        XCTAssertTrue(SeriesExceptionsPlanner.windowsLeaveNoGap([sixWindow]))
+        XCTAssertTrue(SeriesExceptionsPlanner.windowsLeaveNoGap([]))
+        XCTAssertFalse(SeriesExceptionsPlanner.windowsLeaveNoGap([touching[1], DateInterval(start: at(six[0]), end: at(six[1]))]))
+    }
+
     /// #665 (a): a slot is taken by one stray at most, and a slot #659 took for a stale record is not taken again.
     func testAnUnaccountedSlotIsTakenByOneStrayAtMost() throws {
         let exceptions = withStrays(SeriesExceptions(window: sixWindow, keptSlots: [six[0], six[2], six[3], six[4]].map(at), detached: []),
