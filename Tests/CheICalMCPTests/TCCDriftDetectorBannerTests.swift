@@ -512,12 +512,12 @@ final class TCCDriftDetectorBannerTests: XCTestCase {
         XCTAssertNotNil(block.range(of: #"\bexit\("#, options: .regularExpression,
                                     range: headless.upperBound..<elseBranch.lowerBound),
                         "(b) the non-interactive branch must end in exit(")
-        XCTAssertNotNil(block.range(of: "SetupRunner.runInteractive()", range: elseBranch.upperBound..<block.endIndex),
+        XCTAssertNotNil(block.range(of: "SetupRunner.runInteractive(target: SetupGrantTarget(setupTarget))", range: elseBranch.upperBound..<block.endIndex),
                         "(b) the interactive branch must call SetupRunner.runInteractive()")
 
         let runner = try String(contentsOf: sources.appendingPathComponent("SetupRunner.swift"), encoding: .utf8)
             .components(separatedBy: "\n").map(Self.codeOnly).joined(separator: "\n")
-        XCTAssertNotNil(runner.range(of: #"static\s+func\s+runInteractive\(\)\s*->\s*Never"#, options: .regularExpression),
+        XCTAssertNotNil(runner.range(of: #"static\s+func\s+runInteractive\(target: SetupGrantTarget\)\s*->\s*Never"#, options: .regularExpression),
                         "(c) runInteractive() must never return, or the banner could follow it")
     }
 
