@@ -41,14 +41,27 @@ final class EventAvailabilityInputTests: XCTestCase {
         XCTAssertNil(fields["availability_note"])
     }
 
-    func testAnotherValueAfterTheSaveIsNoted() {
-        let fields = EventAvailabilityInput.responseFields(requested: "tentative", saved: "busy", skipped: false)
-        XCTAssertEqual(fields["availability"] as? String, "busy")
-        XCTAssertTrue((fields["availability_note"] as? String)?.contains("does not support tentative") == true)
+    func testAValueTheWriteFoundUnsupportedIsNotedEvenWhenTheEventAlreadyHadIt() {
+        let other = EventAvailabilityInput.responseFields(requested: "tentative", saved: "busy", skipped: false, supported: false)
+        XCTAssertEqual(other["availability"] as? String, "busy")
+        XCTAssertTrue((other["availability_note"] as? String)?.contains("does not support tentative") == true)
+        // An event moved to a calendar without tentative reads its old tentative back: still not written.
+        let kept = EventAvailabilityInput.responseFields(requested: "tentative", saved: "tentative", skipped: false, supported: false)
+        XCTAssertTrue((kept["availability_note"] as? String)?.contains("does not support tentative") == true)
+    }
+
+    func testAWrittenValueThatReadsBackAsAnotherIsNotBlamedOnTheCalendar() {
+        for supported: Bool? in [true, nil] {
+            let fields = EventAvailabilityInput.responseFields(requested: "free", saved: "busy", skipped: false, supported: supported)
+            let note = fields["availability_note"] as? String
+            XCTAssertTrue(note?.contains("read back as busy") == true, "\(String(describing: supported)): \(String(describing: note))")
+            XCTAssertFalse(note?.contains("does not support") == true)
+        }
+        XCTAssertNil(EventAvailabilityInput.responseFields(requested: "free", saved: "free", skipped: false, supported: true)["availability_note"])
     }
 
     func testACalendarWithoutAvailabilityIsNoted() {
-        let fields = EventAvailabilityInput.responseFields(requested: "free", saved: nil, skipped: false)
+        let fields = EventAvailabilityInput.responseFields(requested: "free", saved: nil, skipped: false, supported: false)
         XCTAssertNil(fields["availability"])
         XCTAssertTrue((fields["availability_note"] as? String)?.contains("keeps no availability") == true)
     }

@@ -68,7 +68,10 @@ actor FakeEventWriteSource: EventWriteSource {
                                     startDate: isAllDay ? Self.host.startOfDay(for: start) : start, endDate: end,
                                     seriesIdentifier: seriesIdentifier)
         // #657: the value asked for is kept, except on an event this fake calls `unsupported`.
-        if let asked = request.availability { value.availability = request.identifier == "unsupported" ? "busy" : asked }
+        if let asked = request.availability {
+            value.availability = request.identifier == "unsupported" ? "busy" : asked
+            value.availabilitySupported = request.identifier != "unsupported"
+        }
         if let occurrence = request.occurrenceDate, !request.applyToAll {
             value.matchedOccurrence = MatchedOccurrence(start: occurrence, zone: occurrenceZone)
         }
@@ -82,13 +85,13 @@ actor FakeEventWriteSource: EventWriteSource {
         creates.append(request)
         // A duplicate is an existing event: its end is five days after the request's (verify round 3).
         let isDuplicate = request.title == "duplicate"
-        return EventCreateValue(
-            event: EventWriteValue(eventIdentifier: isDuplicate ? "existing" : "created-\(creates.count)", title: request.title,
-                                   isAllDay: request.isAllDay, startDate: request.startDate,
-                                   endDate: isDuplicate ? request.endDate.addingTimeInterval(5 * 86_400) : request.endDate,
-                                   // #657: an existing duplicate and an `unsupported` title keep busy.
-                                   availability: request.availability.map { isDuplicate || request.title == "unsupported" ? "busy" : $0 }),
-            isDuplicate: isDuplicate)
+        var event = EventWriteValue(eventIdentifier: isDuplicate ? "existing" : "created-\(creates.count)", title: request.title,
+                                    isAllDay: request.isAllDay, startDate: request.startDate,
+                                    endDate: isDuplicate ? request.endDate.addingTimeInterval(5 * 86_400) : request.endDate,
+                                    // #657: an existing duplicate and an `unsupported` title keep busy.
+                                    availability: request.availability.map { isDuplicate || request.title == "unsupported" ? "busy" : $0 })
+        if request.availability != nil, !isDuplicate { event.availabilitySupported = request.title != "unsupported" }
+        return EventCreateValue(event: event, isDuplicate: isDuplicate)
     }
 
     /// #590: how many similar-event searches the batch handler asked for (its saved events carry no

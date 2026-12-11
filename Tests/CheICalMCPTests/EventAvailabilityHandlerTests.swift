@@ -60,13 +60,20 @@ final class EventAvailabilityHandlerTests: XCTestCase {
     func testAnUnknownValueIsRefusedAndNothingIsCreated() async throws {
         let fake = FakeEventWriteSource()
         let server = try await TestServer.make(eventWriteSource: fake)
-        for value: Value in [.string("FREE"), .string("out of office"), .int(0)] {
+        for value: Value in [.string("FREE"), .string("out of office")] {
             do {
                 _ = try await create(server, title: "Bad", availability: value)
                 XCTFail("\(value) was accepted")
             } catch {
-                XCTAssertTrue(error.localizedDescription.contains("availability must be"), "\(error)")
+                XCTAssertTrue(error.localizedDescription.contains("availability must be one of busy, free, tentative, unavailable"), "\(error)")
             }
+        }
+        // A value that is not a string is refused by the schema check before the handler reads it.
+        do {
+            _ = try await create(server, title: "Bad", availability: .int(0))
+            XCTFail("0 was accepted")
+        } catch {
+            XCTAssertTrue(error.localizedDescription.contains("availability must be a string"), "\(error)")
         }
         let creates = await fake.creates
         XCTAssertTrue(creates.isEmpty)

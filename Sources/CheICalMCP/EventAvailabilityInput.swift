@@ -40,10 +40,19 @@ enum EventAvailabilityInput {
         }
     }
 
+    /// Whether `calendar` supports the value named `name`: the check `create_event` and
+    /// `update_event` make before they write it. Nil without a calendar or for an unknown name.
+    static func isSupported(_ name: String, by calendar: EKCalendar?) -> Bool? {
+        guard let calendar, let wanted = availability(named: name) else { return nil }
+        return EventSnapshot.availabilityForCopy(source: wanted, supported: calendar.supportedEventAvailabilities) != nil
+    }
+
     /// The response fields of a write that passed `availability`: the value read off the event after
-    /// the save (left out when the calendar reports none), and a note when it is not the value asked
-    /// for. Nothing for a call that did not pass it.
-    static func responseFields(requested: String?, saved: String?, skipped: Bool) -> [String: Any] {
+    /// the save (left out when the calendar keeps none, or when a skipped create answered a series it
+    /// was checked against), and a note when the value was not written or reads back as another one.
+    /// `supported` is the write's own check; nil when it is not known. Nothing for a call that did not
+    /// pass it.
+    static func responseFields(requested: String?, saved: String?, skipped: Bool, supported: Bool? = nil) -> [String: Any] {
         guard let requested else { return [:] }
         var fields: [String: Any] = [:]
         if let saved { fields["availability"] = saved }
@@ -51,10 +60,12 @@ enum EventAvailabilityInput {
             if saved != requested {
                 fields["availability_note"] = "This call wrote nothing: the existing event was left as it is, availability included."
             }
+        } else if saved == nil {
+            fields["availability_note"] = "This calendar keeps no availability for its events, so \(requested) was not written."
+        } else if supported == false {
+            fields["availability_note"] = "This calendar does not support \(requested) for events, so it was not written."
         } else if saved != requested {
-            fields["availability_note"] = saved == nil
-                ? "This calendar keeps no availability for its events, so \(requested) was not written."
-                : "This calendar does not support \(requested) for events, so its availability was not changed to it."
+            fields["availability_note"] = "\(requested) was written, but the event read back as \(saved ?? "") after the save."
         }
         return fields
     }

@@ -90,6 +90,9 @@ struct EventWriteValue: Sendable, Equatable {
     /// #657: the event's availability read after the save (for a skipped create, the existing
     /// event's); nil when the calendar keeps none.
     var availability: String? = nil
+    /// #657: whether the event's calendar after the save supports the value the call passed; nil
+    /// when the call passed none (or, for a skipped create, nothing was written).
+    var availabilitySupported: Bool? = nil
 }
 
 /// #506: what #503's deleted-occurrence check compared, on a series it could not list whole: every
@@ -166,6 +169,7 @@ extension EventKitManager: EventWriteSource {
         var value = EventWriteValue(saved.event, seriesIdentifier: saved.seriesIdentifier)
         value.matchedOccurrence = saved.matchedOccurrence
         value.deletionsChecked = saved.deletionsChecked
+        value.availabilitySupported = request.availability.flatMap { EventAvailabilityInput.isSupported($0, by: saved.event.calendar) }
         return value
     }
 
@@ -177,7 +181,11 @@ extension EventKitManager: EventWriteSource {
             isAllDay: request.isAllDay, alarmOffsets: request.alarmOffsets,
             recurrenceRule: request.recurrenceRule, structuredLocation: request.structuredLocation,
             timezone: request.timezone, availability: request.availability)
-        return EventCreateValue(event: EventWriteValue(result.event), isDuplicate: result.isDuplicate, existingSeriesIdentifier: result.seriesIdentifier)
+        var event = EventWriteValue(result.event)
+        if !result.isDuplicate {
+            event.availabilitySupported = request.availability.flatMap { EventAvailabilityInput.isSupported($0, by: result.event.calendar) }
+        }
+        return EventCreateValue(event: event, isDuplicate: result.isDuplicate, existingSeriesIdentifier: result.seriesIdentifier)
     }
 
     func similarEventValues(title: String, calendarIdentifier: String, excluding: Set<String>, limit: Int) async throws -> [SimilarEventValue] {

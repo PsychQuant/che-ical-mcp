@@ -2,7 +2,7 @@
 
 ### Requirement: The event write tools take availability and report the value the event has after the save
 
-`create_event`, each item of `create_events_batch` and `update_event` SHALL take an optional `availability` argument whose value is one of `busy`, `free`, `tentative` and `unavailable`. Any other value SHALL be refused before anything is written; in `create_events_batch` only that item SHALL fail. The value SHALL be written only when the event's calendar (for an update with `calendar_name`, the new calendar) supports it; otherwise the event SHALL keep the calendar's default (on a create) or its value (on an update). A call that passed `availability` SHALL answer with `availability`, the value read off the event after the save (left out when the calendar keeps none), and with `availability_note` when that value is not the one passed. A create answered as a skipped duplicate SHALL write nothing and SHALL report the existing event's value.
+`create_event`, each item of `create_events_batch` and `update_event` SHALL take an optional `availability` argument whose value is one of `busy`, `free`, `tentative` and `unavailable`. Any other value SHALL be refused before anything is written; in `create_events_batch` only that item SHALL fail. The value SHALL be written only when the event's calendar (for an update with `calendar_name`, the new calendar) supports it; otherwise the event SHALL keep the calendar's default (on a create) or its value (on an update). A call that passed `availability` SHALL answer with `availability`, the value read off the event after the save (left out when the calendar keeps none), and with `availability_note` when the calendar does not support the value or the value read back is not the one passed; the note SHALL say which. A value that is not a string SHALL be refused as not a string. A create answered as a skipped duplicate SHALL write nothing and SHALL report the existing event's value.
 
 #### Scenario: A value the calendar supports is kept
 
@@ -33,7 +33,7 @@
 
 ##### Example: an unknown value writes nothing
 
-- **GIVEN** `create_event` calls with `availability` `FREE`, `out of office` and the number 0
+- **GIVEN** `create_event` calls with `availability` `FREE` and `out of office`
 - **WHEN** each call runs
 - **THEN** each is refused with a message that names the four values, and no event is created
 
@@ -56,7 +56,7 @@
 
 ### Requirement: Event reads return availability
 
-Event reads in standard and full detail, and through `fields`, SHALL include `availability` with the event's value, and SHALL leave it out when the calendar keeps no availability for its events. Summary detail SHALL leave it out.
+Event reads (`list_events`, `search_events`, `list_events_quick`) in standard detail, and through `fields`, SHALL include `availability` with the event's value, and SHALL leave it out when the calendar keeps no availability for its events. Summary detail SHALL leave it out.
 
 #### Scenario: An event read
 
