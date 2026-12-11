@@ -190,7 +190,7 @@
         "conclusion": "not-told",
         "stderr": "No `[che-ical-mcp]` line; the banner (`[banner] che-ical-mcp …`) is printed and has none of these: `[banner] TCC attribution check skipped: …`, the two `[drift]` lines of rows S5 and S6 (`[drift] EventKit access is restricted by a policy, and macOS checks a host instead of CheICalMCP (#367)`, `[drift] EventKit not granted, and macOS checks a host instead of CheICalMCP (#343)`), `[banner] Calendar access is restricted by a policy …`, `[banner] Calendar access not granted —`",
         "checks": "Not told by these lines: a server that is its own responsible process and whose Calendar access is granted, or a host that had full Calendar and Reminders access when the server started, or a lookup that was never made because access was full.",
-        "action": "No entry to switch on follows from these lines. If both services fail, restart the client and read the new start; if only one fails, the restart caution of section 1 applies. If the new start reads the same, collect what section 2 lists and report it."
+        "action": "No entry to switch on follows from these lines. If the tools fail, a restart of the client gives a new start to read, and the restart caution of section 1 applies to it, also when both services fail. If the new start reads the same, collect what section 2 lists and report it."
       },
       {
         "id": "S11",
