@@ -100,6 +100,10 @@ final class ArchivedChangesDocsTests: XCTestCase {
     /// The requirements of an archived change that a later change in `changes` modifies. The archive
     /// keeps the text that was decided then; the canonical spec is compared with the later delta.
     static let supersededLater: [String: Set<String>] = [
+        // #695 modifies it again (the windows' gap, the known limits of the slots taken).
+        "idd-665-stray-records": [
+            "### Requirement: An edited occurrence's recorded slot is read as an instant, and a whole-series delete forecasts its undo",
+        ],
         "idd-560-answer-off-by-one": [
             "### Requirement: An edited occurrence's recorded slot is read as an instant, and a whole-series delete forecasts its undo",
         ],
