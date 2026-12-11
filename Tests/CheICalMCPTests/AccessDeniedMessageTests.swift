@@ -58,10 +58,10 @@ final class AccessDeniedMessageTests: XCTestCase {
             XCTAssertEqual(lines.filter { $0.contains("macOS checks") }.count, 1, text)
             XCTAssertEqual(lines.last, whatToDo, text)
         }
-        XCTAssertEqual(GrantGuidance.checkedLine(.selfBinary), "Process macOS checks, by a lookup made when this answer was written: CheICalMCP.")
+        XCTAssertEqual(GrantGuidance.checkedLine(.selfBinary), "Process macOS checks, by a lookup made when this answer was written: CheICalMCP (this binary).")
         XCTAssertEqual(GrantGuidance.checkedLine(.claudeCode(version: "2.1.309")), "Process macOS checks, by a lookup made when this answer was written: Claude Code 2.1.309.")
         XCTAssertEqual(GrantGuidance.checkedLine(.claudeCode(version: nil)), "Process macOS checks, by a lookup made when this answer was written: Claude Code.")
-        XCTAssertEqual(GrantGuidance.checkedLine(.appBundle(name: "Terminal")), "Process macOS checks, by a lookup made when this answer was written: Terminal.")
+        XCTAssertEqual(GrantGuidance.checkedLine(.appBundle(name: "Terminal")), "Process macOS checks, by a lookup made when this answer was written: the app Terminal.")
         XCTAssertEqual(GrantGuidance.checkedLine(.otherExecutable(path: "/sbin/launchd")),
                        "Process macOS checks, by a lookup made when this answer was written: another process, which this answer does not name.")
         XCTAssertEqual(GrantGuidance.checkedLine(.unknown),
@@ -94,6 +94,12 @@ final class AccessDeniedMessageTests: XCTestCase {
             XCTAssertEqual(line, "Process macOS checks, by a lookup made when this answer was written: an app named CheICalMCP, which is not this binary.")
             XCTAssertNotEqual(line, GrantGuidance.checkedLine(.selfBinary))
         }
+        // A name that only looks like this binary's (its last letter is Cyrillic) passes the name check; the
+        // two lines still differ by "(this binary)" and "the app".
+        let lookalike = GrantGuidance.checkedLine(.appBundle(name: "CheICalMC\u{0420}"))
+        XCTAssertTrue(lookalike.contains("written: the app CheICalMC") || lookalike.contains("an app this answer does not name"), lookalike)
+        XCTAssertFalse(lookalike.contains("(this binary)"), lookalike)
+        XCTAssertTrue(GrantGuidance.checkedLine(.selfBinary).hasSuffix("CheICalMCP (this binary)."))
     }
 
     // MARK: - #154 dead-end signature (deniedByStatus + .mcpb)
@@ -107,7 +113,7 @@ final class AccessDeniedMessageTests: XCTestCase {
 
     func testMCPBDeniedByStatus_namesRealBlockerAndSignature() {
         let msg = message(mcpb: true, denied: true)
-        XCTAssertTrue(msg.contains("This binary's path is inside a Claude Desktop extension folder (the `.mcpb` install)."), msg)
+        XCTAssertTrue(msg.contains("This binary's path contains `Claude Extensions/local.mcpb.`, as a Claude Desktop `.mcpb` install's does."), msg)
         XCTAssertTrue(msg.contains("A `denied` status here can be the #154 case: a TCC record made for an older build that this binary no longer satisfies (anthropics/claude-code#63032)."), msg)
     }
 
@@ -163,7 +169,7 @@ final class AccessDeniedMessageTests: XCTestCase {
         XCTAssertEqual(msg, """
             Calendar access denied.
             Process macOS checks, by a lookup made when this answer was written: not known (the lookup failed).
-            This binary's path is inside a Claude Desktop extension folder (the `.mcpb` install).
+            This binary's path contains `Claude Extensions/local.mcpb.`, as a Claude Desktop `.mcpb` install's does.
             This server's --setup command: \(hint)
             \(whatToDo)
             """)
@@ -175,14 +181,14 @@ final class AccessDeniedMessageTests: XCTestCase {
     func testSSHBranch_unchanged() {
         // #671 changed it: the SSH workarounds (run locally first, Full Disk Access for sshd) are gone.
         let msg = message(ssh: true)
-        XCTAssertTrue(msg.contains("\n`SSH_CLIENT` or `SSH_CONNECTION` is set in this server's environment (it was started in, or from, an SSH session).\n"), msg)
+        XCTAssertTrue(msg.contains("\n`SSH_CLIENT` or `SSH_CONNECTION` is set in this server's environment.\n"), msg)
         XCTAssertFalse(msg.contains("Full Disk Access"), msg)
         XCTAssertFalse(msg.contains("LOCALLY"), msg)
     }
 
     func testSSHNonInteractiveBranch_unchanged() {
         let msg = message(ssh: true, nonInteractive: true)
-        XCTAssertTrue(msg.contains("an SSH session).\nThis server detected a non-interactive session (its parent is launchd, it has no GUI login session, or `CI` is set in its environment) and requests no access in one.\n"), msg)
+        XCTAssertTrue(msg.contains("is set in this server's environment.\nThis server treated its session as non-interactive and requested no access (it does so when its parent is launchd, it has no GUI login session, or `CI` is set in its environment).\n"), msg)
         XCTAssertFalse(msg.contains("sshd"), msg)
     }
 
@@ -214,7 +220,7 @@ final class AccessDeniedMessageTests: XCTestCase {
 
     func testSelfAttribution_leadsWithItsOwnGrantAndSetup() {
         let msg = generic(.selfBinary)
-        XCTAssertTrue(msg.contains("written: CheICalMCP.\n"), msg)
+        XCTAssertTrue(msg.contains("written: CheICalMCP (this binary).\n"), msg)
         XCTAssertTrue(msg.contains(hint), msg)
     }
 
@@ -231,7 +237,7 @@ final class AccessDeniedMessageTests: XCTestCase {
 
     func testAppAttribution_namesTheApp() {
         let msg = generic(.appBundle(name: "Visual Studio Code"))
-        XCTAssertTrue(msg.contains("written: Visual Studio Code.\n"), msg)
+        XCTAssertTrue(msg.contains("written: the app Visual Studio Code.\n"), msg)
         XCTAssertFalse(msg.contains("enable Visual Studio Code"), msg)
     }
 
@@ -272,8 +278,8 @@ final class AccessDeniedMessageTests: XCTestCase {
     func testRestrictedByPolicy_asksForAccessForTheProcessMacOSChecks() {
         // The process is on its own line, as in every answer, for each kind of host.
         for (attribution, named) in [
-            (ResponsibleHostKind.selfBinary, "CheICalMCP"), (.claudeCode(version: "2.1.309"), "Claude Code 2.1.309"),
-            (.appBundle(name: "Terminal"), "Terminal"), (.otherExecutable(path: "/x"), "another process, which this answer does not name"),
+            (ResponsibleHostKind.selfBinary, "CheICalMCP (this binary)"), (.claudeCode(version: "2.1.309"), "Claude Code 2.1.309"),
+            (.appBundle(name: "Terminal"), "the app Terminal"), (.otherExecutable(path: "/x"), "another process, which this answer does not name"),
         ] {
             let msg = message(denied: true, attribution: attribution, restricted: true)
             XCTAssertTrue(msg.contains("\nProcess macOS checks, by a lookup made when this answer was written: \(named).\n"), msg)

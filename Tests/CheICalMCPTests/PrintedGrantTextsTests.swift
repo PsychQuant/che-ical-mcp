@@ -8,8 +8,7 @@ import XCTest
 /// client to restart) unless it is on the allowed list below, with its reason.
 ///
 /// The scan reads string literals only, by patterns: a step phrased outside the patterns, or built from
-/// pieces at run time, is not seen. Nor is a literal written inside an interpolation of another literal, or
-/// the rest of a line after `//` when the line holds an odd number of quote characters before it.
+/// pieces at run time, is not seen.
 final class PrintedGrantTextsTests: XCTestCase {
 
     private static let root = URL(fileURLWithPath: #filePath)
@@ -67,17 +66,43 @@ final class PrintedGrantTextsTests: XCTestCase {
             out.append(String(rest[open.upperBound..<close.lowerBound]))
             rest.replaceSubrange(open.lowerBound..<close.upperBound, with: "")
         }
-        let single = try! NSRegularExpression(pattern: #""((?:[^"\\\n]|\\.)*)""#)
-        for line in rest.components(separatedBy: "\n") {
-            let code = line.range(of: "//").map { String(line[..<$0.lowerBound]) } ?? line
-            // A `//` inside a literal (a URL) would cut the line: read the whole line when it has one.
-            let text = code.filter({ $0 == "\"" }).count % 2 == 0 ? code : line
-            let ns = text as NSString
-            for match in single.matches(in: text, range: NSRange(location: 0, length: ns.length)) {
-                out.append(ns.substring(with: match.range(at: 1)))
-            }
-        }
+        for line in rest.components(separatedBy: "\n") { out += lineLiterals(line) }
         return out
+    }
+
+    /// The string literals of one line of code, read character by character: an escaped quote does not end
+    /// a literal, a `//` counts as a comment only outside every literal, and a literal written inside an
+    /// interpolation `\\( )` is read as a literal of its own.
+    static func lineLiterals(_ line: String) -> [String] {
+        var out: [String] = []
+        var literals: [String] = []          // the literals being read, innermost last
+        var depths: [Int] = []               // the open parentheses of each interpolation being read
+        var inString = false
+        let chars = Array(line)
+        var index = 0
+        while index < chars.count {
+            let char = chars[index]
+            if inString {
+                if char == "\\", index + 1 < chars.count {
+                    if chars[index + 1] == "(" { depths.append(1); inString = false } else { literals[literals.count - 1].append(chars[index + 1]) }
+                    index += 2
+                    continue
+                }
+                if char == "\"" { out.append(literals.removeLast()); inString = false } else { literals[literals.count - 1].append(char) }
+            } else {
+                if char == "\"" { literals.append(""); inString = true }
+                else if char == "/", index + 1 < chars.count, chars[index + 1] == "/", depths.isEmpty { break }
+                else if !depths.isEmpty {
+                    if char == "(" { depths[depths.count - 1] += 1 }
+                    if char == ")" {
+                        depths[depths.count - 1] -= 1
+                        if depths[depths.count - 1] == 0 { depths.removeLast(); inString = true }
+                    }
+                }
+            }
+            index += 1
+        }
+        return out + literals   // a literal the line leaves open is kept as far as it was read
     }
 
     static func isStep(_ literal: String) -> Bool {
@@ -120,6 +145,13 @@ final class PrintedGrantTextsTests: XCTestCase {
         XCTAssertTrue(steps.contains("Switch CheICalMCP on in System Settings."))
         XCTAssertTrue(steps.contains { $0.contains("Restart the MCP client.") })
         XCTAssertEqual(Self.literals(of: source).filter { $0.hasPrefix("What to do: https://example.test/a#b") }.count, 1)
+        // An escaped quote before a URL does not cut the literal at `//` (the cross-model review of 2026-12-11).
+        let escaped = #"let e = "See \"https://example.test\" and switch CheICalMCP on in System Settings.""#
+        XCTAssertEqual(Self.lineLiterals(escaped).filter(Self.isStep).count, 1, "\(Self.lineLiterals(escaped))")
+        // A literal inside an interpolation is read too.
+        let nested = #"let f = "Status: \(denied ? "Restart the MCP client." : "ok") end" // "click""#
+        XCTAssertEqual(Self.lineLiterals(nested).filter(Self.isStep), ["Restart the MCP client."])
+        XCTAssertTrue(Self.lineLiterals(nested).contains("Status:  end"))
     }
 
     /// GitHub's anchor for a heading: lower case, punctuation dropped, spaces to hyphens.

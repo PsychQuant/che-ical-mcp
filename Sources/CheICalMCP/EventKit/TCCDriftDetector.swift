@@ -235,7 +235,8 @@ struct TCCDriftDetector {
         // `bundleID`, `version`, and numeric values are author-controlled — they
         // would not normally carry control chars, but we escape consistently to
         // make the "all stderr writes go through the sanitizer" rule mechanical.
-        let safePath = EventKitErrorSanitizer.escapeForStderr(runningBinaryPath)
+        // #671: the bidirectional controls too, which `escapeForStderr` leaves as they are.
+        let safePath = escapeBidiControls(EventKitErrorSanitizer.escapeForStderr(runningBinaryPath))
         // `bundleID` is no longer printed: it only fed the `tccutil reset` lines #357 removed.
         let safeVersion = EventKitErrorSanitizer.escapeForStderr(version)
 
@@ -333,16 +334,11 @@ struct TCCDriftDetector {
                     // the remedy is this binary's own `--setup`; that row is left alone.
                     // #671: the record is another path's, and this line does not establish which process
                     // macOS checks for this start, so it names no command to run: the reference does.
-                    // Cross-model review of 2026-12-11: this binary's own command stays (a command, not a
-                    // claim; the run it starts prints the process its grant is recorded for), with the
-                    // link to the section that says what to read in that run before using its window.
+                    // Cross-model review of 2026-12-11, second pass: a command here sent a reader to make
+                    // CheICalMCP's grant while the server stays under a host (a restricted one, or one kept
+                    // with full access), where that grant is not the one checked. So: the link only.
                     _ = runningPath
-                    if pathHasControlChars(runningBinaryPath) {
-                        lines.append("[drift]   → this binary: \(safePath) (its path has control chars, so no command is printed)")
-                    } else {
-                        lines.append("[drift]   → this binary's --setup command: \(shellSingleQuote(runningBinaryPath)) --setup")
-                    }
-                    lines.append("[drift]   → \(GrantGuidance.whatToDoInSetup)")
+                    lines.append("[drift]   → \(GrantGuidance.whatToDoForAServer)")
                 } else {
                     // Unknown service: don't emit a copy-pasteable command (avoid being a
                     // social-engineering vector via TCC.db `service`-column poisoning,
@@ -368,7 +364,7 @@ struct TCCDriftDetector {
             case .csreqMismatch(let service, let hasEntitlement):
                 let safeLabel = EventKitErrorSanitizer.escapeForStderr(humanReadableService(service))
                 lines.append("[drift] TCC.db \(safeLabel) entry pins a code requirement this binary no longer satisfies")
-                lines.append("[drift]   (when this is the record macOS checks for this process: a silent denial — access refused at use time while every status API reports green; #154/#155)")
+                lines.append("[drift]   (when this is the record macOS checks for this process, a silent denial is possible: access refused at use time while a status API still reports it granted; #154/#155)")
                 if hasEntitlement == false {
                     lines.append("[drift]   this binary also lacks the personal-information entitlement — hardened-runtime re-prompts are policy-blocked")
                 }

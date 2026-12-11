@@ -96,7 +96,7 @@ final class SetupCommandTests: XCTestCase {
         // non-interactive context (CI runner / no TTY), not just launchd. The
         // generalized copy names the non-interactive job explicitly.
         XCTAssertTrue(
-            message.contains("non-interactive session (its parent is launchd, it has no GUI login session, or `CI` is set in its environment)"),
+            message.contains("when its parent is launchd, it has no GUI login session, or `CI` is set in its environment"),
             "the session line is not launchd-specific — see #144")
     }
 

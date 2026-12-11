@@ -31,7 +31,9 @@ enum GrantGuidance {
     static func checkedLine(_ attribution: ResponsibleHostKind?) -> String {
         let named: String
         switch attribution {
-        case .selfBinary?: named = "CheICalMCP"
+        // "(this binary)" and "the app" keep the two kinds apart by more than the name: an app whose name
+        // only looks like this binary's (another script's letters) passes the name check.
+        case .selfBinary?: named = "CheICalMCP (this binary)"
         case .claudeCode(let version)?: named = version.map { "Claude Code \($0)" } ?? "Claude Code"
         case .appBundle(let name)?:
             // An app bundle that carries this binary's name is another process: its line must not read
@@ -39,7 +41,7 @@ enum GrantGuidance {
             if name.caseInsensitiveCompare("CheICalMCP") == .orderedSame {
                 named = "an app named CheICalMCP, which is not this binary"
             } else {
-                named = ResponsibleProcessFormatter.responseSafeAppName(name) ?? "an app this answer does not name"
+                named = ResponsibleProcessFormatter.responseSafeAppName(name).map { "the app \($0)" } ?? "an app this answer does not name"
             }
         case .otherExecutable?, .unknown?: named = "another process, which this answer does not name"
         case nil: named = "not known (the lookup failed)"

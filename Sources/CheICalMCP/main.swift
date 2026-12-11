@@ -204,6 +204,9 @@ if CommandLine.arguments.contains("--setup") {
         // NSApplication directly on the main thread.
         // runInteractive() never returns; the app ends when the setup window is closed
         // (requests happen only from the window's Grant buttons, #622).
+        // The window's sentence points to the line printed above: write it out before the window opens,
+        // also where stdout is a file (the cross-model review of 2026-12-11).
+        fflush(stdout)
         SetupRunner.runInteractive(target: SetupGrantTarget(setupTarget))
     }
 }

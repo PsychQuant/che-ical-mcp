@@ -479,10 +479,10 @@ final class TCCDriftDetectorTests: XCTestCase {
                                                            runningBinaryPath: path, recordedClient: "/o/CheICalMCP")],
                                 skipReasons: []),
             version: "1.0.0", runningBinaryPath: path, pid: 1, bundleID: bundleID)
-        // #671: this binary is named without a runnable command (its path has a control character), then the
-        // link to the section that says what to read in a `--setup` run.
-        XCTAssertTrue(banner.contains("[drift]   TCC entry:   /o/CheICalMCP\n[drift]   → this binary: "), banner)
-        XCTAssertTrue(banner.contains("(its path has control chars, so no command is printed)\n[drift]   → \(GrantGuidance.whatToDoInSetup)\n"), banner)
+        // #671: a path mismatch names no command, for a clean path or this one: its step is the link. A command
+        // sent a reader to make CheICalMCP's grant while the server stays under a host (second review pass).
+        XCTAssertTrue(banner.contains("[drift]   TCC entry:   /o/CheICalMCP\n[drift]   → \(GrantGuidance.whatToDoForAServer)\n"), banner)
+        XCTAssertFalse(banner.contains("--setup"), banner)
         XCTAssertFalse(banner.contains("tccutil"), banner)
         XCTAssertFalse(banner.contains("' --setup"), banner)
     }
@@ -530,9 +530,9 @@ final class TCCDriftDetectorTests: XCTestCase {
         XCTAssertTrue(banner.contains("TCC.db Calendar entry path mismatch"))
         // #357: the bundle-id reset is gone; a path mismatch gives this binary's --setup only
         // (the recorded row belongs to another install).
-        // #671: this binary's own command (a command, not a claim about whose grant is checked), then the link
-        // to the section that says what to read in that run before using its window.
-        XCTAssertTrue(banner.contains("[drift]   → this binary's --setup command: '\(runningPath)' --setup\n[drift]   → \(GrantGuidance.whatToDoInSetup)\n"), banner)
+        // #671: the step is the link to the reference; no command is named (see the test above).
+        XCTAssertTrue(banner.contains("[drift]   → \(GrantGuidance.whatToDoForAServer)"), banner)
+        XCTAssertFalse(banner.contains("' --setup"), banner)
         XCTAssertFalse(banner.contains("tccutil"), banner)
         XCTAssertTrue(banner.contains("3 stale CheICalMCP processes running"))
         XCTAssertTrue(banner.contains("pkill -f"))

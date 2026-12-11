@@ -262,14 +262,14 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         }
         lines.append(GrantGuidance.checkedLine(attribution))
         if isSSH {
-            lines.append("`SSH_CLIENT` or `SSH_CONNECTION` is set in this server's environment (it was started in, or from, an SSH session).")
+            lines.append("`SSH_CLIENT` or `SSH_CONNECTION` is set in this server's environment.")
         }
         if isNonInteractive {
-            lines.append("This server detected a non-interactive session (its parent is launchd, it has no GUI "
-                + "login session, or `CI` is set in its environment) and requests no access in one.")
+            lines.append("This server treated its session as non-interactive and requested no access (it does so "
+                + "when its parent is launchd, it has no GUI login session, or `CI` is set in its environment).")
         }
         if isMCPB {
-            lines.append("This binary's path is inside a Claude Desktop extension folder (the `.mcpb` install).")
+            lines.append("This binary's path contains `Claude Extensions/local.mcpb.`, as a Claude Desktop `.mcpb` install's does.")
             if deniedByStatus && !restrictedByPolicy {
                 // #154 / #158: a `denied` status under the `.mcpb` install can be a TCC record made for
                 // an older build, which this binary no longer satisfies.
@@ -4166,8 +4166,8 @@ enum EventKitError: LocalizedError {
             )
         case .insufficientAccess(let type):
             return """
-            \(type) access is write-only: read operations need full access \
-            (write-only is the partial state macOS 14 introduced; a read does not fall back to it).
+            \(type) access is write-only: this server's tools need full access \
+            (write-only is the partial state macOS 14 introduced; no tool falls back to it).
             \(GrantGuidance.checkedLine(EventKitManager.currentAttribution()))
             This server's --setup command: \(EventKitManager.resolvedSetupCommandHint())
             \(GrantGuidance.whatToDoForAToolError)
