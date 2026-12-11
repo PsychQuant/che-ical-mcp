@@ -338,7 +338,7 @@ struct TCCDriftDetector {
                     // Unknown service: don't emit a copy-pasteable command (avoid being a
                     // social-engineering vector via TCC.db `service`-column poisoning,
                     // per verify findings B3 / DA F3).
-                    lines.append("[drift]   → (unrecognized TCC service '\(safeService)' — manual remediation required: System Settings → Privacy & Security)")
+                    lines.append("[drift]   → (unrecognized TCC service '\(safeService)') \(GrantGuidance.whatToDoForAServer)")
                 }
 
             case .staleProcesses(let count, let oldestStartedAt, let samplePIDs):
@@ -375,7 +375,7 @@ struct TCCDriftDetector {
                     lines.append("[drift]   → \(GrantGuidance.whatToDoForAServer)")
                 } else {
                     let safeService = EventKitErrorSanitizer.escapeForStderr(service)
-                    lines.append("[drift]   → (unrecognized TCC service '\(safeService)' — manual remediation: System Settings → Privacy & Security)")
+                    lines.append("[drift]   → (unrecognized TCC service '\(safeService)') \(GrantGuidance.whatToDoForAServer)")
                 }
 
             case .hostAttributedUngranted(let host, let hostPath):

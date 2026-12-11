@@ -143,7 +143,7 @@ if CommandLine.arguments.contains("--print-tcc-path") {
             "SELECT service, client, auth_value, datetime(last_modified,'unixepoch','localtime') FROM access WHERE client LIKE '%CheICalMCP%'"
           (auth_value: 0=denied, 1=unknown, 2=granted, 3=limited)
 
-        System Settings (manual toggle):
+        System Settings panes for these two services:
           System Settings → Privacy & Security → Calendar
           System Settings → Privacy & Security → Reminders
 

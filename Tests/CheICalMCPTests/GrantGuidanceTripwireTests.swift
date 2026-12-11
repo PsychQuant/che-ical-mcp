@@ -104,16 +104,11 @@ final class GrantGuidanceTripwireTests: XCTestCase {
         ("plugin/README.md", "On first use, macOS will prompt for **Calendar** and **Reminders** access - click \"Allow\".", firstUse),
         ("README_zh-TW.md", "首次使用時，macOS 會跳出**行事曆**與**提醒事項**的存取請求 — 點選**允許**。想從原始碼建置、就地升級，或在 SSH／launchd／VS Code 下執行？完整說明見下方 [安裝方式](#安裝方式)。", firstUse),
         ("README_zh-TW.md", "首次使用時，macOS 會詢問**行事曆**和**提醒事項**存取權限。請點選**允許**。", firstUse),
-        ("README.md", "> Instead: Switch CheICalMCP on, or off and on, in System Settings → Privacy & Security → Calendar / Reminders ([#382](https://github.com/PsychQuant/che-ical-mcp/issues/382)).", staleRecord),
-        ("mcpb/README.md", "Switch CheICalMCP on, or off and on, in System Settings → Privacy & Security → Calendar / Reminders ([#382](https://github.com/PsychQuant/che-ical-mcp/issues/382)).", staleRecord),
-        ("mcpb/README.md", "(Nothing is requested until you click a Grant button there; macOS shows its permission dialog for a row that is not yet determined, and a denied row gets none and has its own Open System Settings button.",
-         "the second line an interactive `--setup` prints, quoted; `testTheQuotedSetupLineIsTheOneTheCodePrints` holds it to the code"),
         ("README.md", "A followed entry is checked like any other (#236): an edit made in between is refused, naming the field, and so is a field that the recreate or this server's own later operations changed (a weekly reminder's create after its completion and its next occurrence's delete: `due_date` and `start_date`), with a text that names this server's own later operations among the possible sources (#540).", "about undo entries, not grants"),
         ("plugin/rules/modules/lodging.md", "The record is found by scanning the entries' `reservation` field, and a record counts for a message only when it has the same normalised reservation number **and** the same property, **and** the message states no dates or states the record's check-in and check-out days (a notice for the same number on other days is shown with the record and asked about); a record with the number and another property (a reused number), a record written before #365 (it has no property), and any record that a message naming no property meets are shown next to the message and the user is asked; they suppress nothing by themselves.", "about lodging records, not grants"),
         ("plugin/skills/itinerary-check/SKILL.md", "The output is UTF-8 JSON (`trip_folder`, `complete`, `total`, `unreadable`, `files`); a `complete: false` list stopped early or could not open or list a folder (or check an entry), and `unreadable` counts stored names that hold a control or format character (a newline, a bidi override, a zero-width space) or are not text: the helper never prints them, and the report counts them as not read.", "about the itinerary check's output, not grants"),
     ]
     private static let firstUse = "the install step for the first prompt of a new install; whose prompt it is, and what to do when none appears, is in the source"
-    private static let staleRecord = "the remedy the binary prints for a TCC record it no longer satisfies (#154, #382), in the section about that record; the source says when it helps"
 
     static func isAllowed(_ entry: (file: String, unit: String, reason: String), _ file: String, _ unit: String) -> Bool {
         entry.file == file && entry.unit == unit
@@ -125,7 +120,7 @@ final class GrantGuidanceTripwireTests: XCTestCase {
         let readme = try String(contentsOf: Self.root.appendingPathComponent("mcpb/README.md"), encoding: .utf8)
         XCTAssertEqual(printed.count, 2)
         for line in printed { XCTAssertEqual(readme.components(separatedBy: "\n" + line + "\n").count - 1, 1, line) }
-        XCTAssertTrue(printed[1].hasPrefix("(Nothing is requested until you click a Grant button there; "))
+        XCTAssertTrue(printed[1].hasPrefix("(Nothing is requested until a Grant button is clicked there. Before using the window, read the next line: "))
     }
 
     private func files() throws -> [String] {

@@ -52,7 +52,7 @@ enum SetupEntityOutcome: Equatable {
         case .skippedWouldBlock:
             return "\(label) access: ⤼ skipped — non-interactive session; requestFullAccess would block on a TCC dialog that can't appear here (#143). Nothing was requested; see below."
         case .writeOnly:
-            return "\(label) access: ◐ write-only (partial — upgrade to full access in System Settings)"
+            return "\(label) access: ◐ write-only (partial)"
         case .error(let safeMessage):
             return "\(label) access: ✗ error — \(safeMessage)"
         }

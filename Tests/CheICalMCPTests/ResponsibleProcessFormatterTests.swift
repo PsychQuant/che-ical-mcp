@@ -133,9 +133,13 @@ final class ResponsibleProcessFormatterTests: XCTestCase {
             selfPid: 500, result: claudeCodeHost, startupDecision: .skip(.hostGrantIsUsable))
         XCTAssertFalse(kept.contains("was not re-executed"), kept)
         XCTAssertTrue(kept.contains("keeps"), kept)
+        // #671: when the start did not keep the host, the section says which process the lookup read and
+        // gives no reason (before, it listed three reasons the process "was not re-executed").
         let failed = ResponsibleProcessFormatter.attributionSection(
             selfPid: 500, result: claudeCodeHost, startupDecision: .reexec(.hostGrantUnusable))
-        XCTAssertTrue(failed.contains("was not re-executed"), failed)
+        XCTAssertFalse(failed.contains("keeps"), failed)
+        XCTAssertFalse(failed.contains("was not re-executed"), failed)
+        XCTAssertTrue(failed.contains("  macOS checks Claude Code 2.1.309 for this process."), failed)
     }
 
     func testAttribution_keptOnlyWhenTheStartupDecisionKeptIt() {
@@ -148,7 +152,7 @@ final class ResponsibleProcessFormatterTests: XCTestCase {
             let s = ResponsibleProcessFormatter.attributionSection(
                 selfPid: 500, result: claudeCodeHost, startupDecision: decision)
             XCTAssertFalse(s.contains("keeps"), "\(String(describing: decision)): \(s)")
-            XCTAssertTrue(s.contains("was not re-executed"), "\(String(describing: decision)): \(s)")
+            XCTAssertTrue(s.contains("  macOS checks Claude Code 2.1.309 for this process."), "\(String(describing: decision)): \(s)")
         }
     }
 
@@ -166,7 +170,8 @@ final class ResponsibleProcessFormatterTests: XCTestCase {
         let me = ResponsibleProcessResult.resolved(ResponsibleProcess(pid: 500, path: "/Users/u/bin/CheICalMCP", isSelf: true))
         for decision: SelfDisclaimDecision in [.skip(.hostGrantIsUsable), .skip(.hostRestrictedByPolicy)] {
             let s = ResponsibleProcessFormatter.attributionSection(selfPid: 500, result: me, startupDecision: decision)
-            XCTAssertTrue(s.contains("CheICalMCP's own grant"), s)
+            XCTAssertTrue(s.contains("  macOS checks CheICalMCP itself for this process."), s)
+            XCTAssertFalse(s.contains("keeps"), s)
         }
     }
 

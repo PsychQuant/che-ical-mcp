@@ -1,10 +1,10 @@
 import XCTest
 @testable import CheICalMCP
 
-/// #622 / #625 / #671: the lines `--setup` prints before it branches. The non-interactive path requests
-/// nothing (#143) and reports each entity's status; the interactive path opens the setup window, which
-/// requests nothing until a Grant button is clicked. Since #671 both say that and link to the
-/// grant-attribution reference for what to do; they name no click and no switch.
+/// #622 / #625 / #671: the lines `--setup` prints before it branches.
+/// The non-interactive path requests nothing (#143) and reports each entity's status; the interactive path
+/// opens the setup window, which requests nothing until a Grant button is clicked. Since #671 both say that
+/// and link to the grant-attribution reference for what to do; they name no click and no switch.
 final class SetupOpeningLinesTests: XCTestCase {
 
     private let url = "https://github.com/PsychQuant/che-ical-mcp/blob/main/plugin/skills/troubleshoot-tcc/references/grant-attribution.md#4-giving-cheicalmcp-its-own-access"

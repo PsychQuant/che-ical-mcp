@@ -175,7 +175,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
     /// row 14).
     static func setupCommandHint(binaryPath: String) -> String {
         guard !TCCDriftDetector.pathHasControlChars(binaryPath) else {
-            return "run the binary at \(EventKitErrorSanitizer.escapeForStderr(binaryPath)) with --setup "
+            return "the binary at \(EventKitErrorSanitizer.escapeForStderr(binaryPath)), with the flag --setup "
                 + "(its path has control characters, so no command is printed)"
         }
         return "\(TCCDriftDetector.shellSingleQuote(binaryPath)) --setup"
