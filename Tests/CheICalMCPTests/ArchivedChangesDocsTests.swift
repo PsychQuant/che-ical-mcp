@@ -93,11 +93,22 @@ final class ArchivedChangesDocsTests: XCTestCase {
         ("idd-665-stray-records", ["undo-history-discard"], nil),
         // #672: a new capability (one source for grant-attribution guidance, its rows checked against the code).
         ("idd-672-grant-guidance-single-source", ["grant-guidance-single-source"], nil),
+        // #695: rows of the post-merge review of #659 and #665 (the windows' gap, two known limits, two texts).
+        ("idd-695-undo-review-rows", ["undo-history-discard"], nil),
+        // #695, review round 1: row 3's narrowing taken out (a known limit instead), three texts made exact.
+        ("idd-695-fix1", ["undo-history-discard"], nil),
     ]
 
     /// The requirements of an archived change that a later change in `changes` modifies. The archive
     /// keeps the text that was decided then; the canonical spec is compared with the later delta.
     static let supersededLater: [String: Set<String>] = [
+        "idd-695-undo-review-rows": [
+            "### Requirement: An edited occurrence's recorded slot is read as an instant, and a whole-series delete forecasts its undo",
+        ],
+        // #695 modifies it again (the windows' gap, the known limits of the slots taken).
+        "idd-665-stray-records": [
+            "### Requirement: An edited occurrence's recorded slot is read as an instant, and a whole-series delete forecasts its undo",
+        ],
         "idd-560-answer-off-by-one": [
             "### Requirement: An edited occurrence's recorded slot is read as an instant, and a whole-series delete forecasts its undo",
         ],
