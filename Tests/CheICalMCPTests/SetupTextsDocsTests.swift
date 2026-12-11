@@ -32,35 +32,36 @@ final class SetupTextsDocsTests: XCTestCase {
         text.components(separatedBy: phrase).count - 1
     }
 
-    /// The three troubleshooting sentences for an entry missing from the Privacy & Security pane name the
-    /// Grant button once each, and say the request that button issues adds the entry, not the launch.
+    /// The three places that told a reader what to do when CheICalMCP is not listed in the Privacy & Security
+    /// pane. Since #672 each links to the grant-attribution source and holds none of those sentences; the
+    /// source says once that a Grant click, not the launch, sends the request, which line to find before
+    /// clicking, and that the `WARNING:` line does not say which of its causes applies.
     func testTheThreeNotListedSentencesNameTheGrantButton() throws {
         let places: [(file: String, heading: String)] = [
-            ("mcpb/README.md", "### Alt method — manually toggle in System Settings"),
-            ("plugin/skills/troubleshoot-tcc/SKILL.md", "### Step 6: Manual fallback (when --setup keeps failing)"),
+            ("mcpb/README.md", "### Alt method — System Settings"),
+            ("plugin/skills/troubleshoot-tcc/SKILL.md", "### Step 5: Give CheICalMCP its own access with `--setup`"),
             ("README.md", "### launchd / Automation"),
         ]
         for place in places {
             let file = try repoFile(place.file)
             XCTAssertFalse(file.contains("the access request adds it"), "\(place.file): the launch is said to request")
             let part = try section(place.heading, in: file)
-            XCTAssertEqual(count("Grant button", in: part), 1, "\(place.file): the Grant button is named once")
-            XCTAssertEqual(count("click that entity's Grant button in the setup window", in: part), 1, place.file)
-            // A request is what macOS needs before it lists an app; that the click lists it was not measured.
-            XCTAssertFalse(part.contains("adds the entry"), place.file)
-            XCTAssertEqual(count("a request is what macOS needs before it lists an app in this pane", in: part), 1, place.file)
-            XCTAssertEqual(count("opening the window alone sends none (read from the code; not checked on a device)", in: part), 1, place.file)
-            // The attribution `WARNING:` line lists its three possible causes without saying which; the remedy and
-            // the nothing-to-click case are spelled out.
-            XCTAssertFalse(part.contains("it says why"), place.file)
-            // The line is found by its prefix (stderr lines may come first), each cause gets its own remedy, and
-            // the nothing-to-click case needs full access to both entities.
-            XCTAssertFalse(part.contains("Check the line after the first two"), place.file)
-            XCTAssertEqual(count("Find the line that starts with `Authorization target:` or `WARNING: macOS will record this grant for` (lines on stderr may come before it).", in: part), 1, place.file)
-            XCTAssertEqual(count("it lists the possible causes without saying which", in: part), 1, place.file)
-            XCTAssertEqual(count("(unset both and run `--setup` again)", in: part), 1, place.file)
-            XCTAssertEqual(count("a `could not re-exec` line to stderr and which unsetting them does not change", in: part), 1, place.file)
-            XCTAssertEqual(count("If that app already has full access to both Calendar and Reminders, both rows show granted and there is nothing to click.", in: part), 1, place.file)
+            XCTAssertGreaterThanOrEqual(count("grant-attribution.md", in: part), 1, "\(place.file) links to the source")
+            for gone in ["Grant button", "adds the entry", "it says why", "Check the line after the first two",
+                         "a request is what macOS needs before it lists an app in this pane",
+                         "it lists the possible causes without saying which", "there is nothing to click"] {
+                XCTAssertFalse(part.contains(gone), "\(place.file) still says: \(gone)")
+            }
+        }
+        let source = try repoFile(GrantGuidanceSingleSourceTests.sourcePath)
+        XCTAssertFalse(source.contains("adds the entry"))
+        // Whether macOS lists an app only after a request was never measured, so the source does not say it.
+        XCTAssertFalse(source.contains("a request is what macOS needs before it lists an app in this pane"))
+        for once in ["A window opens; nothing is requested until a Grant button is clicked (read from the code).",
+                     "find the line that starts with `Authorization target:` or `WARNING: macOS will record this grant for` (lines on stderr may come before it)",
+                     "The line lists its possible causes without saying which",
+                     "If both rows show granted, there is nothing to click."] {
+            XCTAssertEqual(count(once, in: source), 1, once)
         }
     }
 
@@ -69,7 +70,9 @@ final class SetupTextsDocsTests: XCTestCase {
     func testTheNonInteractiveNoteSaysTheDialogFollowsAGrantClick() throws {
         let block = try section("### launchd / Automation", in: try repoFile("README.md"))
         XCTAssertFalse(block.contains("Run `--setup` from a real Terminal to trigger the dialog."))
-        XCTAssertEqual(count("Run `--setup` from a real Terminal and click Grant in the window that opens to get the dialog.", in: block), 1)
+        XCTAssertFalse(block.contains("Run `--setup` from a real Terminal and click Grant in the window that opens to get the dialog."))
+        // #672: what to click is in the grant-attribution source; the note says only where a dialog can appear.
+        XCTAssertEqual(count("Run `--setup` from Terminal.app on the Mac itself; a dialog can appear only there.", in: block), 1)
         XCTAssertFalse(block.contains("prints manual-grant instructions"))
         XCTAssertEqual(count("prints what to do for each entity rather than blocking", in: block), 1)
     }
