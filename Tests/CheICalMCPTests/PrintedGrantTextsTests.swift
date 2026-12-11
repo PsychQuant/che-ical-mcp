@@ -64,7 +64,10 @@ final class PrintedGrantTextsTests: XCTestCase {
         // Multi-line literals first, then what is left line by line.
         var rest = source
         while let open = rest.range(of: "\"\"\""), let close = rest.range(of: "\"\"\"", range: open.upperBound..<rest.endIndex) {
-            out.append(String(rest[open.upperBound..<close.lowerBound]))
+            let blockText = String(rest[open.upperBound..<close.lowerBound])
+            out.append(blockText)
+            // A literal inside an interpolation of the block is read as a literal of its own.
+            for line in blockText.components(separatedBy: "\n") where line.contains("\"") { out += lineLiterals(line) }
             rest.replaceSubrange(open.lowerBound..<close.upperBound, with: "")
         }
         for line in rest.components(separatedBy: "\n") { out += lineLiterals(line) }
@@ -85,7 +88,9 @@ final class PrintedGrantTextsTests: XCTestCase {
             let char = chars[index]
             if inString {
                 if char == "\\", index + 1 < chars.count {
-                    if chars[index + 1] == "(" { depths.append(1); inString = false } else { literals[literals.count - 1].append(chars[index + 1]) }
+                    let next = chars[index + 1]
+                    if next == "(" { depths.append(1); inString = false }
+                    else { literals[literals.count - 1].append(next == "n" || next == "t" ? " " : next) }   // `\\n` reads as a space
                     index += 2
                     continue
                 }

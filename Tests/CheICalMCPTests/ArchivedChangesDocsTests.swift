@@ -99,6 +99,8 @@ final class ArchivedChangesDocsTests: XCTestCase {
         ("idd-671-fix1", ["setup-permission-flow", "grant-guidance-single-source"], nil),
         // #671, review round 2: the same three requirements again.
         ("idd-671-fix2", ["setup-permission-flow", "grant-guidance-single-source"], nil),
+        // #671, review round 3: two scenarios of one requirement.
+        ("idd-671-fix3", ["setup-permission-flow"], nil),
     ]
 
     /// The requirements of an archived change that a later change in `changes` modifies. The archive
@@ -129,6 +131,9 @@ final class ArchivedChangesDocsTests: XCTestCase {
             "### Requirement: Permission-denied responses surface the resolvable binary path and --setup command",
             "### Requirement: The window grants access directly and surfaces the authorization target binary",
             "### Requirement: The binary's printed texts say what the run read and link to the source",
+        ],
+        "idd-671-fix2": [
+            "### Requirement: Permission-denied responses surface the resolvable binary path and --setup command",
         ],
         "idd-671-fix1": [
             "### Requirement: Permission-denied responses surface the resolvable binary path and --setup command",

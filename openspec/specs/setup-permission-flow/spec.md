@@ -97,13 +97,13 @@ When a tool call fails because Calendar or Reminders access is denied or write-o
 
 #### Scenario: Calendar tool call denied surfaces the setup command
 
-- **WHEN** a Calendar tool call fails because access is denied or write-only and no policy restricts it
+- **WHEN** a Calendar tool call fails because access is denied or write-only, no policy restricts it, and the binary's path holds no control character or bidirectional control
 - **THEN** the error response includes the resolved absolute binary path
 - **AND** the response includes a `'<resolved-path>' --setup` command line
 
 #### Scenario: Startup banner surfaces the setup command on missing access
 
-- **WHEN** the startup banner runs, detects Calendar access is not granted, no policy restricts it, and the banner reports no host that macOS checks
+- **WHEN** the startup banner runs, detects Calendar access is not granted, no policy restricts it, the banner reports no host that macOS checks, and the binary's path holds no control character or bidirectional control
 - **THEN** the banner output includes the resolved absolute binary path and a `'<resolved-path>' --setup` command line
 
 #### Scenario: An access-denied response names the checked process on one line and links to the reference
@@ -121,11 +121,12 @@ When a tool call fails because Calendar or Reminders access is denied or write-o
 
 
 <!-- @trace
-source: idd-671-fix2
+source: idd-671-fix3
 updated: 2026-12-11
 code:
+  - plugin/skills/troubleshoot-tcc/references/grant-attribution.md
   - Tests/CheICalMCPTests/PrintedGrantTextsTests.swift
-  - Tests/CheICalMCPTests/AccessDeniedMessageTests.swift
+  - plugin/skills/troubleshoot-tcc/references/grant-attribution.rows.json
 -->
 
 ---
