@@ -33,8 +33,13 @@ extension EventSnapshot {
         check("alarms") { UndoPostState.sameAlarms($0.alarms, $1.alarms) }
         // #245 D1 (a): recorded, and written back by both event arms, so compared like the rest.
         check("availability") { $0.availability == $1.availability }
-        // #628: recorded and written back by both event arms.
-        check("travel_time") { EventTravelTime.same($0.travelTime, $1.travelTime) }
+        // #628: recorded and written back by both event arms. Unknown on either side is no change,
+        // and the exemption for a value already back at the undo's target needs that target read
+        // (review round 2: an unknown target would wave through any later value).
+        if !EventTravelTime.same(travelTime, current.travelTime),
+           !(target.map { EventTravelTime.sameKnown($0.travelTime, current.travelTime) } ?? false) {
+            changed.append("travel_time")
+        }
         // `apply` writes `location` unconditionally, and EventKit couples it with the place (a new
         // string replaces the place, `nil` clears it; checked in memory), so the place round-trips.
         check("structured_location") { Self.samePlace(recorded: $0, current: $1) }

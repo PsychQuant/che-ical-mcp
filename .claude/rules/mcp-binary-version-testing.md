@@ -2041,7 +2041,7 @@ session MCP 上（行為探測：`create_event` 帶 `travel_time_minutes` 時回
 
 1. `create_event` 一次性事件帶 `travel_time_minutes: 30` → 由使用者在 Calendar.app 看這筆事件，記下是否顯示交通時間（不算通過條件）→
    用 `--cli` 的 `list_events` 讀一次並記下 `travel_time_minutes`（有沒有讀到）→ 等至少 60 秒、什麼都不改 → 再讀一次並記下 → `undo` 要刪掉它。
-   以 `travel_time` 拒絕，就是兩次讀值不同（任一邊讀不到時不比），把兩次讀值回報到 #628。
+   以 `travel_time` 拒絕時，比對的是 MCP 存檔後的快照與 undo 當下讀到的值（到整秒，任一邊讀不到時不比），兩次 `--cli` 讀值只是診斷資料（分鐘相同、秒數不同也會被拒絕）；把兩次讀值與拒絕訊息回報到 #628。
 2. `create_event` 不帶 → `update_event` 帶 `travel_time_minutes: 45` → `undo`：用 `--cli` 的 `list_events`（只列這個日曆）讀回沒有
    `travel_time_minutes`。
 3. 帶 30 分鐘的事件 → `delete_event` → `undo`：重建的事件讀回 30。

@@ -45,6 +45,27 @@ final class EventTravelTimeTests: XCTestCase {
         XCTAssertNil(EventTravelTime.minutes(.infinity))
     }
 
+    /// Review round 2: the exemption for a field already back at the undo's target needs the target read.
+    func testAnUnknownTargetDoesNotExemptALaterValue() throws {
+        func snap(_ seconds: Double?) throws -> EventSnapshot {
+            let event = EKEvent(eventStore: SharedTestStore.store)
+            event.title = "Visit"
+            event.startDate = Date(timeIntervalSince1970: 1_810_000_000)
+            event.endDate = event.startDate.addingTimeInterval(3600)
+            guard EventTravelTime.canWrite(event) else { throw XCTSkip("this EventKit has no travelTime key") }
+            if let seconds { XCTAssertTrue(EventTravelTime.write(seconds, to: event)) }
+            var snapshot = EventSnapshot(from: event)
+            if seconds == nil { snapshot.travelTime = nil }
+            return snapshot
+        }
+        let target = try snap(nil), saved = try snap(2700), now = try snap(3600)
+        XCTAssertEqual(saved.changedFields(in: now, restoring: target), ["travel_time"])
+        XCTAssertEqual(saved.changedFields(in: now, restoring: try snap(3600)), [])
+        // keep_later_edits: read before, unread after the update — its group is restored.
+        XCTAssertEqual(UndoKeepLaterEdits.changedByUpdate(old: try snap(1800), saved: target), ["travel_time"])
+        XCTAssertEqual(UndoKeepLaterEdits.changedByUpdate(old: target, saved: target), [])
+    }
+
     func testUndoComparesToTheWholeSecondAndUnknownIsNoChange() {
         XCTAssertTrue(EventTravelTime.same(1800, 1800.0004))
         XCTAssertFalse(EventTravelTime.same(1800, 2700))
@@ -61,7 +82,8 @@ final class EventTravelTimeTests: XCTestCase {
         event.title = "Visit"
         event.startDate = Date(timeIntervalSince1970: 1_810_000_000)
         event.endDate = event.startDate.addingTimeInterval(3600)
-        guard EventTravelTime.write(1800, to: event) else { throw XCTSkip("this EventKit has no travelTime key") }
+        guard EventTravelTime.canWrite(event) else { throw XCTSkip("this EventKit has no travelTime key") }
+        XCTAssertTrue(EventTravelTime.write(1800, to: event))
         XCTAssertEqual(EventTravelTime.seconds(of: event), 1800)
         let snapshot = EventSnapshot(from: event)
         XCTAssertEqual(snapshot.travelTime, 1800)
@@ -80,7 +102,8 @@ final class EventTravelTimeTests: XCTestCase {
             event.title = "Weekly"
             event.startDate = Date(timeIntervalSince1970: 1_810_000_000)
             event.endDate = event.startDate.addingTimeInterval(3600)
-            guard EventTravelTime.write(seconds, to: event) else { throw XCTSkip("this EventKit has no travelTime key") }
+            guard EventTravelTime.canWrite(event) else { throw XCTSkip("this EventKit has no travelTime key") }
+            XCTAssertTrue(EventTravelTime.write(seconds, to: event))
             return EventSnapshot(from: event)
         }
         let series = try event(1200), same = try event(1200), other = try event(2700)
@@ -98,6 +121,8 @@ final class EventTravelTimeTests: XCTestCase {
                                                   sourceTravelTime: 1800, copyTravelTime: 1800), [])
         XCTAssertEqual(EventKitManager.lostFields(hasCoordinates: false, sourceAvailability: .notSupported, copyAvailability: .notSupported,
                                                   sourceTravelTime: 1800, copyTravelTime: 1800.0003), [])
+        XCTAssertEqual(EventKitManager.lostFields(hasCoordinates: false, sourceAvailability: .notSupported, copyAvailability: .notSupported,
+                                                  sourceTravelTime: 59.6, copyTravelTime: 59.4), ["travel_time"])
         XCTAssertEqual(EventKitManager.lostFields(hasCoordinates: false, sourceAvailability: .notSupported, copyAvailability: .notSupported,
                                                   sourceTravelTime: 0, copyTravelTime: nil), [])
     }

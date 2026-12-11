@@ -40,6 +40,13 @@ enum EventTravelTime {
         return one.rounded() == other.rounded()
     }
 
+    /// Review round 2: both read, and equal to the whole second. "Already back at the value undo
+    /// writes" and "the update left it as it was" need a value on both sides; unknown proves neither.
+    static func sameKnown(_ one: Double?, _ other: Double?) -> Bool {
+        guard let one, let other else { return false }
+        return one.rounded() == other.rounded()
+    }
+
     /// Whether the key is there to be written on this event; nothing is read or written. `updateEvent`
     /// asks before it assigns any field, so its refusal comes before the first write (#373).
     static func canWrite(_ event: EKEvent) -> Bool {

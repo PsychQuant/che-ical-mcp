@@ -2870,7 +2870,11 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
                            sourceTravelTime: Double? = nil, copyTravelTime: Double? = nil) -> [String] {
         var lost: [String] = []
         // #628: a travel time the source had and the copy did not keep.
-        if let source = sourceTravelTime, source > 0, copyTravelTime.map({ $0.rounded() != source.rounded() }) ?? true { lost.append("travel_time") }
+        // Review round 2: also when the minutes the tools show differ (30.4 s and 29.6 s round alike).
+        if let source = sourceTravelTime, source > 0,
+           copyTravelTime.map({ $0.rounded() != source.rounded() || EventTravelTime.minutes($0) != EventTravelTime.minutes(source) }) ?? true {
+            lost.append("travel_time")
+        }
         if hasCoordinates { lost.append("structured_location") }
         // A source without availability (`.notSupported`: subscribed, holiday or local
         // calendars) had nothing to lose (#272 verify).

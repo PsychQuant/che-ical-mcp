@@ -43,6 +43,12 @@ enum UndoKeepLaterEdits {
             && old.structuredLocationLon == saved.structuredLocationLon
             && old.structuredLocationRadius == saved.structuredLocationRadius
         if !samePlace, !changed.contains("structured_location") { changed.append("structured_location") }
+        // #628 review round 2: a travel time read before the update and not read after it (or the
+        // other way round) may have been written by it, so its group is restored, not kept.
+        let bothUnread = old.travelTime == nil && saved.travelTime == nil
+        if !bothUnread, !EventTravelTime.sameKnown(old.travelTime, saved.travelTime), !changed.contains("travel_time") {
+            changed.append("travel_time")
+        }
         return changed
     }
 
