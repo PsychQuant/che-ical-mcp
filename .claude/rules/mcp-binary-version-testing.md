@@ -55,7 +55,7 @@ wrapper 一次，stdin 給 EOF 讓 server 下載完即退出，再驗版本與 s
 
 ```bash
 WRAPPER=~/.claude/plugins/cache/<mp>/<plugin>/<newest-ver>/bin/*-wrapper.sh
-timeout 90 $WRAPPER </dev/null 2>&1 | head -5   # 看到 "installed vX.Y.Z" 即成功
+timeout 90 $WRAPPER </dev/null 2>&1 | head -5   # 看到 "installed vX.Y.Z" 即成功；看到 "goes on in the background"（#703）就等一兩分鐘再驗
 ~/bin/<Binary> --version && cat ~/bin/.<Binary>.version
 ```
 
@@ -63,6 +63,19 @@ timeout 90 $WRAPPER </dev/null 2>&1 | head -5   # 看到 "installed vX.Y.Z" 即�
 process 的 inode）— 本 session 的探測結果不會因此改變，下次 spawn 才是新版。drift banner
 的「N stale processes」多半就是這些活 session 的舊 server，各 client 重啟自然汰換，
 不需要 pkill。
+
+## Wrapper 抓不到新版時不再跑舊版（#703）
+
+上一節的 30 秒逾時不是唯一原因。2026-12-11 v1.24.0 出版後的重啟，wrapper 有被 spawn、也決定要下載，但它不帶認證向 `api.github.com` 問資產網址，沒拿到（符合匿名額度用完，當時沒有直接看到），於是印一行 `no download URL found, keeping existing binary` 並啟動舊 binary。plugin 的 MCP log 才看得到那一行。
+
+#703 之後的 wrapper：
+
+- 釘住的版本從固定網址 `releases/download/v<版本>/CheICalMCP` 下載，不經 API。
+- 下載在背景程序裡跑，wrapper 最多等 20 秒；client 結束 wrapper 不會中斷下載。所以 plugin 更新後的第一次啟動可能連線失敗，過幾分鐘（上一節的 15 分鐘 failure cache 照樣適用）再啟動就是新版。
+- 已安裝的 binary 比 plugin 的版本舊、而這一版又裝不起來時，wrapper 以 1 結束、不啟動舊 binary，stderr 寫出 plugin 的版本、已安裝的版本與原因。這時 session 裡看到的是 server 連線失敗，不是舊版的工具。
+- 兩種情況照舊啟動已安裝的 binary 並印警告：釘住的資產網址本身回 404（那個 tag 還沒有 release 或沒有資產；發版 commit 進預設 branch 到 release 發布之間就是這樣），以及釘住的 release 自己的資產回報較舊的版本或沒有版本。
+
+所以行為探測仍然要做：server 連得上不代表是新版（上面這兩種情況）；連不上時先讀 plugin server 的 log 找 `The older binary is not started` 那一行。
 
 ## 事故記錄（為什麼是規則不是備忘）
 

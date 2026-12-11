@@ -105,6 +105,8 @@ final class ArchivedChangesDocsTests: XCTestCase {
         ("idd-695-undo-review-rows", ["undo-history-discard"], nil),
         // #695, review round 1: row 3's narrowing taken out (a known limit instead), three texts made exact.
         ("idd-695-fix1", ["undo-history-discard"], nil),
+        // #703: the plugin wrapper installs the pin without the API and does not start an older binary.
+        ("idd-703-wrapper-installs-the-pin", ["self-hosted-plugin-marketplace"], nil),
     ]
 
     /// The requirements of an archived change that a later change in `changes` modifies. The archive
