@@ -58,8 +58,11 @@ enum UndoKeepLaterEdits {
     /// unless the current value is read and already the one undo writes.
     static func withUnseenTravelTime(_ elsewhere: [String], changedByUpdate: [String], saved: EventSnapshot,
                                      old: EventSnapshot, current: Double?) -> [String] {
+        // Exactly equal (review round 4): the restore writes the exact value, so 30.4 s read as 29.6 s
+        // rounds alike and still changes the minutes shown.
+        let alreadyRestored = current != nil && current == old.travelTime
         guard changedByUpdate.contains("travel_time"), saved.travelTime == nil, !elsewhere.contains("travel_time"),
-              !EventTravelTime.sameKnown(current, old.travelTime) else { return elsewhere }
+              !alreadyRestored else { return elsewhere }
         return elsewhere + ["travel_time"]
     }
 

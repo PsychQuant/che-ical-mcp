@@ -71,6 +71,8 @@ final class EventTravelTimeTests: XCTestCase {
         XCTAssertEqual(UndoKeepLaterEdits.withUnseenTravelTime([], changedByUpdate: ["travel_time"], saved: target, old: old, current: 3600), ["travel_time"])
         XCTAssertEqual(UndoKeepLaterEdits.withUnseenTravelTime([], changedByUpdate: ["travel_time"], saved: target, old: old, current: nil), ["travel_time"])
         XCTAssertEqual(UndoKeepLaterEdits.withUnseenTravelTime([], changedByUpdate: ["travel_time"], saved: target, old: old, current: 1800), [])
+        // Review round 4: equal to the whole second is not enough.
+        XCTAssertEqual(UndoKeepLaterEdits.withUnseenTravelTime([], changedByUpdate: ["travel_time"], saved: target, old: try snap(29.6), current: 30.4), ["travel_time"])
         XCTAssertEqual(UndoKeepLaterEdits.withUnseenTravelTime([], changedByUpdate: ["travel_time"], saved: try snap(2700), old: old, current: 3600), [])
     }
 
