@@ -168,6 +168,7 @@ private struct TrappingEvent: EventFormattingSource {
     var formatNotes: String? { read(event.formatNotes) }
     var formatURL: URL? { read(event.formatURL) }
     var formatAvailability: String? { read(event.formatAvailability) }
+    var formatTravelTimeMinutes: Int? { read(event.formatTravelTimeMinutes) }
     var recurrenceRulesFragment: [[String: Any]]? { read(event.recurrenceRulesFragment) }
     var structuredLocationFragment: [String: Any]? { read(event.structuredLocationFragment) }
     var attendeesFragment: [[String: Any]]? { read(event.attendeesFragment) }

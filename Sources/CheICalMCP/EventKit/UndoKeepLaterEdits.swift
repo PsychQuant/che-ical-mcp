@@ -22,7 +22,7 @@ enum UndoKeepLaterEdits {
     static let eventGroups: [[String]] = [
         ["start_time", "end_time", "all_day", "timezone", "alarms", "calendar", "availability"],
         ["location", "structured_location"],
-        ["title"], ["notes"], ["url"],
+        ["title"], ["notes"], ["url"], ["travel_time"],
     ]
 
     /// PR #504 round 1: completion joins the dates (M2: a rule restored onto a reminder completed
@@ -128,6 +128,9 @@ extension EventSnapshot {
             event.availability = value
         }
         if fields.contains("alarms") { AlarmSnapshot.restore(alarms, to: event) }
+        if fields.contains("travel_time"), let travelTime, EventTravelTime.seconds(of: event) != travelTime {
+            EventTravelTime.write(travelTime, to: event)
+        }
         if fields.contains("structured_location"), let locTitle = structuredLocationTitle {
             let structured = EKStructuredLocation(title: locTitle)
             if let lat = structuredLocationLat, let lon = structuredLocationLon {

@@ -9,3 +9,32 @@ EKEvent * _Nullable CheICalEventWithIdentifier(EKEventStore *store, NSString *id
         return nil;
     }
 }
+
+static BOOL CheICalRespondsToTravelTime(EKEvent *event, BOOL setter) {
+    if (![event respondsToSelector:NSSelectorFromString(@"travelTime")]) { return NO; }
+    return !setter || [event respondsToSelector:NSSelectorFromString(@"setTravelTime:")];
+}
+
+BOOL CheICalEventTravelTime(EKEvent *event, NSTimeInterval *seconds, NSString * _Nullable * _Nonnull exceptionName) {
+    if (!CheICalRespondsToTravelTime(event, NO)) { return NO; }
+    @try {
+        id value = [event valueForKey:@"travelTime"];
+        if (![value isKindOfClass:[NSNumber class]]) { return NO; }
+        *seconds = [(NSNumber *)value doubleValue];
+        return YES;
+    } @catch (NSException *exception) {
+        *exceptionName = exception.name ?: @"";
+        return NO;
+    }
+}
+
+BOOL CheICalEventSetTravelTime(EKEvent *event, NSTimeInterval seconds, NSString * _Nullable * _Nonnull exceptionName) {
+    if (!CheICalRespondsToTravelTime(event, YES)) { return NO; }
+    @try {
+        [event setValue:@(seconds) forKey:@"travelTime"];
+        return YES;
+    } @catch (NSException *exception) {
+        *exceptionName = exception.name ?: @"";
+        return NO;
+    }
+}

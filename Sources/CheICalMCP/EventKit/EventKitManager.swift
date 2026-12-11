@@ -762,7 +762,8 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         recurrenceRule: RecurrenceRuleInput? = nil,
         structuredLocation: StructuredLocationInput? = nil,
         timezone: TimeZone? = nil,
-        availability: String? = nil
+        availability: String? = nil,
+        travelTimeMinutes: Int? = nil
     ) async throws -> CreateEventResult {
         try await ensureCalendarAccess()
 
@@ -906,6 +907,10 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
             let value = EventSnapshot.availabilityForCopy(source: wanted, supported: calendar.supportedEventAvailabilities)
             availabilitySupported = value != nil
             if let value { event.availability = value }
+        }
+        // #628: refused before the save where the undocumented key is missing; nothing is written.
+        if let minutes = travelTimeMinutes, !EventTravelTime.write(Double(minutes * 60), to: event) {
+            throw EventKitError.travelTimeUnsupported
         }
 
         if let urlString = url, let eventURL = URL(string: urlString) {
@@ -1210,7 +1215,8 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         timezone: TimeZone? = nil,
         clearTimezone: Bool = false,
         skippedMidnightEndpoint: String? = nil,
-        availability: String? = nil
+        availability: String? = nil,
+        travelTimeMinutes: Int? = nil
     ) async throws -> (event: EKEvent, seriesIdentifier: String?, matchedOccurrence: MatchedOccurrence?, deletionsChecked: DeletionCheckHorizon?, availabilitySupported: Bool?) {
         try await ensureCalendarAccess()
 
@@ -1230,7 +1236,8 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
                         alarmOffsets: alarmOffsets, recurrenceRule: recurrenceRule, clearRecurrence: clearRecurrence,
                         structuredLocation: structuredLocation, span: span, occurrenceDate: occurrenceDate, applyToAll: applyToAll,
                         timezone: timezone, clearTimezone: clearTimezone,
-                        skippedMidnightEndpoint: skippedMidnightEndpoint, availability: availability)
+                        skippedMidnightEndpoint: skippedMidnightEndpoint, availability: availability,
+                        travelTimeMinutes: travelTimeMinutes)
                 } catch EventKitError.occurrenceAddressRefused(let reason) {
                     // verify r2: the occurrence's texts speak to a caller who named it.
                     throw EventKitError.occurrenceAddressRefused(reason: DetachedOccurrenceSpan.throughSeriesID(reason, allEdited: first.allEdited, firstDeleted: first.firstDeleted))
@@ -1863,6 +1870,12 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
                                                              current: event.availability) {
                 event.availability = value
             }
+        }
+        // #628: where the undocumented key is missing, the fields assigned above are rolled back and
+        // nothing is saved.
+        if let minutes = travelTimeMinutes, !EventTravelTime.write(Double(minutes * 60), to: event) {
+            event.rollback()
+            throw EventKitError.travelTimeUnsupported
         }
 
         // Update alarms
@@ -2818,6 +2831,10 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
                                                          supported: calendar.supportedEventAvailabilities) {
             copy.availability = value
         }
+        // #628: the source's travel time, where it can be read and written here.
+        if let seconds = EventTravelTime.seconds(of: source), seconds > 0 {
+            EventTravelTime.write(seconds, to: copy)
+        }
         // #230: whole alarms; rebuilt from offsets, absolute and location alarms landed at the
         // event start and email alarms became display alarms.
         for alarm in alarms ?? (source.alarms ?? []).map(AlarmSnapshot.init(from:)) {
@@ -2837,13 +2854,17 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
     static func fieldsNotCarriedOver(from source: EKEvent, to copy: EKEvent) -> [String] {
         lostFields(hasCoordinates: source.structuredLocation?.geoLocation != nil,
                    sourceAvailability: source.availability,
-                   copyAvailability: copy.availability)
+                   copyAvailability: copy.availability,
+                   sourceTravelTime: EventTravelTime.seconds(of: source), copyTravelTime: EventTravelTime.seconds(of: copy))
     }
 
     static func lostFields(hasCoordinates: Bool,
                            sourceAvailability: EKEventAvailability,
-                           copyAvailability: EKEventAvailability) -> [String] {
+                           copyAvailability: EKEventAvailability,
+                           sourceTravelTime: Double? = nil, copyTravelTime: Double? = nil) -> [String] {
         var lost: [String] = []
+        // #628: a travel time the source had and the copy did not keep.
+        if let source = sourceTravelTime, source > 0, copyTravelTime != source { lost.append("travel_time") }
         if hasCoordinates { lost.append("structured_location") }
         // A source without availability (`.notSupported`: subscribed, holiday or local
         // calendars) had nothing to lose (#272 verify).
@@ -4089,6 +4110,8 @@ enum EventKitError: LocalizedError {
     /// the all-day flag and shift occurrence days (defense-in-depth behind the
     /// handler-level guard).
     case allDayTimezoneConflict
+    /// #628: the undocumented travel-time key is missing (or raised); nothing was written.
+    case travelTimeUnsupported
     /// #226: a move the policy refuses. `reason` is one of `EventMovePolicy`'s fixed strings
     /// (no EventKit text, no user input), so it is safe to return verbatim.
     case moveRefused(reason: String)
@@ -4267,6 +4290,8 @@ enum EventKitError: LocalizedError {
             return "all_day events are floating calendar days — timezone does not apply. Omit timezone, or set all_day to false for a timed event."
         case .moveRefused(let reason):
             return reason
+        case .travelTimeUnsupported:
+            return EventTravelTime.unsupportedMessage
         case .standInRefused(let reason):
             return reason
         case .writeStoreBusy:

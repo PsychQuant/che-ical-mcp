@@ -114,7 +114,8 @@ enum InputValidation {
         "timezone", "item_timezone", "is_all_day", "calendar", "location", "notes", "url",
         "is_recurring", "recurrence_rules", "event_recurrence_rules", "structured_location", "attendees", "organizer",
         "alarms",   // #240
-        "availability"   // #657
+        "availability",   // #657
+        "travel_time_minutes"   // #628
     ]
 
     // (#103) `formatEventDictKeys` manual mirror removed — drift detection is now

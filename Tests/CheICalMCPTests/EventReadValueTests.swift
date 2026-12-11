@@ -214,6 +214,7 @@ private struct CountingEvent: EventFormattingSource {
     var formatNotes: String? { event.formatNotes }
     var formatURL: URL? { event.formatURL }
     var formatAvailability: String? { event.formatAvailability }
+    var formatTravelTimeMinutes: Int? { event.formatTravelTimeMinutes }
     var recurrenceRulesFragment: [[String: Any]]? { event.recurrenceRulesFragment }
     var structuredLocationFragment: [String: Any]? { event.structuredLocationFragment }
     var attendeesFragment: [[String: Any]]? { event.attendeesFragment }
