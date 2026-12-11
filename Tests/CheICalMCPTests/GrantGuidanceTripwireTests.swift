@@ -48,7 +48,7 @@ final class GrantGuidanceTripwireTests: XCTestCase {
         #"\bgrant\b[^.\n|]{0,30}\b(goes|lands|is used|is CheICalMCP's)\b"#,
         #"\b(uses?|used|using) (that grant|its (own )?grant|CheICalMCP's|the `?CheICalMCP`? grant)"#,
         #"\bre-execs?\b[^.\n|]{0,40}\bonto\b|falls back to the `?CheICalMCP"#,
-        #"(?i)create[^.\n|]{0,30}\bgrant\b|\bAllow the macOS prompt\b|\btoggle\b|\bswitch(es|ing|ed)?\b[^.\n|]{0,40}\bon\b|\bclick(ing)?\b|\blands on\b|\bresponsible process\b|\bwrite.only\b[^.\n|]{0,30}full access"#,
+        #"(?i)create[^.\n|]{0,30}\bgrant\b|\bAllow the macOS prompt\b|\btoggle\b|\bswitch(es|ing|ed)?\b[^.\n|]{0,40}\bon\b|(?<!-)\bclick(ing)?\b|\bresponsible process\b|\b(is|are) attributed to\b|\bwrite.only\b[^.\n|]{0,30}full access"#,
         #"歸屬|改用 CheICalMCP|點選|打開[^。\n]{0,30}(CheICalMCP|版本號)"#,
     ]
 
@@ -87,9 +87,39 @@ final class GrantGuidanceTripwireTests: XCTestCase {
         return nil
     }
 
-    /// Flagged units that stay, each with its reason. `file` is the path from the repository root.
+    /// Flagged units that stay, each with its reason. `file` is the path from the repository root; `unit` is
+    /// the whole unit, or its opening when it ends with `…` (a long sentence that is not about grants).
     static let allowed: [(file: String, unit: String, reason: String)] = [
+        ("README.md", "On first use, macOS prompts for **Calendar** and **Reminders** access — click **Allow**.", firstUse),
+        ("README.md", "Click **Allow** for both.", firstUse),
+        ("plugin/README.md", "On first use, macOS will prompt for **Calendar** and **Reminders** access - click \"Allow\".", firstUse),
+        ("README_zh-TW.md", "首次使用時，macOS 會跳出**行事曆**與**提醒事項**的存取請求 — 點選**允許**。…", firstUse),
+        ("README_zh-TW.md", "首次使用時，macOS 會詢問**行事曆**和**提醒事項**存取權限。請點選**允許**。", firstUse),
+        ("README.md", "> Instead: Switch CheICalMCP on, or off and on, in System Settings → Privacy & Security → Calendar / Reminders ([#382](https://github.com/PsychQuant/che-ical-mcp/issues/382)).", staleRecord),
+        ("mcpb/README.md", "Switch CheICalMCP on, or off and on, in System Settings → Privacy & Security → Calendar / Reminders ([#382](https://github.com/PsychQuant/che-ical-mcp/issues/382)).", staleRecord),
+        ("mcpb/README.md", "(Nothing is requested until you click a Grant button there; …",
+         "the second line an interactive `--setup` prints, quoted; `testTheQuotedSetupLineIsTheOneTheCodePrints` holds it to the code"),
+        ("README.md", "A followed entry is checked like any other (#236): …", "about undo entries, not grants"),
+        ("plugin/rules/modules/lodging.md", "The record is found by scanning the entries' `reservation` field, …", "about lodging records, not grants"),
+        ("plugin/skills/itinerary-check/SKILL.md", "The output is UTF-8 JSON (`trip_folder`, …", "about the itinerary check's output, not grants"),
     ]
+    private static let firstUse = "the install step for the first prompt of a new install; whose prompt it is, and what to do when none appears, is in the source"
+    private static let staleRecord = "the remedy the binary prints for a TCC record it no longer satisfies (#154, #382), in the section about that record; the source says when it helps"
+
+    static func isAllowed(_ entry: (file: String, unit: String, reason: String), _ file: String, _ unit: String) -> Bool {
+        guard entry.file == file else { return false }
+        if entry.unit.hasSuffix("…") { return unit.hasPrefix(entry.unit.dropLast()) }
+        return entry.unit == unit
+    }
+
+    /// The line `mcpb/README.md` quotes from an interactive `--setup` is the line the code prints.
+    func testTheQuotedSetupLineIsTheOneTheCodePrints() throws {
+        let printed = SetupRunner.openingLines(nonInteractive: false)
+        let readme = try String(contentsOf: Self.root.appendingPathComponent("mcpb/README.md"), encoding: .utf8)
+        XCTAssertEqual(printed.count, 2)
+        for line in printed { XCTAssertEqual(readme.components(separatedBy: "\n" + line + "\n").count - 1, 1, line) }
+        XCTAssertTrue(printed[1].hasPrefix("(Nothing is requested until you click a Grant button there; "))
+    }
 
     private func files() throws -> [String] {
         var out = Self.scanned.filter { FileManager.default.fileExists(atPath: Self.root.appendingPathComponent($0).path) }
@@ -123,7 +153,7 @@ final class GrantGuidanceTripwireTests: XCTestCase {
         for file in try files() {
             for unit in Self.units(try scannedText(file)) where Self.flagged(unit) {
                 if Self.pointerLink(unit) != nil { continue }
-                if let index = Self.allowed.firstIndex(where: { $0.file == file && $0.unit == unit }) {
+                if let index = Self.allowed.firstIndex(where: { Self.isAllowed($0, file, unit) }) {
                     used.insert(index)
                     continue
                 }
@@ -205,6 +235,7 @@ final class GrantGuidanceTripwireTests: XCTestCase {
                 if parts.count == 2 { XCTAssertTrue(anchors.contains(parts[1]), "\(file): no heading for #\(parts[1])") }
             }
         }
-        _ = found
+        // The skill, the three READMEs, the bundle guide, the command and the plugin notes each hold one or more.
+        XCTAssertGreaterThanOrEqual(found, 9)
     }
 }

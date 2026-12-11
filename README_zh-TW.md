@@ -331,31 +331,9 @@ claude mcp add --scope user --transport stdio che-ical-mcp -- ~/bin/CheICalMCP
 
 首次使用時，macOS 會詢問**行事曆**和**提醒事項**存取權限。請點選**允許**。
 
-> **⚠️ macOS Sequoia (15.x) 注意事項：** 權限對話框會歸屬於**啟動 MCP server 的父程序**，而非 binary 本身。這代表：
->
-> | 環境 | 權限歸屬 |
-> |------|----------|
-> | Claude Desktop | Claude Desktop.app ✅（自動彈出） |
-> | Claude Code 在 **Terminal.app** | Terminal.app ✅（自動彈出） |
-> | Claude Code 在 **VS Code** | VS Code ❌（可能不會彈出） |
-> | Claude Code 在 **iTerm2** | iTerm2 ✅（自動彈出） |
->
-> **如果權限對話框沒有出現**（VS Code 常見問題），需要在 VS Code 的 Info.plist 加入行事曆使用說明：
->
-> ```bash
-> # 加入行事曆使用說明到 VS Code
-> /usr/libexec/PlistBuddy -c "Add :NSCalendarsFullAccessUsageDescription string 'VS Code needs calendar access for MCP extensions.'" \
->   "/Applications/Visual Studio Code.app/Contents/Info.plist"
-> /usr/libexec/PlistBuddy -c "Add :NSRemindersFullAccessUsageDescription string 'VS Code needs reminders access for MCP extensions.'" \
->   "/Applications/Visual Studio Code.app/Contents/Info.plist"
->
-> # 重新簽名 VS Code（修改 Info.plist 後必須執行）
-> codesign -s - -f --deep "/Applications/Visual Studio Code.app"
->
-> # 重新啟動 VS Code，權限對話框就會出現
-> ```
->
-> **注意：** VS Code 更新時此修改會被覆蓋，需要在每次更新後重新執行。
+macOS 檢查哪一個授權、要按什麼或開哪個開關：見 [grant-attribution](plugin/skills/troubleshoot-tcc/references/grant-attribution.md)（英文）。
+
+v1.23.0 之前，這一段要 VS Code 的使用者在 VS Code 的 `Info.plist` 加上用途說明並重新簽章。v1.23.0 起 binary 在啟動時決定用誰的存取權（上面那份文件的第 1 節），不需要再改 VS Code。
 
 ### 升級既有安裝
 
@@ -575,7 +553,9 @@ claude -p "Run: ~/bin/CheICalMCP --cli list_events_quick --range today"
 
 ### SSH 存取
 
-> **v1.23.0 起（[#343](https://github.com/PsychQuant/che-ical-mcp/issues/343)）**：SSH session 的環境通常沒有自己的授權，所以依照上方的規則，binary 會和在其他 host 底下一樣 re-exec 改用 CheICalMCP 自己的授權。macOS 在 SSH 下會不會採用這份授權還沒量過（[#382](https://github.com/PsychQuant/che-ical-mcp/issues/382)），所以下方步驟與 SSH 的錯誤訊息都沒有因此更改：它們寫於 re-exec 之前；方法 A 是最先該試的，re-exec 之後方法 B 可能不需要，也可能沒有幫助。
+> **v1.23.0 起（[#343](https://github.com/PsychQuant/che-ical-mcp/issues/343)）**：啟動時的判斷在 SSH 底下和其他 host 底下相同。macOS 在 SSH 下會不會採用 CheICalMCP 自己的存取權還沒量過（[#382](https://github.com/PsychQuant/che-ical-mcp/issues/382)），所以下面的步驟與 SSH 的錯誤訊息沒有為此修改：它們寫在 v1.23.0 之前，先試方法 A，方法 B 可能不需要、也可能沒有幫助。
+>
+> macOS 檢查哪一個授權、要按什麼或開哪個開關：見 [grant-attribution](plugin/skills/troubleshoot-tcc/references/grant-attribution.md)（英文）。
 
 macOS TCC（透明度、同意與控制）的隱私權限是**依應用程式**授予的。SSH session 跑在 `sshd` 底下，是不同的安全環境 — 因此在本機授予 Terminal 或 Claude Code 的權限**不會**延伸到 SSH。
 
