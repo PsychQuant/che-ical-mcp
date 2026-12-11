@@ -9,20 +9,31 @@ final class PluginSkillsListDocsTests: XCTestCase {
             if FileManager.default.fileExists(atPath: dir.appendingPathComponent("Package.swift").path) { return dir }
             dir.deleteLastPathComponent()
         }
-        throw XCTSkip("package root not found")
+        throw RootNotFound()
     }
 
-    /// The names of the bold entries (`- **name** — …`) between `### Skills (`skills/`)` and the next heading.
+    private struct RootNotFound: Error {}
+
+    /// The names of the entries between `### Skills (`skills/`)` and the next heading. Every other
+    /// line there must be blank: an entry in another form (another bullet, a code name, inside an HTML
+    /// comment) fails the test instead of being skipped.
     private func listedSkills() throws -> [String] {
         let text = try String(contentsOf: try repoRoot().appendingPathComponent("plugin/CLAUDE.md"), encoding: .utf8)
         let lines = text.components(separatedBy: "\n")
-        let start = try XCTUnwrap(lines.firstIndex { $0.hasPrefix("### Skills (") }, "no Skills section in plugin/CLAUDE.md")
+        let start = try XCTUnwrap(lines.firstIndex(of: "### Skills (`skills/`)"), "no Skills section in plugin/CLAUDE.md")
         var names: [String] = []
         for line in lines[(start + 1)...] {
             if line.hasPrefix("#") { break }
-            guard line.hasPrefix("- **"), let end = line.dropFirst(4).range(of: "**") else { continue }
-            names.append(String(line.dropFirst(4)[..<end.lowerBound]))
+            if line.trimmingCharacters(in: .whitespaces).isEmpty { continue }
+            let rest = line.dropFirst(4)
+            guard line.hasPrefix("- **"), let end = rest.range(of: "** — "),
+                  rest[..<end.lowerBound].allSatisfy({ $0.isLetter || $0.isNumber || $0 == "-" }), !rest[..<end.lowerBound].isEmpty else {
+                XCTFail("a line of the Skills list is not `- **name** — …`: \(line)")
+                continue
+            }
+            names.append(String(rest[..<end.lowerBound]))
         }
+        XCTAssertFalse(names.isEmpty, "the Skills list has no entry")
         return names
     }
 
