@@ -41,7 +41,7 @@ Run the v1.9.0+ binary's `--print-tcc-path` diagnostic, then present the output 
 
    Which grant macOS checks, and what to click or switch on: [grant-attribution](../skills/troubleshoot-tcc/references/grant-attribution.md).
 
-   Section 2 of that file says when this command's output agrees with the server's; its tables say what to do. Suggest no change in System Settings from this output alone.
+   Section 2 of that file says why this output alone does not show what the failing server sees. To act, read one start of the failing server's stderr and follow section 3; when that stderr cannot be read, collect and report as section 2 lists. Suggest no change in System Settings from this output alone.
 
 5. **If user wants the full troubleshooting walkthrough**, suggest the `troubleshoot-tcc` skill or paste the `mcpb/README.md` link.
 

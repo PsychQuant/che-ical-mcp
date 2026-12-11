@@ -281,7 +281,8 @@ enum GrantStartModel {
             case "none"?: if !start.startup.isEmpty { return false }
             case "only"?:
                 let prefixes = named.compactMap { literal[$0] }
-                if !start.startup.allSatisfy({ line in prefixes.contains { line.hasPrefix($0) } }) { return false }
+                // One line, of a kind the signature names.
+                if start.startup.count != 1 || !start.startup.allSatisfy({ line in prefixes.contains { line.hasPrefix($0) } }) { return false }
             default: return false   // a value this does not know matches nothing
             }
             switch banner {

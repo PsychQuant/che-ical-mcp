@@ -55,7 +55,7 @@ BINARY=<path from Step 1>
 "$BINARY" --print-tcc-path
 ```
 
-It reports its own start, in the place it is run from, which is not always what the server sees; section 2 of the reference says when the two agree. The status lines read:
+It reports its own start, in the place it is run from, which is not always what the server sees; section 2 of the reference says why its output alone does not show that. The status lines read:
 
 | Output line | Meaning |
 |---|---|
@@ -73,7 +73,7 @@ Take the first row of [the table in section 3](references/grant-attribution.md#3
 
 ### Step 4: A code requirement the binary no longer satisfies (#154)
 
-When the banner prints a `[drift] TCC.db … entry pins a code requirement this binary no longer satisfies` line, and the row matched in Step 3 establishes that CheICalMCP is the process macOS looks at, do the step printed under it. Section 3 of the reference says why the row comes first.
+When the banner prints a `[drift] TCC.db … entry pins a code requirement this binary no longer satisfies` line, read what section 3 of the reference says about `TCC.db` lines, then the repository README's section "Silent permanent denial after upgrade (#154)". Change nothing in System Settings from that line alone.
 
 > **Never `tccutil reset <service> com.checheng.CheICalMCP`: it fails with `OSStatus error -10814` for this bare binary, which has no LaunchServices registration** (#357).
 

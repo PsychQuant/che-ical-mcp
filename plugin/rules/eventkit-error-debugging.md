@@ -23,7 +23,7 @@ Pre-v1.9.0 you could rationalize "maybe the cache is stale, retry will work"; po
 - ❌ Don't retry the same tool hoping the cache "refreshes" (post-v1.9.0 there is no cache)
 - ❌ Don't immediately suggest user reinstall — reinstall doesn't fix TCC state, it only adds friction
 - ❌ Don't blame transient errors — TCC errors are not transient
-- ❌ Don't tell user to "restart Claude Desktop" as the first action — that only helps after a change to access was made, not as a generic fix
+- ❌ Don't tell user to "restart Claude Desktop" as the first action — read what the server printed first (the `troubleshoot-tcc` skill)
 - ❌ Don't drift into code investigation (re-reading EventKitManager.swift, etc.) until TCC state is ruled out
 
 ## When this rule does NOT apply

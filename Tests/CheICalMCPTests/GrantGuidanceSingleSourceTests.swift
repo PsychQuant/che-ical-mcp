@@ -307,6 +307,10 @@ final class GrantGuidanceSingleSourceTests: XCTestCase {
         XCTAssertTrue(s2.signature.matches(start([reexec, ineffective]), lines: rows.lines))
         XCTAssertFalse(s2.signature.matches(start([ineffective, reexec]), lines: rows.lines))
         XCTAssertNotNil(s2.signature.order)
+        // `only` is one line: the same line twice does not match.
+        let s9 = try XCTUnwrap(rows.server.rows.first { $0.id == "S9" })
+        XCTAssertTrue(s9.signature.matches(start([reexec]), lines: rows.lines))
+        XCTAssertFalse(s9.signature.matches(start([reexec, reexec]), lines: rows.lines))
         var odd = GrantStartModel.Signature()
         odd.startup = "onyl"
         XCTAssertFalse(odd.matches(start([]), lines: rows.lines))

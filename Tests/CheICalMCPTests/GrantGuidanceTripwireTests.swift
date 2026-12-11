@@ -225,9 +225,14 @@ final class GrantGuidanceTripwireTests: XCTestCase {
             }.map { $0 == " " ? "-" : Character($0) })
         })
         var found = 0
+        var holders = Set<String>()
         for file in try files() {
             for unit in Self.units(try scannedText(file)) {
-                if Self.pointerLink(unit) != nil { found += 1 }
+                if let pointer = Self.pointerLink(unit) {
+                    found += 1
+                    holders.insert(file)
+                    XCTAssertEqual(Self.sourceLinks(unit), [pointer], "\(file): the pointer does not link to the source: \(pointer)")
+                }
                 for link in Self.sourceLinks(unit) {
                 let parts = link.components(separatedBy: "#")
                 XCTAssertLessThanOrEqual(parts.count, 2, link)
@@ -245,5 +250,9 @@ final class GrantGuidanceTripwireTests: XCTestCase {
         }
         // The skill, the three READMEs, the bundle guide, the command and the plugin notes each hold one or more.
         XCTAssertGreaterThanOrEqual(found, 9)
+        for file in ["README.md", "README_zh-TW.md", "mcpb/README.md", "plugin/CLAUDE.md", "plugin/commands/check-tcc.md",
+                     "plugin/skills/troubleshoot-tcc/SKILL.md"] {
+            XCTAssertTrue(holders.contains(file), "\(file) holds no pointer to the source")
+        }
     }
 }

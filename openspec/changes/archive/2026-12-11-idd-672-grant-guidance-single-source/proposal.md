@@ -6,7 +6,7 @@ Guidance on whose Calendar and Reminders grant macOS checks, and on what to clic
 
 - One source, `plugin/skills/troubleshoot-tcc/references/grant-attribution.md`, holds the start-up decision, what the printed lines cannot tell, the table for the server's stderr, the table for `--setup`, the checklists per install and what applied before v1.23.0.
 - Its three tables are rendered from `grant-attribution.rows.json`. Each row carries a signature (the printed lines that must and must not appear), a conclusion and the cell texts.
-- A test runs every start the code can produce, through `SelfDisclaim.decide`, the drift detector, `formatBanner` and `setupTargetLine`, and checks that each falls on a row whose conclusion the code establishes, and that the cells quote the lines the signature names.
+- A test runs the starts of a model of the start-up (empty TCC records and process list; its limits are stated in the model), through `SelfDisclaim.decide`, the drift detector, `formatBanner` and `setupTargetLine`, and checks that each falls on a row whose conclusion the code establishes, and that the cells quote the lines the signature names.
 - Every other document points to the source with one fixed sentence. A second test scans the user-facing documents and fails on a sentence about whose grant is checked or what to click that is neither a pointer nor on a list of allowed sentences with reasons.
 - The maintainer confirmed the five choices of the Diagnosis on 2026-12-10.
 
