@@ -434,7 +434,11 @@ extension UndoOperation {
         case .updateSeries(let record):
             // #263: the series object as the update left it; the rule and the exceptions are
             // compared by the arm (`SeriesUpdateUndo.refusal`).
-            return .event(id: record.id, title: record.saved.title, state: record.saved, restoring: record.old)
+            // #628 review round 6: this restore writes title, notes and location only, so the travel
+            // time is not a value it writes back; without it the field compares as a create-undo's would.
+            var restoring = record.old
+            restoring.travelTime = nil
+            return .event(id: record.id, title: record.saved.title, state: record.saved, restoring: restoring)
         case .moveEvent(let id, let fromCalendarIdentifier, let toCalendarIdentifier, let title, _):
             return .eventCalendar(id: id, title: title, calendarIdentifier: toCalendarIdentifier,
                                   restoringCalendarIdentifier: fromCalendarIdentifier)

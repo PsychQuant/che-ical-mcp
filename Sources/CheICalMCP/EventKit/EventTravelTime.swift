@@ -37,7 +37,8 @@ enum EventTravelTime {
     /// second, and the same when either could not be read (unknown is not a change, review round 1).
     static func same(_ one: Double?, _ other: Double?) -> Bool {
         guard let one, let other else { return true }
-        return one.rounded() == other.rounded()
+        // Review round 6: also the minutes the tools show (29.6 s and 30.4 s round alike).
+        return one.rounded() == other.rounded() && minutes(one) == minutes(other)
     }
 
     /// Review round 2: both read, and equal to the whole second. "Already back at the value undo

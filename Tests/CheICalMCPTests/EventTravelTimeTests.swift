@@ -81,12 +81,27 @@ final class EventTravelTimeTests: XCTestCase {
         XCTAssertEqual(UndoKeepLaterEdits.withUnseenTravelTime([], changedByUpdate: ["travel_time"], saved: try snap(2700), old: old, current: 3600), [])
     }
 
+    /// Review round 6: a whole-series update undo (#263) writes back title, notes and location only, so
+    /// its post-state guard is given no travel time to restore (an unseen one would refuse it otherwise).
+    func testTheSeriesUpdateUndoRestoresNoTravelTime() throws {
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("Sources/CheICalMCP/EventKit/UndoPostStateGuard.swift")
+        let source = try String(contentsOf: url, encoding: .utf8)
+        let arm = try XCTUnwrap(source.range(of: "case .updateSeries(let record):"))
+        let rest = source[arm.upperBound...]
+        let next = try XCTUnwrap(rest.range(of: "case .moveEvent("))
+        let body = String(rest[..<next.lowerBound])
+        XCTAssertTrue(body.contains("restoring.travelTime = nil"))
+        XCTAssertTrue(body.contains("restoring: restoring)"))
+    }
+
     func testUndoComparesToTheWholeSecondAndUnknownIsNoChange() {
         XCTAssertTrue(EventTravelTime.same(1800, 1800.0004))
         XCTAssertFalse(EventTravelTime.same(1800, 2700))
         XCTAssertFalse(EventTravelTime.same(0, 1800))
         XCTAssertTrue(EventTravelTime.same(nil, 1800))
         XCTAssertTrue(EventTravelTime.same(1800, nil))
+        XCTAssertFalse(EventTravelTime.same(29.6, 30.4))
     }
 
     /// The key on this Mac's EventKit, in memory: written, read back, kept by the undo snapshot
