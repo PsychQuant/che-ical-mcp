@@ -107,7 +107,7 @@
         "conclusion": "host:drift-line",
         "stderr": "`[che-ical-mcp] CHE_ICAL_MCP_DISCLAIMED is set but another process is still responsible for this one …` with no re-executing line (`[che-ical-mcp] re-executing so macOS checks CheICalMCP's own …` or `[che-ical-mcp] CHE_ICAL_MCP_FORCE_DISCLAIM is set: re-executing …`) before it in this start",
         "checks": "Another process, not CheICalMCP: `CHE_ICAL_MCP_DISCLAIMED` was inherited, so nothing re-executed. The banner's `[drift]   responsible process:` line names it when that line is printed (`(no path reported)` names none).",
-        "action": "If the tools work, nothing is needed. Removing `CHE_ICAL_MCP_DISCLAIMED` from the server's environment makes the next start decide again: do it only as the restart rule of section 1 allows, because a service that works now through the host can stop working. Otherwise collect what section 2 lists and report it."
+        "action": "If the tools work, nothing is needed. Removing `CHE_ICAL_MCP_DISCLAIMED` from the server's environment makes the next start decide again: read the restart caution of section 1 first, because a service that works now through the host can stop working. Otherwise collect what section 2 lists and report it."
       },
       {
         "id": "S5",
@@ -131,7 +131,7 @@
         "conclusion": "host:drift-line",
         "stderr": "The banner has `[drift] EventKit not granted, and macOS checks a host instead of CheICalMCP (#343)`",
         "checks": "The host its `[drift]   responsible process:` line names (`(no path reported)` names none), which has no full Calendar and Reminders access. These lines do not say why the start kept that host.",
-        "action": "If `CHE_ICAL_MCP_NO_DISCLAIM` or `CHE_ICAL_MCP_DISCLAIMED` is set in the server's environment and you want CheICalMCP's own access to be used, remove both and, as the restart rule of section 1 allows (when a service works now, CheICalMCP needs its own full access to both first), restart the client and read the new start. To keep the host, that host needs full access to both Calendar and Reminders; whether System Settings has an entry for it depends on the host, so read section 2 before changing anything. If neither is set, collect what section 2 lists and report it."
+        "action": "If `CHE_ICAL_MCP_NO_DISCLAIM` or `CHE_ICAL_MCP_DISCLAIMED` is set in the server's environment and you want CheICalMCP's own access to be used, remove both, restart the client (the restart caution of section 1 applies when a service works now) and read the new start. To keep the host, that host needs full access to both Calendar and Reminders; whether System Settings has an entry for it depends on the host, so read section 2 before changing anything. If neither is set, collect what section 2 lists and report it."
       },
       {
         "id": "S7",
@@ -190,7 +190,7 @@
         "conclusion": "not-told",
         "stderr": "No `[che-ical-mcp]` line; the banner (`[banner] che-ical-mcp …`) is printed and has none of these: `[banner] TCC attribution check skipped: …`, the two `[drift]` lines of rows S5 and S6 (`[drift] EventKit access is restricted by a policy, and macOS checks a host instead of CheICalMCP (#367)`, `[drift] EventKit not granted, and macOS checks a host instead of CheICalMCP (#343)`), `[banner] Calendar access is restricted by a policy …`, `[banner] Calendar access not granted —`",
         "checks": "Not told by these lines: a server that is its own responsible process and whose Calendar access is granted, or a host that had full Calendar and Reminders access when the server started, or a lookup that was never made because access was full.",
-        "action": "No entry to switch on follows from these lines. If both services fail, restart the client and read the new start; if only one fails, the restart rule of section 1 applies first. If the new start reads the same, collect what section 2 lists and report it."
+        "action": "No entry to switch on follows from these lines. If both services fail, restart the client and read the new start; if only one fails, the restart caution of section 1 applies. If the new start reads the same, collect what section 2 lists and report it."
       },
       {
         "id": "S11",
@@ -204,7 +204,7 @@
         "conclusion": "not-told",
         "stderr": "No `[che-ical-mcp]` line and no banner (no `[banner] che-ical-mcp …` line)",
         "checks": "Not told by these lines: an MCP server with `CHE_ICAL_MCP_NO_BANNER` set, or a `--cli` run, under any process.",
-        "action": "For an MCP server, remove `CHE_ICAL_MCP_NO_BANNER` from its environment, restart the client (the restart rule of section 1 applies when a service works now) and read the new start. For a `--cli` job, collect what section 2 lists and report it."
+        "action": "For an MCP server, remove `CHE_ICAL_MCP_NO_BANNER` from its environment, restart the client (the restart caution of section 1 applies when a service works now) and read the new start. For a `--cli` job, collect what section 2 lists and report it."
       }
     ]
   },
