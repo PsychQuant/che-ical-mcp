@@ -78,7 +78,9 @@ final class SetupCommandTests: XCTestCase {
         let error = EventKitError.accessDenied(type: "Calendar", isSSH: true, isNonInteractive: false)
         let message = error.errorDescription ?? ""
         XCTAssertTrue(message.contains("SSH"), "SSH error should mention SSH")
-        XCTAssertFalse(message.contains("--setup"), "SSH-only error should not mention --setup")
+        // #671: every answer gives this server's own command; the SSH one names no workaround.
+        XCTAssertTrue(message.contains("This server's --setup command: "), message)
+        XCTAssertFalse(message.contains("Full Disk Access"), message)
     }
 
     func testAccessDeniedSSHAndLaunchdMessage() {
@@ -88,20 +90,20 @@ final class SetupCommandTests: XCTestCase {
         XCTAssertTrue(message.contains("SSH"), "Combined error should mention SSH")
         XCTAssertTrue(message.contains("non-interactive"), "Combined error should mention non-interactive")
         XCTAssertTrue(message.contains("--setup"), "Combined error should mention --setup")
-        XCTAssertTrue(message.contains("sshd"), "Combined error should mention sshd workaround")
+        XCTAssertFalse(message.contains("sshd"), "#671: no workaround is named")
         // #144 regression guard (Codex finding): the combined SSH + non-interactive
         // branch must NOT use launchd-only remediation wording — it fires for any
         // non-interactive context (CI runner / no TTY), not just launchd. The
         // generalized copy names the non-interactive job explicitly.
         XCTAssertTrue(
-            message.contains("non-interactive job"),
-            "Combined error remediation must be generalized (not launchd-specific) — see #144")
+            message.contains("non-interactive session (launchd, a CI runner, or no GUI login session)"),
+            "the session line is not launchd-specific — see #144")
     }
 
     func testAccessDeniedNormalMessage() {
         let error = EventKitError.accessDenied(type: "Calendar", isSSH: false, isNonInteractive: false)
         let message = error.errorDescription ?? ""
-        XCTAssertTrue(message.contains("System Settings"), "Normal error should mention System Settings")
+        XCTAssertTrue(message.hasSuffix(GrantGuidance.whatToDoForAServer), "#671: it links to the reference")
         XCTAssertFalse(message.contains("non-interactive"), "Normal error should not mention non-interactive")
         XCTAssertFalse(message.contains("SSH"), "Normal error should not mention SSH")
     }
@@ -225,33 +227,32 @@ final class SetupCommandTests: XCTestCase {
         let text = lines.joined(separator: "\n")
         XCTAssertFalse(text.contains("enable CheICalMCP"))
         XCTAssertFalse(text.contains("grant them manually"))
-        XCTAssertEqual(lines.count, 4, "a blank line, the header and one line per entity not granted")
-        // The header claims no owner for the grant: the run's own lines above can name no app (#625 round 3).
-        XCTAssertEqual(SetupRunner.guidanceHeader, "What to do:")
+        XCTAssertEqual(lines.count, 5, "a blank line, the header, one line per entity not granted, and the link")
+        // #671: the block says each state and links to the reference; it gives no step of its own.
+        XCTAssertEqual(SetupRunner.guidanceHeader, "Not granted:")
+        XCTAssertEqual(lines.last, "What to do: https://github.com/PsychQuant/che-ical-mcp/blob/main/plugin/skills/troubleshoot-tcc/references/grant-attribution.md#4-giving-cheicalmcp-its-own-access")
     }
+
+    // #671: each line says the entity's state and nothing to do; the four tests keep their names.
 
     /// It speaks of this run's detection only: an agent in a GUI session is detected as interactive.
     func testGuidanceLine_skipped_saysRunSetupInTheDesktopSessionAndClickGrant() {
         XCTAssertEqual(SetupRunner.guidanceLine(label: "Calendar", outcome: .skippedWouldBlock),
-                       "  Calendar: nothing was requested. This run was detected as non-interactive, so no dialog can appear here. Run this same binary with --setup from Terminal.app in this user's logged-in desktop session on the Mac, and click Grant Calendar access in the window that opens.")
+                       "  Calendar: not determined. Nothing was requested: this run was detected as non-interactive, so no dialog can appear here.")
         XCTAssertFalse(SetupRunner.guidanceLine(label: "Calendar", outcome: .skippedWouldBlock)!.contains("from an agent"))
     }
 
-    /// `.denied` also stands for a policy restriction: the line gives each its own branch, and names the app by
-    /// this run's target line (which may say `unknown`), not CheICalMCP.
+    /// `.denied` also stands for a policy restriction, and the line says both.
     func testGuidanceLine_denied_branchesDeniedAndRestricted() {
-        XCTAssertEqual(SetupRunner.guidanceLine(label: "Reminders", outcome: .denied),
-                       "  Reminders: denied or restricted. If it is denied, switch it on in System Settings → Privacy & Security → Reminders for the app named on this run's `Authorization target:` or `WARNING: macOS will record this grant for` line (`Authorization target: unknown` means it could not be found); if a policy restricts it, it cannot be changed there.")
+        XCTAssertEqual(SetupRunner.guidanceLine(label: "Reminders", outcome: .denied), "  Reminders: denied or restricted.")
     }
 
     func testGuidanceLine_writeOnly_saysUpgradeToFullAccess() {
-        XCTAssertEqual(SetupRunner.guidanceLine(label: "Calendar", outcome: .writeOnly),
-                       "  Calendar: write-only. In System Settings → Privacy & Security → Calendar, upgrade it to full access for the app named on this run's `Authorization target:` or `WARNING: macOS will record this grant for` line (`Authorization target: unknown` means it could not be found); an entry that is already on is not enough.")
+        XCTAssertEqual(SetupRunner.guidanceLine(label: "Calendar", outcome: .writeOnly), "  Calendar: write-only.")
     }
 
     func testGuidanceLine_error_saysRunSetupInTheDesktopSession() {
-        XCTAssertEqual(SetupRunner.guidanceLine(label: "Calendar", outcome: .error("x")),
-                       "  Calendar: the request failed. Run this same binary with --setup from Terminal.app in this user's logged-in desktop session on the Mac.")
+        XCTAssertEqual(SetupRunner.guidanceLine(label: "Calendar", outcome: .error("x")), "  Calendar: the request failed.")
     }
 
     func testGuidanceLine_grantedOutcomesHaveNone() {

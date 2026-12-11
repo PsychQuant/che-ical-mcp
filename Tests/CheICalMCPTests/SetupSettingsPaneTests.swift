@@ -34,9 +34,14 @@ final class SetupSettingsPaneTests: XCTestCase {
         XCTAssertEqual(offered, ["x-apple.systempreferences:com.apple.preference.security?Privacy_Reminders"])
     }
 
-    /// The denied summary sends the user to the control in the same row, not to a button "below".
+    /// #671: the summaries say the state only. A row shows the status of the process macOS checks for the
+    /// run, which is not always CheICalMCP, so it names no control to use (before, the denied summary sent
+    /// the reader to the row's Open System Settings button "to grant").
     func testTheDeniedSummaryNamesTheRowsOwnControl() {
-        XCTAssertEqual(SetupEntityState.denied.summary, "denied — use this row's Open System Settings button to grant")
+        XCTAssertEqual(SetupEntityState.denied.summary, "denied or restricted")
+        XCTAssertEqual(SetupEntityState.notDetermined.summary, "not yet determined")
+        XCTAssertEqual(SetupEntityState.writeOnly.summary, "write-only (partial)")
+        XCTAssertEqual(SetupEntityState.granted.summary, "full access granted")
         XCTAssertFalse(SetupEntityState.denied.summary.contains("below"))
     }
 }

@@ -58,8 +58,9 @@ final class MCPBInstallSanitizerTests: XCTestCase {
     func testAccessDenied_genericMessage_inTestEnvironment_keepsSystemSettingsInstructions() {
         let err = EventKitError.accessDenied(type: "Calendar", isSSH: false, isNonInteractive: false)
         let msg = err.errorDescription ?? ""
-        XCTAssertTrue(msg.contains("Open System Settings → Privacy & Security → Calendar"),
-            "generic branch (no SSH/launchd/mcpb context) must still tell users to use System Settings")
+        // #671: the answer links to the grant-attribution reference and names no pane.
+        XCTAssertTrue(msg.hasSuffix(GrantGuidance.whatToDoForAServer), msg)
+        XCTAssertFalse(msg.contains("Open System Settings"), msg)
         XCTAssertFalse(msg.contains("anthropics/claude-code#58239"),
             "non-mcpb context must NOT spam users with the upstream-tracker workaround")
         XCTAssertFalse(msg.contains("claude plugin install"),
