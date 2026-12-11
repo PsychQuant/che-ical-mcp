@@ -379,7 +379,7 @@ final class CollisionHistoryListingTests: XCTestCase {
         XCTAssertEqual(noCollision.description, "Deleted event: Standup (undo recreates the series and its exceptions within the checked window ("
                        + UndoOperation.windowRanges([window]) + "): " + UndoOperation.seriesExceptionsListingNote + ")")
         // `main`'s listing note, word for word (it is not part of this change).
-        XCTAssertEqual(UndoOperation.seriesExceptionsListingNote, "occurrences deleted on their own earlier stay deleted, edited ones come back as one-off events; not for a first occurrence edited or deleted on its own, one moved more than a year outside the checked window or windows, or a record that does not match the recreated series")
+        XCTAssertEqual(UndoOperation.seriesExceptionsListingNote, "occurrences deleted on their own earlier stay deleted, edited ones come back as one-off events; not for a first occurrence edited or deleted on its own, one moved more than a year outside the checked window or windows, one recorded outside them (it comes back only when it starts at a slot the record leaves unaccounted for, #665), or a record that does not match the recreated series")
     }
 
     /// Verify r7 row 7 (LOW 25): the refused record's listing shows the title through `undoVisibleTitle`, as `main`'s

@@ -93,6 +93,8 @@ final class ArchivedChangesDocsTests: XCTestCase {
         ("idd-665-stray-records", ["undo-history-discard"], nil),
         // #672: a new capability (one source for grant-attribution guidance, its rows checked against the code).
         ("idd-672-grant-guidance-single-source", ["grant-guidance-single-source"], nil),
+        // #695: rows of the post-merge review of #659 and #665 (the windows' gap, two known limits, two texts).
+        ("idd-695-undo-review-rows", ["undo-history-discard"], nil),
     ]
 
     /// The requirements of an archived change that a later change in `changes` modifies. The archive

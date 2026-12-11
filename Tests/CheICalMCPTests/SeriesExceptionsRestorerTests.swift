@@ -444,6 +444,18 @@ final class SeriesExceptionsRestorerTests: XCTestCase {
         XCTAssertEqual(log.created, ["A"])
     }
 
+    /// #695 row 2, KNOWN LIMIT recorded as current behaviour: one set of taken slots serves the count and the choice of
+    /// which stray is written. A stale record of #659 (recorded at the kept third slot, starting at the second) takes the
+    /// second slot first; a stray that starts at the same instant is then not written, and its edit does not come back.
+    func testKnownLimitARecordWrittenBackAnywayTakesTheSlotBeforeAStray() throws {
+        let base = SeriesExceptions(window: sixWindow, keptSlots: [six[0], six[2], six[3], six[4], six[5]].map(at),
+                                    detached: [detached("Stale", slot: six[2], startingAt: six[1])])
+        let exceptions = withStrays(base, [stray("Stray", recordedAt: "2028-03-20T10:00:00+08:00", startingAt: six[1])])
+        let (outcome, log) = try run(exceptions, generated: six.map(at))
+        XCTAssertEqual(outcome, SeriesExceptionsRestorer.Outcome(stayedDeleted: 0, oneOffs: 1))
+        XCTAssertEqual(log.created, ["Stale"], "the stray is not written: the slot at its start was taken")
+    }
+
     /// #665: a stray whose write fails is named by its start (where it is written), not by its recorded slot.
     func testAFailedStrayWriteNamesItsStart() throws {
         let exceptions = withStrays(SeriesExceptions(window: sixWindow, keptSlots: [six[0], six[2], six[3], six[4], six[5]].map(at), detached: []),
