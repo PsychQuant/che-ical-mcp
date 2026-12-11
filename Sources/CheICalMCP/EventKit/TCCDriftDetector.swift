@@ -274,6 +274,7 @@ struct TCCDriftDetector {
             // not know the attribution (it may be unavailable), so the line names "the process
             // macOS checks", not CheICalMCP (round-3 LOW 13).
             lines.append("[banner] Calendar access is restricted by a policy (configuration profile or Screen Time); --setup cannot change it — ask whoever manages this Mac to allow Calendar access for the process macOS checks")
+            lines.append("[banner] \(GrantGuidance.whatToDoForAServer)")
             // #368 verify (DA): the policy covers Calendar only, so the Reminders line follows
             // the Reminders status. `--setup` prompts only from `notDetermined`; the status may
             // be a host's, so the other lines name "that entry", not CheICalMCP (round 3).
@@ -284,13 +285,13 @@ struct TCCDriftDetector {
                 } else {
                     lines.append("[banner] Reminders access not granted — status notDetermined; this binary's --setup command: \(shellSingleQuote(runningBinaryPath)) --setup")
                 }
-                lines.append("[banner] \(GrantGuidance.whatToDoForAServer)")
+                lines.append("[banner] For Reminders: \(GrantGuidance.whatToDoInSetup)")
             case .denied:
-                lines.append("[banner] Reminders access denied — a --setup run does not ask again from this status")
-                lines.append("[banner] \(GrantGuidance.whatToDoForAServer)")
+                lines.append("[banner] Reminders access denied")
+                lines.append("[banner] For Reminders: \(GrantGuidance.whatToDoInSetup)")
             case .writeOnly:
                 lines.append("[banner] Reminders access is write-only")
-                lines.append("[banner] \(GrantGuidance.whatToDoForAServer)")
+                lines.append("[banner] For Reminders: \(GrantGuidance.whatToDoInSetup)")
             default:
                 break  // restricted (a policy) or granted: nothing --setup or a switch can add
             }
@@ -332,8 +333,16 @@ struct TCCDriftDetector {
                     // the remedy is this binary's own `--setup`; that row is left alone.
                     // #671: the record is another path's, and this line does not establish which process
                     // macOS checks for this start, so it names no command to run: the reference does.
+                    // Cross-model review of 2026-12-11: this binary's own command stays (a command, not a
+                    // claim; the run it starts prints the process its grant is recorded for), with the
+                    // link to the section that says what to read in that run before using its window.
                     _ = runningPath
-                    lines.append("[drift]   → \(GrantGuidance.whatToDoForAServer)")
+                    if pathHasControlChars(runningBinaryPath) {
+                        lines.append("[drift]   → this binary: \(safePath) (its path has control chars, so no command is printed)")
+                    } else {
+                        lines.append("[drift]   → this binary's --setup command: \(shellSingleQuote(runningBinaryPath)) --setup")
+                    }
+                    lines.append("[drift]   → \(GrantGuidance.whatToDoInSetup)")
                 } else {
                     // Unknown service: don't emit a copy-pasteable command (avoid being a
                     // social-engineering vector via TCC.db `service`-column poisoning,
@@ -359,7 +368,7 @@ struct TCCDriftDetector {
             case .csreqMismatch(let service, let hasEntitlement):
                 let safeLabel = EventKitErrorSanitizer.escapeForStderr(humanReadableService(service))
                 lines.append("[drift] TCC.db \(safeLabel) entry pins a code requirement this binary no longer satisfies")
-                lines.append("[drift]   (silent denial — access refused at use time while every status API reports green; #154/#155)")
+                lines.append("[drift]   (when this is the record macOS checks for this process: a silent denial — access refused at use time while every status API reports green; #154/#155)")
                 if hasEntitlement == false {
                     lines.append("[drift]   this binary also lacks the personal-information entitlement — hardened-runtime re-prompts are policy-blocked")
                 }
@@ -400,6 +409,7 @@ struct TCCDriftDetector {
                 lines.append("[drift] EventKit access is restricted by a policy, and macOS checks a host instead of CheICalMCP (#367)")
                 lines.append("[drift]   responsible process: \(safeHost)")
                 lines.append("[drift]   → \(line)")
+                lines.append("[drift]   → \(GrantGuidance.whatToDoForAServer)")
             }
         }
 
@@ -473,10 +483,30 @@ struct TCCDriftDetector {
     /// resume at `\xA0` (NBSP), so the C1 range is control-only.
     static func pathHasControlChars(_ s: String) -> Bool {
         for scalar in s.unicodeScalars
-        where scalar.value < 0x20 || scalar.value == 0x7F || (0x80...0x9F).contains(scalar.value) {
+        where scalar.value < 0x20 || scalar.value == 0x7F || (0x80...0x9F).contains(scalar.value)
+            || isBidiControl(scalar) {
             return true
         }
         return false
+    }
+
+    /// The bidirectional controls (#671, the cross-model review of 2026-12-11): they reorder what a viewer
+    /// shows, so a path that holds one gets no runnable command, like one with a control character.
+    static func isBidiControl(_ scalar: Unicode.Scalar) -> Bool {
+        switch scalar.value {
+        case 0x061C, 0x200E, 0x200F, 0x202A...0x202E, 0x2066...0x2069: return true
+        default: return false
+        }
+    }
+
+    /// Writes each bidirectional control as `\u{XXXX}`; `escapeForStderr` leaves them as they are.
+    static func escapeBidiControls(_ s: String) -> String {
+        var out = ""
+        for scalar in s.unicodeScalars {
+            if isBidiControl(scalar) { out += "\\u{" + String(scalar.value, radix: 16, uppercase: true) + "}" }
+            else { out.unicodeScalars.append(scalar) }
+        }
+        return out
     }
 
     /// Decode a hex string (from SQL `hex(csreq)`, uppercase) into raw bytes for the

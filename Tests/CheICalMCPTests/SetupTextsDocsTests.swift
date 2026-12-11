@@ -74,7 +74,7 @@ final class SetupTextsDocsTests: XCTestCase {
         // #672: what to click is in the grant-attribution source; the note says only where to run it.
         XCTAssertEqual(count("Run `--setup` from Terminal.app on the Mac itself.", in: block), 1)
         XCTAssertFalse(block.contains("prints manual-grant instructions"))
-        XCTAssertEqual(count("prints what to do for each entity rather than blocking", in: block), 1)
+        XCTAssertEqual(count("prints each entity's state and a link to the reference rather than blocking", in: block), 1)
     }
 
     /// The doc comments of `openingLines` and `requestBoth` say the non-interactive path requests nothing.

@@ -1,6 +1,6 @@
 ---
 name: check-tcc
-description: Print che-ical-mcp's current TCC permission state, binary path, and ready-to-paste re-prompt commands. Use when user says "check TCC", "permission status", "tccutil"。
+description: Print che-ical-mcp's current TCC permission state, binary path, and this binary's `--setup` command. Use when user says "check TCC", "permission status", "tccutil"。
 allowed-tools:
   - Bash
 ---

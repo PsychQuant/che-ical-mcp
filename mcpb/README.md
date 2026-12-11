@@ -74,7 +74,7 @@ CheICalMCP Setup — opening the setup window...
 (Nothing is requested until a Grant button is clicked there. Before using the window, read the next line: https://github.com/PsychQuant/che-ical-mcp/blob/main/plugin/skills/troubleshoot-tcc/references/grant-attribution.md#4-giving-cheicalmcp-its-own-access. Close the window to finish.)
 ```
 
-A window titled **CheICalMCP — Calendar & Reminders Setup** opens. It lists Calendar and Reminders with their current status and shows the path of the binary being authorized ([#164](https://github.com/PsychQuant/che-ical-mcp/issues/164)).
+A window titled **CheICalMCP — Calendar & Reminders Setup** opens. It lists Calendar and Reminders with their current status and shows the path of the binary that runs it, labelled `This binary:` ([#164](https://github.com/PsychQuant/che-ical-mcp/issues/164)).
 
 What to read in Terminal before pressing anything, and what to do for each row of the window: [section 4 of grant-attribution](https://github.com/PsychQuant/che-ical-mcp/blob/main/plugin/skills/troubleshoot-tcc/references/grant-attribution.md#4-giving-cheicalmcp-its-own-access). This archive does not contain that file; the link opens it on GitHub.
 

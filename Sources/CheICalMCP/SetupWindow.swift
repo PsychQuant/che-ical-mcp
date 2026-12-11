@@ -75,7 +75,6 @@ enum SetupSettingsPane {
 /// only sending the user to System Settings. Gated behind `--setup` (see `SetupRunner`):
 /// AppKit/SwiftUI are load-time deps, but this runloop only *starts* under interactive
 /// `--setup` — the stdio MCP path never enters it. (#164, follow-up to #163)
-@MainActor
 /// Which process a grant made in this run's window is recorded for (#671), as the lookup `main.swift`
 /// made for the run's target line read it. The window is given that result; it makes no lookup of its own.
 enum SetupGrantTarget: Equatable {
@@ -93,15 +92,16 @@ enum SetupGrantTarget: Equatable {
     var sentence: String {
         switch self {
         case .cheICalMCP:
-            return "A grant made in this window is recorded for CheICalMCP (this run's Authorization target line in Terminal)."
+            return "A grant made in this window is recorded for CheICalMCP (the Authorization target line this run printed before the window opened)."
         case .otherProcess:
-            return "A grant made in this window is NOT recorded for CheICalMCP: see the WARNING line this run printed in Terminal before using a button."
+            return "A grant made in this window is NOT recorded for CheICalMCP: see the WARNING line this run printed before the window opened, before using a button."
         case .unknown:
-            return "This run could not find which process a grant made here is recorded for: see its Authorization target line in Terminal before using a button."
+            return "This run could not find which process a grant made here is recorded for: see the Authorization target line it printed before the window opened, before using a button."
         }
     }
 }
 
+@MainActor
 final class SetupModel: ObservableObject {
     @Published var calendar: SetupEntityState
     @Published var reminders: SetupEntityState

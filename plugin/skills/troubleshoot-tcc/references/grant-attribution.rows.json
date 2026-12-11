@@ -107,7 +107,7 @@
         "conclusion": "host:drift-line",
         "stderr": "`[che-ical-mcp] CHE_ICAL_MCP_DISCLAIMED is set but another process is still responsible for this one …` with no re-executing line (`[che-ical-mcp] re-executing so macOS checks CheICalMCP's own …` or `[che-ical-mcp] CHE_ICAL_MCP_FORCE_DISCLAIM is set: re-executing …`) before it in this start",
         "checks": "Another process, not CheICalMCP: `CHE_ICAL_MCP_DISCLAIMED` was inherited, so nothing re-executed. The banner's `[drift]   responsible process:` line names it when that line is printed (`(no path reported)` names none).",
-        "action": "Remove `CHE_ICAL_MCP_DISCLAIMED` from the server's environment, restart the client and read the new start."
+        "action": "If the tools work, nothing is needed. If they fail, remove `CHE_ICAL_MCP_DISCLAIMED` from the server's environment, restart the client and read the new start. With `CHE_ICAL_MCP_FORCE_DISCLAIM` set as well, that start re-executes onto CheICalMCP's own access even where the host has full access: remove that one too unless CheICalMCP's own access is the one you want used."
       },
       {
         "id": "S5",

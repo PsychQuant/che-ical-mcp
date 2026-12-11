@@ -175,7 +175,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
     /// row 14).
     static func setupCommandHint(binaryPath: String) -> String {
         guard !TCCDriftDetector.pathHasControlChars(binaryPath) else {
-            return "the binary at \(EventKitErrorSanitizer.escapeForStderr(binaryPath)), with the flag --setup "
+            return "the binary at \(TCCDriftDetector.escapeBidiControls(EventKitErrorSanitizer.escapeForStderr(binaryPath))), with the flag --setup "
                 + "(its path has control characters, so no command is printed)"
         }
         return "\(TCCDriftDetector.shellSingleQuote(binaryPath)) --setup"
@@ -253,35 +253,37 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
                 + "profile (MDM) or a Screen Time restriction controls it, so no prompt will appear and no "
                 + "switch in System Settings changes it. Only whoever manages this Mac can allow it.")
         } else if deniedByStatus {
-            lines.append("\(type) access denied. The status this server read is `denied`: macOS shows no "
-                + "prompt for it, and a `--setup` run does not ask again from that status.")
+            // The gate carries `denied` and `restricted` alike, and the restriction is read again when this
+            // text is written, so the status is given as either (the cross-model review of 2026-12-11).
+            lines.append("\(type) access denied. The status this server's check read was `denied` or "
+                + "`restricted`, for which macOS shows this server no prompt.")
         } else {
             lines.append("\(type) access denied.")
         }
         lines.append(GrantGuidance.checkedLine(attribution))
         if isSSH {
-            lines.append("This server runs in an SSH session.")
+            lines.append("`SSH_CLIENT` or `SSH_CONNECTION` is set in this server's environment (it was started in, or from, an SSH session).")
         }
         if isNonInteractive {
-            lines.append("This server runs in a non-interactive session (launchd, a CI runner, or no GUI "
-                + "login session), where macOS cannot show a permission prompt.")
+            lines.append("This server detected a non-interactive session (its parent is launchd, it has no GUI "
+                + "login session, or `CI` is set in its environment) and requests no access in one.")
         }
         if isMCPB {
-            lines.append("This server is the Claude Desktop `.mcpb` install.")
+            lines.append("This binary's path is inside a Claude Desktop extension folder (the `.mcpb` install).")
             if deniedByStatus && !restrictedByPolicy {
                 // #154 / #158: a `denied` status under the `.mcpb` install can be a TCC record made for
                 // an older build, which this binary no longer satisfies.
                 lines.append("A `denied` status here can be the #154 case: a TCC record made for an older "
                     + "build that this binary no longer satisfies (anthropics/claude-code#63032). Not "
                     + "dependent on this access: the Claude Code plugin install "
-                    + "(`claude plugin install che-ical-mcp@psychquant-claude-plugins`), or `.ics` import "
-                    + "for one-off data.")
+                    + "(`claude plugin install che-ical-mcp@psychquant-claude-plugins`)"
+                    + (type == "Calendar" ? ", or `.ics` import for one-off calendar data." : "."))
             }
         }
         if !restrictedByPolicy {
             lines.append("This server's --setup command: \(setupHint)")
         }
-        lines.append(GrantGuidance.whatToDoForAServer)
+        lines.append(GrantGuidance.whatToDoForAToolError)
         return lines.joined(separator: "\n")
     }
 
@@ -4167,13 +4169,14 @@ enum EventKitError: LocalizedError {
             \(type) access is write-only: read operations need full access \
             (write-only is the partial state macOS 14 introduced; a read does not fall back to it).
             \(GrantGuidance.checkedLine(EventKitManager.currentAttribution()))
-            \(GrantGuidance.whatToDoForAServer)
+            This server's --setup command: \(EventKitManager.resolvedSetupCommandHint())
+            \(GrantGuidance.whatToDoForAToolError)
             """
         case .unknownAuthState(let type, let statusValue):
             return """
             \(type) access in unknown authorization state (raw value: \(statusValue)). This build doesn't recognize the EKAuthorizationStatus case macOS returned — likely a future macOS adding a new partial-access state. Workarounds:
-            Updating CheICalMCP to a release that recognizes the new state is the fix.
-            \(GrantGuidance.whatToDoForAServer)
+            A release that recognizes the state is needed to read it; that alone grants no access.
+            \(GrantGuidance.whatToDoForAToolError)
             """
         case .unsupportedEntityType(let rawValue):
             return """

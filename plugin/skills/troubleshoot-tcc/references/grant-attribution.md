@@ -51,6 +51,18 @@ Where the stderr is: for Claude Desktop, `~/Library/Logs/Claude/mcp-server-macOS
 
 Read the lines of one start. The `[che-ical-mcp]` lines of a server's start are written before its banner, which begins with a `[banner] che-ical-mcp …` line (read from the code). Other runs of the binary can write `[che-ical-mcp]` lines too, and print no banner: `--version`, `--print-tcc-path`, `--setup`, a `--cli` call, and a server with `CHE_ICAL_MCP_NO_BANNER` set. So in stderr that more than one run wrote to, a line cannot be assigned to a start. Use the table only on stderr that holds one start: empty the file, start the server or run the job once, and read it. Where that cannot be done, collect and report (section 2).
 
+### From a tool error
+
+A tool error about Calendar or Reminders access ends with a link to this part. A running server wrote it, so its lines say what that server read when it answered, not what a new start will decide (section 1), and they are not a start's stderr: the table below is not for them.
+
+- Its first line says access is **restricted**: only whoever manages this Mac can lift that.
+- Its `Process macOS checks, …` line names **CheICalMCP**: the access that is missing is CheICalMCP's own. Go to section 4.
+- That line names **another process**, says the process is not named, or says the lookup failed: the start-up decision is made once per start, so a process that lost its access after the start is still the one checked. Restart the client that starts the server (for Claude Desktop, quit it with Cmd+Q) and call the tool again. If the new error names CheICalMCP, go to section 4. If it names the same process again, read that start's stderr with the table below; where the stderr cannot be read, collect what section 2 lists and report it.
+
+The same three cases apply to an error that says access is write-only; what is missing there is full access.
+
+### The table for one start
+
 Take the first row that matches. The rows are only about which process macOS checks. A `[drift] TCC.db …` line is a finding about CheICalMCP's own record in the TCC database, and a `[drift] … stale CheICalMCP process…` line is one about processes still running an older binary. Neither says which process macOS checks for this start. A `TCC.db` line is also not tied to this install: the check reads the records the database holds under CheICalMCP's name, and another install of the binary has records there too (read from the code). So this file gives no switch to change from such a line, for any row: collect what section 2 lists and report it. The step under the stale-process line (end those processes and restart the client) does not depend on any of this.
 
 <!-- rows:server -->
@@ -59,7 +71,7 @@ Take the first row that matches. The rows are only about which process macOS che
 | S1 | `[che-ical-mcp] responsible process unavailable (…)`, or `[banner] TCC attribution check skipped: …`, and the banner has neither `[drift] EventKit access is restricted by a policy, and macOS checks a host instead of CheICalMCP (#367)` nor `[drift] EventKit not granted, and macOS checks a host instead of CheICalMCP (#343)` | Not told by these lines: the lookup failed. | No entry to switch on follows from these lines. Collect what section 2 lists and report it. |
 | S2 | A re-executing line (`[che-ical-mcp] re-executing so macOS checks CheICalMCP's own …` or `[che-ical-mcp] CHE_ICAL_MCP_FORCE_DISCLAIM is set: re-executing …`), then `[che-ical-mcp] CHE_ICAL_MCP_DISCLAIMED is set but another process is still responsible for this one …` | Another process, not CheICalMCP: the re-exec did not take effect (read from the code; not observed on a device). The re-executing line names the host as it was read before the attempt; `an unknown host` names none. | Collect what section 2 lists and report it. No entry to switch on follows: the line names the host as it was read before the attempt, and not every host it can name has an entry in System Settings. If `CHE_ICAL_MCP_FORCE_DISCLAIM` is set, removing it makes the next start keep a host that has full access instead of trying again. |
 | S3 | A re-executing line (`[che-ical-mcp] re-executing so macOS checks CheICalMCP's own …` or `[che-ical-mcp] CHE_ICAL_MCP_FORCE_DISCLAIM is set: re-executing …`), then `[che-ical-mcp] could not re-exec as its own responsible process (…)` | Another process, not CheICalMCP: the re-exec failed, for the reason in the parentheses. The re-executing line names the host as it was read before the attempt; `an unknown host` names none. | As in row S2. |
-| S4 | `[che-ical-mcp] CHE_ICAL_MCP_DISCLAIMED is set but another process is still responsible for this one …` with no re-executing line (`[che-ical-mcp] re-executing so macOS checks CheICalMCP's own …` or `[che-ical-mcp] CHE_ICAL_MCP_FORCE_DISCLAIM is set: re-executing …`) before it in this start | Another process, not CheICalMCP: `CHE_ICAL_MCP_DISCLAIMED` was inherited, so nothing re-executed. The banner's `[drift]   responsible process:` line names it when that line is printed (`(no path reported)` names none). | Remove `CHE_ICAL_MCP_DISCLAIMED` from the server's environment, restart the client and read the new start. |
+| S4 | `[che-ical-mcp] CHE_ICAL_MCP_DISCLAIMED is set but another process is still responsible for this one …` with no re-executing line (`[che-ical-mcp] re-executing so macOS checks CheICalMCP's own …` or `[che-ical-mcp] CHE_ICAL_MCP_FORCE_DISCLAIM is set: re-executing …`) before it in this start | Another process, not CheICalMCP: `CHE_ICAL_MCP_DISCLAIMED` was inherited, so nothing re-executed. The banner's `[drift]   responsible process:` line names it when that line is printed (`(no path reported)` names none). | If the tools work, nothing is needed. If they fail, remove `CHE_ICAL_MCP_DISCLAIMED` from the server's environment, restart the client and read the new start. With `CHE_ICAL_MCP_FORCE_DISCLAIM` set as well, that start re-executes onto CheICalMCP's own access even where the host has full access: remove that one too unless CheICalMCP's own access is the one you want used. |
 | S5 | The banner has `[drift] EventKit access is restricted by a policy, and macOS checks a host instead of CheICalMCP (#367)` | The host its `[drift]   responsible process:` line names (`(no path reported)` names none), which a policy restricts. | Only whoever manages this Mac can lift the restriction. |
 | S6 | The banner has `[drift] EventKit not granted, and macOS checks a host instead of CheICalMCP (#343)` | The host its `[drift]   responsible process:` line names (`(no path reported)` names none), which has no full Calendar and Reminders access. These lines do not say why the start kept that host. | If `CHE_ICAL_MCP_NO_DISCLAIM` or `CHE_ICAL_MCP_DISCLAIMED` is set in the server's environment and you want CheICalMCP's own access to be used, remove both, restart the client and read the new start. To keep the host, that host needs full access to both Calendar and Reminders; whether System Settings has an entry for it depends on the host, so read section 2 before changing anything. If neither is set, collect what section 2 lists and report it. |
 | S7 | The banner has `[banner] Calendar access is restricted by a policy …` | CheICalMCP: the banner's lookup named this binary (read from the code), and a policy restricts its Calendar access. | Only whoever manages this Mac can lift the restriction; `--setup` cannot change it. |
@@ -111,6 +123,7 @@ Each step cites a row; the row says what the lines establish.
 1. Section 2 applies: without the server's stderr the tables cannot be used. Do not switch on a host entry by guessing.
 2. If you can read the server's stderr, match one start against the table of section 3 and do what the row says.
 3. Otherwise collect what section 2 lists and report it.
+4. With only a tool error: the part of section 3 named From a tool error.
 
 ### launchd and `--cli` jobs
 
@@ -122,6 +135,7 @@ Each step cites a row; the row says what the lines establish.
 
 1. In a session with no GUI login session, which is the usual case over SSH, `--setup` reports the status of each entity and requests nothing, and no prompt can appear. Whether an SSH session can be inside a GUI session was not measured.
 2. To make a grant, section 4 has to be done at the Mac itself.
+3. A job that was already running keeps the decision of its start (section 1): start it again after the grant, then read the new start or the new error.
 
 ## 6. v1.22.0 and earlier
 

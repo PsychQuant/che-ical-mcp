@@ -553,7 +553,7 @@ claude -p "Run: ~/bin/CheICalMCP --cli list_events_quick --range today"
 
 ### SSH 存取
 
-> **v1.23.0 起（[#343](https://github.com/PsychQuant/che-ical-mcp/issues/343)）**：啟動時的判斷在 SSH 底下和其他 host 底下相同。macOS 在 SSH 下會不會採用 CheICalMCP 自己的存取權還沒量過（[#382](https://github.com/PsychQuant/che-ical-mcp/issues/382)），所以下面的步驟與 SSH 的錯誤訊息沒有為此修改：它們寫在 v1.23.0 之前，先試方法 A，方法 B 可能不需要、也可能沒有幫助。
+> **v1.23.0 起（[#343](https://github.com/PsychQuant/che-ical-mcp/issues/343)）**：啟動時的判斷在 SSH 底下和其他 host 底下相同。macOS 在 SSH 下會不會採用 CheICalMCP 自己的存取權還沒量過（[#382](https://github.com/PsychQuant/che-ical-mcp/issues/382)），所以下面的步驟沒有為此修改（#671 起 SSH 的錯誤訊息不再重複這些步驟）：它們寫在 v1.23.0 之前，先試方法 A，方法 B 可能不需要、也可能沒有幫助。
 >
 > macOS 檢查哪一個授權、要按什麼或開哪個開關：見 [grant-attribution](plugin/skills/troubleshoot-tcc/references/grant-attribution.md)（英文）。
 

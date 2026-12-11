@@ -18,9 +18,12 @@ enum GrantGuidance {
 
     static let whatToDoForAServer = "What to do: \(readingURL)"
     static let whatToDoInSetup = "What to do: \(setupURL)"
+    /// A tool error is not a start's stderr, so it links to the part of section 3 that is about tool errors.
+    static let toolErrorURL = sourceURL + "#from-a-tool-error"
+    static let whatToDoForAToolError = "What to do: \(toolErrorURL)"
 
     /// The words every access-denied answer puts before the process its lookup named.
-    static let checkedPrefix = "Process macOS checks, by this call's lookup: "
+    static let checkedPrefix = "Process macOS checks, by a lookup made when this answer was written: "
 
     /// The one sentence of an access-denied answer that names the process macOS checks, as this
     /// call's own lookup read it. The answer goes to an MCP client, so an app is named only by a
@@ -31,7 +34,13 @@ enum GrantGuidance {
         case .selfBinary?: named = "CheICalMCP"
         case .claudeCode(let version)?: named = version.map { "Claude Code \($0)" } ?? "Claude Code"
         case .appBundle(let name)?:
-            named = ResponsibleProcessFormatter.responseSafeAppName(name) ?? "an app this answer does not name"
+            // An app bundle that carries this binary's name is another process: its line must not read
+            // as the `.selfBinary` one (the cross-model review of 2026-12-11).
+            if name.caseInsensitiveCompare("CheICalMCP") == .orderedSame {
+                named = "an app named CheICalMCP, which is not this binary"
+            } else {
+                named = ResponsibleProcessFormatter.responseSafeAppName(name) ?? "an app this answer does not name"
+            }
         case .otherExecutable?, .unknown?: named = "another process, which this answer does not name"
         case nil: named = "not known (the lookup failed)"
         }
