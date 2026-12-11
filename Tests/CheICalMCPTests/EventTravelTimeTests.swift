@@ -45,6 +45,7 @@ final class EventTravelTimeTests: XCTestCase {
 
     /// The key on this Mac's EventKit, in memory: written, read back, kept by the undo snapshot
     /// and written back by its `apply`. Skipped where the key is missing (TRAVEL_TIME_UNSUPPORTED).
+    // spec-example: event-travel-time / the snapshot writes 30 minutes back
     func testTheKeyRoundTripsInMemoryAndTheSnapshotRestoresIt() throws {
         let event = EKEvent(eventStore: SharedTestStore.store)
         event.title = "Visit"
