@@ -2,7 +2,7 @@
 
 ### Requirement: The wrapper starts the server only with a binary that is not older than the plugin's pin
 
-The plugin's wrapper SHALL take the version in `plugin.json` as the pin. When the installed binary reports a version older than the pin, the wrapper SHALL download the pinned release's `CheICalMCP` asset from `https://github.com/<repo>/releases/download/v<pin>/CheICalMCP`. With a pin, it SHALL look up the newest release only after that address answered HTTP 404 without a redirect, and SHALL read it from the redirect of `https://github.com/<repo>/releases/latest`. Every request SHALL start at `github.com`, and the wrapper SHALL NOT address one to `api.github.com`. A response with a text content type SHALL count as a failed download. The wrapper SHALL ignore `~/.curlrc`. A wrapper that finds another one's live download lock SHALL wait up to 20 seconds for it and, when it becomes free in that time, take it and decide again.
+The plugin's wrapper SHALL take the version in `plugin.json` as the pin. When the installed binary reports a version older than the pin, the wrapper SHALL download the pinned release's `CheICalMCP` asset from `https://github.com/<repo>/releases/download/v<pin>/CheICalMCP`. With a pin, it SHALL look up the newest release only after that address answered HTTP 404 without a redirect, and SHALL read it from the redirect of `https://github.com/<repo>/releases/latest`. Every request SHALL start at `github.com`, and the wrapper SHALL NOT address one to `api.github.com`. A response with a text content type SHALL count as a failed download. When the server supports byte ranges, the asset SHALL be downloaded in parts at once and SHALL NOT be installed when its SHA-256 differs from the one published as `CheICalMCP.sha256`; a failed part SHALL lead to one plain download. The wrapper SHALL ignore `~/.curlrc`. The download SHALL run in a background process that a signal to the wrapper does not end. The wrapper SHALL wait up to 20 seconds for a download, its own or the one another wrapper's live lock stands for, and SHALL decide again when another's lock becomes free in that time. A download that has not ended by then SHALL count as a release that could not be installed here.
 
 After the download section, when the installed binary still reports a version older than the pin, the wrapper SHALL NOT start it and SHALL end with exit status 1 and a line on standard error that names the pinned version, the installed version and the cause. There are two exceptions, in which the installed binary is started with a warning: the pinned asset's address answered HTTP 404 without a redirect (no release, or no such asset, under the pinned tag yet), and the pinned release was downloaded before and its asset reports an older version or no version.
 
@@ -39,4 +39,15 @@ A binary that reports a version newer than the pin SHALL be started without a do
 
 - **GIVEN** every case of `scripts/tests/plugin-wrapper-test.sh`, whose `curl` stand-in logs each URL
 - **WHEN** the cases have run
-- **THEN** no logged URL contains `api.github.com`, and an upgrade to a pinned release that exists made one request, for the pinned asset
+- **THEN** no logged URL contains `api.github.com`, and an upgrade to a pinned release that exists asked for the pinned asset only, and not for the newest release
+
+#### Scenario: The download takes longer than the wrapper waits
+
+- **WHEN** the download of the pinned release has not ended after the wrapper's 20 seconds
+- **THEN** the wrapper ends with exit status 1 without starting the older binary, and the download goes on and installs the pinned release for the next start
+
+##### Example: a slow download outlives the wrapper
+
+- **GIVEN** a pin of 1.23.0, an installed binary that reports 1.22.0, and an asset that takes 30 seconds to download
+- **WHEN** the wrapper runs, and runs again after the download has ended
+- **THEN** the first run exits 1 and says the download goes on in the background, the second starts the binary that reports 1.23.0, and the asset was downloaded once

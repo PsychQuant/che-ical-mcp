@@ -71,6 +71,7 @@ process 的 inode）— 本 session 的探測結果不會因此改變，下次 s
 #703 之後的 wrapper：
 
 - 釘住的版本從固定網址 `releases/download/v<版本>/CheICalMCP` 下載，不經 API。
+- 下載在背景程序裡跑，wrapper 最多等 20 秒；client 結束 wrapper 不會中斷下載。所以 plugin 更新後的第一次啟動可能連線失敗，過幾分鐘（上一節的 15 分鐘 failure cache 照樣適用）再啟動就是新版。
 - 已安裝的 binary 比 plugin 的版本舊、而這一版又裝不起來時，wrapper 以 1 結束、不啟動舊 binary，stderr 寫出 plugin 的版本、已安裝的版本與原因。這時 session 裡看到的是 server 連線失敗，不是舊版的工具。
 - 兩種情況照舊啟動已安裝的 binary 並印警告：釘住的資產網址本身回 404（那個 tag 還沒有 release 或沒有資產；發版 commit 進預設 branch 到 release 發布之間就是這樣），以及釘住的 release 自己的資產回報較舊的版本或沒有版本。
 

@@ -22,8 +22,9 @@
 # - Never replace a binary with an asset that is not newer than what is installed at the moment
 #   of the mv (the binary is probed again after the download).
 # - Download in one spawn at a time (lock ~/bin/.CheICalMCP.lock); a lock whose pid is dead is
-#   taken at once; a TERM during the download ends the wrapper promptly and leaves no lock or
-#   temp file; leftover temp files of killed runs are removed.
+#   taken at once; a TERM during the download ends the wrapper promptly and not the download,
+#   which installs the binary for the next spawn (#703); leftover temp files of killed runs are
+#   removed.
 # - Leave stdin alone (`--version` probes read /dev/null): stdin is the MCP channel.
 #
 # Hermetic: HOME is a temp dir (the wrapper installs to $HOME/bin), `curl` is a stub first on
@@ -84,12 +85,15 @@ fake_binary() { "$TMP/stub/mkfake" "$1" "CheICalMCP $2"; }
 # logged; any other URL fails.
 cat > "$TMP/stub/curl" <<'EOF'
 #!/bin/bash
-url="" out="" fail_flag="" wfmt="" follow="" noconfig="" first="${1:-}"
+url="" out="" fail_flag="" wfmt="" follow="" noconfig="" range="" hdr="" first="${1:-}"
 [ "$first" = -q ] && noconfig=1
 while [ $# -gt 0 ]; do
     case "$1" in
         -o) out="$2"; shift ;;
         -w) wfmt="$2"; shift ;;
+        -r) range="$2"; shift ;;
+        -D) hdr="$2"; shift ;;
+        --retry) shift ;;
         --max-time) max_time="$2"; shift ;;
         http*) url="$1" ;;
         -*) case "$1" in -*f*) [ "${1#--}" = "$1" ] && fail_flag=1 ;; esac
@@ -125,6 +129,10 @@ case "$url" in
             [ -n "$latest_tag" ] && printf 'https://github.com/PsychQuant/che-ical-mcp/releases/tag/%s' "$latest_tag" ;;
         esac
         exit 0 ;;
+    https://github.com/PsychQuant/che-ical-mcp/releases/download/*/CheICalMCP.sha256)
+        [ -n "${NO_SHA:-}" ] && exit 22
+        if [ -n "${BAD_SHA:-}" ]; then printf '%064d\n' 0; else shasum -a 256 "$RELEASES/whole" | cut -c1-64; fi
+        exit 0 ;;
     https://github.com/PsychQuant/che-ical-mcp/releases/download/*/CheICalMCP)
         if [ -n "${DOWNLOAD_FAIL:-}" ]; then code 000 "" 0; exit 7; fi
         [ -n "$out" ] || exit 2
@@ -150,6 +158,18 @@ case "$url" in
             code 500
             [ -n "$fail_flag" ] && exit 22
             printf 'Server Error\n' > "$out"; exit 0
+        fi
+        # RANGES: a server that supports byte ranges. Without it the range is ignored (status 200).
+        if [ -n "${RANGES:-}" ] && [ -n "$range" ]; then
+            if [ "$range" = 0-0 ]; then
+                "$(dirname "$0")/mkfake" "$RELEASES/whole" "CheICalMCP ${tag#v}"
+                printf 'HTTP/2 206\r\ncontent-range: bytes 0-0/%s\r\n' "$(wc -c < "$RELEASES/whole" | tr -d ' ')" > "$hdr"
+                head -c 1 "$RELEASES/whole" > "$out"; code 206; exit 0
+            fi
+            echo "PART $range" >> "$CURL_LOG"
+            [ -n "${PART_FAIL:-}" ] && [ "${range%%-*}" != 0 ] && exit 22
+            tail -c +$((${range%-*} + 1)) "$RELEASES/whole" | head -c $((${range#*-} - ${range%-*} + 1)) > "$out"
+            exit 0
         fi
         echo "SERVED $url" >> "$CURL_LOG"
         report="CheICalMCP ${tag#v}"
@@ -234,7 +254,7 @@ exits_within() {
     return 0
 }
 dead_pid() { /usr/bin/true & local p=$!; wait "$p"; echo "$p"; }
-leftovers() { ls -A "$C/home/bin" | grep -vxE 'CheICalMCP|\.CheICalMCP\.version|\.CheICalMCP\.release' | tr '\n' ' '; }
+leftovers() { ls -A "$C/home/bin" | grep -vxE 'CheICalMCP|\.CheICalMCP\.version|\.CheICalMCP\.release|\.CheICalMCP\.last-download' | tr '\n' ' '; }
 bin_version() { "$BIN" --version </dev/null 2>/dev/null | awk '{print $NF}'; }
 side() { tr -d '[:space:]' < "$SIDE" 2>/dev/null; }
 downloads() { count "$C/curl.log" "SERVED "; }
@@ -607,35 +627,56 @@ check "swapped: no temp file or lock left" "$(leftovers)" ""
 run_wrapper
 check "swapped: next spawn keeps it, no download" "$(downloads)" "1"
 
-# 35. Round 3, MEDIUM 2/3: TERM during the asset download ends the wrapper within a few
-#     seconds (not after the download), and leaves no lock or temp file.
+# 35. Round 3, MEDIUM 2/3, and #703: TERM during the asset download ends the wrapper within a few
+#     seconds (not after the download); the download goes on in the background, and the next
+#     spawn runs the new binary without another download.
 setup term-mid-download 1.23.0
 install_existing 1.22.0 1.22.0
 release_json "$C/releases/tag-v1.23.0.json" 1.23.0
-spawn_bg a SLOW_ASSET=20; pid=$!
+spawn_bg a SLOW_ASSET=4; pid=$!
 wait_download_started
-kill -TERM "$pid"
+wrapper_pid=$(pgrep -f "$C/plugin/bin/che-ical-mcp-wrapper.sh" | while read -r p; do [ "$p" = "$(cat "$C/home/bin/.CheICalMCP.lock/pid" 2>/dev/null)" ] || echo "$p"; done | tr '\n' ' ')
+for p in $wrapper_pid; do [ "$(ps -o ppid= -p "$p" | tr -d ' ')" = "$(cat "$C/home/bin/.CheICalMCP.lock/pid")" ] || kill -TERM "$p" 2>/dev/null; done
 if exits_within "$pid" 3; then ok "TERM: wrapper exits within 3 s"; else bad "TERM: wrapper exits within 3 s"; kill -KILL "$pid" 2>/dev/null; fi
-pkill -f "$C/home/bin/CheICalMCP" 2>/dev/null; sleep 0.2
+check "TERM: the older binary is not started" "$(cat "$C/out.a")" ""
+check "TERM: the download is still running (precondition)" "$(bin_version)" "1.22.0"
+i=0; while [ -d "$C/home/bin/.CheICalMCP.lock" ] && [ "$i" -lt 300 ]; do sleep 0.2; i=$((i + 1)); done
+check "TERM: the download went on and installed the pin" "$(bin_version)" "1.23.0"
 check "TERM: no lock or temp file left" "$(leftovers)" ""
-check "TERM: binary untouched" "$(bin_version)" "1.22.0"
+run_wrapper
+check "TERM: next spawn runs the pin" "$(cat "$C/out")" "RAN CheICalMCP 1.23.0 req"
+check "TERM: one download in all" "$(downloads)" "1"
 
-# 36. KILL during the download leaves a lock with a dead pid and a temp file: the next spawn
-#     takes the lock at once, removes the temp file, and downloads.
+# 36. KILL of the background download leaves a lock with a dead pid and a temp file: the next
+#     spawn takes the lock at once, removes the temp file, and downloads.
 setup kill-mid-download 1.23.0
 install_existing 1.22.0 1.22.0
 release_json "$C/releases/tag-v1.23.0.json" 1.23.0
 spawn_bg a SLOW_ASSET=20; pid=$!
 wait_download_started
-kill -KILL "$pid"; wait "$pid" 2>/dev/null
+pkill -KILL -f "$C/plugin/bin/che-ical-mcp-wrapper.sh"; wait "$pid" 2>/dev/null
 pkill -f "$C/home/bin/CheICalMCP" 2>/dev/null; sleep 0.2
 [ -d "$C/home/bin/.CheICalMCP.lock" ] && ok "KILL: lock left behind (precondition)" || bad "KILL: lock left behind (precondition)"
-start=$(date +%s)
 run_wrapper
-check "KILL: next spawn did not wait" "$(( $(date +%s) - start < 3 ))" "1"
-hasnt "KILL: next spawn did not report a held lock" "$C/err" "another wrapper"
+hasnt "KILL: next spawn did not report a held lock" "$C/err" "another start"
+has "KILL: next spawn took the stale lock" "$C/err" "removing a stale download lock"
 check "KILL: next spawn downloaded" "$(bin_version)" "1.23.0"
 check "KILL: no lock or temp file left" "$(leftovers)" ""
+
+# spec-example: self-hosted-plugin-marketplace / a slow download outlives the wrapper
+# 36b. #703: a download slower than the wrapper's wait: the wrapper gives up after 20 s without
+#      starting the older binary, the download goes on, and the next spawn runs the pin.
+setup slow-download 1.23.0
+install_existing 1.22.0 1.22.0
+release_json "$C/releases/tag-v1.23.0.json" 1.23.0
+run_wrapper SLOW_ASSET=30
+check "slow download: exit 1" "$RC" "1"
+check "slow download: the older binary is not started" "$(cat "$C/out")" ""
+has "slow download: says it goes on" "$C/err" "goes on in the background"
+i=0; while [ -d "$C/home/bin/.CheICalMCP.lock" ] && [ "$i" -lt 600 ]; do sleep 0.2; i=$((i + 1)); done
+run_wrapper
+check "slow download: next spawn runs the pin" "$(cat "$C/out")" "RAN CheICalMCP 1.23.0 req"
+check "slow download: one download in all" "$(downloads)" "1"
 
 # 37. A lock whose pid file names a dead process is taken at once.
 setup lock-dead-pid 1.23.0
@@ -711,6 +752,43 @@ has "unreleased, lookup fails: warning" "$C/err" "no download URL found, keeping
 hasnt "unreleased, lookup fails: no refusal" "$C/err" "is not started"
 run_wrapper LOOKUP_FAIL=1 NOT_FOUND_TYPE=
 check "unreleased, 404 without a content type: runs the installed binary" "$(cat "$C/out")" "RAN CheICalMCP 1.22.0 req"
+
+# 42b. #703: a server that supports ranges: eight parts at once, assembled and checked.
+setup parts 1.23.0
+install_existing 1.22.0 1.22.0
+release_json "$C/releases/tag-v1.23.0.json" 1.23.0
+run_wrapper RANGES=1
+check "parts: runs the pin" "$(cat "$C/out")" "RAN CheICalMCP 1.23.0 req"
+check "parts: eight parts" "$(count "$C/curl.log" "PART ")" "8"
+check "parts: no whole download" "$(downloads)" "0"
+check "parts: the file is the asset" "$(cksum < "$BIN")" "$(cksum < "$C/releases/whole")"
+check "parts: nothing left behind" "$(leftovers)" ""
+
+# 42c. A part fails: one plain download instead.
+setup parts-fail 1.23.0
+install_existing 1.22.0 1.22.0
+release_json "$C/releases/tag-v1.23.0.json" 1.23.0
+run_wrapper RANGES=1 PART_FAIL=1
+check "part fails: runs the pin" "$(cat "$C/out")" "RAN CheICalMCP 1.23.0 req"
+check "part fails: one whole download" "$(downloads)" "1"
+check "part fails: nothing left behind" "$(leftovers)" ""
+
+# 42d. The assembled file does not match the published checksum: not installed, not started.
+setup parts-bad-sha 1.23.0
+install_existing 1.22.0 1.22.0
+release_json "$C/releases/tag-v1.23.0.json" 1.23.0
+run_wrapper RANGES=1 BAD_SHA=1
+check "bad checksum: exit 1" "$RC" "1"
+check "bad checksum: binary untouched" "$(bin_version)" "1.22.0"
+has "bad checksum: names the cause" "$C/err" "does not match its published checksum"
+check "bad checksum: nothing left behind" "$(leftovers)" ""
+
+# 42e. No published checksum: the parts are installed on their size alone.
+setup parts-no-sha 1.23.0
+install_existing 1.22.0 1.22.0
+release_json "$C/releases/tag-v1.23.0.json" 1.23.0
+run_wrapper RANGES=1 NO_SHA=1
+check "no checksum: runs the pin" "$(cat "$C/out")" "RAN CheICalMCP 1.23.0 req"
 
 # 43. #703: an upgrade to a pinned release that exists asks for the pinned asset only: one
 #     request, and none for the newest release.

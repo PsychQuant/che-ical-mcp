@@ -3,6 +3,8 @@
 - [x] 1.1 Pinned asset from its fixed address; newest release from the redirect; no API request
 - [x] 1.2 An older binary is not started when the pin could not be installed here
 - [x] 1.3 Lock wait 20 s
+- [x] 1.4 The download in a background process
+- [x] 1.5 The asset in parts, with its checksum
 
 ## 2. Tests
 

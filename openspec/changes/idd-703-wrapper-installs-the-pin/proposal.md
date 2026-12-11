@@ -7,10 +7,11 @@ After v1.24.0 the plugin was updated and a restarted session kept running the 1.
 - The wrapper downloads the pinned release from its fixed address and reads the newest release from the redirect of `releases/latest`. No request goes to `api.github.com`.
 - An installed binary older than the pin is not started when the pinned release could not be installed here; the wrapper ends with exit 1 and names the pin, the installed version and the cause.
 - The wait for another wrapper's download goes from 5 s to 20 s, and the waiting wrapper decides again when the lock is free.
+- The download runs in a background process that a signal to the wrapper does not end. Measured on 2026-12-12: the 27 MB asset took 2 min 15 s, longer than the client's 30 s connection timeout.
+- The asset is downloaded in 8 parts at once and checked against its published SHA-256 (38 s in the same measurement).
 
 ## Non-Goals
 
-- A download that outlives the wrapper when the client ends it at its connection timeout (follow-up issue).
 - Looking for a release newer than the pin: the plugin and the binary carry one version.
 
 ## Capabilities
