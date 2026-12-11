@@ -64,6 +64,14 @@ final class EventTravelTimeTests: XCTestCase {
         // keep_later_edits: read before, unread after the update — its group is restored.
         XCTAssertEqual(UndoKeepLaterEdits.changedByUpdate(old: try snap(1800), saved: target), ["travel_time"])
         XCTAssertEqual(UndoKeepLaterEdits.changedByUpdate(old: target, saved: target), [])
+        // Review round 3: nothing read before the update is nothing to restore.
+        XCTAssertEqual(UndoKeepLaterEdits.changedByUpdate(old: target, saved: try snap(2700)), [])
+        // An update whose travel time did not read back: a later value that is not the restore target overlaps.
+        let old = try snap(1800)
+        XCTAssertEqual(UndoKeepLaterEdits.withUnseenTravelTime([], changedByUpdate: ["travel_time"], saved: target, old: old, current: 3600), ["travel_time"])
+        XCTAssertEqual(UndoKeepLaterEdits.withUnseenTravelTime([], changedByUpdate: ["travel_time"], saved: target, old: old, current: nil), ["travel_time"])
+        XCTAssertEqual(UndoKeepLaterEdits.withUnseenTravelTime([], changedByUpdate: ["travel_time"], saved: target, old: old, current: 1800), [])
+        XCTAssertEqual(UndoKeepLaterEdits.withUnseenTravelTime([], changedByUpdate: ["travel_time"], saved: try snap(2700), old: old, current: 3600), [])
     }
 
     func testUndoComparesToTheWholeSecondAndUnknownIsNoChange() {
@@ -122,7 +130,7 @@ final class EventTravelTimeTests: XCTestCase {
         XCTAssertEqual(EventKitManager.lostFields(hasCoordinates: false, sourceAvailability: .notSupported, copyAvailability: .notSupported,
                                                   sourceTravelTime: 1800, copyTravelTime: 1800.0003), [])
         XCTAssertEqual(EventKitManager.lostFields(hasCoordinates: false, sourceAvailability: .notSupported, copyAvailability: .notSupported,
-                                                  sourceTravelTime: 59.6, copyTravelTime: 59.4), ["travel_time"])
+                                                  sourceTravelTime: 30.4, copyTravelTime: 29.6), ["travel_time"])
         XCTAssertEqual(EventKitManager.lostFields(hasCoordinates: false, sourceAvailability: .notSupported, copyAvailability: .notSupported,
                                                   sourceTravelTime: 0, copyTravelTime: nil), [])
     }

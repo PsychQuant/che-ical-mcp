@@ -43,13 +43,24 @@ enum UndoKeepLaterEdits {
             && old.structuredLocationLon == saved.structuredLocationLon
             && old.structuredLocationRadius == saved.structuredLocationRadius
         if !samePlace, !changed.contains("structured_location") { changed.append("structured_location") }
-        // #628 review round 2: a travel time read before the update and not read after it (or the
-        // other way round) may have been written by it, so its group is restored, not kept.
-        let bothUnread = old.travelTime == nil && saved.travelTime == nil
-        if !bothUnread, !EventTravelTime.sameKnown(old.travelTime, saved.travelTime), !changed.contains("travel_time") {
+        // #628 review rounds 2 and 3: a travel time read before the update and not after it may have
+        // been written by it, so its group is restored. One not read before the update has no value to
+        // restore, so it is not counted (the restore would skip it while reporting it restored).
+        changed.removeAll { $0 == "travel_time" }
+        if old.travelTime != nil, !EventTravelTime.sameKnown(old.travelTime, saved.travelTime) {
             changed.append("travel_time")
         }
         return changed
+    }
+
+    /// #628 review round 3: when the update changed the travel time but it did not read back after
+    /// the save, a later edit cannot be seen; it counts as changed elsewhere (so the merge refuses)
+    /// unless the current value is read and already the one undo writes.
+    static func withUnseenTravelTime(_ elsewhere: [String], changedByUpdate: [String], saved: EventSnapshot,
+                                     old: EventSnapshot, current: Double?) -> [String] {
+        guard changedByUpdate.contains("travel_time"), saved.travelTime == nil, !elsewhere.contains("travel_time"),
+              !EventTravelTime.sameKnown(current, old.travelTime) else { return elsewhere }
+        return elsewhere + ["travel_time"]
     }
 
     static func changedByUpdate(old: ReminderSnapshot, saved: ReminderSnapshot) -> [String] {

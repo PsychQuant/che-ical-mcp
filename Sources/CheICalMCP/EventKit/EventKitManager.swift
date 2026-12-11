@@ -1828,8 +1828,11 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
             wholeSeries: applyToAll, throughOwnOccurrence: addressesOwnOccurrence, viaStandIn: resolved.viaStandIn,
             requested: fields, written: SeriesUpdateUndo.writtenValues(title: title, notes: notes, location: location))
 
-        // #628: refused before the first field is assigned, where the undocumented key is missing (#373's order).
-        if travelTimeMinutes != nil, !EventTravelTime.canWrite(event) {
+        // #628: written first, after every refusal; where it cannot be written (the key is missing, or
+        // the setter raises), that write is rolled back and the call refused before any other field
+        // is assigned (#373's order, review round 3).
+        if let minutes = travelTimeMinutes, !EventTravelTime.write(Double(minutes * 60), to: event) {
+            event.rollback()
             throw EventKitError.travelTimeUnsupported
         }
 
@@ -1875,11 +1878,6 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
                                                              current: event.availability) {
                 event.availability = value
             }
-        }
-        // #628: the key was checked before the first assignment. A write that still raises leaves the
-        // value as it was; the response's travel_time_note says so from the value read after the save.
-        if let minutes = travelTimeMinutes {
-            EventTravelTime.write(Double(minutes * 60), to: event)
         }
 
         // Update alarms
