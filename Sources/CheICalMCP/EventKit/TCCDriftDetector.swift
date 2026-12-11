@@ -280,23 +280,27 @@ struct TCCDriftDetector {
             switch remindersStatus {
             case .notDetermined:
                 if pathHasControlChars(runningBinaryPath) {
-                    lines.append("[banner] Reminders access not granted — binary path has control chars; run the binary at \(safePath) with --setup (it prompts only while the status is notDetermined)")
+                    lines.append("[banner] Reminders access not granted — status notDetermined; binary at \(safePath) (its path has control chars, so no command is printed)")
                 } else {
-                    lines.append("[banner] Reminders access not granted — grant via: \(shellSingleQuote(runningBinaryPath)) --setup (it prompts only while the status is notDetermined)")
+                    lines.append("[banner] Reminders access not granted — status notDetermined; this binary's --setup command: \(shellSingleQuote(runningBinaryPath)) --setup")
                 }
+                lines.append("[banner] \(GrantGuidance.whatToDoForAServer)")
             case .denied:
-                lines.append("[banner] Reminders access denied — --setup will not prompt from this status: switch that entry on, or off and on, in System Settings → Privacy & Security → Reminders")
+                lines.append("[banner] Reminders access denied — a --setup run does not ask again from this status")
+                lines.append("[banner] \(GrantGuidance.whatToDoForAServer)")
             case .writeOnly:
-                lines.append("[banner] Reminders access is write-only — System Settings → Privacy & Security → Reminders → that entry's Options… → Full Access")
+                lines.append("[banner] Reminders access is write-only")
+                lines.append("[banner] \(GrantGuidance.whatToDoForAServer)")
             default:
                 break  // restricted (a policy) or granted: nothing --setup or a switch can add
             }
         } else if !calendarAccessGranted, !hostSignalPresent {
             if pathHasControlChars(runningBinaryPath) {
-                lines.append("[banner] Calendar access not granted — binary path has control chars; grant via System Settings → Privacy & Security → Calendar for binary at \(safePath)")
+                lines.append("[banner] Calendar access not granted — binary at \(safePath) (its path has control chars, so no command is printed)")
             } else {
-                lines.append("[banner] Calendar access not granted — grant via: \(shellSingleQuote(runningBinaryPath)) --setup")
+                lines.append("[banner] Calendar access not granted — this binary's --setup command: \(shellSingleQuote(runningBinaryPath)) --setup")
             }
+            lines.append("[banner] \(GrantGuidance.whatToDoForAServer)")
         }
 
         for signal in report.signals {
@@ -326,11 +330,10 @@ struct TCCDriftDetector {
                     // #357: the `tccutil reset <service> <bundle id>` part is gone (-10814 for a bare
                     // binary). The recorded row belongs to another path, i.e. another install, so
                     // the remedy is this binary's own `--setup`; that row is left alone.
-                    if pathHasControlChars(runningPath) {
-                        lines.append("[drift]   → (binary path contains control chars; manual remediation required: run the binary at \(safePath) with --setup)")
-                    } else {
-                        lines.append("[drift]   → \(shellSingleQuote(runningPath)) --setup")
-                    }
+                    // #671: the record is another path's, and this line does not establish which process
+                    // macOS checks for this start, so it names no command to run: the reference does.
+                    _ = runningPath
+                    lines.append("[drift]   → \(GrantGuidance.whatToDoForAServer)")
                 } else {
                     // Unknown service: don't emit a copy-pasteable command (avoid being a
                     // social-engineering vector via TCC.db `service`-column poisoning,
@@ -366,7 +369,10 @@ struct TCCDriftDetector {
                 if let pane = settingsPaneName(forService: service) {
                     // #357 round 4 (R1): main's switch sentence; it names no path, so the
                     // control-char and clean variants are the same line.
-                    lines.append("[drift]   → \(EventKitManager.switchOnStep(pane: pane))")
+                    // #671: the check reads the most recent record per service under CheICalMCP's name
+                    // without comparing its path, so no switch is named (the reference says to report it).
+                    _ = pane
+                    lines.append("[drift]   → \(GrantGuidance.whatToDoForAServer)")
                 } else {
                     let safeService = EventKitErrorSanitizer.escapeForStderr(service)
                     lines.append("[drift]   → (unrecognized TCC service '\(safeService)' — manual remediation: System Settings → Privacy & Security)")
@@ -384,9 +390,7 @@ struct TCCDriftDetector {
                 // constant prose plus the command from setupCommandHint, which is already safe to
                 // print (quoted clean path, or an escaped description): escaping the line again
                 // doubled the backslashes of `'\''` and broke the quoting (verify round 3 row 2).
-                let setupCommand = EventKitManager.setupCommandHint(binaryPath: runningBinaryPath)
-                for step in ResponsibleProcessFormatter.hostAttributedRemedy(
-                    setupCommand: setupCommand, settingsPane: "Calendar / Reminders", alsoEnable: nil) {
+                for step in ResponsibleProcessFormatter.hostAttributedRemedy() {
                     lines.append("[drift]   → \(step)")
                 }
 

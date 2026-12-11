@@ -180,14 +180,15 @@ if CommandLine.arguments.contains("--setup") {
         includeCI: false)
     if nonInteractive {
         print("WARNING: --setup appears to be running in a non-interactive session.")
-        print("Permission dialogs cannot appear here. Run this command from Terminal.app instead.\n")
+        print("Permission dialogs cannot appear here.\n")
     }
 
     // #622: each path prints its own opening lines; the interactive one opens the window, which
     // requests nothing until a Grant button is clicked.
     for line in SetupRunner.openingLines(nonInteractive: nonInteractive) { print(line) }
-    print(ResponsibleProcessFormatter.setupTargetLine(
-        LiveResponsibleProcessSource().responsibleProcess(for: getpid())) + "\n")
+    // One lookup for the run: the target line prints it, and the window is given the same result (#671).
+    let setupTarget = LiveResponsibleProcessSource().responsibleProcess(for: getpid())
+    print(ResponsibleProcessFormatter.setupTargetLine(setupTarget) + "\n")
 
     // The interactive requests must run inside a foreground NSApplication so EventKit's TCC
     // dialogs can present. A bare CLI async request has no foreground-app context or running
@@ -203,7 +204,7 @@ if CommandLine.arguments.contains("--setup") {
         // NSApplication directly on the main thread.
         // runInteractive() never returns; the app ends when the setup window is closed
         // (requests happen only from the window's Grant buttons, #622).
-        SetupRunner.runInteractive()
+        SetupRunner.runInteractive(target: SetupGrantTarget(setupTarget))
     }
 }
 

@@ -118,55 +118,31 @@ enum ResponsibleHostClassifier {
 /// block, and the per-kind advice that the banner and the access-denied message reuse so
 /// all three name the same client.
 enum ResponsibleProcessFormatter {
+    /// The process this run's lookup named, as a sentence. It says what was read and nothing about
+    /// why, or about what to change (#671; the cause list it carried for Claude Code is gone, #661).
     static func advice(for kind: ResponsibleHostKind) -> String {
         switch kind {
         case .selfBinary:
-            return "macOS checks CheICalMCP's own grant: System Settings → Privacy & Security → "
-                + "Calendar / Reminders → CheICalMCP."
+            return "macOS checks CheICalMCP itself for this process."
         case .claudeCode(let version):
             let name = version.map { "Claude Code \($0)" } ?? "Claude Code"
-            return "macOS checks \(name), which has no Calendar or Reminders purpose string, so it "
-                + "can never be prompted. When the host has no full Calendar and Reminders access, "
-                + "CheICalMCP re-executes itself so that it is checked under its own name, and this "
-                + "process was not re-executed: CHE_ICAL_MCP_NO_DISCLAIM is set, CHE_ICAL_MCP_DISCLAIMED "
-                + "was inherited, the re-exec failed (see the start-up line on stderr), or \(name) had "
-                + "full access when this server started and has lost it since (#343)."
+            return "macOS checks \(name) for this process. \(name) has no Calendar or Reminders purpose "
+                + "string, so macOS shows no prompt for it (#343)."
         case .appBundle(let name):
-            return "macOS checks \(name)'s grant: System Settings → Privacy & Security → "
-                + "Calendar / Reminders → \(name)."
+            return "macOS checks \(name) for this process."
         case .otherExecutable(let path):
-            return "macOS checks the grant of \(path)."
+            return "macOS checks \(path) for this process."
         case .unknown:
             return "macOS did not report which process it checks."
         }
     }
 
-    /// What to do when macOS checks a host and the host has no grant (#343, verify round 2
-    /// row 1). The banner and the access-denied message both print these steps, so they give
-    /// the same advice (verify round 3 row 11). Under the status-aware rule a host without full
-    /// access at start-up makes CheICalMCP re-exec, so a restart is what moves this server onto
-    /// CheICalMCP's own grant — the one `--setup` creates — unless one of the things that stops
-    /// the re-exec is in the way (verify round 3 row 8). `setupCommand` is a ready-to-paste
-    /// command from `EventKitManager.setupCommandHint`; `settingsPane` is the System Settings
-    /// pane to name; `alsoEnable` offers keeping an app host's own grant instead.
-    ///
-    /// The steps are printed unescaped on the banner, which is safe because they are constant
-    /// prose plus `setupCommand` and `alsoEnable`, both already fit to print (verify round 3b
-    /// row 17; `ResponsibleProcessFormatterTests` pins it).
-    static func hostAttributedRemedy(setupCommand: String, settingsPane: String, alsoEnable: String?) -> [String] {
-        let settings = "Open System Settings → Privacy & Security → \(settingsPane) and switch CheICalMCP on "
-            + "if it is listed as off (a recorded \"Don't Allow\" is not asked again)"
-        return [
-            "Restart the MCP client. When the host has no full Calendar and Reminders access, CheICalMCP "
-                + "re-executes itself and macOS checks CheICalMCP's own grant. A restart does not re-execute it "
-                + "while CHE_ICAL_MCP_NO_DISCLAIM is set in the server's environment (set to keep the host's grant; "
-                + "remove it only if you want CheICalMCP's own grant instead) or while an inherited "
-                + "CHE_ICAL_MCP_DISCLAIMED is (remove it). If the server's stderr has a \"could not re-exec\" line, "
-                + "or a \"CHE_ICAL_MCP_DISCLAIMED is set but another process is still responsible\" line, read it "
-                + "first: a restart may not be enough.",
-            "If CheICalMCP's own grant is not set up yet, create it once from Terminal: \(setupCommand)",
-            alsoEnable.map { settings + ", or \($0) for both Calendar and Reminders to keep using its grant" } ?? settings,
-        ]
+    /// What the banner and the access-denied answer print when macOS checks a host that has no full
+    /// access (#343): one line, the link to the grant-attribution reference (#671). Before #671 this was
+    /// three steps (restart, `--setup`, a switch in System Settings), which told the reader what to
+    /// change without establishing which process the change would apply to.
+    static func hostAttributedRemedy() -> [String] {
+        [GrantGuidance.whatToDoForAServer]
     }
 
     /// The attribution line for a host whose context already has full Calendar and Reminders

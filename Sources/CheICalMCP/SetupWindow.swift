@@ -43,9 +43,11 @@ enum SetupEntityState: Equatable {
     var summary: String {
         switch self {
         case .granted: return "full access granted"
-        case .writeOnly: return "write-only (partial — upgrade to full access in System Settings)"
-        case .denied: return "denied — use this row's Open System Settings button to grant"
-        case .notDetermined: return "not yet determined — click Grant"
+        // #671: the state only. The rows show the status of the process macOS checks for this run, which
+        // is not always CheICalMCP, so they do not say what to click.
+        case .writeOnly: return "write-only (partial)"
+        case .denied: return "denied or restricted"
+        case .notDetermined: return "not yet determined"
         case .error(let m): return "error — \(m)"
         }
     }
@@ -74,6 +76,32 @@ enum SetupSettingsPane {
 /// AppKit/SwiftUI are load-time deps, but this runloop only *starts* under interactive
 /// `--setup` — the stdio MCP path never enters it. (#164, follow-up to #163)
 @MainActor
+/// Which process a grant made in this run's window is recorded for (#671), as the lookup `main.swift`
+/// made for the run's target line read it. The window is given that result; it makes no lookup of its own.
+enum SetupGrantTarget: Equatable {
+    case cheICalMCP, otherProcess, unknown
+
+    init(_ result: ResponsibleProcessResult) {
+        switch result {
+        case .unavailable: self = .unknown
+        case .resolved(let process): self = process.isSelf ? .cheICalMCP : .otherProcess
+        }
+    }
+
+    /// The sentence the window shows above its rows. It names no other process: the run's line in
+    /// Terminal does, and a name would have to be made safe to display.
+    var sentence: String {
+        switch self {
+        case .cheICalMCP:
+            return "A grant made in this window is recorded for CheICalMCP (this run's Authorization target line in Terminal)."
+        case .otherProcess:
+            return "A grant made in this window is NOT recorded for CheICalMCP: see the WARNING line this run printed in Terminal before using a button."
+        case .unknown:
+            return "This run could not find which process a grant made here is recorded for: see its Authorization target line in Terminal before using a button."
+        }
+    }
+}
+
 final class SetupModel: ObservableObject {
     @Published var calendar: SetupEntityState
     @Published var reminders: SetupEntityState
@@ -82,13 +110,18 @@ final class SetupModel: ObservableObject {
     /// WHICH (buried) binary the grant applies to.
     let binaryPath: String
 
+    /// Which process a grant made here is recorded for (#671).
+    let target: SetupGrantTarget
+
     private let probe: AuthorizationStatusSource
     private var timer: Timer?
 
     init(
+        target: SetupGrantTarget,
         probe: AuthorizationStatusSource = LiveAuthorizationStatusSource(),
         binaryPath: String = RunningBinaryPath.current()  // kernel path first (#360)
     ) {
+        self.target = target
         self.probe = probe
         self.binaryPath = binaryPath
         self.calendar = SetupEntityState.from(probe.authorizationStatus(for: .event))
@@ -165,9 +198,15 @@ final class SetupModel: ObservableObject {
 @MainActor
 final class SetupAppDelegate: NSObject, NSApplicationDelegate {
     private var window: NSWindow?
+    private let target: SetupGrantTarget
+
+    init(target: SetupGrantTarget) {
+        self.target = target
+        super.init()
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        let hosting = NSHostingController(rootView: SetupView())
+        let hosting = NSHostingController(rootView: SetupView(target: target))
         let win = NSWindow(contentViewController: hosting)
         win.title = "CheICalMCP — Calendar & Reminders Setup"
         win.styleMask = [.titled, .closable, .miniaturizable]
@@ -182,18 +221,26 @@ final class SetupAppDelegate: NSObject, NSApplicationDelegate {
 }
 
 struct SetupView: View {
-    @StateObject private var model = SetupModel()
+    @StateObject private var model: SetupModel
+
+    init(target: SetupGrantTarget) {
+        _model = StateObject(wrappedValue: SetupModel(target: target))
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Calendar & Reminders access setup").font(.title2).bold()
+
+            Text(model.target.sentence)
+                .font(.callout)
+                .fixedSize(horizontal: false, vertical: true)
 
             entityRow("Calendar", state: model.calendar, entity: .event)
             entityRow("Reminders", state: model.reminders, entity: .reminder)
 
             Divider()
 
-            Text("You are authorizing THIS binary:")
+            Text("This binary:")
                 .font(.caption).foregroundColor(.secondary)
             Text(model.binaryPath)
                 .font(.system(.caption, design: .monospaced))
@@ -251,11 +298,11 @@ struct SetupView: View {
 /// corrected fallback could never be built or run.
 enum SetupWindow {
     @MainActor
-    static func run() -> Never {
+    static func run(target: SetupGrantTarget) -> Never {
         #if canImport(AppKit) && canImport(SwiftUI)
         let app = NSApplication.shared
         app.setActivationPolicy(.regular)            // foreground app -> TCC dialogs can attach
-        let delegate = SetupAppDelegate()
+        let delegate = SetupAppDelegate(target: target)
         app.delegate = delegate
         app.run()                                    // window-driven; exits when the window closes
         exit(0)                                      // unreachable — satisfies Never
