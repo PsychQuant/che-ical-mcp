@@ -838,6 +838,16 @@ check "no checksum: exit 1" "$RC" "1"
 check "no checksum: binary untouched" "$(bin_version)" "1.22.0"
 has "no checksum: names the cause" "$C/err" "its published checksum could not be read"
 
+# 42e2. The install directory cannot be written to: said at once, and the older binary not started.
+setup not-writable 1.23.0
+install_existing 1.22.0 1.22.0
+release_json "$C/releases/tag-v1.23.0.json" 1.23.0
+/bin/chmod u-w "$C/home/bin"
+run_wrapper
+/bin/chmod u+w "$C/home/bin"
+check "not writable: exit 1" "$RC" "1"
+has "not writable: names the cause" "$C/err" "cannot be written to"
+
 # 42f. #703: the pinned tag has no release and the newest one takes longer than the wait: the
 #      installed binary runs.
 setup unreleased-slow-latest 1.23.0

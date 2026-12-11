@@ -55,7 +55,7 @@ INSTALL_DIR="$HOME/bin"
 BINARY="$INSTALL_DIR/$BINARY_NAME"
 VERSION_FILE="$INSTALL_DIR/.${BINARY_NAME}.version"
 RELEASE_FILE="$INSTALL_DIR/.${BINARY_NAME}.release"
-RESULT_FILE="$INSTALL_DIR/.${BINARY_NAME}.result.$$"   # what the background download reports
+RESULT_FILE="$INSTALL_DIR/.${BINARY_NAME}.result.$$.$RANDOM$RANDOM"   # what the background download reports
 LOCK_DIR="$INSTALL_DIR/.${BINARY_NAME}.lock"
 TMP_PREFIX="${BINARY}.download."
 LOCK_WAIT_SECONDS=20       # how long a spawn waits for a download, its own or another's (wall clock)
@@ -336,6 +336,8 @@ read_result() {
 # the client's connection timeout.
 download_section() {
     local deadline=$((SECONDS + LOCK_WAIT_SECONDS))
+    mkdir -p "$INSTALL_DIR" 2>/dev/null
+    [[ -w "$INSTALL_DIR" ]] || return
     while :; do
         if [[ -z "$CHILD_PID" ]] && { [[ ! -d "$LOCK_DIR" ]] || lock_is_stale; }; then
             load_state
@@ -400,7 +402,8 @@ fetch_asset() {
     if [[ "$HTTP_CODE" == 206 ]]; then
         total=$(tr -d '\r' < "$TMP_FILE.hdr" 2>/dev/null | grep -iE '^content-range: bytes 0-0/[1-9][0-9]{0,9}$' | tail -1 | sed 's|.*/||')
         if [[ -z "$total" ]] || [[ -z "$effective" ]] || (( total < SEGMENTS )) \
-            || ! fetch_segments "$effective" "$total"; then
+            || ! fetch_segments "$effective" "$total" || ! checksum_matches "$1"; then
+            HTTP_CODE=206
             # One plain download.
             curl -q -fsSL --max-time "$ASSET_MAX_TIME" -w '%{http_code}\n%{content_type}\n' \
                 "$1" -o "$TMP_FILE" > "$TMP_FILE.code" 2>/dev/null </dev/null &
@@ -597,9 +600,11 @@ if $NEED_DOWNLOAD; then
         load_state
         decide
         if $NEED_DOWNLOAD; then
-            [[ -f "$RESULT_FILE.unreleased" ]] && PIN_UNRELEASED=true
+            [[ -n "$CHILD_PID" ]] && [[ -f "$RESULT_FILE.unreleased" ]] && PIN_UNRELEASED=true
             if [[ -n "$CHILD_PID" ]]; then
                 FAILURE="its download has not ended after $LOCK_WAIT_SECONDS s and goes on in the background"
+            elif [[ ! -w "$INSTALL_DIR" ]]; then
+                FAILURE="$INSTALL_DIR cannot be written to"
             elif [[ -d "$LOCK_DIR" ]]; then
                 FAILURE="another start of the plugin is still installing it"
             else
