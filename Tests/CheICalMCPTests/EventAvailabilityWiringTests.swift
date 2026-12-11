@@ -34,5 +34,9 @@ final class EventAvailabilityWiringTests: XCTestCase {
         XCTAssertTrue(seam.contains("skippedMidnightEndpoint: request.skippedMidnightEndpoint, availability: request.availability)"))
         XCTAssertTrue(seam.contains("timezone: request.timezone, availability: request.availability)"))
         XCTAssertTrue(seam.contains("availability: EventAvailabilityInput.name(of: event.availability))"))
+        // The note uses the write's own check, carried back from the manager, not one made again.
+        XCTAssertTrue(seam.contains("value.availabilitySupported = saved.availabilitySupported"))
+        XCTAssertTrue(seam.contains("event.availabilitySupported = result.availabilitySupported"))
+        XCTAssertFalse(seam.contains("supportedEventAvailabilities"))
     }
 }

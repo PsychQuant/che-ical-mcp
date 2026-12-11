@@ -40,13 +40,6 @@ enum EventAvailabilityInput {
         }
     }
 
-    /// Whether `calendar` supports the value named `name`: the check `create_event` and
-    /// `update_event` make before they write it. Nil without a calendar or for an unknown name.
-    static func isSupported(_ name: String, by calendar: EKCalendar?) -> Bool? {
-        guard let calendar, let wanted = availability(named: name) else { return nil }
-        return EventSnapshot.availabilityForCopy(source: wanted, supported: calendar.supportedEventAvailabilities) != nil
-    }
-
     /// The response fields of a write that passed `availability`: the value read off the event after
     /// the save (left out when the calendar keeps none, or when a skipped create answered a series it
     /// was checked against), and a note when the value was not written or reads back as another one.

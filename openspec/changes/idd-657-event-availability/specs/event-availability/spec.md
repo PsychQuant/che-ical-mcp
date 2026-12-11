@@ -2,7 +2,7 @@
 
 ### Requirement: The event write tools take availability and report the value the event has after the save
 
-`create_event`, each item of `create_events_batch` and `update_event` SHALL take an optional `availability` argument whose value is one of `busy`, `free`, `tentative` and `unavailable`. JSON null SHALL be the same as leaving it out. Any other value SHALL be refused before anything is written; in `create_events_batch` only that item SHALL fail. The value SHALL be written only when the event's calendar (for an update with `calendar_name`, the new calendar) supports it; otherwise the event SHALL keep the calendar's default (on a create) or its value (on an update). A call that passed `availability` SHALL answer with `availability`, the value read off the event after the save (left out when the calendar keeps none), and with `availability_note` when the calendar does not support the value or the value read back is not the one passed; the note SHALL say which, and for a value read back otherwise SHALL state only what was read. A value that is not a string SHALL be refused as not a string. A create answered as a skipped duplicate SHALL write nothing and SHALL report the existing event's value, except when it answers a series it was checked against (#544, #578), where `availability` SHALL be left out.
+`create_event`, each item of `create_events_batch` and `update_event` SHALL take an optional `availability` argument whose value is one of `busy`, `free`, `tentative` and `unavailable`. JSON null SHALL be the same as leaving it out. Any other value SHALL be refused before anything is written; in `create_events_batch` only that item SHALL fail. The value SHALL be set only when the calendar the event is saved in (for an update with `calendar_name`, the new calendar) supports it; the response SHALL give the value read back after the save. A call that passed a value (not null) SHALL answer with `availability`, the value read off the event after the save (left out when the calendar keeps none), and with `availability_note` when the calendar does not support the value or the value read back is not the one passed; when the write's own check found the value unsupported the note SHALL say only that, and otherwise SHALL state what was read back. A value that is not a string SHALL be refused as not a string. A create answered as a skipped duplicate SHALL write nothing and SHALL report the existing event's value, except when it answers with the series' identifier in place of the matched occurrence's (#544, #578), where `availability` SHALL be left out.
 
 #### Scenario: A value the calendar supports is kept
 
@@ -18,7 +18,7 @@
 #### Scenario: A value the calendar does not support
 
 - **WHEN** a write passes a value the calendar does not support
-- **THEN** the event keeps its value, and the response gives that value with an `availability_note`
+- **THEN** the value is not set, the response gives the value read back (when one is read) and an `availability_note` that says the value is not supported
 
 ##### Example: tentative where the calendar keeps busy
 
@@ -46,7 +46,7 @@
 #### Scenario: A skipped duplicate
 
 - **WHEN** a create matches an existing event and is answered as skipped
-- **THEN** nothing is written and the response reports the existing event's value, with a note when it differs from the value passed; when the answer is a series it was checked against (#544, #578), `availability` is left out
+- **THEN** nothing is written and the response reports the existing event's value, with a note when it differs from the value passed; when the answer gives the series' identifier in place of the matched occurrence's (#544, #578), `availability` is left out
 
 ##### Example: a retry with another value
 

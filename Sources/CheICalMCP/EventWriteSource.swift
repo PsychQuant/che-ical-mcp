@@ -90,11 +90,9 @@ struct EventWriteValue: Sendable, Equatable {
     /// #657: the event's availability read after the save (for a skipped create, the existing
     /// event's); nil when the calendar keeps none.
     var availability: String? = nil
-    /// #657: whether the event's calendar after the save supports the value the call passed; nil
-    /// when the call passed none (or, for a skipped create, nothing was written). It is read again
-    /// after the save, from the calendar the write checked (the same object: a move assigns it before
-    /// the check), so it is the write's own answer unless that calendar's supported values changed
-    /// during the save, which is not covered (review round 3).
+    /// #657: the answer of the write's own support check for the value the call passed (made before
+    /// the save, against the calendar the event is saved in); nil when the call passed none, or for a
+    /// skipped create, which writes nothing.
     var availabilitySupported: Bool? = nil
 }
 
@@ -172,7 +170,7 @@ extension EventKitManager: EventWriteSource {
         var value = EventWriteValue(saved.event, seriesIdentifier: saved.seriesIdentifier)
         value.matchedOccurrence = saved.matchedOccurrence
         value.deletionsChecked = saved.deletionsChecked
-        value.availabilitySupported = request.availability.flatMap { EventAvailabilityInput.isSupported($0, by: saved.event.calendar) }
+        value.availabilitySupported = saved.availabilitySupported
         return value
     }
 
@@ -185,9 +183,7 @@ extension EventKitManager: EventWriteSource {
             recurrenceRule: request.recurrenceRule, structuredLocation: request.structuredLocation,
             timezone: request.timezone, availability: request.availability)
         var event = EventWriteValue(result.event)
-        if !result.isDuplicate {
-            event.availabilitySupported = request.availability.flatMap { EventAvailabilityInput.isSupported($0, by: result.event.calendar) }
-        }
+        event.availabilitySupported = result.availabilitySupported
         return EventCreateValue(event: event, isDuplicate: result.isDuplicate, existingSeriesIdentifier: result.seriesIdentifier)
     }
 
