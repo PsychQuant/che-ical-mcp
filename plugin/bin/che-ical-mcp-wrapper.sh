@@ -6,12 +6,20 @@
 # - Decides from what the installed binary reports (`CheICalMCP --version`), not from the
 #   sidecar: downloads when the binary is missing, cannot report a version, or reports one
 #   older than the pin; never replaces a binary newer than the pin (--self-update, make install)
-# - Tries the pinned release first, then falls back to releases/latest (pin not released yet)
+# - Downloads the pinned release from its fixed address (releases/download/v<pin>/CheICalMCP).
+#   HTTP 404 there means the pinned tag has no release yet: only then the newest release is
+#   looked up, from the redirect of releases/latest. No request goes to api.github.com (#703)
+# - Starts the server only with a binary that is not older than the pin (#703). An installed
+#   binary that reports an older version is not started when the pinned release could not be
+#   installed here (network or HTTP error, the file could not be replaced, another wrapper still
+#   installing): the wrapper ends with exit 1 and says why. It is started, with a warning, when
+#   the pinned tag has no release yet, or when the pinned release's own asset reports an older
+#   version or none
 # - One download at a time: the download section holds ~/bin/.CheICalMCP.lock (mkdir, with the
 #   holder's pid inside). A lock whose pid is dead, or that is older than 10 minutes, is stale and
-#   taken over at once. A spawn that finds a live lock waits up to 5 s, then runs whatever is
-#   installed without downloading, so the client does not time out. The lock is removed only by
-#   the process whose pid it holds.
+#   taken over at once. A spawn that finds a live lock waits up to 20 s for it, then looks at
+#   what is installed without downloading. The lock is removed only by the process whose pid
+#   it holds.
 # - The asset is downloaded in the background and waited for, so a TERM (the client giving up)
 #   ends the wrapper at once: the trap stops curl and removes the temp file and the lock.
 #   Temp files (~/bin/CheICalMCP.download.XXXXXX) left by a killed run are removed under the lock.
@@ -25,8 +33,9 @@
 #   describes what is installed (a version not older than the asset's, the version kept, or the
 #   same file by cksum), that release is not downloaded again. Delete it to make the wrapper
 #   retry. A failed download writes no record and is retried on the next spawn.
-# - API calls give up after 5 s each; while the pinned release does not exist, each spawn makes
-#   up to two of them (pinned tag, latest) and downloads nothing when latest is not newer
+# - The lookup of the newest release gives up after 5 s; while the pinned release does not
+#   exist, each spawn makes two requests (the pinned asset, the newest release) and downloads
+#   nothing when the newest release is not newer than what is installed
 # - Every `--version` probe reads /dev/null: stdin is the MCP channel
 #
 # Tests: bash scripts/tests/plugin-wrapper-test.sh (stubbed curl, temp HOME).
@@ -41,9 +50,9 @@ VERSION_FILE="$INSTALL_DIR/.${BINARY_NAME}.version"
 RELEASE_FILE="$INSTALL_DIR/.${BINARY_NAME}.release"
 LOCK_DIR="$INSTALL_DIR/.${BINARY_NAME}.lock"
 TMP_PREFIX="${BINARY}.download."
-LOCK_WAIT_TICKS=20          # × 0.25 s: how long a spawn waits for another wrapper's download
+LOCK_WAIT_TICKS=80          # × 0.25 s: how long a spawn waits for another wrapper's download
 LOCK_STALE_MINUTES=10
-API_MAX_TIME=5
+LOOKUP_MAX_TIME=5
 ASSET_MAX_TIME=300
 
 # Locate plugin root via wrapper's own path (more reliable than $CLAUDE_PLUGIN_ROOT
@@ -67,7 +76,7 @@ cleanup() {
     cleanup_tmp
     release_lock
 }
-cleanup_tmp() { [[ -n "$TMP_FILE" ]] && rm -f "$TMP_FILE" 2>/dev/null; TMP_FILE=""; }
+cleanup_tmp() { [[ -n "$TMP_FILE" ]] && rm -f "$TMP_FILE" "$TMP_FILE.code" 2>/dev/null; TMP_FILE=""; }
 release_lock() {
     if $OWN_LOCK && [[ "$(lock_pid)" == "$$" ]]; then
         rm -rf "$LOCK_DIR" 2>/dev/null
@@ -113,9 +122,15 @@ not_newer() {
     [[ "$1" =~ $VERSION_RE ]] && [[ "$2" =~ $VERSION_RE ]] && [[ "$(compare_versions "$1" "$2")" -le 0 ]]
 }
 
-# The release's tag from a GitHub release JSON on stdin, without a leading `v`; empty if absent.
-release_version() {
-    grep -oE '"tag_name":[[:space:]]*"[^"]+"' | head -1 | cut -d'"' -f4 | sed 's/^v//'
+# The version of the newest release, from the redirect of releases/latest
+# (.../releases/tag/vX.Y.Z); empty when it cannot be read. No API request.
+latest_release_version() {
+    local loc
+    loc=$(curl -sI --max-time "$LOOKUP_MAX_TIME" -o /dev/null -w '%{redirect_url}' \
+        "https://github.com/$REPO/releases/latest" 2>/dev/null </dev/null || true)
+    if [[ "$loc" =~ /releases/tag/v?([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+        echo "${BASH_REMATCH[1]}"
+    fi
 }
 
 # release_offers_nothing_newer TAG → true when downloading release TAG cannot improve on what
@@ -232,16 +247,21 @@ take_lock() {
 }
 
 # fetch_asset URL → downloads into a new temp file ($TMP_FILE) in the background and waits for
-# it, so a trapped signal interrupts the wait instead of waiting for curl.
+# it, so a trapped signal interrupts the wait instead of waiting for curl. HTTP_CODE holds the
+# status of the last response (000 when there was none).
 fetch_asset() {
     local f rc
-    for f in "${TMP_PREFIX}"??????; do [[ -e "$f" ]] && rm -f "$f" 2>/dev/null; done
+    HTTP_CODE=""
+    for f in "${TMP_PREFIX}"?????? "${TMP_PREFIX}"??????.code; do [[ -e "$f" ]] && rm -f "$f" 2>/dev/null; done
     TMP_FILE=$(mktemp "${TMP_PREFIX}XXXXXX" 2>/dev/null) || { TMP_FILE=""; return 1; }
-    curl -fsSL --max-time "$ASSET_MAX_TIME" "$1" -o "$TMP_FILE" 2>/dev/null </dev/null &
+    curl -fsSL --max-time "$ASSET_MAX_TIME" -w '%{http_code}' "$1" -o "$TMP_FILE" \
+        > "$TMP_FILE.code" 2>/dev/null </dev/null &
     CURL_PID=$!
     wait "$CURL_PID"
     rc=$?
     CURL_PID=""
+    HTTP_CODE=$(tr -cd '0-9' < "$TMP_FILE.code" 2>/dev/null)
+    rm -f "$TMP_FILE.code" 2>/dev/null
     return "$rc"
 }
 
@@ -249,53 +269,55 @@ fetch_asset() {
 download() {
     echo "$BINARY_NAME: $REASON — downloading from $REPO..." >&2
 
-    # Try pinned tag first, then fall back to latest release.
-    local URL="" FETCHED_VERSION="" API_URL RELEASE_JSON REPORTED_VERSION INSTALLED_NOW
-    for API_URL in \
-        "${DESIRED_VERSION:+https://api.github.com/repos/$REPO/releases/tags/v$DESIRED_VERSION}" \
-        "https://api.github.com/repos/$REPO/releases/latest"
-    do
-        [[ -z "$API_URL" ]] && continue
-        RELEASE_JSON=$(curl -sL --max-time "$API_MAX_TIME" "$API_URL" 2>/dev/null || true)
-        URL=$(printf '%s\n' "$RELEASE_JSON" \
-            | grep '"browser_download_url"' | grep "/$BINARY_NAME\"" | head -1 \
-            | sed 's/.*"\(https[^"]*\)".*/\1/')
-        if [[ -n "$URL" ]]; then
-            FETCHED_VERSION=$(printf '%s\n' "$RELEASE_JSON" | release_version)
-            # No tag_name: the pinned endpoint only answers for the pinned tag; otherwise
-            # take the tag from the asset URL (.../releases/download/<tag>/CheICalMCP).
-            if [[ -z "$FETCHED_VERSION" ]] && [[ "$API_URL" == */releases/tags/* ]]; then
-                FETCHED_VERSION="$DESIRED_VERSION"
-            elif [[ -z "$FETCHED_VERSION" ]] && [[ "$URL" =~ /releases/download/v?([^/]+)/${BINARY_NAME}$ ]]; then
-                FETCHED_VERSION="${BASH_REMATCH[1]}"
+    # The pinned release first, from its fixed address. Only a 404 there (the tag has no release
+    # or no asset yet) leads to the newest release.
+    local URL="" FETCHED_VERSION="" REPORTED_VERSION INSTALLED_NOW
+    if [[ -n "$DESIRED_VERSION" ]]; then
+        FETCHED_VERSION="$DESIRED_VERSION"
+        URL="https://github.com/$REPO/releases/download/v$DESIRED_VERSION/$BINARY_NAME"
+        if ! fetch_asset "$URL"; then
+            cleanup_tmp
+            if [[ "$HTTP_CODE" == 404 ]]; then
+                PIN_UNRELEASED=true
+                URL=""
+            else
+                FAILURE="the download of release v${DESIRED_VERSION} failed (HTTP status ${HTTP_CODE:-none})"
+                if [[ -x "$BINARY" ]]; then
+                    echo "$BINARY_NAME: WARNING — $FAILURE" >&2
+                    return 0
+                fi
+                echo "$BINARY_NAME: ERROR — $FAILURE. Install manually: https://github.com/$REPO/releases" >&2
+                return 1
             fi
-            break
         fi
-    done
+    fi
 
     if [[ -z "$URL" ]]; then
-        if [[ -x "$BINARY" ]]; then
-            echo "$BINARY_NAME: WARNING — no download URL found, keeping existing binary" >&2
+        FETCHED_VERSION=$(latest_release_version)
+        if [[ -z "$FETCHED_VERSION" ]]; then
+            if [[ -x "$BINARY" ]]; then
+                echo "$BINARY_NAME: WARNING — no download URL found, keeping existing binary" >&2
+                return 0
+            fi
+            echo "$BINARY_NAME: ERROR — no download URL found at $REPO. Install manually: https://github.com/$REPO/releases" >&2
+            return 1
+        fi
+        if [[ -x "$BINARY" ]] && release_offers_nothing_newer "$FETCHED_VERSION"; then
+            # The newest release offers nothing newer than what is installed (typically: the
+            # pinned tag has no release yet and latest is what we have). Nothing to download.
+            echo "$BINARY_NAME: WARNING — v${DESIRED_VERSION:-latest} has no release yet; keeping installed v${ACTUAL_VERSION:-unknown} (latest is v${FETCHED_VERSION})" >&2
             return 0
         fi
-        echo "$BINARY_NAME: ERROR — no download URL found at $REPO. Install manually: https://github.com/$REPO/releases" >&2
-        return 1
-    fi
-    if [[ -x "$BINARY" ]] && release_offers_nothing_newer "$FETCHED_VERSION"; then
-        # The release found offers nothing newer than what is installed (typically: the pinned
-        # tag has no release yet and latest is what we have). Nothing to download.
-        echo "$BINARY_NAME: WARNING — v${DESIRED_VERSION:-latest} has no release yet; keeping installed v${ACTUAL_VERSION:-unknown} (latest is v${FETCHED_VERSION})" >&2
-        return 0
-    fi
-
-    if ! fetch_asset "$URL"; then
-        cleanup_tmp
-        if [[ -x "$BINARY" ]]; then
-            echo "$BINARY_NAME: WARNING — download failed, keeping existing binary" >&2
-            return 0
+        URL="https://github.com/$REPO/releases/download/v$FETCHED_VERSION/$BINARY_NAME"
+        if ! fetch_asset "$URL"; then
+            cleanup_tmp
+            if [[ -x "$BINARY" ]]; then
+                echo "$BINARY_NAME: WARNING — download failed, keeping existing binary" >&2
+                return 0
+            fi
+            echo "$BINARY_NAME: ERROR — download failed" >&2
+            return 1
         fi
-        echo "$BINARY_NAME: ERROR — download failed" >&2
-        return 1
     fi
 
     # The temp file is this process's own and curl finished writing it: the probe is final.
@@ -327,6 +349,7 @@ download() {
     # and writes no record, so the next spawn tries again and says so again.
     if ! mv "$TMP_FILE" "$BINARY" 2>/dev/null; then
         cleanup_tmp
+        FAILURE="$BINARY could not be replaced with release v${FETCHED_VERSION:-unknown}"
         echo "$BINARY_NAME: ERROR — could not replace $BINARY with release v${FETCHED_VERSION:-unknown}; keeping the installed binary" >&2
         return 0
     fi
@@ -345,6 +368,8 @@ download() {
     return 0
 }
 
+PIN_UNRELEASED=false       # the pinned tag answered 404: nobody can install it yet
+FAILURE=""                 # why the pinned release was not installed here
 load_state
 decide
 if $NEED_DOWNLOAD; then
@@ -363,12 +388,23 @@ if $NEED_DOWNLOAD; then
         if $NEED_DOWNLOAD; then
             if [[ -x "$BINARY" ]]; then
                 NOTE="WARNING — another wrapper is downloading; running the installed v${ACTUAL_VERSION:-unknown} for now"
+                FAILURE="another start of the plugin is still installing it"
             else
                 echo "$BINARY_NAME: ERROR — another wrapper is still installing $BINARY_NAME; try again shortly" >&2
                 exit 1
             fi
         fi
     fi
+fi
+# The server starts only with a binary that is not older than the pin (#703). Two cases still
+# start an older one, with the warning printed above: the pinned tag has no release yet, and
+# the pinned release's own asset reports an older version or none (recorded in $RELEASE_FILE).
+load_state
+if [[ -n "$DESIRED_VERSION" ]] && [[ "$ACTUAL_VERSION" =~ $VERSION_RE ]] \
+    && [[ "$(compare_versions "$ACTUAL_VERSION" "$DESIRED_VERSION")" == -1 ]] \
+    && ! $PIN_UNRELEASED && ! release_offers_nothing_newer "$DESIRED_VERSION"; then
+    echo "$BINARY_NAME: ERROR — the plugin wants v${DESIRED_VERSION} and the installed binary reports v${ACTUAL_VERSION}: ${FAILURE:-release v${DESIRED_VERSION} was not installed}. The older binary is not started. Start the server again to retry, or install v${DESIRED_VERSION} by hand: https://github.com/$REPO/releases/tag/v${DESIRED_VERSION}" >&2
+    exit 1
 fi
 [[ -n "$NOTE" ]] && echo "$BINARY_NAME: $NOTE" >&2
 

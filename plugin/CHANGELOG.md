@@ -14,6 +14,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- **BREAKING (behavior) — the plugin wrapper starts the server only with a binary that is not older than the plugin's version, and no longer asks the GitHub API** (#703, the maintainer's decision 2026-12-11): after v1.24.0 a restarted session kept running 1.23.0. The wrapper looked for the asset through `api.github.com` without credentials; an answer with no asset URL (an exhausted anonymous rate limit fits what was seen, and was not observed directly) made it print `no download URL found, keeping existing binary` and start the old binary.
+  - The pinned release is downloaded from its fixed address, `releases/download/v<version>/CheICalMCP`. The newest release is looked up only after that address answered 404, from the redirect of `releases/latest`. No request goes to `api.github.com`.
+  - When the installed binary reports a version older than the plugin's and the pinned release could not be installed (a network or HTTP error, the file could not be replaced, another start still installing after 20 s), the wrapper ends with exit 1 and a line that names the plugin's version, the installed version and the cause. The server does not start; the next start tries again. Before, the old binary ran with one warning line.
+  - Still started, with a warning: an installed binary when the pinned tag has no release yet (the address answers 404), and when the pinned release's own asset reports an older version or none. A binary newer than the plugin's version runs as before.
+  - The wait for another start's download is 20 s (was 5 s).
+  - Not covered: a download that takes longer than the client's connection timeout is still stopped with the wrapper; a start with no network after a plugin update gets no server until the binary is installed. Checked by `scripts/tests/plugin-wrapper-test.sh` with a `curl` stand-in; not run against GitHub.
+
 ## [1.24.0] - 2026-12-11
 
 - **The binary's texts link to the grant-attribution reference** (#671) — *binary change, see the server's CHANGELOG; plugin shell unchanged*: from the next binary release, an access-denied tool error, the start-up banner and `--setup` say what the run read and end with a `What to do:` line that holds the URL of `skills/troubleshoot-tcc/references/grant-attribution.md` on GitHub (section 3 for a server, section 4 for `--setup`). They no longer name a control to click or an entry to switch on. The `troubleshoot-tcc` skill and `/check-tcc` already point to the same file.

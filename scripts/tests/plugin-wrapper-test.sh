@@ -5,6 +5,12 @@
 # - Decide from what the binary reports (`CheICalMCP --version`), not from the sidecar: download
 #   when the binary is missing, cannot report a version, or reports one OLDER than the version
 #   plugin.json pins; never replace a binary newer than the pin (--self-update, make install).
+# - Find the asset without api.github.com (#703): the pinned release at its fixed address, and
+#   the newest release (only after a 404 there) from the redirect of releases/latest.
+# - Not start a binary older than the pin when the pinned release could not be installed here
+#   (#703): exit 1 with the pin, the installed version and the cause. A pinned tag with no
+#   release yet, and a pinned release whose asset reports an older version or none, still start
+#   the installed binary with a warning.
 # - The sidecar ~/bin/.CheICalMCP.version records what the installed binary reports, never the
 #   pin it wanted. After a fallback to releases/latest it holds what latest shipped, so the
 #   pinned release is fetched once it exists.
@@ -66,19 +72,23 @@ EOF
 /bin/chmod u+x "$TMP/stub/mkfake"
 fake_binary() { "$TMP/stub/mkfake" "$1" "CheICalMCP $2"; }
 
-# The curl stub. API URLs are answered from $RELEASES/<tag-vX.Y.Z|latest>.json (a missing file
-# answers GitHub's Not Found body). A releases/download/<tag>/CheICalMCP URL with -o writes a
-# fake binary whose --version prints `CheICalMCP <tag version>`, or the content of
-# $RELEASES/asset-<tag>.version when present. $RELEASES/asset-<tag>.http-error makes the asset
+# The curl stub. A release exists when $RELEASES/tag-<tag>.json exists, or when latest.json
+# names that tag (the files keep the shape of the API's release body; the wrapper never asks the
+# API, and any api.github.com URL is logged as UNEXPECTED, #703). releases/latest answers the
+# redirect to the tag latest.json names. A releases/download/<tag>/CheICalMCP URL of a release
+# that exists writes, with -o, a fake binary whose --version prints `CheICalMCP <tag version>`,
+# or the content of $RELEASES/asset-<tag>.version when present, and logs a SERVED line; for a
+# release that does not exist it answers 404. $RELEASES/asset-<tag>.http-error makes the asset
 # answer an HTTP error: with -f curl writes nothing and exits 22, without -f it writes the error
 # body and exits 0 (real curl behavior). $DOWNLOAD_FAIL fails every download. Every call is
 # logged; any other URL fails.
 cat > "$TMP/stub/curl" <<'EOF'
 #!/bin/bash
-url="" out="" fail_flag=""
+url="" out="" fail_flag="" wfmt=""
 while [ $# -gt 0 ]; do
     case "$1" in
         -o) out="$2"; shift ;;
+        -w) wfmt="$2"; shift ;;
         --max-time) max_time="$2"; shift ;;
         http*) url="$1" ;;
         -*) case "$1" in -*f*) [ "${1#--}" = "$1" ] && fail_flag=1 ;; esac
@@ -88,19 +98,32 @@ while [ $# -gt 0 ]; do
 done
 echo "$url" >> "$CURL_LOG"
 echo "${max_time:-none} $url" >> "$CURL_LOG.max-time"
+# The newest release is the one latest.json names (its asset URL carries the tag).
+latest_tag=""
+[ -f "$RELEASES/latest.json" ] && latest_tag=$(grep -oE '/releases/download/[^/]+/CheICalMCP"' "$RELEASES/latest.json" | head -1 | cut -d/ -f4)
+code() { case "$wfmt" in *http_code*) printf '%s' "$1" ;; esac; }
 case "$url" in
-    https://api.github.com/repos/PsychQuant/che-ical-mcp/releases/tags/*)
-        f="$RELEASES/tag-${url##*/}.json" ;;
-    https://api.github.com/repos/PsychQuant/che-ical-mcp/releases/latest)
-        f="$RELEASES/latest.json" ;;
+    https://github.com/PsychQuant/che-ical-mcp/releases/latest)
+        [ -n "${LOOKUP_FAIL:-}" ] && exit 7
+        case "$wfmt" in *redirect_url*)
+            [ -n "$latest_tag" ] && printf 'https://github.com/PsychQuant/che-ical-mcp/releases/tag/%s' "$latest_tag" ;;
+        esac
+        exit 0 ;;
     https://github.com/PsychQuant/che-ical-mcp/releases/download/*/CheICalMCP)
-        [ -n "${DOWNLOAD_FAIL:-}" ] && exit 22
+        if [ -n "${DOWNLOAD_FAIL:-}" ]; then code 000; exit 7; fi
         [ -n "$out" ] || exit 2
         tag="${url%/CheICalMCP}"; tag="${tag##*/}"
-        if [ -f "$RELEASES/asset-$tag.http-error" ]; then
+        if [ ! -f "$RELEASES/tag-$tag.json" ] && [ "$tag" != "$latest_tag" ]; then
+            code 404
             [ -n "$fail_flag" ] && exit 22
             printf 'Not Found\n' > "$out"; exit 0
         fi
+        if [ -f "$RELEASES/asset-$tag.http-error" ]; then
+            code 500
+            [ -n "$fail_flag" ] && exit 22
+            printf 'Server Error\n' > "$out"; exit 0
+        fi
+        echo "SERVED $url" >> "$CURL_LOG"
         report="CheICalMCP ${tag#v}"
         [ -f "$RELEASES/asset-$tag.version" ] && report=$(cat "$RELEASES/asset-$tag.version")
         if [ -n "${SLOW_ASSET:-}" ]; then
@@ -111,13 +134,14 @@ case "$url" in
             sleep "$SLOW_ASSET"
             tail -c +$((size / 2 + 1)) "$RELEASES/full.$$" >> "$out"
             /bin/chmod u+x "$out"; rm -f "$RELEASES/full.$$"
+            code 200
             exit 0
         fi
         "$(dirname "$0")/mkfake" "$out" "$report"
+        code 200
         exit 0 ;;
     *) echo "UNEXPECTED $url" >> "$CURL_LOG"; exit 99 ;;
 esac
-if [ -f "$f" ]; then cat "$f"; else printf '{\n  "message": "Not Found",\n  "status": "404"\n}\n'; fi
 EOF
 /bin/chmod u+x "$TMP/stub/curl"
 
@@ -172,7 +196,7 @@ release_record() { cat "$C/home/bin/.CheICalMCP.release" 2>/dev/null; }
 # wait_download_started — until the stub has been asked for an asset (at most 5 s).
 wait_download_started() {
     local i=0
-    until grep -q "/releases/download/" "$C/curl.log" 2>/dev/null || (( i >= 50 )); do sleep 0.1; i=$((i + 1)); done
+    until grep -q "SERVED " "$C/curl.log" 2>/dev/null || (( i >= 50 )); do sleep 0.1; i=$((i + 1)); done
     sleep 0.2
 }
 # exits_within <pid> <seconds> → 0 when the process is gone within that time.
@@ -185,7 +209,7 @@ dead_pid() { /usr/bin/true & local p=$!; wait "$p"; echo "$p"; }
 leftovers() { ls -A "$C/home/bin" | grep -vxE 'CheICalMCP|\.CheICalMCP\.version|\.CheICalMCP\.release' | tr '\n' ' '; }
 bin_version() { "$BIN" --version </dev/null 2>/dev/null | awk '{print $NF}'; }
 side() { tr -d '[:space:]' < "$SIDE" 2>/dev/null; }
-downloads() { count "$C/curl.log" "/releases/download/"; }
+downloads() { count "$C/curl.log" "SERVED "; }
 calls() { wc -l < "$C/curl.log" | tr -d ' '; }
 
 # 1. The #483 repro: pinned tag unreleased, fallback to latest.
@@ -265,23 +289,33 @@ run_wrapper
 check "pinned, no tag: sidecar is the pin" "$(side)" "1.23.0"
 hasnt "pinned, no tag: no warning" "$C/err" "WARNING"
 
-# 9. Download fails with a binary present: keep it, sidecar untouched, no .tmp.
+# spec-example: self-hosted-plugin-marketplace / a failed download does not start the older binary
+# 9. Download of the pinned release fails with an older binary present (#703): the file is kept,
+#    sidecar untouched, no .tmp, and the older binary is NOT started. The next spawn retries.
 setup download-fails 1.23.0
 install_existing 1.22.0 1.22.0
 release_json "$C/releases/tag-v1.23.0.json" 1.23.0
 run_wrapper DOWNLOAD_FAIL=1
-check "download fails: binary kept" "$(bin_version)" "1.22.0"
+check "download fails: binary kept on disk" "$(bin_version)" "1.22.0"
 check "download fails: sidecar untouched" "$(side)" "1.22.0"
-has "download fails: warning" "$C/err" "download failed, keeping existing binary"
 check "download fails: .tmp removed" "$(leftovers)" ""
-check "download fails: still runs the binary" "$(cat "$C/out")" "RAN CheICalMCP 1.22.0 req"
+check "download fails: exit 1" "$RC" "1"
+check "download fails: the older binary is not started" "$(cat "$C/out")" ""
+has "download fails: names the pin" "$C/err" "the plugin wants v1.23.0"
+has "download fails: names the installed version" "$C/err" "reports v1.22.0"
+has "download fails: names the cause" "$C/err" "the download of release v1.23.0 failed (HTTP status 000)"
+has "download fails: says it did not start" "$C/err" "The older binary is not started"
+check "download fails: the newest release is not asked" "$(count "$C/curl.log" "/releases/latest")" "0"
+run_wrapper
+check "download fails, next spawn: installs the pin" "$(bin_version)" "1.23.0"
+check "download fails, next spawn: runs it" "$(cat "$C/out")" "RAN CheICalMCP 1.23.0 req"
 
 # 10. Download fails with no binary: exit 1.
 setup download-fails-fresh 1.23.0
 release_json "$C/releases/tag-v1.23.0.json" 1.23.0
 run_wrapper DOWNLOAD_FAIL=1
 check "download fails, fresh: exit 1" "$RC" "1"
-has "download fails, fresh: error" "$C/err" "ERROR — download failed"
+has "download fails, fresh: error" "$C/err" "ERROR — the download of release v1.23.0 failed"
 
 # 11. No release anywhere: keep an existing binary; without one, exit 1.
 setup no-url 1.23.0
@@ -289,6 +323,7 @@ install_existing 1.22.0 1.22.0
 run_wrapper
 has "no url: warning" "$C/err" "no download URL found, keeping existing binary"
 check "no url: sidecar untouched" "$(side)" "1.22.0"
+check "no url: the pinned tag has no release, so the installed binary runs" "$(cat "$C/out")" "RAN CheICalMCP 1.22.0 req"
 setup no-url-fresh 1.23.0
 run_wrapper
 check "no url, fresh: exit 1" "$RC" "1"
@@ -405,7 +440,9 @@ touch "$C/releases/asset-v1.23.0.http-error"
 run_wrapper
 check "http error: existing binary kept" "$(bin_version)" "1.22.0"
 if grep -q "Not Found" "$BIN" 2>/dev/null; then bad "http error: error body not installed"; else ok "http error: error body not installed"; fi
-has "http error: warning" "$C/err" "download failed, keeping existing binary"
+has "http error: names the cause" "$C/err" "the download of release v1.23.0 failed (HTTP status 500)"
+check "http error: exit 1" "$RC" "1"
+check "http error: the older binary is not started" "$(cat "$C/out")" ""
 
 # 24. Round 2, MEDIUM 1: an `unusable` record does not protect a binary that no longer reports
 #     a version (replaced from outside by a non-reporting executable): the wrapper downloads.
@@ -443,16 +480,18 @@ check "concurrent fresh: one download" "$(downloads)" "1"
 check "concurrent fresh: no temp file or lock left" "$(leftovers)" ""
 check "concurrent fresh: second spawn runs the new binary" "$(cat "$C/out.b")" "RAN CheICalMCP 1.23.0 req"
 
-# 27. The lock is held by another wrapper the whole time: after a bounded wait, run the
-#     existing binary without downloading, and leave the other wrapper's lock alone.
+# 27. The lock is held by another wrapper the whole time: after a bounded wait (20 s), the
+#     older binary is not started (#703), nothing is downloaded, and the other wrapper's lock is
+#     left alone.
 setup lock-held 1.23.0
 install_existing 1.22.0 1.22.0
 release_json "$C/releases/tag-v1.23.0.json" 1.23.0
 mkdir "$C/home/bin/.CheICalMCP.lock"
 run_wrapper
 check "lock held: no download" "$(downloads)" "0"
-check "lock held: runs the existing binary" "$(cat "$C/out")" "RAN CheICalMCP 1.22.0 req"
-has "lock held: says why" "$C/err" "another wrapper"
+check "lock held: exit 1" "$RC" "1"
+check "lock held: the older binary is not started" "$(cat "$C/out")" ""
+has "lock held: says why" "$C/err" "another start of the plugin is still installing it"
 [ -d "$C/home/bin/.CheICalMCP.lock" ] && ok "lock held: other wrapper's lock left alone" || bad "lock held: other wrapper's lock left alone"
 
 # 28. Lock held and no binary at all: exit 1 with a message, nothing to run.
@@ -507,9 +546,14 @@ run_wrapper; run_wrapper
 check "gap, no tag: no download" "$(downloads)" "0"
 check "gap, no tag: binary kept" "$(bin_version)" "1.22.0"
 
-# 33. LOW 4: API calls give up after 5 s each; the asset download keeps its long timeout.
-api_slow=$(cat "$TMP"/*/curl.log.max-time | grep " https://api.github.com/" | grep -cv "^5 " | tr -d ' ')
-check "API calls use --max-time 5" "$api_slow" "0"
+# spec-example: self-hosted-plugin-marketplace / no case asks api.github.com
+# 33. LOW 4: the lookup of the newest release gives up after 5 s; the asset download keeps its
+#     long timeout. No case asks api.github.com (#703).
+lookup_slow=$(cat "$TMP"/*/curl.log.max-time | grep "/releases/latest$" | grep -cv "^5 " | tr -d ' ')
+check "the newest-release lookup uses --max-time 5" "$lookup_slow" "0"
+lookups=$(cat "$TMP"/*/curl.log.max-time | grep -c "/releases/latest$" | tr -d ' ')
+[ "$lookups" -gt 0 ] && ok "the newest-release lookup was made in some case" || bad "the newest-release lookup was made in some case"
+check "no case asked api.github.com" "$(cat "$TMP"/*/curl.log | grep -c "api.github.com" | tr -d ' ')" "0"
 asset_mt=$(cat "$TMP"/*/curl.log.max-time | grep "/releases/download/" | awk '{print $1}' | sort -u | tr '\n' ' ')
 check "asset download uses --max-time 300" "$asset_mt" "300 "
 
@@ -618,6 +662,37 @@ check "mv fails: no release record" "$(release_record)" ""
 check "mv fails: nothing left behind" "$(leftovers)" ""
 has "mv fails: says it could not replace the binary" "$C/err" "could not replace"
 hasnt "mv fails: does not say installed" "$C/err" "installed v1.23.0"
+check "mv fails: exit 1" "$RC" "1"
+check "mv fails: the older binary is not started" "$(cat "$C/out")" ""
+has "mv fails: the refusal names the cause" "$C/err" "could not be replaced with release v1.23.0"
+
+# spec-example: self-hosted-plugin-marketplace / an unreleased pin still starts the installed binary
+# 42. #703: the pinned tag has no release and the newest release cannot be looked up: the
+#     installed binary runs (nobody can install the pin yet), with a warning.
+setup unreleased-lookup-fails 1.23.0
+install_existing 1.22.0 1.22.0
+run_wrapper LOOKUP_FAIL=1
+check "unreleased, lookup fails: runs the installed binary" "$(cat "$C/out")" "RAN CheICalMCP 1.22.0 req"
+has "unreleased, lookup fails: warning" "$C/err" "no download URL found, keeping existing binary"
+hasnt "unreleased, lookup fails: no refusal" "$C/err" "is not started"
+
+# 43. #703: an upgrade to a pinned release that exists asks for the pinned asset only: one
+#     request, and none for the newest release.
+setup pinned-direct 1.23.0
+install_existing 1.22.0 1.22.0
+release_json "$C/releases/tag-v1.23.0.json" 1.23.0
+run_wrapper
+check "pinned direct: one request" "$(grep -vc "^SERVED " "$C/curl.log" | tr -d ' ')" "1"
+check "pinned direct: it is the pinned asset" "$(grep -v "^SERVED " "$C/curl.log")" "https://github.com/$REPO_PATH/releases/download/v1.23.0/CheICalMCP"
+check "pinned direct: runs the pin" "$(cat "$C/out")" "RAN CheICalMCP 1.23.0 req"
+
+# 44. #703: the refusal is about an OLDER binary only. A binary that reports no version, with a
+#     failed download, is handled as before (kept and run).
+setup unreadable-download-fails 1.23.0
+mkdir -p "$C/home/bin"; "$TMP/stub/mkfake" "$BIN" "garbage"
+release_json "$C/releases/tag-v1.23.0.json" 1.23.0
+run_wrapper DOWNLOAD_FAIL=1
+hasnt "unreadable, download fails: no refusal" "$C/err" "is not started"
 
 hasnt "no case reached an unexpected URL" <(cat "$TMP"/*/curl.log) "UNEXPECTED"
 
