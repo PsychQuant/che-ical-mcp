@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.24.0] - 2026-12-11
+
 - **The binary's texts link to the grant-attribution reference** (#671) — *binary change, see the server's CHANGELOG; plugin shell unchanged*: from the next binary release, an access-denied tool error, the start-up banner and `--setup` say what the run read and end with a `What to do:` line that holds the URL of `skills/troubleshoot-tcc/references/grant-attribution.md` on GitHub (section 3 for a server, section 4 for `--setup`). They no longer name a control to click or an entry to switch on. The `troubleshoot-tcc` skill and `/check-tcc` already point to the same file.
 
 - **Grant-attribution guidance moved to one reference file** (#672) — *documentation only*: the `troubleshoot-tcc` skill, `/check-tcc`, `plugin/CLAUDE.md` and the `eventkit-error-debugging` rule no longer say whose grant macOS checks or what to click; they point to `skills/troubleshoot-tcc/references/grant-attribution.md`, which holds the start-up decision, the tables for the server's stderr and for `--setup`, and the checklists. The skill is now five steps: locate the binary, read what the server printed, match it against the reference's table, the code-requirement case of #154, and `--setup`. The "keep both entries ON" rule is gone; where the printed lines do not tell which process macOS checks, the reference says to collect and report.

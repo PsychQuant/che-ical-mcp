@@ -74,9 +74,11 @@ final class FloatingFollowingUpdateDocsTests: XCTestCase {
         XCTAssertFalse(entry.contains("Where the two readings are one instant (at offset 0"), "#667: offset 0 is an example")
         let entry667 = try XCTUnwrap(DocSections.line(of: changelog, startingWith: "- **Floating span-future refusal texts: the remaining wording from #652's fourth verify round** (#667, wording only): "))
         XCTAssertFalse(entry667.contains("The docs tests check a replaced phrase only in the section or entry it belonged to."), "#667 verify round 1")
-        // The [Unreleased] section keeps a blank line after its Changed heading (#652 verify round 1).
-        let unreleased = try XCTUnwrap(changelog.components(separatedBy: "\n## [").first { $0.hasPrefix("Unreleased]") })
-        XCTAssertTrue(unreleased.contains("### Changed\n\n- "))
+        // The section that holds these entries keeps a blank line after its Changed heading (#652 verify round 1).
+        // It was [Unreleased] when the entries were written and is [1.24.0] since that release.
+        let section = try XCTUnwrap(changelog.components(separatedBy: "\n## [").first { $0.hasPrefix("1.24.0]") })
+        XCTAssertTrue(section.contains("### Changed\n\n- "))
+        XCTAssertTrue(section.contains("(#667, wording only)"))
     }
 
     /// A section of the release gate: from its heading to the next `## ` heading (`DocSections`).
