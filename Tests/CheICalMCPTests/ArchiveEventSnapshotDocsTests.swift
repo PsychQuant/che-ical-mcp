@@ -115,19 +115,16 @@ final class ArchiveEventSnapshotDocsTests: XCTestCase {
                          + "report says so.",
                          "A run that found one keeps a reading also when it wrote nothing to the calendar (every change kept "
                          + "or declined, an unchanged re-paste); `applied` records whether its calendar writes took effect.",
-                         "A create that answers `skipped` hands back an existing event; the snapshot follows it only when "
-                         + "the module takes that event as this source's own (an event of this set with the module's marker "
-                         + "lines, the stay the lodging module adopts), and otherwise the run keeps no snapshot for it.",
-                         "A run still waiting for an answer about which event, set or stay this source is (a mapping table, "
-                         + "a rename, a reused reservation number, a possible match, an undetermined event) keeps no "
-                         + "snapshot, and the report says so.",
+                         String(Self.skippedRule.dropFirst(2)),
+                         String(Self.pendingRule.dropFirst(2)),
                          "A conference run that leaves the set without an umbrella under the program's marker (the "
                          + "module's section 6 names those outcomes) keeps no snapshot, and the report says so.",
                          "`applied` is true when at least one of the run's calendar writes took effect, and false when none "
                          + "did or there was none."] {
             assertOnce(sentence, in: text)
         }
-        for gone in ["the snapshot's path is worked out", "only when at least one calendar write took effect"] {
+        for gone in ["the snapshot's path is worked out", "only when at least one calendar write took effect",
+                     "the run keeps no snapshot for it", "no later line that starts with `!raw`"] {
             XCTAssertFalse(text.contains(gone), "the earlier order is gone: `\(gone)`")
         }
     }
@@ -190,6 +187,27 @@ final class ArchiveEventSnapshotDocsTests: XCTestCase {
         XCTAssertTrue(json.hasPrefix("{\n  \"<message-id>\": {"), "the single-event entry comes first")
         assertOnce("An entry without `snapshot` works as before and is not back-filled: no snapshot is made for readings "
                    + "that happened before. The next archive of that source writes one and sets `snapshot`.", in: text)
+    }
+
+    // #674 fix6: the two rules verify round 5 found too wide or unclear, as the body states them (a leading "- ").
+    static let pendingRule = "- An event, set or stay still waiting for an answer about which one this source is (the mapping table's answer for the set itself, a rename, a reused reservation number, a possible match, an undetermined event) gets no snapshot, and the report says so. A question about one session of a set already fixed does not stop the set's snapshot, and the run's other events, sets and stays keep theirs."
+    static let skippedRule = "- A create that answers `skipped` hands back an existing event. A conference session the module takes as this set's own (an event of this set with the module's marker lines) is part of the set and its snapshot; one it does not take is left out of the set's snapshot, and the report says so. A stay the lodging module adopts gets the snapshot; one it does not adopt gets none, and the report says so. A single event that answers `skipped` gets no snapshot, and the report says so."
+
+    // spec-example: event-source-archiving / the body states the stay source, the gitignore check and a pending cancellation
+    func testTheBodyStatesTheStaySourceTheGitignoreCheckAndAPendingCancellation() throws {
+        let text = try read(skill)
+        assertOnce("for a stay the Message-ID of the message the stay reflects", in: text)
+        assertOnce("Reading it back means it holds a line `raw/` and no line after it that starts with `!`: any such line (`!raw/`, `!/raw/`, `!*/`, `!**`) can bring `raw/` back into git.", in: text)
+        assertOnce("A cancellation whose delete still waits for the user's answer keeps no reading.", in: text)
+    }
+
+    // spec-example: event-source-archiving / every source line ends at its subject
+    func testEverySourceLineEndsAtItsSubject() throws {
+        let lines = try read(skill).components(separatedBy: "\n").filter { $0.hasPrefix("來源：") }
+        XCTAssertFalse(lines.isEmpty, "the skill shows the source line")
+        for line in lines {
+            XCTAssertTrue(line.hasSuffix("」"), "a source line ends at its subject: \(line)")
+        }
     }
 
     // spec-example: event-source-archiving / the source line names no snapshot
