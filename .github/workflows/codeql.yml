@@ -1,0 +1,72 @@
+# Code scanning (CodeQL).
+#
+# This file replaces GitHub's default setup, which scans every language on every push and pull
+# request and cannot give one language its own schedule. The Swift scan needs a hosted macOS
+# runner for about 20 minutes; when GitHub has none free the job is never started and the run
+# is marked failed ("The job was not acquired by Runner of type hosted"), five times in the last
+# 40 runs on 2026-12-12, all for that reason. So:
+#
+# - actions and python: every push and pull request against main, and weekly. They run on Linux
+#   and need no build.
+# - swift: weekly, and by hand (Actions > CodeQL > Run workflow). A problem in Swift code that
+#   CodeQL would find is reported up to a week after it lands.
+#
+# Default setup has to stay off (Settings > Advanced Security > CodeQL): while it is on, GitHub
+# rejects the results this file uploads. The categories are the ones default setup used, so the
+# alerts it had opened go on.
+#
+# Security note: no untrusted input (titles, messages, branch names) reaches a `run:` block;
+# there is none.
+
+name: CodeQL
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "17 3 * * 1"   # Monday 03:17 UTC (11:17 in Taipei)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+jobs:
+  scripts:
+    name: Analyze (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [actions, python]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: github/codeql-action/init@v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+      - uses: github/codeql-action/analyze@v4
+        with:
+          category: "/language:${{ matrix.language }}"
+
+  swift:
+    name: Analyze (swift)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+      - uses: github/codeql-action/init@v4
+        with:
+          languages: swift
+          build-mode: autobuild
+      - uses: github/codeql-action/analyze@v4
+        with:
+          category: "/language:swift"

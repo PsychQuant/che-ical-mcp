@@ -41,7 +41,7 @@ final class ReminderWriteStoreWiringTests: XCTestCase {
     func testAWriteUsesTheCallsLeaseOrItsOwn() throws {
         let file = "EventKit/ExistingReminderSave.swift"
         let run = try body("func onWriteStore<T>(_ body: (EKEventStore) throws -> T) throws -> T {", in: file)
-        XCTAssertTrue(run.contains("throws -> T { defer { writeStoreCommits &+= 1 } if let lease = WriteStoreContext.current as? WriteStoreLease<EKEventStore> { return try lease.use(body) }"), run)
+        XCTAssertTrue(run.contains("throws -> T { LiveStoreGuard.checkStore( ) defer { writeStoreCommits &+= 1 } if let lease = WriteStoreContext.current as? WriteStoreLease<EKEventStore> { return try lease.use(body) }"), run)
         XCTAssertTrue(run.contains("let lease = WriteStoreLease(pool: writeStores) defer { lease.close() } return try lease.use(body)"), run)
         let scope = try body("func withWriteLease<T>(_ operation: () async throws -> T) async rethrows -> T {", in: file)
         XCTAssertTrue(scope.contains("WriteStoreContext.$current.withValue(lease)"), scope)
@@ -71,7 +71,7 @@ final class ReminderWriteStoreWiringTests: XCTestCase {
         }
         XCTAssertEqual(found, ["ExistingReminderSave.swift"])
         XCTAssertTrue(SourceScan.strippingComments(try SourcePins.source("EventKit/EventKitManager.swift"))
-            .contains("let writeStores = WriteStorePool<EKEventStore>(make: { EKEventStore() }, isUsable: { !$0.sources.isEmpty })"))
+            .contains("let writeStores = WriteStorePool<EKEventStore>(make: { LiveStoreGuard.checkStore(\"EventKitManager.writeStores\"); return EKEventStore() },\n                                                   isUsable: { !$0.sources.isEmpty })"))
     }
 
     /// PR #507 round 1, LOW 7: in the batch, the write store's own errors are caught before the

@@ -123,7 +123,8 @@ extension EventKitManager {
     /// `keepingLaterEdits` (#265, `undo` with `keep_later_edits`): given the item and the fields the
     /// default comparison found, returns the fields that still block; nil keeps the default.
     func verifiedHistoryTarget(of operation: UndoOperation, verb: UndoHistoryVerb,
-                               keepingLaterEdits: ((EKCalendarItem, [String]) -> [String])? = nil) async throws -> EKCalendarItem? {
+                               keepingLaterEdits: ((EKCalendarItem, [String]) -> [String])? = nil,
+                               refreshingFirst: Bool = false) async throws -> EKCalendarItem? {
         guard let expected = verb == .undo ? operation.undoPostState : operation.redoPostState else { return nil }
         let refusal: (EKCalendarItem, [String]) -> Error = { item, fields in
             operation.postStateRefusal(verb: verb, changedFields: fields, current: item)
@@ -133,6 +134,8 @@ extension EventKitManager {
             // #269 verify: as the reminder case checks Reminders access, so that a store without
             // access is reported as that, not as a missing event or calendar.
             try await ensureCalendarAccess()
+            // #600: the series-update undo's refresh, after the access check and before the lookup.
+            if refreshingFirst { markNeedsRefresh(); refreshIfNeeded() }
             let deletesSeries: Bool
             if case .createEvent = operation, verb == .undo { deletesSeries = true } else { deletesSeries = false }
             // #288: every event lookup of undo and redo comes through here. The general text says to
@@ -267,6 +270,9 @@ extension EventKitManager {
             return
         }
         try verifyBatchMemberRestorable(operation, verb: verb)
+        // #560 (verify r7 row 7): a member whose record the undo refuses (`CollisionYield`) is refused by `undoBatch` for the
+        // whole batch before this pre-check runs (and before the restore destinations and `restore_available`), so no
+        // per-member collision check is made here; it could not be reached.
         _ = try await verifiedHistoryTarget(of: operation, verb: verb)
     }
 
@@ -308,8 +314,8 @@ extension EventKitManager {
 
     /// Each undo arm knows its record kind, so a mismatch is unreachable by construction; it
     /// throws rather than force-unwrapping, like `apply(_:to:)`.
-    func verifiedEvent(of operation: UndoOperation, verb: UndoHistoryVerb) async throws -> EKEvent {
-        guard let event = try await verifiedHistoryTarget(of: operation, verb: verb) as? EKEvent else {
+    func verifiedEvent(of operation: UndoOperation, verb: UndoHistoryVerb, refreshingFirst: Bool = false) async throws -> EKEvent {
+        guard let event = try await verifiedHistoryTarget(of: operation, verb: verb, refreshingFirst: refreshingFirst) as? EKEvent else {
             throw UnrecoverableUndoError(message: "Undo record has no event post-state.")
         }
         return event

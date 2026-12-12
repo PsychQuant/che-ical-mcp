@@ -99,6 +99,9 @@ enum DeletedOccurrenceCheck {
         case ruleNotFollowed
         /// A listed occurrence falls where the rule gives none.
         case listedOffRule
+        /// #553: every listed occurrence that falls where the rule gives none is one edited on its own in a
+        /// timed series with no zone whose `/RID=` reads two ways (`twoReadings` of `verdict`).
+        case editedSlotTwoReadings
         /// An all-day series whose rule end is less than a day after an occurrence's start (round 4).
         case allDayEnd
         /// The listing cannot be shown to reach the series' end (no horizon was given).
@@ -236,10 +239,14 @@ enum DeletedOccurrenceCheck {
     /// covered, as before) lets a series the listing does not cover answer `noneThrough` when the
     /// listing reaches it without a gap from the first slot the write reaches.
     /// #520: `comparisons` counts the slot comparisons, for the tests; no caller in the server passes it.
+    /// #553: `twoReadings` are the observed slots (instant readings) of occurrences edited on its own whose
+    /// `/RID=` also reads as wall-clock time (`UndoPostState.wallClockReading`). They change no answer but
+    /// the cause of the off-rule refusal: when every off-rule slot is one of them, `editedSlotTwoReadings`.
     static func verdict(rules: [Rule], firstStart: Date?, observedSlots: [Date], uneditedSlots: [Date], slotsTrusted: Bool,
                         changesAllDay: Bool, reachedFrom: Date?, scannedTo: Date, coversWholeSeries: Bool,
                         calendar: Calendar, isAllDay: Bool = false, firstSlotCause: FirstSlotCause = .notShown,
-                        listed: [DateInterval]? = nil, horizon: Date? = nil, comparisons: ComparisonCounter? = nil) -> Verdict {
+                        listed: [DateInterval]? = nil, horizon: Date? = nil, twoReadings: [Date] = [],
+                        comparisons: ComparisonCounter? = nil) -> Verdict {
         guard rules.count == 1 else { return .unknown(.ruleNotFollowed) }
         guard let firstStart else { return .unknown(.firstSlot(firstSlotCause)) }
         guard slotsTrusted else { return .unknown(.editedWithoutSlot) }
@@ -265,7 +272,13 @@ enum DeletedOccurrenceCheck {
         // does not give (inside what was expanded) means the expander is wrong here, so a slot it
         // missed could hide a deletion: unknown.
         if observedSlots.contains(where: { $0.timeIntervalSince(firstStart) > -1 && $0 < scannedTo && !isExpected($0) }) {
-            return .unknown(.listedOffRule)
+            // #553: the same refusal; its cause names the two readings when they explain every off-rule slot.
+            // Neither set counts comparisons (#520 counts the decision's, which this does not change).
+            let readsTwoWays = InstantSet(twoReadings), uncounted = InstantSet(expected)
+            let explained = observedSlots.allSatisfy {
+                !($0.timeIntervalSince(firstStart) > -1 && $0 < scannedTo) || uncounted.contains($0) || readsTwoWays.contains($0)
+            }
+            return .unknown(explained ? .editedSlotTwoReadings : .listedOffRule)
         }
         // The rule's end is a point in time, inclusive: a slot at or before it is an occurrence, one
         // after it is not (`expectedSlots`). Measured on iCloud (2026-11-09, PR #505 round 3): a date-only
@@ -557,12 +570,17 @@ enum DeletedOccurrenceCheck {
         case .editedWithoutSlot: return "an occurrence edited on its own without its original slot in its identifier was listed, so its slot may be its moved time"
         case .ruleNotFollowed: return "its rule is one the check does not follow (more than one rule, a numbered weekday, set positions, months, weeks or days of the year, days of the week on a daily, monthly or yearly rule, days of the month on a daily, weekly or yearly rule, an interval below 1, several days every two weeks or more, a first start off the rule's days, a day of the month after the 28th or counted from the month's end, or February 29 every year)"
         case .listedOffRule: return "a listed occurrence falls where the rule gives none"
+        case .editedSlotTwoReadings: return editedSlotTwoReadingsText
         case .allDayEnd: return "it is an all-day series whose rule ends less than a day after an occurrence's start, and whether that day is listed east of UTC was not measured"
         case .notCovered: return "the listing cannot be shown to reach the series' end (no end, an end about five years or more after its start, or a count whose last occurrence the check cannot place close enough: a count with days of the month, a monthly or yearly count from the 29th to the 31st, or a long weekly count on several days); a change of the start, end or time zone in the same account, without a new rule pattern or all_day, is checked up to two years from now instead (#506)"
         case .tooManySlots: return "its rule gives more occurrences than the check expands (\(maxSlots)) between its first occurrence and the end of the listing, so the later ones were not compared"
         case .horizonNotReached: return "the check cannot list the series whole, and the listing does not reach two years from now without a gap from the first occurrence this write reaches (#506: the series is listed from about a year before its first occurrence to about five years after it, and, when that ends before two years from now, also around now from about four years before to about three years ahead, so a series begun more than about nine years ago leaves a gap, as does an occurrence to start from past the listing)"
         }
     }
+
+    /// #553: the cause of a floating series whose edited occurrences read two ways. True on any host where it
+    /// is chosen (a host not at UTC offset 0); it says nothing of what a write would do there.
+    static let editedSlotTwoReadingsText = "an occurrence edited on its own in a series with no time zone carries its original time either as an instant (when it was edited while the series had a time zone) or as the slot's wall-clock time written as UTC (when it was edited while the series had none), and the two cannot be told apart; read as an instant it falls where the rule gives none, so the slot it stands for is not known (#539, #553)"
 
     static func unknownReason(_ cause: UnknownCause) -> String {
         "This write changes the start, end, all_day, time zone or rule of more than one occurrence of a series; a change of the start, end, all_day, or a time zone across a daylight-saving divergence brought back every occurrence deleted on its own among them (#503, measured on iCloud), and this check cannot rule one out: \(unknownCause(cause)). \(keptText) Nothing was written."

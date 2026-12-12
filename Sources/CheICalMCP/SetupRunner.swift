@@ -4,8 +4,9 @@ import Foundation
 import AppKit
 #endif
 
-/// Runs the interactive `--setup` permission requests inside a foreground
-/// `NSApplication` so EventKit's TCC dialogs can actually present.
+/// Runs `--setup`: the interactive path shows the setup window inside a foreground
+/// `NSApplication` so EventKit's TCC dialogs can actually present; the non-interactive path
+/// reports each entity's status headlessly.
 ///
 /// **Why an NSApplication.** `requestFullAccessToEvents()` presents a system
 /// modal that requires the requesting process to be a foreground app (regular
@@ -15,9 +16,9 @@ import AppKit
 /// showing a dialog while a later request sometimes slips through — the
 /// Calendar-denied / Reminders-granted asymmetry users hit (#163). che-apple-mail-mcp
 /// solved the analogous Full Disk Access onboarding the same way
-/// (`SetupWindow.run()` → `NSApplication.run()`, che-apple-mail-mcp#213); we mirror it here, minus
-/// the SwiftUI window (EventKit has a request API, FDA does not — so we only need
-/// the foreground app context, not an onboarding UI).
+/// (`SetupWindow.run()` → `NSApplication.run()`, che-apple-mail-mcp#213); we mirror it here,
+/// and since #164 with a SwiftUI window too, whose Grant buttons call EventKit's request API
+/// directly (FDA has none).
 /// Outcome of evaluating one EventKit entity during `--setup`. A pure value so the
 /// branch logic is unit-testable without an `EKEventStore` or stdout capture (#163).
 enum SetupEntityOutcome: Equatable {
@@ -29,8 +30,7 @@ enum SetupEntityOutcome: Equatable {
     /// Framework error during the request; payload is already stderr-sanitized.
     case error(String)
 
-    /// Whether this outcome means setup did not fully succeed — the caller exits
-    /// non-zero and prints manual-grant guidance.
+    /// Whether this outcome means setup did not fully succeed: the caller exits non-zero, and `requestBoth` prints what to do (#625).
     var isBad: Bool {
         switch self {
         case .alreadyGranted, .granted:
@@ -50,9 +50,9 @@ enum SetupEntityOutcome: Equatable {
         case .denied:
             return "\(label) access: ✗ denied"
         case .skippedWouldBlock:
-            return "\(label) access: ⤼ skipped — non-interactive session; requestFullAccess would block on a TCC dialog that can't appear here (#143). Grant manually (see below)."
+            return "\(label) access: ⤼ skipped — non-interactive session; requestFullAccess would block on a TCC dialog that can't appear here (#143). Nothing was requested; see below."
         case .writeOnly:
-            return "\(label) access: ◐ write-only (partial — upgrade to full access in System Settings)"
+            return "\(label) access: ◐ write-only (partial)"
         case .error(let safeMessage):
             return "\(label) access: ✗ error — \(safeMessage)"
         }
@@ -89,45 +89,85 @@ enum SetupRunner {
         }
     }
 
-    /// Request Calendar then Reminders full access, reusing the pure
+    /// Report Calendar then Reminders status for the non-interactive path, through the pure
     /// `setupAccessDecision` switch via ``evaluateEntity(status:nonInteractive:request:)``.
-    /// Returns `true` if any entity was denied / blocked / write-only / errored
-    /// (caller exits non-zero + prints guidance). Must run on the main actor; for
-    /// `.requestAccess` the dialogs only present when a run loop is pumping (see
-    /// ``runInteractive()``).
+    /// Only the non-interactive path calls it (#621), with `nonInteractive: true`, for which
+    /// `setupAccessDecision` never returns `.requestAccess` (#143):
+    /// so the request closures below are never called there, and the run requests nothing (#625).
+    /// After both status lines it prints ``guidanceLines(_:)`` for the entities not granted (#625).
+    /// Returns `true` if any entity was denied / skipped / write-only / errored
+    /// (caller exits non-zero). Must run on the main actor. Interactive requests
+    /// come from the setup window's Grant buttons (see ``runInteractive()``).
     @MainActor
     static func requestBoth(nonInteractive: Bool) async -> Bool {
+        LiveStoreGuard.checkStore("SetupRunner.requestBoth")   // #600
         let store = EKEventStore()
-        var anyBad = false
+        var reports: [(label: String, outcome: SetupEntityOutcome)] = []
 
         func run(_ label: String, entity: EKEntityType,
                  request: () async throws -> Bool) async {
             let status = EKEventStore.authorizationStatus(for: entity)
             let outcome = await evaluateEntity(status: status, nonInteractive: nonInteractive, request: request)
             print(outcome.message(label: label))
-            if outcome.isBad { anyBad = true }
+            reports.append((label, outcome))
         }
 
         await run("Calendar", entity: .event) { try await store.requestFullAccessToEvents() }
         await run("Reminders", entity: .reminder) { try await store.requestFullAccessToReminders() }
-        return anyBad
+        for line in guidanceLines(reports) { print(line) }
+        return reports.contains { $0.outcome.isBad }
     }
 
-    /// Print the manual-grant guidance when any request was denied or skipped.
-    static func printGuidanceIfNeeded(_ bad: Bool) {
-        guard bad else { return }
-        print("\nIf permissions were denied or skipped, grant them manually:")
-        print("  System Settings → Privacy & Security → Calendar → enable CheICalMCP")
-        print("  System Settings → Privacy & Security → Reminders → enable CheICalMCP")
+    /// The header of the guidance block. It says nothing about whose grant it is: the lines above can name no
+    /// app (`Authorization target: unknown`), and a run from Terminal.app may name another (#625).
+    static let guidanceHeader = "Not granted:"
+
+    /// The state of each entity that is not granted, then the link to the reference for what to do
+    /// (#671). Empty when every entity is granted. Before #671 each line told the reader what to click or
+    /// switch on, for an app the run could not always name.
+    static func guidanceLines(_ reports: [(label: String, outcome: SetupEntityOutcome)]) -> [String] {
+        let lines = reports.compactMap { guidanceLine(label: $0.label, outcome: $0.outcome) }
+        return lines.isEmpty ? [] : ["", guidanceHeader] + lines + [GrantGuidance.whatToDoInSetup]
+    }
+
+    /// One entity's state; nil for a granted one. `.denied` also stands for a status a policy
+    /// restricts (`setupAccessDecision`).
+    static func guidanceLine(label: String, outcome: SetupEntityOutcome) -> String? {
+        switch outcome {
+        case .alreadyGranted, .granted:
+            return nil
+        case .skippedWouldBlock:
+            return "  \(label): not determined. Nothing was requested: this run was detected as non-interactive, so no dialog can appear here."
+        case .denied:
+            return "  \(label): denied or restricted."
+        case .writeOnly:
+            return "  \(label): write-only."
+        case .error:
+            return "  \(label): the request failed."
+        }
+    }
+
+    /// The lines `--setup` prints before it branches (#622). The non-interactive path requests nothing (#143):
+    /// it reports each entity's status, and since #625 its two lines say so and how to grant access (from #13
+    /// until #625 they said it requests and that dialogs appear). The interactive path opens the setup window,
+    /// which requests nothing until a Grant button is clicked and ends when it is closed; the system dialog
+    /// follows a click on a row that is not yet determined, and none follows on a denied row
+    /// (a write-only row was not measured).
+    static func openingLines(nonInteractive: Bool) -> [String] {
+        nonInteractive
+            ? ["CheICalMCP Setup — non-interactive session: reporting Calendar & Reminders access; nothing is requested.",
+               "(No permission dialog can appear here. \(GrantGuidance.whatToDoInSetup))"]
+            : ["CheICalMCP Setup — opening the setup window...",
+               "(Nothing is requested until a Grant button is clicked there. Before using the window, read the next line: \(GrantGuidance.setupURL). Close the window to finish.)"]
     }
 
     /// Interactive path: present the SwiftUI `SetupWindow` inside a foreground
     /// `NSApplication` (#164) so the user sees live status + Grant buttons + the
-    /// authorization-target binary path, and the TCC dialogs can present. Never returns.
-    /// The window-driving lives in `SetupWindow`; non-AppKit/SwiftUI platforms degrade
-    /// to the headless `requestBoth` flow there.
+    /// authorization-target binary path, and the TCC dialogs can present. Never returns;
+    /// the app ends when the window is closed. The window-driving lives in `SetupWindow`, which
+    /// does not compile without AppKit and SwiftUI (#621).
     @MainActor
-    static func runInteractive() -> Never {
-        SetupWindow.run()
+    static func runInteractive(target: SetupGrantTarget) -> Never {
+        SetupWindow.run(target: target)
     }
 }

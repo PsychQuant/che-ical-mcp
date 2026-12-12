@@ -17,7 +17,27 @@ extension EventKitManager {
                                       markNeedsRefresh: { self.markNeedsRefresh() },
                                       refreshIfNeeded: { self.refreshIfNeeded() },
                                       noteRecreation: { self.seriesRecreations.note($0, recreatedAs: $1) },
+                                      aliases: { self.seriesRecreations.aliases(of: $0) },
+                                      // #537: a lookup that fails or finds nothing reads as "not in that calendar".
+                                      place: { id in
+                                          guard let event = try? self.storedEvent(id: id), let calendar = event.calendar else { return nil }
+                                          return EventPlace(calendarIdentifier: calendar.calendarIdentifier,
+                                                            externalIdentifier: event.calendarItemExternalIdentifier)
+                                      },
                                       recreations: { self.seriesRecreations.recreations(of: $0) })
+    }
+
+    /// #537: the write just saved gave `event` a new identifier, the same event under another name
+    /// (`SeriesRecreations.noteRename`, which notes it for a series only). Called by the five writes that
+    /// move the undo records to it (`CalendarUndoManager.replaceEventIdentifier` with `.sameEvent`), under
+    /// their condition and before the rewrite, so the check of #321 finds a recreated or recorded series
+    /// under its new name. The undo of an update and the `keep_later_edits` arm run on one-off events only,
+    /// so they note nothing today. Noted on this manager's table, which the production store reads; a test
+    /// store passed to `forTesting(probe:seriesExceptionsStore:)` keeps its own.
+    func noteSeriesRename(from old: String, to new: String?, event: EKEvent) {
+        seriesRecreations.noteRename(from: old, to: new, externalIdentifier: event.calendarItemExternalIdentifier,
+                                     calendarIdentifier: event.calendar?.calendarIdentifier,
+                                     hasRecurrenceRules: event.hasRecurrenceRules, isDetached: event.isDetached)
     }
 
     /// `SeriesExceptionsUndo.capture` of `series`, read before a whole-series delete removes
@@ -28,11 +48,11 @@ extension EventKitManager {
 
     /// Sample the anchor from the rows this capture already reads. Passing nil uses the normal
     /// capture path, including when the series is known to have resolved through a stand-in.
-    func captureSeriesExceptionsForDelete(of series: EKEvent, anchor: SeriesDeleteAnchor?) -> SeriesExceptions? {
-        guard let anchor else { return captureSeriesExceptions(of: series) }
+    /// #560 fix round 1: `readThroughStandIn` is the delete's own resolution (`viaStandIn`), kept on the record.
+    func captureSeriesExceptionsForDelete(of series: EKEvent, anchor: SeriesDeleteAnchor?, readThroughStandIn: Bool) -> SeriesExceptions? {
         let store = seriesExceptionsStore
-        store.observeForForecast = anchor.observe
-        return SeriesExceptionsUndo.capture(of: series, in: store)
+        if let anchor { store.observeForForecast = anchor.observe }
+        return SeriesExceptionsUndo.capture(of: series, in: store, readThroughStandIn: readThroughStandIn)
     }
 
     /// The `.deleteEvent` undo arm (`SeriesExceptionsUndo.recreateDeletedEvent`).
@@ -92,6 +112,6 @@ extension EventKitManager {
                                                                           kind: EventRestoreKind,
                                                                           on store: Store) async throws -> (text: String, outcome: UndoEventOutcome) {
         let calendar = try await store.restoreCalendar(for: snapshot, kind: kind)
-        return try SeriesExceptionsUndo.undoDeleteOccurrence(snapshot, notCarriedOver: notCarriedOver, calendar: calendar, in: store)
+        return try SeriesExceptionsUndo.undoDeleteOccurrence(snapshot, notCarriedOver: notCarriedOver, kind: kind, calendar: calendar, in: store)
     }
 }

@@ -29,8 +29,44 @@ struct SeriesExceptions {
     /// Empty for every other series.
     var extraWindows: [DateInterval] = []
 
+    /// #560 fix round 1: the delete reached the series through a stand-in (#326: its object no longer refreshed and
+    /// its first remaining occurrence stood in). Set at capture from the delete's own resolution; never derived.
+    var readThroughStandIn: Bool = false
+    /// #560 fix round 4: some rule of the series ends by count (`SeriesExceptionsStoreSource.anyRuleEndsByCount`), as the
+    /// capture read it; an open rule beside it does not change this (fix round 3 read the aggregate `SeriesEnd.isCount`,
+    /// which is open then). Set at capture.
+    var anyRuleEndsByCount: Bool = false
+
+    /// #665 (a): occurrences edited on their own that the listing found, whose recorded slot is OUTSIDE the windows while
+    /// they start inside them. After a whole-series move later by enough periods (the window starts one day before the first
+    /// occurrence: a weekly series moved two weeks, a daily one three days) the stale `/RID=` of an edited occurrence
+    /// falls before the windows; judged by that slot alone it was left out of the record, its own slot was removed on undo
+    /// as unaccounted and the occurrence was lost. Kept apart from `detached`, whose slots are all inside the windows and
+    /// are compared with the recreated series: a stray's recorded slot is compared with nothing. Empty in every record
+    /// made before #665.
+    var strays: [DetachedOccurrence] = []
+
     /// `window` and `extraWindows`: every slot judged, kept or removed is inside one of them.
     var windows: [DateInterval] { [window] + extraWindows }
+
+    /// #560: a plain occurrence (`keptSlots`) and an occurrence edited on its own (`detached`) are both recorded at the
+    /// series' first slot, inside the windows (to the second). A series holds one occurrence per slot, so the edited
+    /// record's true slot is elsewhere: when an edited occurrence's `/RID=` stays at its old slot while the whole series
+    /// is moved later by n whole periods, the (n+1)-th occurrence's recorded slot is the moved series' first slot. The
+    /// recorded slot need not come from a `/RID=` (`ruleSlot(of:)` falls back to the occurrence date or start). The
+    /// first slot only (a later plain slot claimed twice is #659). An edit of the first occurrence itself is detached at
+    /// the first slot without that slot being kept, so it does not collide. What the undo does is `CollisionYield`'s.
+    func collidesAtFirstSlot(seriesStart: Date) -> Bool {
+        SeriesExceptionsPlanner.inWindows(seriesStart, windows)
+            && keptSlots.contains { UndoPostState.sameInstant($0, seriesStart) }
+            && detached.contains { UndoPostState.sameInstant($0.slot, seriesStart) }
+    }
+
+    /// #560: the edited records at the series' first slot (empty unless `collidesAtFirstSlot`).
+    func claimingFirstSlot(seriesStart: Date) -> [DetachedOccurrence] {
+        guard collidesAtFirstSlot(seriesStart: seriesStart) else { return [] }
+        return detached.filter { UndoPostState.sameInstant($0.slot, seriesStart) }
+    }
 }
 
 /// An occurrence edited on its own: undo recreates it as a one-off event (EventKit cannot put an
@@ -204,18 +240,29 @@ enum SeriesExceptionsPlanner {
         guard let first = windows.first else { return nil }
         var kept: [Date] = []
         var detached: [DetachedOccurrence] = []
+        var strays: [DetachedOccurrence] = []
         for occurrence in observed where UndoPostState.isOccurrence(occurrence.ids, of: series) {
             if occurrence.isDetached {
                 let slot = Self.ruleSlot(of: occurrence)
-                if Self.inWindows(slot, windows) { detached.append(DetachedOccurrence(slot: slot, snapshot: occurrence.snapshot)) }
+                if Self.inWindows(slot, windows) {
+                    detached.append(DetachedOccurrence(slot: slot, snapshot: occurrence.snapshot))
+                } else if Self.inWindows(occurrence.startDate, windows) {
+                    // #665 (a): recorded outside the windows, starting inside them.
+                    strays.append(DetachedOccurrence(slot: slot, snapshot: occurrence.snapshot))
+                }
             } else {
                 let slot = occurrence.occurrenceDate ?? occurrence.startDate
                 if Self.inWindows(slot, windows) { kept.append(slot) }
             }
         }
+        // Strays alone do not make a record (#665, known limit): with no kept and no recorded slot inside the windows the
+        // record cannot tell a series whose other occurrences there were all deleted on their own from a listing that
+        // missed them, and applying it would remove every slot the rule gives there.
         guard !kept.isEmpty || !detached.isEmpty else { return nil }
-        return SeriesExceptions(window: first, keptSlots: kept.sorted(), detached: detached.sorted { $0.slot < $1.slot },
-                                extraWindows: Array(windows.dropFirst()))
+        var exceptions = SeriesExceptions(window: first, keptSlots: kept.sorted(), detached: detached.sorted { $0.slot < $1.slot },
+                                          extraWindows: Array(windows.dropFirst()))
+        exceptions.strays = strays.sorted { $0.snapshot.startDate < $1.snapshot.startDate }
+        return exceptions
     }
 
     /// The ranges to LIST occurrences over: the window, and a year on each side of it, as three
@@ -282,7 +329,7 @@ enum SeriesExceptionsPlanner {
               rule.frequency == .daily || (rule.frequency == .weekly && Set(rule.daysOfWeek).count <= 1) else { return nil }
         guard case .slots(let slots) = DeletedOccurrenceCheck.expansion(of: rule, firstStart: firstSlot,
                                                                          until: end.addingTimeInterval(1), calendar: calendar),
-              slots.count <= DeletedOccurrenceCheck.maxSlots, let last = slots.last else { return nil }
+              let last = slots.last else { return nil }   // `.slots` holds at most `maxSlots` (#591)
         let zone = calendar.timeZone
         // Include the last occurrence's local day and duration. Ambiguous or skipped wall times
         // can change even slots for which the capture has no plain occurrence to compare.
@@ -378,6 +425,10 @@ enum SeriesExceptionsRestoreError: Error, Equatable {
     /// The recreated series was deleted again, but a one-off event created for an exception could
     /// not be removed: it remains in the calendar (round 2, C). `code` is the save's.
     case strayOneOffs(Date, code: String)
+    /// #560: the recreated series does not match what the undo decided before writing for the edited record that
+    /// collides with the series' first slot (the rule's expansion and the store disagree); it was deleted again, and
+    /// nothing else had been written.
+    case collisionUnresolved
     /// The recreated series was deleted again; a one-off whose save threw may or may not have been
     /// written and could not be removed, so it may remain. `code` is the save's.
     case oneOffMaybeLeft(Date, code: String)
@@ -408,6 +459,20 @@ enum SeriesExceptionsRestorer {
         /// slot the series does not generate, or no slot at the series' own start), so none was
         /// applied and the series stands as the rules made it (round 2, B).
         var notApplied: Bool = false
+        /// #560 fix round 4: with `notApplied`, the record was read through a stand-in (#326), so the series was
+        /// recreated from its first remaining occurrence and the occurrences before that one stay deleted. Set by
+        /// `SeriesExceptionsUndo.restore`, for the answer only.
+        var recreatedFromStandIn: Bool = false
+        /// #560 (strategy W): occurrences edited on their own whose record named the series' first slot, which the
+        /// series' own first occurrence holds; they came back as one-off events at their start, with their edit (they
+        /// are counted in `oneOffs` too). `stayedDeleted` leaves out one unaccounted slot for each, taken to be the slot it
+        /// left; the record does not hold that slot, so the count can be off (`CollisionYield`'s known limits).
+        var firstSlotOneOffs: Int = 0
+        /// Verify r9 rows 1-2, r11 row 6: of the series counted in `firstSlotOneOffs`, those whose record holds other
+        /// occurrences edited on their own. Each of those can make the count of occurrences deleted on their own one too low
+        /// or one too high, and the record holds no own slot, so the answer hedges that count for them, with no direction
+        /// (`UndoOperation.collisionOtherEditsHedge`).
+        var firstSlotWithOtherEdits: Int = 0
     }
 
     /// The sanitized code of a failed write (#398): `eventkit_error_<N>`, `error_<domain>_<N>` for
@@ -426,10 +491,13 @@ enum SeriesExceptionsRestorer {
 
     /// `generated` lists the recreated series' occurrences inside `exceptions.windows`, as
     /// EventKit expanded the rules; `seriesStart` is the start of the recreated series itself.
+    /// `writingBack`: #560, `CollisionYield.decide` decided before the series was written that the edited record that
+    /// collides with the series' first slot is written back as a one-off (strategy W).
     /// Throws `SeriesExceptionsRestoreError`.
     static func restore<Occurrence, OneOff>(
         exceptions: SeriesExceptions,
         seriesStart: Date,
+        writingBack: Bool = false,
         generated: [(slot: Date, occurrence: Occurrence)],
         remove: (Occurrence) throws -> Void,
         createOneOff: (DetachedOccurrence) throws -> OneOff,
@@ -449,17 +517,79 @@ enum SeriesExceptionsRestorer {
         // #319: the window may start after the series' first occurrence (a series begun more than a
         // few years before the delete), where the listing cannot show it; it is required only inside.
         let firstSlotChecked = SeriesExceptionsPlanner.inWindows(seriesStart, exceptions.windows)
-        guard !firstSlotChecked || isGenerated(seriesStart), exceptions.keptSlots.allSatisfy(isGenerated),
-              exceptions.detached.allSatisfy({ isGenerated($0.slot) }) else {
-            return Outcome(stayedDeleted: 0, oneOffs: 0, notApplied: true)
-        }
+        let matches = (!firstSlotChecked || isGenerated(seriesStart)) && exceptions.keptSlots.allSatisfy(isGenerated)
+            && exceptions.detached.allSatisfy({ isGenerated($0.slot) })
         // The series' first occurrence is its anchor: never removed.
         func isAnchor(_ slot: Date) -> Bool { UndoPostState.sameInstant(seriesStart, slot) }
+        // #560 (strategy W): the edited record that collides with the first slot is written back as a one-off at its
+        // start, with its edit, through `createOneOff` as every other edited record is; the first occurrence stays as the
+        // rule makes it; every slot the record does not account for is removed as on `main`, C's own slot among them
+        // when the premise holds (`CollisionYield.premiseRefusal`, checked again below), so it is not counted as deleted
+        // on its own. A write-back decided before the write takes precedence over the ordinary mismatch below: a
+        // recreated series that lacks a recorded slot, no longer collides with one edited record, leaves no unaccounted
+        // slot or fails a premise check is deleted again and the entry kept (the advance note promised the write-back),
+        // instead of standing from its rules alone.
+        let claiming = exceptions.claimingFirstSlot(seriesStart: seriesStart)
+        func unresolved() throws -> Never {
+            do { try rollbackSeries() } catch { throw SeriesExceptionsRestoreError.rollbackFailed(exclusionsApplied: 0) }
+            throw SeriesExceptionsRestoreError.collisionUnresolved
+        }
+        let detachedSet = InstantSet(exceptions.detached.map(\.slot))
         let allSurplus = SeriesExceptionsPlanner.surplusSlots(generated: generatedSlots, exceptions: exceptions)
         let surplus = allSurplus.filter { !isAnchor($0) }
-        let oneOffsToCreate = exceptions.detached.filter { !isAnchor($0.slot) }
+        let unaccountedSlots = surplus.filter { !detachedSet.contains($0) }
+        let unaccounted = unaccountedSlots.count
+        if writingBack {
+            // Verify r7 row 2: the premise checks of the decision again, against the slots the recreated series has.
+            guard matches, claiming.count == 1, unaccounted >= 1,
+                  CollisionYield.premiseRefusal(exceptions, claiming: claiming, unaccounted: unaccountedSlots) == nil else { try unresolved() }
+        }
+        guard matches else { return Outcome(stayedDeleted: 0, oneOffs: 0, notApplied: true) }
+        // A collision the decision before the write did not show (the recreated series starts elsewhere than recorded, or
+        // the decision was `main`'s path while the store generates every recorded slot) is not restored either.
+        if !claiming.isEmpty, !writingBack { try unresolved() }
+        let applied = exceptions.detached
+        // #659: a record whose recorded slot a plain occurrence also keeps is stale (two occurrences cannot share a rule
+        // slot), so the occurrence left another slot, and that slot is among the unaccounted ones when the record shows it:
+        // the occurrence starts at one of them (an occurrence only retitled starts at the slot it left). One unaccounted
+        // slot is then taken as that slot and not counted as deleted on its own, each slot for one record at most. Where
+        // the occurrence starts at no unaccounted slot the record cannot show which slot it left and the count is left as
+        // it was. The record at the first slot is #560's (`writingBack`), counted above; its start is set aside first.
+        let keptSet = InstantSet(exceptions.keptSlots)
+        let unaccountedIndex = InstantIndex(unaccountedSlots)
+        var taken = Set<Int>()
+        func take(_ start: Date) -> Bool {
+            guard let position = unaccountedIndex.firstPosition(sameInstantAs: start) else { return false }
+            return taken.insert(position).inserted
+        }
+        if writingBack, let colliding = claiming.first { _ = take(colliding.snapshot.startDate) }
+        let staleTaken = applied.filter { !isAnchor($0.slot) && keptSet.contains($0.slot) }.filter { take($0.snapshot.startDate) }.count
+        // #665 (a): a stray (recorded outside the windows, starting inside them) is written back only when it starts at
+        // an unaccounted slot not taken yet: then the slot it left is that slot, which the undo removes, so the one-off
+        // stands where the occurrence stood and nothing is beside it. One that starts anywhere else is left to the rule
+        // as before #665: the record cannot show the slot it left, and its recorded slot may be a true one outside the
+        // windows, where the rule brings its own occurrence back (a one-off would then be one event too many). The anchor
+        // is never unaccounted, so a stray that starts at the series' first slot is not written either.
+        // The cross-model review of 2026-12-11, second pass: the recorded slot must also be EARLIER than the recreated
+        // series' first slot. Such a slot is no slot of this series, so it is stale and the rule gives nothing there; a
+        // recorded slot at or after the first slot may be a true one outside the windows (an occurrence of a later week
+        // moved onto a vacated slot inside them), where the rule brings its own occurrence back beside the one-off. And
+        // not for a record read through a stand-in: the delete may have left the occurrences before the stand-in (#662).
+        // Third pass: and only when the series' first slot is inside the windows, so that every slot from the first on
+        // is checked up to the windows' end; with the first slot before the windows, the slot the occurrence left may be
+        // one the rule brings back there while its own edit moved it onto a vacated slot inside them.
+        // #695 row 3, KNOWN LIMIT: with two windows and time between them (a rule that ends by count, deleted years
+        // after its first occurrence) the slots in between were not judged, so the slot the occurrence left may be one
+        // of those, which the rule brings back: the one-off is then one event too many. Leaving such a record's strays
+        // to the rule was tried and taken out again (the cross-model review of 2026-12-11): the record cannot tell
+        // that shape from an occurrence that was only retitled, which would then be removed and not written.
+        let strays = exceptions.readThroughStandIn || !firstSlotChecked ? [] : exceptions.strays.filter {
+            $0.slot < seriesStart && !isAnchor($0.slot) && take($0.snapshot.startDate)
+        }
+        let vacated = staleTaken + strays.count
+        let oneOffsToCreate = (writingBack ? applied : applied.filter { !isAnchor($0.slot) }) + strays
         let firstKept = allSurplus.contains(where: isAnchor)
-            || exceptions.detached.contains { isAnchor($0.slot) }
+            || (!writingBack && applied.contains { isAnchor($0.slot) })
 
         var exclusionsApplied = 0
         // The executor reports which slot failed, not why; the removal's error is kept here (#398).
@@ -483,13 +613,17 @@ enum SeriesExceptionsRestorer {
         }
 
         var created: [OneOff] = []
-        for detached in oneOffsToCreate {
+        let firstStray = oneOffsToCreate.count - strays.count
+        for (position, detached) in oneOffsToCreate.enumerated() {
             do {
                 created.append(try createOneOff(detached))
             } catch {
                 // Cleaned up apart from the rest: a save that threw may or may not have written,
                 // so a failure to remove it proves nothing (round 2, C).
                 let uncertain = (error as? SeriesExceptionsOneOffWriteFailed<OneOff>)?.possiblyWritten
+                // #665: the date the failure names. A stray's recorded slot is outside the windows and is not where it
+                // is written; its start is.
+                let writtenAt = position < firstStray ? detached.slot : detached.snapshot.startDate
                 let code = failureCode(error, oneOff: OneOff.self)
                 var confirmedCleaned = true
                 for oneOff in created {
@@ -500,15 +634,17 @@ enum SeriesExceptionsRestorer {
                 var seriesRemoved = true
                 do { try rollbackSeries() } catch { seriesRemoved = false }
                 if !seriesRemoved { throw SeriesExceptionsRestoreError.rollbackFailed(exclusionsApplied: exclusionsApplied) }
-                if !confirmedCleaned { throw SeriesExceptionsRestoreError.strayOneOffs(detached.slot, code: code) }
-                if !uncertainCleaned { throw SeriesExceptionsRestoreError.oneOffMaybeLeft(detached.slot, code: code) }
-                throw SeriesExceptionsRestoreError.oneOffFailed(detached.slot, code: code)
+                if !confirmedCleaned { throw SeriesExceptionsRestoreError.strayOneOffs(writtenAt, code: code) }
+                if !uncertainCleaned { throw SeriesExceptionsRestoreError.oneOffMaybeLeft(writtenAt, code: code) }
+                throw SeriesExceptionsRestoreError.oneOffFailed(writtenAt, code: code)
             }
         }
 
-        let detachedSet = InstantSet(exceptions.detached.map(\.slot))
-        let stayedDeleted = surplus.filter { !detachedSet.contains($0) }.count
-        return Outcome(stayedDeleted: stayedDeleted, oneOffs: created.count, firstOccurrenceKeptFromRule: firstKept)
+        let stayedDeleted = max(0, unaccounted - (writingBack ? 1 : 0) - vacated)
+        var outcome = Outcome(stayedDeleted: stayedDeleted, oneOffs: created.count, firstOccurrenceKeptFromRule: firstKept)
+        outcome.firstSlotOneOffs = writingBack ? 1 : 0
+        outcome.firstSlotWithOtherEdits = writingBack && exceptions.detached.count + exceptions.strays.count > 1 ? 1 : 0
+        return outcome
     }
 }
 
@@ -558,6 +694,73 @@ struct SeriesRecreations {
         links.append((recorded, recreated))
     }
 
+    /// #537: the distinct renames noted by `noteRename`, in the order they were first noted, at most
+    /// `maxRenames` (the one noted first goes first; a rename noted again keeps its first place).
+    /// Kept apart from the recreation links, so that `recreations(of:)` stays the walk `main` does and a
+    /// rename can never hide a name it reaches. Dropping an old rename only drops names this table added.
+    private(set) var renames: [SeriesRename] = []
+    /// #537: a series renamed by every calendar change notes one rename per save; a server that runs for
+    /// long keeps this many distinct renames, of all series together, by the order they were first noted.
+    static let maxRenames = 512
+
+    /// #537: a write of this server gave the same series a new identifier (an in-place move and its undo,
+    /// or a whole-series calendar change by `update_event`: the writes `EventKitManager.noteSeriesRename`
+    /// is called from). Noted as a rename from the old event identifier to the new event identifier and
+    /// external identifier, each without its `/RID=` suffix, with the calendar the series is in after
+    /// the save. Only for a series: an event with rules, detached, or whose new identifier carries
+    /// `/RID=` (as `OccurrenceSlotGuard.holder` counts one); a one-off event holds no slot. Nothing is
+    /// noted without a new identifier, for one `CalendarUndoManager.identifierChanged` does not count as
+    /// a change, or when the same rename is already noted. The undo records keep the names they hold.
+    mutating func noteRename(from old: String, to new: String?, externalIdentifier: String?, calendarIdentifier: String?,
+                             hasRecurrenceRules: Bool, isDetached: Bool) {
+        guard let new, CalendarUndoManager.identifierChanged(from: old, to: new),
+              hasRecurrenceRules || isDetached || DetachedOccurrenceSpan.seriesIdentifier(of: new) != nil,
+              let previous = OccurrenceOrigin.seriesIDs(eventIdentifier: old, externalIdentifier: nil)?.eventIdentifier,
+              let renamed = OccurrenceOrigin.seriesIDs(eventIdentifier: new, externalIdentifier: externalIdentifier) else { return }
+        let rename = SeriesRename(from: previous, to: SeriesAlias(ids: renamed, calendarIdentifier: calendarIdentifier))
+        guard !renames.contains(rename) else { return }
+        renames.append(rename)
+        if renames.count > Self.maxRenames { renames.removeFirst(renames.count - Self.maxRenames) }
+    }
+
+    /// #537: the names `series` has under the renames noted, beyond those `recreations(of:)` gives
+    /// (`main`'s walk, untouched, which may also reach a series that only shares a UID). This walk starts
+    /// at the series' own event identifier and moves on only by event identifier: along a rename from
+    /// that identifier, and along a recreation link whose recorded event identifier is that identifier
+    /// (never by UID, so a shared UID does not lead to another series, as a seed or later). It returns only
+    /// names reached through at least one rename: every rename met, also one back to an identifier
+    /// already walked, with its own UID and calendar, and a series recreated after a rename by its event
+    /// identifier alone. Each event identifier is walked from at most twice (before and after a rename).
+    func aliases(of series: UndoPostState.OccurrenceIDs) -> [SeriesAlias] {
+        struct Step: Hashable { let id: String; let renamed: Bool }
+        var walked = Set<Step>(), frontier: [Step] = [], found: [SeriesAlias] = []
+        func walk(_ id: String?, renamed: Bool) {
+            guard let id, !id.isEmpty else { return }
+            let step = Step(id: id, renamed: renamed)
+            guard walked.insert(step).inserted else { return }
+            frontier.append(step)
+        }
+        func emit(_ alias: SeriesAlias) {
+            if !found.contains(alias) { found.append(alias) }
+        }
+        walk(series.eventIdentifier, renamed: false)
+        while !frontier.isEmpty {
+            let current = frontier.removeFirst()
+            for rename in renames where rename.from == current.id {
+                emit(rename.to)
+                walk(rename.to.ids.eventIdentifier, renamed: true)
+            }
+            for link in links where link.recorded.eventIdentifier == current.id {
+                guard let recreated = link.recreated.eventIdentifier, !recreated.isEmpty else { continue }
+                if current.renamed {
+                    emit(SeriesAlias(ids: .init(eventIdentifier: recreated, externalIdentifier: nil), calendarIdentifier: nil))
+                }
+                walk(recreated, renamed: current.renamed)
+            }
+        }
+        return found
+    }
+
     /// The series recreated from `series`, and from those in turn, in the order they were noted.
     func recreations(of series: UndoPostState.OccurrenceIDs) -> [UndoPostState.OccurrenceIDs] {
         var found: [UndoPostState.OccurrenceIDs] = []
@@ -577,6 +780,40 @@ struct SeriesRecreations {
         func same(_ x: String?, _ y: String?) -> Bool { x.map { !$0.isEmpty && $0 == y } ?? false }
         return same(a.eventIdentifier, b.eventIdentifier) || same(a.externalIdentifier, b.externalIdentifier)
     }
+}
+
+/// #537: a series' new name after a rename this server made (`SeriesRecreations.noteRename`).
+struct SeriesAlias: Equatable {
+    let ids: UndoPostState.OccurrenceIDs
+    /// The calendar the series was in after the rename; nil for a series recreated from a renamed one.
+    let calendarIdentifier: String?
+
+    /// The identifiers the check of #321 compares holders listed in `calendarIdentifier` with: the event
+    /// identifier always; the external identifier only while the rename's event identifier is in that
+    /// calendar, the one the rename was noted in, and still reads back with that external identifier
+    /// (without `/RID=`). `place` reads where the event is now and its external identifier; nil when it
+    /// is not found or cannot be read, which counts as not there. A UID ties events within one calendar;
+    /// another calendar, or a series that came into this one after the renamed series left it or took
+    /// another UID, can hold an unrelated series with it.
+    func idsForCheck(listedIn calendarIdentifier: String, place: (String) -> EventPlace?) -> UndoPostState.OccurrenceIDs {
+        let noted = self.calendarIdentifier.map { !$0.isEmpty && $0 == calendarIdentifier } ?? false
+        let now = noted ? ids.eventIdentifier.flatMap(place) : nil
+        let nowExternal = now?.externalIdentifier.map { DetachedOccurrenceSpan.seriesIdentifier(of: $0) ?? $0 }
+        let stillThere = now?.calendarIdentifier == calendarIdentifier && nowExternal != nil && nowExternal == ids.externalIdentifier
+        return .init(eventIdentifier: ids.eventIdentifier, externalIdentifier: stillThere ? ids.externalIdentifier : nil)
+    }
+}
+
+/// #537: where an event is now, read at the check of #321 (`SeriesAlias.idsForCheck`).
+struct EventPlace: Equatable {
+    let calendarIdentifier: String
+    let externalIdentifier: String?
+}
+
+/// #537: one rename: the old event identifier and the new name.
+struct SeriesRename: Equatable {
+    let from: String
+    let to: SeriesAlias
 }
 
 /// #285: whether an occurrence delete's slot is already held by the recreated series. When a

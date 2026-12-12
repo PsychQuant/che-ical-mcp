@@ -141,7 +141,7 @@ final class TCCDriftCsreqMismatchTests: XCTestCase {
         XCTAssertTrue(banner.contains("Calendar entry pins a code requirement this binary no longer satisfies"))
         XCTAssertTrue(banner.contains("silent denial"))
         XCTAssertTrue(banner.contains("policy-blocked"), "missing-entitlement note must show when hasEntitlement=false")
-        // #357: main's switch sentence replaces the bundle-id reset (round 4, R1); no reset, no --setup.
+        // #357: no reset. #671: no switch sentence either; the step is the link to the reference.
         TCCRemedyAssertions.assertSwitchRemedy(banner, pane: "Calendar")
         XCTAssertFalse(banner.contains("' --setup"), banner)
         XCTAssertTrue(banner.contains("drift detected (1 signal)"))
@@ -175,6 +175,8 @@ final class TCCDriftCsreqMismatchTests: XCTestCase {
         XCTAssertFalse(banner.contains("' --print-tcc-path"), banner)
         XCTAssertFalse(banner.contains("Privacy & Security → kTCCService"), banner)
         XCTAssertFalse(banner.contains("tccutil"), banner)
-        XCTAssertTrue(banner.contains("manual remediation"))
+        // #671: it names no pane at all; the step is the link to the reference.
+        XCTAssertFalse(banner.contains("manual remediation"), banner)
+        XCTAssertTrue(banner.contains("[drift]   → (unrecognized TCC service 'kTCCServiceBogus') \(GrantGuidance.whatToDoForAServer)"), banner)
     }
 }

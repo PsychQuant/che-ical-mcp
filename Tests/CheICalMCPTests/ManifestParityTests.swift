@@ -444,6 +444,20 @@ final class ManifestParityTests: XCTestCase {
         XCTAssertTrue(summary.contains("occurrence_start for the occurrence occurrence_date matched"), summary)
     }
 
+    /// #564: all_day true on one timed occurrence is refused; the parameter and the manifest say so.
+    func testUpdateEventSaysOneTimedOccurrenceIsNotMadeAllDay() throws {
+        let tool = CheICalMCPServer.defineTools().first { $0.name == "update_event" }
+        let schema = "\(String(describing: tool?.inputSchema))"
+        let phrase = "true on one occurrence that is timed (span 'this', through occurrence_date or the occurrence's own identifier) is refused and writes nothing (#564)"
+        XCTAssertEqual(SourcePins.ranges(of: phrase, in: schema).count, 1, schema)
+        XCTAssertTrue(schema.contains("an occurrence asked to be all-day on one day was stored over two days, from the day before, and answered updated; the cause is not known yet."), schema)
+        let data = try Data(contentsOf: try locateManifest())
+        let manifest = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+        let entries = manifest?["tools"] as? [[String: Any]] ?? []
+        let summary = entries.first { $0["name"] as? String == "update_event" }?["description"] as? String ?? ""
+        XCTAssertEqual(SourcePins.ranges(of: "all_day true on one timed occurrence (span this; stored a day early over two days on iCloud, #564)", in: summary).count, 1, summary)
+    }
+
     /// #416: the writes refused through the identifier of an occurrence edited on its own say when,
     /// in both places a client reads about them, and update_event lists the cases that change the
     /// id as they were measured.
@@ -729,18 +743,20 @@ final class ManifestParityTests: XCTestCase {
     func testTheDeleteSurfacesSayWhenTheUndoIsForecastFromTheRulesAlone() throws {
         let declared = CheICalMCPServer.defineTools()
         let absent = "A delete without the note can still come back from its rules alone."
-        let model = "The forecast is computed from the recurrence rule. The store may list different slots at undo."
+        // #560 fix round 4: the projection is the count forecast's; the #560 reason is decided from the record.
+        let model = "The count forecast is computed from the recurrence rule. The store may list different slots at undo."
+        let batchModel = "the rule's projection only decides whether a dry run's preview capture runs. The store may list different slots at undo."
         let phrases = [
             "delete_event": ["each recorded window of a simple daily or weekly rule from a proven first slot",
                              "timed RIDs as instants, all-day RIDs by local day, and occurrence date or start without a readable RID",
                              "the forecast assumes the time zone used for the rule is the same at undo",
-                             "Reasons to skip the forecast include a stand-in or an unproven first slot, failed capture or no recorded edit",
+                             "Reasons to skip the count forecast include a stand-in or an unproven first slot, failed capture or no recorded edit",
                              "more than 20,000 expanded slots, and a kept slot absent from the model.", model, absent],
             "delete_events_batch": ["rules_alone_on_undo with event_id and undo_note",
                                     "A recorded delete of an occurrence and the following ones suppresses all forecasts",
                                     "when its listed /RID= ID inherits the series row's answer.",
                                     "after an earlier successful row of the same series",
-                                    "16 additional store listings per call.", model,
+                                    "16 additional store listings per call.", batchModel,
                                     "A span future dry run gives no forecast.", absent]
         ]
         for (name, list) in phrases {
@@ -751,12 +767,29 @@ final class ManifestParityTests: XCTestCase {
         }
         let manifest = try JSONSerialization.jsonObject(with: try Data(contentsOf: try locateManifest())) as? [String: Any]
         let packageSummary = manifest?["long_description"] as? String ?? ""
-        let deletePhrase = "For delete_event, a whole-series delete can add undo_note (a forecast, not given in every case) when the undo's check is expected to apply none of the recorded exceptions: an occurrence edited on its own whose original time, read as undo reads it, is absent from the predicted restore listings, #539. The forecast is computed from the recurrence rule. The store may list different slots at undo. A delete without the note can still come back from its rules alone."
+        let deletePhrase = "For delete_event, a whole-series delete can add undo_note (a forecast, not given in every case) when the undo's check is expected to apply none of the recorded exceptions: an occurrence edited on its own whose original time, read as undo reads it, is absent from the predicted restore listings, #539. The count forecast is computed from the recurrence rule. The store may list different slots at undo. A delete without the note can still come back from its rules alone."
         XCTAssertEqual(packageSummary.components(separatedBy: deletePhrase).count - 1, 1, "mcpb/manifest.json long_description")
+        // #560 (strategy W): the package summary says what the note says, the write-back or the refusal and when,
+        // as Server.swift does.
+        // Verify r8 row 2: the full refusal list, the premise refusals included, and the known limits (#673).
+        for phrase in ["(where a slot of the series is missing from the record, the edited occurrence starts inside the checked window and, for a record read through a stand-in, starts at a missing slot)",
+                       "no slot missing, the edited occurrence starting outside the window, or, through a stand-in, not at a missing slot)",
+                       "Known limits: the undo's count of occurrences deleted on their own"] {
+            XCTAssertEqual(packageSummary.components(separatedBy: phrase).count - 1, 1, "mcpb/manifest.json long_description: \(phrase)")
+        }
+        // The superseded list (a missing slot alone enough for the write-back) is retired.
+        XCTAssertFalse(packageSummary.contains("(where a slot of the series is missing from the record), or the undo refused"), "mcpb/manifest.json long_description")
+        let undoSummary = (manifest?["tools"] as? [[String: Any]] ?? []).first { $0["name"] as? String == "undo" }?["description"] as? String ?? ""
+        XCTAssertEqual(undoSummary.components(separatedBy: "no slot is missing, the edited occurrence starts outside the window, or, through a stand-in, not at a missing slot").count - 1, 1,
+                       "mcpb/manifest.json undo: the #560 refusals")
         let tools = manifest?["tools"] as? [[String: Any]] ?? []
         let batchSummary = tools.first { $0["name"] as? String == "delete_events_batch" }?["description"] as? String ?? ""
-        let batchPhrase = "series rows whose undo's check is forecast to apply none of the recorded exceptions can be listed in rules_alone_on_undo with an undo_note (not in every case), and an eligible span all dry-run row can give the note with up to 16 additional store listings per call, #539. The forecast is computed from the recurrence rule. The store may list different slots at undo. A delete without the note can still come back from its rules alone"
+        let batchPhrase = "series rows whose undo's check is forecast to apply none of the recorded exceptions can be listed in rules_alone_on_undo with an undo_note (not in every case), and an eligible span all dry-run row can give the note with up to 16 additional store listings per call, #539. The count forecast is computed from the recurrence rule. The store may list different slots at undo. A delete without the note can still come back from its rules alone"
         XCTAssertEqual(batchSummary.components(separatedBy: batchPhrase).count - 1, 1, "mcpb/manifest.json delete_events_batch")
+        // #560: the summary keeps the limit of the collision note (decided from the record, through a stand-in too; in a dry
+        // run only where its capture ran, never through a stand-in) and the batch refusal.
+        XCTAssertEqual(batchSummary.components(separatedBy: "decided from the record (through a stand-in too) and in a dry run only where its preview capture ran, never through a stand-in; a refused member refuses the whole batch's undo before any calendar is read or any row restored, restore_available included, and then no row gives a forecast and the call's undo_note says so, #560").count - 1, 1,
+                       "mcpb/manifest.json delete_events_batch: the #560 limit")
     }
 
     /// PR #558 fix round 4: no surface describes the restore rounds 0 to 3 changed and fix round 4 gave back
@@ -891,11 +924,16 @@ final class ManifestParityTests: XCTestCase {
         }
         for name in ["update_event", "delete_event", "move_events_batch"] {
             let tool = try descriptions(of: name)
-            once("reaches only an occurrence that was not edited on its own, and one that starts on that day is resolved as before.", in: tool.declared, name)
+            once("reaches only an occurrence that is still addressed by the series' identifier (on iCloud and, through EventKit, Google, one that was not edited on its own), and one that starts on that day is resolved as before.", in: tool.declared, name)
             once("When none does and an occurrence of the series that was edited on its own starts on that day,", in: tool.declared, name)
             // PR #545 narrowing round: an occurrence moved off the day is not found through it.
-            once("An occurrence edited on its own and moved to another day is not found through the series' identifier and the day it was moved off:", in: tool.declared, name)
-            once("list_events shows the occurrence under its own identifier.", in: tool.declared, name)
+            // #574: it is not selected by that day; the call answers for what starts on it.
+            once("An occurrence edited on its own and moved to another day is not selected through the series' identifier and the day it was moved off:", in: tool.declared, name)
+            once(name == "move_events_batch" ? "the row answers for what starts on that day" : "the call answers for what starts on that day", in: tool.declared, name)
+            for gone in ["reaches only an occurrence that was not edited on its own", "is not found through the series' identifier and the day it was moved off"] {
+                XCTAssertFalse(tool.declared.contains(gone), "#574: \(name): \(gone)")
+            }
+            once("list_events shows the moved occurrence under its own identifier.", in: tool.declared, name)
             for gone in ["belongs to that day", "belongs to it", "no more than about a year away", "recorded slot", "original date is read", "was on that day"] {
                 XCTAssertFalse(tool.declared.contains(gone), "\(name): \(gone)")
                 XCTAssertFalse(tool.summary.contains(gone), "\(name) summary: \(gone)")
@@ -905,22 +943,39 @@ final class ManifestParityTests: XCTestCase {
             // PR #545 verify round 2: the refusal needs an edited occurrence that starts on the day; a day
             // with no occurrence is not refused. #555: it is found only in the identifier shape read on
             // iCloud and Google, and the identifier is given only when it passes the echo check.
-            once("does not reach an occurrence edited on its own: when no occurrence that was not edited on its own starts on that day and one edited on its own starts on it,", in: tool.summary, name)
-            once(name == "move_events_batch" ? "(for a day with no occurrence, or one an edited occurrence was moved off, the row's error says so)" : "(a day with no occurrence, or one an edited occurrence was moved off, answers not found)", in: tool.summary, name)
+            once("does not reach an occurrence edited on its own where that occurrence has an identifier of its own (iCloud, Google): when no occurrence still under the series' id starts on that day and one edited on its own starts on it,", in: tool.summary, name)
+            once(name == "move_events_batch" ? "(for a day on which nothing of the series starts the row's error says so; an edited occurrence is not selected by a day it was moved off)" : "(a day on which nothing of the series starts answers not found; an edited occurrence is not selected by a day it was moved off)", in: tool.summary, name)
+            for gone in ["or one an edited occurrence was moved off", "when no occurrence that was not edited on its own starts"] {
+                XCTAssertFalse(tool.summary.contains(gone), "#574: \(name) summary: \(gone)")
+            }
             once("found by an identifier of the series' id followed by /RID= (the shape on iCloud and Google),", in: tool.summary, name)
             once("gives its identifier, or points to list_events when it does not echo it", in: tool.summary, name)
         }
         let update = try descriptions(of: "update_event").declared
         once("with span 'this' pass it as event_id without occurrence_date (measured on iCloud, where an occurrence edited on its own reports no recurrence rule of its own; where one does, the call asks for occurrence_date; Google and Exchange were not measured), and with span 'future' the refusal says which way is left and that a write through that identifier starts at that occurrence's original date, which this server does not read, so it can reach occurrences before that day and miss some after it; where the store recorded that occurrence at another time of day than the series, such a write moved the later occurrences to another day (#550).", in: update, "update_event")
         once("When no occurrence is on that day, the error names the day as a date in the event's time zone, this Mac's for an event with none (#535).", in: update, "update_event")
+        // #550: the span future update through such an identifier is refused where its /RID= reads two ways.
+        once("With span 'future' through such an identifier the update is refused and writes nothing when that occurrence is timed, has no time zone of its own and the /RID= digits at the end of its identifier or external identifier, read as an instant and as its original wall-clock time written as UTC, give two different instants on this Mac, which is so wherever the wall-clock time those digits give occurs once on this Mac, not skipped or repeated by a daylight-saving change, at an offset from UTC that is not 0 (#550; without such digits, or where those digits read as one instant both ways (as at offset 0 outside a daylight-saving change), this check does not refuse it, and what it does there was not measured; an occurrence that reads back with a time zone of its own is not refused; the check reads the occurrence that would be saved, also when occurrence_date selects it); the refusal names update_event with span 'this' for that occurrence only (where the store reports it as edited on its own, span 'this' there refuses a recurrence rule or clear_recurrence, making that timed occurrence all-day (#564), and a calendar_name other than its current calendar, each with an answer of its own; neither the route the rule answer gives (through the series' identifier) nor the one the calendar_name answer gives within one account (move_events_batch with span 'this') was measured for this shape, and across accounts the calendar_name answer gives routes for the whole series) and Calendar for the series or the part of it from an occurrence on. Span 'all' through the series' first occurrence edited on its own (its own identifier, or the series' identifier, below) makes the same save from that occurrence and is not refused by this check; that was not measured in this shape.", in: update, "update_event")
+        // #652: what span 'this' refuses on one occurrence, not "no calendar_name or all_day".
+        XCTAssertFalse(update.contains("takes no recurrence rule, calendar_name or all_day"), "#652")
         let delete = try descriptions(of: "delete_event").declared
-        once("with span 'this' pass it as event_id without occurrence_date (measured on iCloud, where an occurrence edited on its own reports no recurrence rule of its own; where one does, the call asks for occurrence_date; Google and Exchange were not measured), and with span 'future' a delete through it starts at that occurrence's original date, which this server does not read, so it can delete occurrences before that day and leave some after it, and cannot be undone; where the store recorded that occurrence at another time of day than the series, such a delete removed that occurrence and the later ones, and an occurrence the rule shows on its day stayed (#550); in a timed series with no time zone that delete answered deleted and left the edited occurrence itself, for one edited in place and for one moved later (the shapes measured), a known defect (#549).", in: delete, "delete_event")
+        once("with span 'this' pass it as event_id without occurrence_date (measured on iCloud, where an occurrence edited on its own reports no recurrence rule of its own; where one does, the call asks for occurrence_date; Google and Exchange were not measured), and with span 'future' a delete through it starts at that occurrence's original date, which this server does not read, so it can delete occurrences before that day and leave some after it, and cannot be undone; where the store recorded that occurrence at another time of day than the series, such a delete removed that occurrence and the later ones, and an occurrence the rule shows on its day stayed (#550); in a timed series with no time zone that delete is refused where the occurrence's /RID= reads two ways, as said above (#549).", in: delete, "delete_event")
+        // #549: the delete through such an identifier is refused where its /RID= reads two ways.
+        once("With span 'future' through such an identifier, or with span 'all' through the series' identifier when that goes through its first occurrence (below), the delete is refused and deletes nothing when that occurrence is timed, has no time zone of its own and the /RID= digits at the end of its identifier or external identifier, read as an instant and as its original wall-clock time written as UTC, give two different instants on this Mac, which is so wherever the wall-clock time those digits give occurs once on this Mac, not skipped or repeated by a daylight-saving change, at an offset from UTC that is not 0 (#549: in a timed series with no time zone that delete answered deleted and left the edited occurrence itself, measured on iCloud for one edited in place and for one moved later; without such digits, or where those digits read as one instant both ways (as at offset 0 outside a daylight-saving change), this check does not refuse it, and what it does there was not measured; the check reads the occurrence that would be removed, also when occurrence_date selects it); the refusal names delete_event with span 'this' for that occurrence only and Calendar for the series or the part of it from an occurrence on, and through the series' identifier it says which occurrence the delete would go through.", in: delete, "delete_event")
+        XCTAssertFalse(delete.contains("a known defect (#549)"), "#549: no longer a known defect of the call")
+        let batch = try descriptions(of: "delete_events_batch").declared
+        once("it is refused too, in the dry run as well, where delete_event refuses span 'future' through that occurrence's identifier (one edited to start after another occurrence, or, #549, a timed one with no time zone of its own whose /RID= reads as two different times on this Mac).", in: batch, "delete_events_batch")
+        once("(in a timed series with no time zone, delete_event's same delete was measured to leave that occurrence, #549; this row is not refused there, #647)", in: batch, "delete_events_batch")
+        once("in a timed series with no time zone, where that occurrence is the earliest listed one, delete_event's same delete was measured to leave it, #549, and this row is not refused there, #647)", in: batch, "delete_events_batch")
         // #555 item 1: the delete's span 'future' sentence carries #550, as every span 'future' refusal does.
         once("(#550)", in: delete, "delete_event")
         once("When no occurrence is on that day, the error names the day as a date in the event's time zone, this Mac's for an event with none (#535).", in: delete, "delete_event")
         let move = try descriptions(of: "move_events_batch").declared
         once("to pass in event_ids with the day it starts, read in that occurrence's own time zone, as its occurrence_dates entry.", in: move, "move_events_batch")
-        once("that row answers that no occurrence falls on occurrence_date,", in: move, "move_events_batch")
+        // #666: in a timed series with no time zone that move was not measured, as the update refusal says.
+        once("as its occurrence_dates entry. In a timed series with no time zone, that move was not measured for an occurrence whose /RID= reads two ways (#666).", in: move, "move_events_batch")
+        once("or that no occurrence falls on occurrence_date when nothing does)", in: move, "move_events_batch")
+        XCTAssertFalse(move.contains("that row answers that no occurrence falls on occurrence_date,"), "#574: the moved-off day answers for what starts on it")
 
         func schemaDescriptions(of key: String, in value: Value) -> [String] {
             guard let object = value.objectValue else {
@@ -953,7 +1008,9 @@ final class ManifestParityTests: XCTestCase {
         // first slot, is refused, creating nothing.
         let phrases = ["When the series' first occurrence was edited on its own in place, keeping its title and start, the retry is checked against the series named before /RID=, and its skipped answer and conflicts give the series' identifier (#544).",
                        "Any other match that is an occurrence edited on its own, or one whose series does not read as a recurring series with that title, is not checked: the call fails without checking the dates and writes nothing.",
-                       "When the series' first occurrence was retitled on its own in place (same start and kind) and the series reads with the requested title and first slot, a recurring retry over it fails without creating anything (#578)."]
+                       "When the series' first occurrence was retitled on its own in place (same start and kind) and the series reads with the requested title and first slot, a recurring retry over it fails without creating anything (#578).",
+                       // #585: a first occurrence moved off the requested start, refused only when shown.
+                       "When it was moved on its own off the requested start, a recurring retry fails without creating anything only when an occurrence at the second slot of the request's own rule names a series in the request's calendar, read with the requested title and kind, whose first-slot proof puts its first slot at the requested start (#585, not measured on a device); otherwise a second series is created."]
         let tools = CheICalMCPServer.defineTools()
         for name in ["create_event", "create_events_batch"] {
             let schema = try XCTUnwrap(tools.first { $0.name == name }?.inputSchema, name)
@@ -1095,7 +1152,10 @@ final class ManifestParityTests: XCTestCase {
         assertOnce("They do not follow a series whose occurrences edited on their own came back as separate events", in: undo.declared, "undo")
         assertOnce("The undo of one occurrence's delete, of a split move or of a move by copy moves no entry, and the undo of a delete moves no entry of a whole-series update that undo could restore (#263)", in: undo.declared, "undo")
         // #538 fix 1 (F22): which undos follow, in both texts, and the exceptions and the measurement in the summary.
-        assertOnce("The undo of a delete_event of a one-off event or of a whole series, of a delete_reminder, or of one member of a batch delete writes the item again under a new identifier", in: undo.declared, "undo")
+        assertOnce("The undo of a delete_event of a one-off event or of a whole series, of a delete_reminder, or of one member of a batch delete writes the item again; where the store gives it a new identifier, as iCloud did", in: undo.declared, "undo")
+        // #574: the new identifier is what the store gave on iCloud, not something the undo does.
+        XCTAssertFalse(undo.declared.contains("writes the item again under a new identifier"), "#574: \(undo.declared)")
+        XCTAssertFalse(undo.summary.contains("recreates the item under a new identifier"), "#574: \(undo.summary)")
         assertOnce("the undo of such an entry that is not found answers that the series it names was recreated as a new one", in: undo.declared, "undo")
         assertOnce("when one of them is an entry whose undo looks the series up", in: undo.declared, "undo")
         assertOnce("no entry follows a series whose edited occurrences came back as separate events; when entries of it whose undo looks it up remain (not when it reads back under its old identifier), the delete's undo says so", in: undo.summary, "manifest undo")
@@ -1106,19 +1166,35 @@ final class ManifestParityTests: XCTestCase {
         assertOnce("Entries that name the series by the own identifier of one of its occurrences (a whole-series move made through it, #426) are neither moved nor flagged, and their undo, once the calendar it moves the series back to is found (a missing one is refused first), answers the generic not-found while the removed identifier no longer resolves (as on iCloud).", in: undo.declared, "undo")
         // PR #562 verify r2 (M24, D8): the entry of a move by copy is not among the flagged ones, in both texts.
         // PR #562 verify r3 (N2, E5): with the exception of a split whose original slot is held (`keptSlotHeld`).
-        assertOnce("(its create, an update of it while it was one-off, an in-place move of the whole event, a whole-series update that undo could restore, #263; not the entry of a move by copy, whose undo restores the original first and reports a copy it does not find as not found, or, where the original's slot is already held, writes nothing and does not look the copy up)", in: undo.declared, "undo")
-        assertOnce("a move by copy's entry is not flagged: its undo restores the original first and reports a copy it does not find as not found, or, where the original's slot is already held, writes nothing and does not look the copy up;", in: undo.summary, "manifest undo")
+        assertOnce("(its create, an update of it while it was one-off, an in-place move of the whole event, a whole-series update that undo could restore, #263; not the entry of a move by copy, whose undo restores the original first and looks the copy up only after that restore succeeded, reporting a copy it does not find as not found, or, for a split move whose occurrence's slot its series already holds, writes nothing and does not look the copy up)", in: undo.declared, "undo")
+        assertOnce("a move by copy's entry is not flagged: its undo restores the original first and looks the copy up only after that restore succeeded, reporting a copy it does not find as not found, or, for a split move whose occurrence's slot its series already holds, writes nothing and does not look the copy up;", in: undo.summary, "manifest undo")
+        // #574: the slot-held case is a split move's, and the copy is looked up only after a restore that succeeded.
+        XCTAssertFalse(undo.declared.contains("where the original's slot is already held"), "#574: \(undo.declared)")
+        XCTAssertFalse(undo.summary.contains("where the original's slot is already held"), "#574: \(undo.summary)")
         XCTAssertFalse(undo.declared.contains("reports a copy it does not find as not found)"), "r3 N2: the clause without the slot-held case: \(undo.declared)")
         XCTAssertFalse(undo.summary.contains("reports a copy it does not find as not found;"), "r3 N2: the clause without the slot-held case: \(undo.summary)")
         assertOnce("the answer of the delete's undo (a batch undo's too) says so", in: undo.declared, "undo")
         assertOnce("when the recreated series reads back under the removed identifier, no entry is flagged and nothing is said.", in: undo.declared, "undo")
         XCTAssertFalse(undo.declared.contains("a whole-series move or an update made through it"), "#559 G15: such an update is a marker")
         XCTAssertFalse(undo.summary.contains("a whole-series move or an update made through it"), "#559 G15: such an update is a marker")
-        assertOnce("the undo of a delete_event of a one-off event or a whole series, of a delete_reminder or of a batch member recreates the item under a new identifier (measured on iCloud) and older entries of it follow", in: undo.summary, "manifest undo")
+        assertOnce("the undo of a delete_event of a one-off event or a whole series, of a delete_reminder or of a batch member recreates the item, and where the store gives it a new identifier (as iCloud did) older entries of it follow", in: undo.summary, "manifest undo")
         assertOnce("an entry of a whole-series update that undo could restore (#263) is not moved;", in: undo.summary, "manifest undo")
         assertOnce("and the undo of one occurrence's delete, a split move or a move by copy moves no entry (#538)", in: undo.summary, "manifest undo")
         for character in ["<", ">", "&"] {
             XCTAssertFalse(undo.summary.contains(character), "manifest undo: \(character)")
         }
+    }
+
+    /// #660 (verify round 1): the manifest's `undo` summary said an occurrence whose slot its restored series
+    /// holds is answered without writing, with no exception; the declared description carries the refusal.
+    /// Both say it once.
+    func testTheUndoSummaryCarriesTheStaleSlotException() throws {
+        let data = try Data(contentsOf: try locateManifest())
+        let manifest = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+        let entries = manifest?["tools"] as? [[String: Any]] ?? []
+        let summary = entries.first { $0["name"] as? String == "undo" }?["description"] as? String ?? ""
+        let declared = CheICalMCPServer.defineTools().first { $0.name == "undo" }?.description ?? ""
+        XCTAssertEqual(summary.components(separatedBy: "except (#660)").count - 1, 1, summary)
+        XCTAssertEqual(declared.components(separatedBy: "(#660)").count - 1, 1, declared)
     }
 }

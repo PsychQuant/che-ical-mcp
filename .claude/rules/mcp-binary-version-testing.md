@@ -55,7 +55,7 @@ wrapper 一次，stdin 給 EOF 讓 server 下載完即退出，再驗版本與 s
 
 ```bash
 WRAPPER=~/.claude/plugins/cache/<mp>/<plugin>/<newest-ver>/bin/*-wrapper.sh
-timeout 90 $WRAPPER </dev/null 2>&1 | head -5   # 看到 "installed vX.Y.Z" 即成功
+timeout 90 $WRAPPER </dev/null 2>&1 | head -5   # 看到 "installed vX.Y.Z" 即成功；看到 "goes on in the background"（#703）就等一兩分鐘再驗
 ~/bin/<Binary> --version && cat ~/bin/.<Binary>.version
 ```
 
@@ -63,6 +63,19 @@ timeout 90 $WRAPPER </dev/null 2>&1 | head -5   # 看到 "installed vX.Y.Z" 即�
 process 的 inode）— 本 session 的探測結果不會因此改變，下次 spawn 才是新版。drift banner
 的「N stale processes」多半就是這些活 session 的舊 server，各 client 重啟自然汰換，
 不需要 pkill。
+
+## Wrapper 抓不到新版時不再跑舊版（#703）
+
+上一節的 30 秒逾時不是唯一原因。2026-12-11 v1.24.0 出版後的重啟，wrapper 有被 spawn、也決定要下載，但它不帶認證向 `api.github.com` 問資產網址，沒拿到（符合匿名額度用完，當時沒有直接看到），於是印一行 `no download URL found, keeping existing binary` 並啟動舊 binary。plugin 的 MCP log 才看得到那一行。
+
+#703 之後的 wrapper：
+
+- 釘住的版本從固定網址 `releases/download/v<版本>/CheICalMCP` 下載，不經 API。
+- 下載在背景程序裡跑，wrapper 最多等 20 秒；client 結束 wrapper 不會中斷下載。所以 plugin 更新後的第一次啟動可能連線失敗，過幾分鐘（上一節的 15 分鐘 failure cache 照樣適用）再啟動就是新版。
+- 已安裝的 binary 比 plugin 的版本舊、而這一版又裝不起來時，wrapper 以 1 結束、不啟動舊 binary，stderr 寫出 plugin 的版本、已安裝的版本與原因。這時 session 裡看到的是 server 連線失敗，不是舊版的工具。
+- 兩種情況照舊啟動已安裝的 binary 並印警告：釘住的資產網址本身回 404（那個 tag 還沒有 release 或沒有資產；發版 commit 進預設 branch 到 release 發布之間就是這樣），以及釘住的 release 自己的資產回報較舊的版本或沒有版本。
+
+所以行為探測仍然要做：server 連得上不代表是新版（上面這兩種情況）；連不上時先讀 plugin server 的 log 找 `The older binary is not started` 那一行。
 
 ## 事故記錄（為什麼是規則不是備忘）
 
@@ -1166,8 +1179,8 @@ process，不進 session 的 undo stack）；session 上只做 `update_event`、
 #532 讓 `update_event`、`delete_event`（span `this`／`future` 帶 `occurrence_date`）與 `move_events_batch`（span `this` 帶日期）
 在查找落空時，改在那一天的事件裡找這個系列被單獨修改過、在那一天開始的場次，找到就拒絕並給出它的 id；#534 讓 `create_event`
 的排除檢查把在排除日開始的這種場次算作仍然存在；#535 讓找不到的訊息印當地日期。PR #545 的縮小那一輪（idd-532-fix4）之後，
-搜尋只看場次開始的那一天，不讀 `/RID=` 後面的數字、不列出系列：被移到別天的場次，用它被移走的那一天來指，回找不到，與
-`main` 相同。判定與訊息（`EditedOccurrenceAddress`）有純函式測試，呼叫點只有原始碼釘選：當天的列舉與 EventKit 讀到的 id
+搜尋只看場次開始的那一天，不讀 `/RID=` 後面的數字、不列出系列：被移到別天的場次，用它被移走的那一天來指是指不到的，回應的是那一天開始的
+東西（系列沒有場次在那一天開始時回找不到），與 `main` 相同（#574）。判定與訊息（`EditedOccurrenceAddress`）有純函式測試，呼叫點只有原始碼釘選：當天的列舉與 EventKit 讀到的 id
 合起來對不對，只能在裝置上看。拒絕不寫入、也不進 undo，是 stateless 的，所以**出 #532 的那個版本打 tag 之前**，用剛 build
 的 binary 的 `--cli`（見上表；不用 AppleScript），只在名稱含 `#532` 的拋棄式日曆上做。session MCP 只用在第 12 格：那一格量的
 就是常駐 process，`--cli` 驗不了。每一格用新的系列（每週、有 `end_date`；下面紀錄的執行每個系列是 6 場，2026-12-07 到
@@ -1212,14 +1225,18 @@ process，不進 session 的 undo stack）；session 上只做 `update_event`、
      量過）回的是拒絕，並給出別天那個場次的 id；
    - `update_event` span `this` 加原本那一天：找不到（被移走的場次，與有時區的系列相同）；
    - `update_event` span `this` 加它現在開始的那一天：拒絕，給它的 id，訊息裡沒有日期，只有要求的那一天；
-   - 同一天的 `delete_event` span `future`：訊息說刪掉的是那個場次原本的日期之後的場次、這個 server 讀不到那個日期，寫出兩個
-     方向，並點出已知缺陷 #549：那個呼叫回 `deleted`，那個場次本身卻留著。
-   - 照訊息做一次（另一個同樣的系列，場次移到下一場之後）：經它的 id 帶 span `future` 刪除，記下剩下哪些場次。`d4bdfebf` 與
-     `fc079df7` 的 build 上量到：原本日期之後的場次都刪了（它現在那一天之前的那一場也是），被移動的場次本身還在，回應是
-     `deleted`（#549）。**#549 修好時，這一步的預期、拒絕訊息裡的那一句與工具說明都要跟著改。**
-   - 同一天的 `update_event` span `future` 改 `title`：拒絕，訊息與有時區的系列相同（兩個方向、#550 那一句）。照訊息做一次
-     （場次移到下一場之後的那個形狀）：經它的 id 帶 span `future` 改 `title`，記下哪些場次改了。`d4bdfebf` 的 build 上量到
-     （A2）：原本日期之後的場次都改了（它現在那一天之前的那一場也是），被移動的場次本身也改了；原本日期之前的兩場沒改。
+   - 同一天的 `delete_event` span `future`：訊息說經那個 id 的刪除從那個場次原本的日期開始、在沒有時區的系列裡從那裡起刪掉什麼沒有量過、
+     這個 server 讀不到那個日期，寫出兩個方向，並說 #549：這種系列裡，計時、本身沒有時區、`/RID=` 數字在這台 Mac 上讀成兩個不同瞬間的場次（數字給的牆上時間只出現一次、不被夏令時間切換跳過或重複，而且那時時差不是 0 時，就是如此），
+     那個呼叫會被拒絕（沒有那些數字時不拒絕），只刪那一場用 `delete_event` 的 span `this`，整個系列或從某一場起的部分用行事曆 App；兩種讀法是同一個瞬間時（例如時差是 0、又不在夏令時間切換時）
+     這個檢查不拒絕，結果沒有量過（#549 修正後的文字；修正前是「已知缺陷 #549」那一句）。
+   - 照訊息做一次（另一個同樣的系列，場次移到下一場之後）：經它的 id 帶 span `future` 刪除。#549 修正之後：拒絕，什麼都沒刪（另一次
+     `--cli` 的 `list_events` 只列這個日曆，場次數不變）。修正之前，`d4bdfebf` 與 `fc079df7` 的 build 上量到：原本日期之後的場次都刪了
+     （它現在那一天之前的那一場也是），被移動的場次本身還在，回應是 `deleted`（#549）。照拒絕訊息走的那一步記在 #549 那一節。
+   - 同一天的 `update_event` span `future` 改 `title`：拒絕，訊息有兩個方向與 #550 那一句；在有時區系列的訊息裡接在後面的那條路（`For the rest:`）
+     這裡沒有，改成一段：計時、本身沒有時區、`/RID=` 數字在這台 Mac 上讀成兩個不同瞬間的場次（數字給的牆上時間只出現一次、不被夏令時間切換跳過或重複，而且那時時差不是 0 時，就是如此），那個呼叫會被拒絕（沒有那些數字時不拒絕），
+     只改這一場用 `update_event` 的 span `this`（store 把那個場次回報為單獨修改過時，span `this` 拒絕重複規則或 `clear_recurrence`、改成全天（#564）、換成別的日曆的 `calendar_name`，各有自己的訊息；重複規則那一則與 `calendar_name` 那一則給的路在這種場次上都沒有量過，這段不重述），整個系列或從某一場起的部分用行事曆 App（#550 修正後）。照訊息做一次（場次移到下一場之後的那個形狀）：經它的 id 帶 span `future`
+     改 `title`。#550 修正之後：拒絕，什麼都沒寫。修正之前，`d4bdfebf` 的 build 上量到（A2）：原本日期之後的場次都改了（它現在那一天之前
+     的那一場也是），被移動的場次本身也改了；原本日期之前的兩場沒改。
 9. **L（開始很久的系列，PR #545 verify r1）**：開始於六年多前、沒有結束的每週系列，把今年的一場移到兩天後 → 用系列 id 加
    它現在開始的那一天，`update_event` 與 `delete_event` 的 span `this`：都拒絕並給它的 id（當天的列舉與系列多久以前開始無關）。
    加它被移走的那一天：找不到（與第 4 格相同）。
@@ -1309,7 +1326,7 @@ process，不進 session 的 undo stack）；session 上只做 `update_event`、
 - #534 的排除檢查在沒有時區的系列上：沒有裝置格，只有純函式測試。
 - 第 13 格那種系列裡，規則的場次沒有回來的來源（原地修改那一場自己的那一天查找落空時）的訊息：沒有量過，只有純函式測試。
 - id 不是 `<系列 id>/RID=<數字>` 形狀的被修改場次（沒有量到過這種來源）：#532 的搜尋找不到它，#534 的排除檢查也偵測不到它。
-- 被移到別天的場次：用它被移走的那一天來指回找不到，這是限制，不是量到的缺陷；讀它原本的時段是 #539 的範圍。
+- 被移到別天的場次：用它被移走的那一天來指是指不到的，回應的是那一天開始的東西（系列沒有場次在那一天開始時回找不到，#574），這是限制，不是量到的缺陷；讀它原本的時段是 #539 的範圍。
 
 結果記在 #532。結束後依 id 刪掉拋棄式日曆，隔一分鐘以上 `list_calendars` 兩次，名稱含 `#532` 的都是 0；**至少一小時後再查
 一次**：iCloud 曾把刪掉的拋棄式日曆空著帶回來（#416 一節記過 2026-11-05 的一次，新的 id、空的；2026-11-16 又出現一個空的 `#532 L`），
@@ -1359,11 +1376,13 @@ session MCP 上（行為探測確認是新 binary 之後：`delete_reminder` 的
    的訊息丟棄完成紀錄、第三次 create 紀錄（已跟上）以 `due_date` 等欄位拒絕並保留。
 6. 提醒事項的 batch（#538 fix 1，R2：識別碼在移除之前讀）：`create_reminder` 兩筆 → `delete_reminders_batch` 刪這兩筆 → `undo`：
    `Undone batch (2 operations)` → `undo` → `undo`：各刪掉一筆重建的提醒事項，較新的先，`--cli` 讀回清單是空的。
+   這一步在 R2 修正之前的程式上也會通過（#559 的 G38，#574），所以是回歸檢查，不是讀取順序的證據；識別碼在移除之前讀這件事只由 source pin
+   固定（`DeleteUndoFollowWiringTests.testTheRecordSitesReadTheRemovedIdentifierBeforeTheRemoval`）。
 7. 第 3 步的形狀換成 batch（R1）：系列在 session 上建立，`--cli` 改較後場次的標題，session 的 `list_events` 確認看得到 → session：
    `delete_events_batch`（`event_ids` 帶系列 ID，span `all`）→ `undo`：`Undone batch (1 operation)`，結尾是 `Older undo entries of a
    recurring event this batch recreated were not moved to its recreated series, because 1 of its occurrences …` → `undo`：第 3 步的
    flagged 文字，什麼都沒寫 → `discard_id` 移除。
-8. undo 能還原的整串修改（#263，R4）：在 session 上建每週、`occurrence_count` 4 次的系列（2026-11-17 用這個形狀做過） → `update_event` 用系列 ID、span `all` 只改 `title`
+8. undo 能還原的整串修改（#263，R4）：在 session 上建每週、`occurrence_count` 4 次的系列（2026-11-17 做過 #263 的形狀，#538 的裝置紀錄沒有寫出那次的規則，#559 的 G23、#574） → `update_event` 用系列 ID、span `all` 只改 `title`
    （`undo_history` 標成 `whole series; undo restores its title`）→ `delete_event` span `all` → `undo`（重建，沒有獨立事件）→ `undo`：
    #263 的紀錄沒有跟上，回答 not found、紀錄保留 → `discard_id` 移除 → `undo`：create 紀錄（已跟上）以 `title` 拒絕並保留（重建的系列
    是修改後的標題）→ `discard_id` 移除，系列用 `--cli` 刪掉。
@@ -1448,6 +1467,7 @@ G6 的批次建立在 #590 之前的 binary 上會跨行事曆搜尋相似事件
    - 讀回的 `/RID=` 是 2026-12-27 23:00 UTC，是瞬間，不是浮動日期。
    - 主機時區下 12-28 `updated`，12-27 被拒絕。
    - 那一場落在 12-29 到 12-30 兩天，不是要求的 12-30 一天。這另開了 #564，不在這裡處理，所以這一列的 12-30 被拒絕。
+   - #564 之後，這一步的 setup（對有時間的場次用 span `this` 寫 `all_day: true`）會被拒絕、什麼都不寫，所以用含 #564 的 binary 做不出這個形狀；只能由其他 client（例如 Calendar.app）把那一場改成全天，或用 `37f94bd6` 之後、#564 之前的 binary 做 setup（更早的 binary 經 `occurrence_date` 會讀所有日曆，#573）。
 4. 全天每週 ×3 的系列，setup 用 `update_event` span `this`、`occurrence_date` 2026-12-28、`all_day: false`、`start_time` 2026-12-30T10:00:00-08:00、`end_time` 11:00、`timezone` `America/Los_Angeles`，把那一場單獨改成計時，並用 `list_events` 讀回它的 `timezone`。之後經它自己的識別碼、span `this`、帶 `notes`：
    - 讀回的時區須為 America/Los_Angeles。若讀到其他時區或 setup 被拒絕，記下值及回應，這一步不算數。
    - 各程序時區分別呼叫三次，前兩次預期以原日無法確定為由拒絕，並列出實際讀回的開始日期，第三次預期 `updated`。比對使用場次的時區，因此預期結果相同。
@@ -1468,7 +1488,7 @@ G6 的批次建立在 #590 之前的 binary 上會跨行事曆搜尋相似事件
 **出版前**：用出版的 binary 重做下列各列（對照組不必重做）：
 - 第 1 步的六列：`TZ=America/Los_Angeles` 四列，主機時區兩列；
 - 第 2 步的三列；
-- 第 3 步的兩列：主機時區下 12-28 `updated`、12-27 被拒絕；
+- 第 3 步的兩列：主機時區下 12-28 `updated`、12-27 被拒絕（setup 要照第 3 步說的方式做，#564 的 binary 會拒絕它）；
 - 第 4 步。
 
 **沒有做過、也不擋 tag 的**：
@@ -1490,7 +1510,7 @@ G6 的批次建立在 #590 之前的 binary 上會跨行事曆搜尋相似事件
 重試什麼都不寫，是 stateless 的，所以用 `--cli` 做（見上表），不用 AppleScript、不用 session MCP，只在名稱含 `#544` 的拋棄式日曆上做，每種形狀一個日曆。
 這一節的 setup（`update_event` 帶 `occurrence_date`、帶排除日的 `create_event`）與帶排除日的重試，經 `findOccurrence`／`dayReadings` 查當天；在 #573 之前的 binary 上，這兩個查詢讀當天所有行事曆。PR #589（#573）已合併，這兩個查詢現在只讀系列物件的日曆（`OccurrenceLookup`），所以用含 #589 的 binary 時，每一列的 setup 與重試都只讀拋棄式日曆，可以在裝置上跑；含 #589 之前的 binary（下面記錄裡的 `main` 與各版都是）會讀當天所有行事曆，**不要**拿它在裝置上對照，各列括號裡 `main` 的結果是當時記下的，不再重跑。`create_events_batch` 一律不上裝置。
 
-**出 #544 的版本打 tag 之前**，用出版的 binary（含 #589）重做下面十一列（第 5 列已移除）。每一列都是一次 `create_event` 重試，前後各 `list_events` 一次（帶 `calendar_name`，只列那個拋棄式日曆），兩次要相同。
+**出 #544 的版本打 tag 之前**，用出版的 binary（含 #589）重做下面十三列（第 5 列已移除）。每一次 `create_event` 重試，前後各 `list_events` 一次（帶 `calendar_name`，只列那個拋棄式日曆），兩次要相同；第 14 列至多四次重試，各自一組。
 
 形狀 A（第 1 到 5 列）：每週一次、共六場、時區 Asia/Taipei 的系列，建立時排除第五場。
 
@@ -1517,17 +1537,26 @@ G6 的批次建立在 #590 之前的 binary 上會跨行事曆搜尋相似事件
 
 9. 以第二場那天為開始、每週、共四場、排除第三週：「沒有檢查」的錯誤（系列的第一個時段早一週；`main` 回衝突，verify 第一輪的版本回 `skipped`，`id` 是舊系列）。
 
-形狀 D（第 10、11 列）：全天、每週一次、共六場的系列，建立時排除第五場，再用 span `this` 只改第一場的 `notes`。
+形狀 D（第 10、11 列）：全天、每週一次、共六場的系列，建立時排除第五場，再用 span `this` 只改第一場的 `notes`，寫成 `#544 shape D`。建立的呼叫不帶 `notes`，所以第 10、11 列照建立的呼叫做的重試也不帶。
 
 10. 同樣的重試：`skipped`，`id` 是系列的識別碼。
-11. 排除第五場與第三場：衝突，指名系列的識別碼與第三場的日期。
+11. 排除第五場與第三場：衝突，指名系列的識別碼與第三場的日期。排除日照這個順序寫，第五場在前：檢查照請求的順序、停在第一個還在的排除日，順序反過來時，建立時沒有排除掉第五場的形狀 D 也會回指名第三場的衝突，看起來和預期的結果一樣。
 
 形狀 W（第 12 列）：同形狀 A 的系列，用 span `this` 把第一場往後移 20 秒。
 
 12. 同樣的重試：「沒有檢查」的錯誤（`main` 回衝突）。
 
+形狀 O（第 13 列，#591，沒量過）：同標題、每週一 10:00、共三場的舊系列，用 span `this` 刪掉第一場，再用 span `this` 只改第二場的 `notes`。
+
+13. 以第二場那天為開始、每週、共四場、排除第三週：預期回「沒有檢查」的錯誤，什麼都不寫。第一場被刪之後，store 怎麼呈現被原地修改的第二場沒有量過：重試比對到的事件，以及 `/RID=` 前面那段識別碼讀到的系列物件（`storedEvent`），都可能讀成第二場。比對到的事件帶 `/RID=`（或是 detached）時，系列物件讀到原本第一場的時段、讀不出重複規則、或讀出另一個標題，都不檢查，回應分不出是哪一個原因；只有它同時有重複規則、標題等於請求的標題、而第一個時段（`occurrenceDate`，沒有就用 `startDate`）是被原地修改的第二場的時段（等於請求的開始時間）時，才會回 `skipped`，`id` 是舊系列的識別碼（`ExclusionRetryTargetTests.testALaterOccurrenceEditedInPlaceIsNotChecked` 的第三個斷言：系列物件的第一個時段在請求的開始時間 0.5 秒內時就對它檢查）。比對到的事件不帶 `/RID=`、不是 detached、而讀得出重複規則時（系列 id 本身被讀成第二場），重試直接對它檢查（`ExclusionRetryTargetTests.testAMatchWithRulesIsCheckedAgainstItself`），排除的那一週它沒有場次，也回 `skipped`。所以回 `skipped` 分不出是哪一條路，記下回應與重試之前那次 `list_events` 讀到的識別碼。兩種回應都不寫入。回 `skipped` 是缺陷：CHANGELOG #544 說另一個同名系列被原地修改的較後場次不檢查，第 9 列也是這樣定義的。所以回 `skipped` 時這個版本不打 tag，回報到 #591 與 #544。（PR #582 之前的 `main`（`65722b27`）：推得，沒有量過。它不讀 `/RID=` 前面那段識別碼，只看比對到的事件自己有沒有重複規則。沒有時回衝突，指名比對到的事件的識別碼與第一個排除日；有時在比對到的事件自己的識別碼下查排除的那一週，推得那一週讀不到場次，回 `skipped`。比對到的事件帶 `/RID=`（或是 detached）而讀不出自己的規則時，`main` 回衝突，所以這條路上回 `skipped` 是 PR #582 帶進來的；它讀得出自己的規則時（沒有量過有 store 這樣回報），`main` 推得回 `skipped`。系列 id 本身被讀成第二場、讀得出重複規則時，舊系列在排除的那一週沒有場次，`main` 也回 `skipped`，這條路上的缺陷是 `main` 原本就有的，不是 PR #582 帶進來的。回應分不出是走哪一條，照上面的規則，回 `skipped` 就不打 tag。）
+
+形狀 D 在 +08:00 以外的主機（第 14 列，#591，沒量過）：**需要使用者在場**。第 10、11 列只在 +08:00 的主機做過；這一列要改整台 Mac 的系統時區，由使用者在系統設定的「日期與時間」改，代理不要自己改（不用 `systemsetup`、不用 `sudo`）。開始之前記下原本的設定：是自動設定時區就記「自動」，是固定的時區就把那個時區的名稱也記下來；然後關掉自動。先改成 UTC，做完再改成 America/Los_Angeles。不論成功、失敗、中斷或取消，最後一律照記下的設定還原：原本是自動就重新打開自動，原本是固定的時區就設回記下的那個時區。中途停下時，先還原再做其他事。系統時區是整台 Mac 共用的，量測期間不跑其他測試，也不做其他裝置列，也不讓其他會寫行事曆或提醒事項的工作在跑（長駐的 session MCP、其他代理、排程）。每次 `--cli` 之前先 `unset TZ`，在同一個 shell 跑 `date`，確認印出的是新的系統時區（沒有 `TZ` 時，`--cli` 的 process 讀的也是系統時區）；只在 `--cli` 的 process 帶 `TZ=` 不算，那只改了本 server 讀日子的時區，沒有改到 store。行事曆的 daemon（store 那一側）在系統時區改了之後，會不會照新的時區讀全天事件，沒有量過。每個時區各用一個新的、名稱含 `#544` 的拋棄式日曆（讀回不符而重做時再用一個），重做形狀 D 的建立與第 10、11 列，做完依 id 刪掉。建立與重試的 `start_time` 和 `excluded_occurrence_dates`，以及改第一場 `notes` 那次 `update_event` 的 `occurrence_date`，只寫日期（不帶時刻與 offset），或寫該時區的 00:00；不要照抄 +08:00 那次帶 offset 的字串，那在 UTC 與 America/Los_Angeles 會落在前一天。改第一場 `notes` 的那次 `update_event` 的回答要留著：第 14 列的讀回要看它回的 `action`。兩個時區至多四次重試（讀回兩次都不符的時區不做重試），每次重試各自有一組前後的 `list_events`，每一次都和第 14 列寫的讀回用同一個呼叫（同一個 `calendar_name`、同一個 `start_date` 與 `end_date`、同一個 `detail_level`），兩次要相同；各次不共用一組。
+
+14. 兩個時區各自：第 10 列的重試回 `skipped`，`id` 是系列的識別碼（下面讀回那裡定義的 `<shared id>`）；第 11 列回衝突，指名系列的識別碼與第三場的日期。另外從第 10 列重試之前的那次 `list_events`（帶 `calendar_name`）記下第一場的識別碼裡 `/RID=` 的數字，看是不是那一天的 00:00 UTC；不另外跑沒有限定日曆的讀取。第 10 列重試之前的那次 `list_events` 也是形狀 D 的讀回：帶 `calendar_name`，`start_date` 是第一場前七天的 00:00、`end_date` 是第六場後七天的 00:00，都寫成不帶 offset 的日期時間（只寫日期會讀成 00:00，而範圍只列出與它重疊的事件），`detail_level` 寫 `"standard"`、不帶 `fields`（`summary` 不回 `notes`）。讀回通過只有一種情形，下面每一項都成立：正好五個場次；第五週沒有場次；第一、二、三、四、六週各有一個場次；形狀 D 設定時改第一場 `notes` 的那次 `update_event`（span `this`）回的 `action` 是 `updated`（那次的回答要留著）；讀回裡第一週那一場的 `notes` 是那次寫的 `#544 shape D`，其餘四場都沒有這個值（沒有 `notes`，或是別的值）。讀回通過時，第一場就是第一週那一場，其餘四場就是第二、三、四、六週那四場，兩者一定有定義。各場的識別碼照下面的規則只記形狀，不在通過條件裡：預期第一場是 `<shared id>/RID=…`、其餘四場都是同一個 `<shared id>`；不是這樣時（例如第一場是 `<first prefix>/RID=…`，或第一場的識別碼沒有 `/RID=`，這時也沒有 `/RID=` 的數字可記，記下沒有），記下哪裡不同（照下面只寫形狀的回報規則，連同這個時區之後的結果一起回報到 #591），照樣做第 10、11 列，識別碼的形狀本身不擋 tag。系列的識別碼（這一列開頭與下面說的都是它），是讀回裡其餘四場共有的那個識別碼，回報時寫成 `<shared id>`，不論第一場的識別碼長什麼樣；四場沒有共有的識別碼時，讀回裡沒有系列的識別碼，第 10、11 列的回應照下面分類裡寫明這種讀回的規則處理。讀回不是這樣時（通過條件的任何一項不成立；識別碼的形狀不算），這個時區的這一次不算數：不做第 10、11 列，記下不符的是哪一項（照下面只寫形狀的回報規則，連同這個時區之後的結果一起回報到 #591），依 id 刪掉那個日曆，換一個名稱同樣含 `#544`、字尾不同的拋棄式日曆（`create_calendar` 遇到同名的日曆會回那個既有的日曆），重做一次形狀 D 的整個設定（建立，以及改第一場 `notes` 的那次 `update_event`）與讀回。第二次讀回仍不是這樣時，不做第 10、11 列，照下面的第二類處理。本 server 把全天系列的 `/RID=` 當成那一天的日期、在主機的那一天讀（`ExclusionRetryTargetTests.testAnAllDayFirstOccurrenceIsReadOnTheHostDay` 涵蓋 Taipei、UTC、Los Angeles）。第 10 列回「沒有檢查」的錯誤時（什麼都不寫），原因可能是 `/RID=` 的數字，也可能是系列物件的第一個時段（`occurrenceDate`，沒有就用 `startDate`）不是那一天的 00:00；後者 `list_events` 看不到。記下 `/RID=` 的數字與 `list_events` 讀到的第一場開始時間，回報到 #591。系列的判定不讀排除日，排在排除日的檢查之前，所以第 10 列回「沒有檢查」的錯誤、而且兩次 `--cli` 讀到相同的比對結果與系列物件時，第 11 列也回「沒有檢查」的錯誤，不是衝突。但第 10、11 列是兩個各自的 `--cli` process，各自重新讀 store（以標題與開始時間找重複事件的那次查詢，以及不 refresh 的系列物件），兩次讀到的可能不一樣：第 10 列回「沒有檢查」而第 11 列回衝突，或第 10 列回 `skipped` 而第 11 列回「沒有檢查」時，記下兩次的回應與各自重試之前那次 `list_events` 讀到的識別碼，回報到 #591；這兩種回應擋不擋 tag，照下面的分類。回報到 #591、#544 或交給維護者時，識別碼只寫形狀（`<shared id>`、`<shared id>/RID=…`、`<first prefix>`、`<first prefix>/RID=…`、`unknown` 或其他；`<shared id>` 是讀回其餘四場共有的識別碼，`<first prefix>` 是第一場 `/RID=` 前面那段、和 `<shared id>` 不同時的那一段；第一場的識別碼沒有 `/RID=` 而和 `<shared id>` 不同時寫 `<first id>`；其餘四場沒有共有的識別碼時，記下它們不共有一個，第一場不做比對，有 `/RID=` 時寫 `<first prefix>/RID=…`（`<first prefix>` 就是它 `/RID=` 前面那段），沒有時寫 `<first id>`），`notes` 那一項只回報符合或不符合，不貼回應原文，也不貼 `list_events` 的列；`/RID=` 的數字與開始時間是要量的值，照實寫。擋不擋 tag 看做了的每一次重試的回應（至多四次），以及兩次都不符的讀回，依序對照，第一個符合的就是；只有下面四類，不得依性質相似類推：（1）重試前後的 `list_events` 不同（有寫入，包括建出新的系列）：擋 tag。（2）擋 tag，只有下面三種：第 11 列回 `skipped`：回報到 #591 與 #544。第三場還在，`skipped` 卻告訴呼叫者第三週已經排除，和第 13 列的 `skipped` 一樣是錯的回應。第 10 列回 `skipped` 而 `id` 不是系列的識別碼，或讀回裡沒有系列的識別碼（其餘四場沒有共有的識別碼）時第 10 列回 `skipped`，不論 `id` 是什麼：回報到 #544 與 #591。`skipped` 是成功的回答，告訴呼叫者事情已經做完；它的 `id` 不是讀回其餘四場共有的那個識別碼時，呼叫者可能接著對機械比對不接受為 `<shared id>` 的識別碼做事（`<first prefix>` 也是：讀回看得到它，但它不是 `<shared id>`），或沒有東西可做（`id` 是 `unknown` 時）。這個比對是機械的，只看是不是同一個識別碼：`unknown` 不是；第一場識別碼 `/RID=` 前面那段和共有的識別碼不同、而 `id` 是那一段時也不是，不另外判斷那一段算不算這個系列。讀回裡沒有共有的識別碼時，讀回無法確認 `skipped` 指名的是這個系列，所以不論 `id` 是什麼都擋 tag。擋 tag 的是沒有指名、或無法確認指名讀回這個系列的成功回答，不論它是怎麼來的；和第 13 列一樣，錯的 `skipped` 擋 tag。形狀 D 照設定是 CHANGELOG #544 說的那種比對：比對到的是系列被原地修改的第一場；#544 以那個系列檢查、回 `skipped` 時，`id` 是比對到的事件 `/RID=` 前面那段（它檢查的那個系列）：照設定的形狀（讀回的第一場是 `<shared id>/RID=…`）是 `<shared id>`，讀回的第一場是 `<first prefix>/RID=…` 時是 `<first prefix>`。照設定的形狀下，別的 `id` 不是 #544 對讀回看到的形狀給的回答，可能來自重試讀到的事件和讀回看到的不一樣；讀到的不一樣本身不是擋 tag 的理由：第四類的回應也可能這樣來，不擋 tag。讀回的第一場是 `<first prefix>/RID=…` 時，`id` 是 `<first prefix>` 的 `skipped` 可能正是 #544 對讀回看到的形狀給的回答；它不是 `<shared id>`，照上面的機械比對仍擋 tag。照 `ExclusionRetryTarget.resolve` 與 `createEvent` 的程式，別的 `id` 例如可以這樣出現：比對到的事件讀得出自己的重複規則、識別碼不帶 `/RID=`、也不是 detached 時，以它自己的識別碼檢查並回答，那個識別碼不是讀回其餘四場共有的那個識別碼時就是別的 `id`；比對到的事件是 `Y/RID=…`，而 `Y` 讀得出重複規則與請求的標題、第一個時段是請求的開始時間、比對到的是它原地修改的第一場時，以 `Y` 檢查，回 `skipped` 時 `id` 是 `Y`，`Y` 不是那個共有的識別碼時也是別的 `id`；比對到的事件沒有識別碼時，排除日的檢查整段略過，`id` 回 `unknown`。比對到的事件是第一場自己的 `<prefix>/RID=…` 時，`skipped` 的 `id` 是 `/RID=` 前面那段 `<prefix>`，所以那個場次自己的識別碼不會是 `id`。同一個時區的讀回兩次都不符：記下兩次各是哪一項不符，回報到 #591，那個時區沒有量到，由維護者決定怎麼量。（3）第 10 列回 `skipped`、`id` 是系列的識別碼，或第 11 列回衝突、指名系列的識別碼與第三場的日期：預期的結果。讀回裡沒有共有的識別碼時，沒有系列的識別碼可比，這兩種回應都不在這一類（第 10 列的 `skipped` 已在第二類）。（4）其餘的回應：記下來，回報到 #591，不擋 tag。它們是「沒有檢查」的錯誤、#534 那句、指名別的識別碼或日期的衝突、讀回裡沒有共有的識別碼時第 11 列指名識別碼的衝突（沒有系列的識別碼可比）、第 10 列的衝突與其他錯誤（有寫入的已在第一類，`skipped` 都在第二、三類），都是不寫入的錯誤，最多讓那個時區的重試多回一次錯誤（PR #582 之前的 `main` 在這個形狀也回衝突：在 +08:00 量過（PR #582 的裝置表，第 10、11 列都回衝突），UTC 與 America/Los_Angeles 照 `65722b27` 的程式推得，比對到的第一場沒有自己的規則）。
+
 第 1 到 5 列在 2026-11-23 用這個 PR 的第一版與 `main`（`65722b27`）、2026-11-24 用 verify 第一、二輪修正後的版本與 `main` 做過；第 6、7 列在 2026-11-24 用第一輪修正後的版本、第一版與 `main` 做過；
 第 8 到 12 列在 2026-11-24 用第二輪修正後的版本、第一輪修正後的版本與 `main` 做過。都是 iCloud、Developer ID 簽章的 release build，結果記在 #544 與 PR #582。
+第 13、14 列是 PR #582 verify 第三輪留下的兩項（#591），還沒做過，結果記在 #544 與 #591。
 沒量過：系列物件讀不出規則或讀出另一個標題的第一場、回報自己有規則的 detached 場次、被來源回報成 detached 的一次性事件（它會拿到「沒有檢查」的錯誤，那句話講的是被單獨修改過的場次，套在它身上不對；兩邊都拒絕、都不寫入）、
 iCloud 以外的來源、長駐 process（session MCP）上讀到過期的系列物件。結束後依 id 刪掉日曆，隔一分鐘以上用名稱過濾的列表數兩次，名稱含 `#544` 的都是 0。
 
@@ -1561,6 +1590,33 @@ iCloud 以外的來源、長駐 process（session MCP）上讀到過期的系列
 2026-11-24 在 iCloud 用這個 PR 的 Developer ID 簽章 release build 與 `main`（`88e5158a`）做過，結果記在 #578 與它的 PR。沒量過：長駐 process 上讀到過期的系列物件、iCloud 以外的來源。
 結束後依 id 刪掉日曆，隔一分鐘以上用名稱過濾的列表數兩次，名稱含 `#578` 的都是 0。
 
+## Release gate：第一個場次被單獨移走之後的重複系列重試（#585）
+
+**沒有在裝置上量過。** #585 的決定（`CreateRetryIdentity.secondSlot`、`movedFirstOccurrence`）是純函式，`createEvent` 的接線由
+`CreateRetryMovedFirstOccurrenceWiringTests` 釘住。它依賴兩件裝置上的事，都沒有量：系列物件（不 refresh）的 `startDate` 顯示移走後的時間、
+`isDetached` 是 false；#503 的第一時段證明（`wholeSeriesBaseline`）在移走的形狀上把系列的第一個時段讀成原本的時段（列在物件開始時間的
+那一個場次帶 `/RID=`）。任一件不成立，證明就不成立，重試照 `main` 建出第二個系列（不比 `main` 差，但這個修正在該來源上不會觸發）。
+重試什麼都不寫，是 stateless 的，用含 #589 的 binary 的 `--cli` 做，不用 AppleScript、不用 session MCP、不用 `create_events_batch`
+（理由同 #578 一節），只在名稱含 `#585` 的拋棄式日曆上做，每種形狀一個日曆。
+
+**出 #585 的版本打 tag 之前**，用出版的 binary 做下面全部的列。每一列先用 `--cli` 建每週一次、共六場、每場一小時、時區 Asia/Taipei、還沒開始的系列，
+再用 `update_event` span `this` 帶 `occurrence_date` 改第一場，然後送同標題、同開始時間、同規則的 `create_event`，前後各 `list_events`
+一次（只列那個拋棄式日曆）。
+
+1. **往後移**：第一場移到同一天晚一小時（往後移超過 30 秒，移走的那一場就不再與請求時間前後 30 秒的窗口重疊，與每場多長無關）：失敗，訊息說第一個場次被單獨移走、無法判斷是不是那個系列的重試，什麼都沒建（`main` 建出第二個系列）。
+2. **往前移**：第一場移到前一天：預期同第 1 列。往前移時，移動距離要大於每場的長度加 30 秒，移走的那一場才不會與窗口重疊；否則標題查詢會直接比對到它、回 `skipped`（每場一小時、移到前一天，遠大於這個距離）。若建出第二個系列，記下系列物件的 `occurrenceDate`：讀成移走後的時間時，證明以 `ridAfterStart`
+   不成立，是已知限制（CHANGELOG 的 Not covered），記在 #585，不算失敗。
+3. **移走並改標題**：第一場晚一小時並改標題：同第 1 列（系列物件讀的是系列自己的標題）。
+4. **刪除**：用 span `this` 刪第一場：建出第二個系列（不在範圍內，與 `main` 相同）。
+5. **全天移到別天**：全天系列，第一場移到隔天：同第 1 列。
+6. **對照組**：第一場不動：`skipped`，`id` 是系列的識別碼（與 `main` 相同，#578 之前也是）。
+
+第 1、3、5 列若建出第二個系列，就是上面兩件裝置上的事有一件不成立：記下系列物件的 `startDate`、`occurrenceDate`、`isDetached`（`list_events`
+讀得到的部分）與列在移走時間的場次的 id 形狀（不貼真實 id，寫 `<series id>/RID=…`），回報到 #585。結束後依 id 刪掉日曆，隔一分鐘以上
+用名稱過濾的列表數兩次，名稱含 `#585` 的都是 0。
+沒量過、這些列也量不到的：長駐 process（session MCP）上系列物件不 refresh，別處改過的標題可能還是舊值，因而以舊標題誤拒或漏掉（#578 一節列過同類情形）；
+另一種規則的同標題系列在請求的第二個時段有場次、證明成立時也會被拒絕（規則不比對，與 #578 相同），這是設計，不是失敗。
+
 ## Release gate：場次查詢只讀系列的日曆（#573）
 
 #573 讓 `findOccurrence` 與 `dayReadings` 只查系列物件的日曆（`OccurrenceLookup`），證據是記錄每次查詢點名哪些日曆的假 store，以及每個呼叫端傳哪個物件的日曆的原始碼釘選；沒有在裝置上跑過。改動之前的 binary 會列出每個日曆的那一天，所以**不要**拿 `main` 的 binary 在裝置上做對照。
@@ -1573,11 +1629,11 @@ iCloud 以外的來源、長駐 process（session MCP）上讀到過期的系列
 2. `create_event` 另建一個系列 → `update_event` 用系列 id、span `this`、`occurrence_date` 為第二場、只改 `title`：要成功；`list_events`（`calendar_name`）讀回只有第二場的標題變了。
 3. `create_event` 帶 `recurrence.excluded_occurrence_dates`（第二場）建系列 → 用同樣的參數再呼叫一次：要回 `skipped`；再用排除日為第三場的參數呼叫：要回 conflict。回 `skipped` 就是該來源把第三場回報在別的日曆。
 
-任一步回「not found」或「No occurrence of this event falls on occurrence_date」，或第 3 步第二次回 `skipped`，就是該來源把場次回報在別的日曆，回報到 #573。結束後依 id 刪掉日曆；隔一分鐘以上數兩次殘留，每次都是 `list_calendars` 的結果在本機依名稱過濾後只留下數目（`list_calendars` 本身列出所有日曆的名稱，不留存），名稱含 `#573` 的都是 0。
+任一步回「not found」或「No occurrence of this event falls on occurrence_date」，或第 3 步第三次呼叫（排除日為第三場）回 `skipped`，就是該來源把場次回報在別的日曆，回報到 #573（第二次呼叫參數相同，回 `skipped` 是預期的）。第 3 步的第一次呼叫也可能整個失敗，回「excluded_occurrence_dates: no occurrence exists on <日期>. The new series was rolled back」：系列先存下、找不到排除日的場次之後又被刪掉，讀回沒有事件；這也是同一個原因，同樣回報。結束後依 id 刪掉日曆；隔一分鐘以上數兩次殘留，每次都是 `list_calendars` 的結果在本機依名稱過濾後只留下數目（`list_calendars` 本身列出所有日曆的名稱，不留存），名稱含 `#573` 的都是 0。
 
 ## Release gate：全天系列的 create-undo 與單獨改回的場次（#563）
 
-#563 讓 create-undo 的 `modified_occurrences` 檢查（`UndoPostState.onItsSlot`）在主機位於 UTC 或其以東時，把全天系列中單獨改過、
+#563 讓 create-undo 的 `modified_occurrences` 檢查（`UndoPostState.onItsSlot`）在主機時區於場次那一天的 00:00 UTC 位於 UTC 或其以東時（隨季節跨過 UTC 的時區只在那個季節），把全天系列中單獨改過、
 又改回系列值的場次當成仍在原時段：`/RID=` 剛好是 00:00 UTC、這個時刻在主機時區也是同一天、場次開始於那天的第一個時刻。只有純函式
 測試（`AllDayOccurrenceSlotTests`，含對 instant 比較的 33 個時區格點）與原始碼釘選；裝置上沒有量過。要在 session MCP 上做，是因為
 create-undo 有狀態（undo stack 在長駐 process 裡），`--cli` 走不到。下面第 1 到 3 步（第 3 步重做第 1 步）用系列 ID、span `this` 加 `occurrence_date` 的
@@ -1587,9 +1643,9 @@ create-undo 有狀態（undo stack 在長駐 process 裡），`--cli` 走不到�
 
 1. session：`create_event` 建全天、每週、5 次的系列 → session：`update_event` 用系列 ID、span `this`、`occurrence_date` 為第 3 場，改
    `notes` → 同樣再把 `notes` 改回空的（場次仍是 detached，欄位等於系列）→ `undo` 兩次（兩筆 update-undo：拒絕並丟棄，或照訊息處理）→
-   最後一筆 create-undo：主機在 UTC 或其以東時要刪掉整個系列；記下回應。
+   最後一筆 create-undo：主機時區在第 3 場那一天的 00:00 UTC 位於 UTC 或其以東時要刪掉整個系列；記下回應。
 2. 同上，但第 3 場用 `update_event` 帶 `start_time` 移到隔天（全天）→ create-undo 要以 `modified_occurrences` 拒絕，什麼都沒寫。
-3. 主機時區在 UTC 以西時（`TZ` 只改 server process，系統時區沒有量過），第 1 步預期仍以 `modified_occurrences` 拒絕；記下結果。
+3. 主機時區在第 3 場那一天的 00:00 UTC 位於 UTC 以西時（`TZ` 只改 server process，系統時區沒有量過），第 1 步預期仍以 `modified_occurrences` 拒絕；記下結果。
 
 任何一步與預期不同就回報到 #563。結果記在 #563。結束後刪掉拋棄式日曆，隔一分鐘以上 `list_calendars` 兩次，名稱含 `#563` 的都是 0。
 
@@ -1610,3 +1666,385 @@ create-undo 有狀態（undo stack 在長駐 process 裡），`--cli` 走不到�
    這一步要用 #584 第 1 輪之後的出版 binary（含 37f94bd6 之後的 #589、#592），只在名稱含 `#584` 的拋棄式日曆上做。
 
 結束後依 id 刪掉日曆與清單，隔一分鐘以上數兩次：`list_calendars` 的結果在本機依名稱過濾，只留下數目，名稱含 `#584` 的都是 0。
+
+## Release gate：`--setup` 視窗的設定頁按鈕與開頭兩行（#621、#622）
+
+#622 讓每一列在 denied、write-only 或 error 時各有一個「Open System Settings」，打開那一列自己的設定頁；互動路徑開頭印的兩行改成說會開設定視窗。只有純值（`SetupEntityState.offersSettingsPane`、`SetupSettingsPane.urlString(for:)`、`SetupRunner.openingLines(nonInteractive:)`）的單元測試與原始碼 pin：測試不能開視窗（會在跑 suite 的機器上搶焦點），也不能呼叫 `openSettings`（會打開系統設定）。Reminders 那一頁的連結（`Privacy_Reminders`）在 #622 之前從來沒有被呼叫過。#621 拿掉的 fallback 從來沒有編譯過，macOS 的 binary 不變，這裡沒有它的步驟。
+
+**出 #622 的那個版本打 tag 之前，由使用者在場**，用剛 build 的 binary 從 Terminal 跑 `--setup`（代理不要跑，也不要按視窗裡的任何按鈕；不要為了這一步撤銷或重設真實的權限）：
+
+1. Terminal 印的前兩行是 `CheICalMCP Setup — opening the setup window...` 與 `(Nothing is requested until a Grant button is clicked there. Before using the window, read the next line: <說明文件第 4 節的網址>. Close the window to finish.)`（#671），沒有非互動路徑的那兩行（`CheICalMCP Setup — non-interactive session: …`）。
+2. 視窗開著、什麼都還沒按時，不出現 macOS 的權限對話框。
+3. 剛好有一列是 denied、write-only 或 error 時（不要為了這一步去改權限）：那一列有「Open System Settings」，按下去打開的是那一列的設定頁（Reminders 那一列開「提醒事項」，Calendar 那一列開「行事曆」）；granted 的那一列沒有這個按鈕。兩列都是 granted 時，記成沒有驗到。
+4. 兩列都 granted 時視窗顯示 `Both granted — Calendar & Reminders ready.`，關掉視窗後 `--setup` 結束、回到 shell。
+5. 版面：視窗固定 480×460、不能縮放。有一列顯示 Grant 與「Open System Settings」兩個按鈕時（例如那一列是 denied），記下兩個按鈕、狀態文字與底部的 binary 路徑是否完整可見，沒有被裁切；`.mcpb` 安裝的路徑較長，有的話也看一次。有裁切就回報到 #622，不算這一步通過。
+6. 非互動路徑（#625）：由使用者自己從另一台機器用 SSH 連進這台 Mac，跑同一個 binary 的 `--setup`（不要為了這一步改權限）。照 `main.swift` 與 `SelfDisclaim` 讀出的順序：stderr 可能先有 `[che-ical-mcp]` 開頭的行（`--setup: re-executing …`；re-exec 失敗時再加一行 `could not re-exec …`），有或沒有都記錄，不算失敗。stdout 依序是：判為非互動時的 `WARNING: --setup appears to be running in a non-interactive session.` 與 `Permission dialogs cannot appear here.` 兩行與一個空行；開頭兩行；一行 `Authorization target: …` 或 `WARNING: macOS will record this grant for …`（這一行是哪一種，有或沒有 `WARNING:` 都記錄，不算失敗）；空行；每一項一行狀態；有沒授權的項目時，一個空行、`Not granted:`、每一項一行（只寫狀態）與一行 `What to do: <說明文件第 4 節的網址>`（#671）；最後以 0（都已授權）或 1 結束。SSH 會不會被判為非互動沒有量過：印出的是互動路徑的 `CheICalMCP Setup — opening the setup window...` 時，記下來，這一步不判定。判定只看兩件事：開頭兩行與下面兩行逐字相同；不出現對話框、不開視窗。不送出請求這一步看不到（沒有對話框不代表沒有送出請求），由單元測試 `testEvaluateEntity_nonInteractive_neverRequests_forAnyStatus` 與 `requestBoth` 只有一個呼叫且傳 `true` 的原始碼 pin 保證。結果記在 #625；沒有 SSH 的環境就記成沒有驗到（開頭兩行與每一項的說明有單元測試，`main.swift` 與 `requestBoth` 有原始碼 pin）。
+
+   ```
+   CheICalMCP Setup — non-interactive session: reporting Calendar & Reminders access; nothing is requested.
+   (No permission dialog can appear here. What to do: https://github.com/PsychQuant/che-ical-mcp/blob/main/plugin/skills/troubleshoot-tcc/references/grant-attribution.md#4-giving-cheicalmcp-its-own-access)
+   ```
+
+7. 視窗上的文字（#671）：標題下面有一句說這一次的授權記在誰名下，要和 Terminal 那一行一致：Terminal 是 `Authorization target: CheICalMCP (…)` 時，視窗寫 `A grant made in this window is recorded for CheICalMCP (the Authorization target line this run printed before the window opened).`；Terminal 是 `WARNING: macOS will record this grant for …` 時，視窗寫 `A grant made in this window is NOT recorded for CheICalMCP: …`；Terminal 是 `Authorization target: unknown (…)` 時，視窗寫 `This run could not find which process a grant made here is recorded for: …`。每一列的狀態文字只寫狀態（`full access granted`、`write-only (partial)`、`denied or restricted`、`not yet determined`），不寫要按哪個按鈕；路徑前的標籤是 `This binary:`。兩邊對不上就回報到 #671，不算這一步通過。
+
+結果記在 #622（第 7 步記在 #671）；第 3 步沒驗到，就在 release note 照 CHANGELOG 的寫法說明。
+
+## Release gate：有時間的場次單獨改成全天（#564）
+
+#564 在 `updateEvent` 拒絕「span `this`（經系列 ID 加 `occurrence_date`，或經場次自己的 ID）對有時間的場次寫 `all_day: true`」，在寫入任何欄位之前，什麼都不寫。拒絕只有純函式與原始碼釘選的測試（`TimedOccurrenceAllDayTests`、`TimedOccurrenceAllDayWiringTests`）；寫入本身沒有改，所以原因（場次自己的時區、場次而非一次性事件、主機在 UTC 以東）也還沒分開。lane 的 session 沒有日曆授權（簽章的 binary 回 `Calendar access denied`），下列各格都沒有做過。
+
+**拒絕（不擋 tag）**：用剛 build 的 binary 的 `--cli`，只在名稱含 `#564` 的拋棄式日曆上做，`list_events` 一律帶該日曆名：
+
+1. 計時每週 ×3 的系列（2026-12-21 起 07:00–08:00、`timezone` Asia/Taipei）→ `update_event` 系列 ID、span `this`、`occurrence_date` 2026-12-28、`all_day: true`、`start_time`／`end_time` 2026-12-30：回 #564 的拒絕，讀回三場都還是 07:00–08:00、沒有全天場次。
+2. 同一個系列、同一個呼叫不帶日期（只有 `all_day: true`）：同樣拒絕。
+3. 對照：全天每週 ×3 的系列，同樣的呼叫要 `updated`，讀回那一場是 2026-12-30 一天（#543 第 1 步的 setup）。
+4. 對照：一次性計時事件（不帶 `timezone`）`all_day: true`、`start_time`／`end_time` 2026-12-30：`updated`，讀回一天（#364 T1/T2）。
+
+**分開原因（要修寫入時才需要，用 `37f94bd6`（#573，場次查詢只讀系列的日曆）之後、#564 之前的 binary，或拿掉拒絕的本機 build；只在拋棄式日曆）**：主機時區 Asia/Taipei，每格讀回主機時區與 `TZ=America/Los_Angeles` 各一次，記下 `start_date`、`end_date`、`*_local` 與 `item_timezone`：
+
+| 格 | 系列或事件 | 呼叫 | 分開什麼 |
+|---|---|---|---|
+| C1 | 計時每週 ×3、`timezone` Asia/Taipei | 上面第 1 步 | 基準 |
+| C2 | 一次性計時 2026-12-28 07:00–08:00、`timezone` Asia/Taipei | `all_day: true`、2026-12-30 | 場次或時區 |
+| C3 | 一次性計時、不帶 `timezone`（先讀回 `item_timezone`） | 同上 | 對照（#364 T1/T2） |
+| C4 | 計時系列、不帶 `timezone`（先讀回 `item_timezone`） | 同 C1 | 場次上的時區 |
+| C5 | 計時系列、`timezone` Asia/Tokyo | 同 C1 | UTC 日（12-29–12-30）、主機日（12-30）、事件時區日（12-30–12-31） |
+| C6 | 同 C1 | 同 C1，加 `clear_timezone: true` | 拿掉時區有沒有用 |
+| C7 | 同 C1 | 同 C1，呼叫時 `TZ=America/Los_Angeles`（setup 在主機時區） | 只移動 process 時區，不等於系統時區在 UTC 以西的 Mac |
+
+結果記在 #564。結束後刪掉拋棄式日曆，隔一分鐘以上 `list_calendars` 兩次，名稱含 `#564` 的都是 0。系統時區在 UTC 以西的 Mac、iCloud 以外的來源都沒有量過。
+
+## Release gate：`/RID=` 兩種讀法可能不一致時拒絕（#557、#569）
+
+#557、#569 讓四個讀 `/RID=` 的檢查在兩種讀法（時刻，以及牆上時間）可能不一致時拒絕：create-undo 的 `modified_occurrences` 檢查（`UndoPostState.keepsSeriesTimeOfDay`）、
+經場次自己識別碼的 `days_of_week` / `days_of_month` 檢查（`DetachedOccurrenceSpan.originalDays`）、#509 的規則結束檢查（`RuleEndShift.Listed.wallSlot`），
+以及經場次自己識別碼的 `occurrence_date`（`OccurrenceDateMatch.answer`）。只有純函式測試（`RIDTwoReadingsTests`，四個讀者各有對照 `main` 的格點）與原始碼釘選
+（`RIDTwoReadingsWiringTests`）；裝置上沒有量過（實作的 session 沒有行事曆權限）。後三者只在場次讀回來**自己沒有時區**時採用第二種讀法；
+系列沒有時區時單獨修改的場次讀回來有沒有時區，是從程式讀出的（span `this` 不指定時區），沒有量過。這一步不擋 tag，結果記在 #557、#569。
+只用名稱含 `#557` 的拋棄式日曆，主機時區照實記下（要不在 UTC offset 0）。系列的建立、`clear_timezone` 與場次的單獨修改都用 `--cli`：
+
+1. **場次的時區**（`--cli`）：建每週 ×5、有 `end_date`、第一場在下週的計時系列 → `update_event` 系列 ID、span `all`、`clear_timezone: true` →
+   `update_event` 系列 ID、span `this`、第 3 場的 `occurrence_date`，只改 `title` → 只列這個拋棄式日曆的 `list_events` 讀回第 3 場：記下 `item_timezone`
+   與 id 的 `/RID=` 數字。`item_timezone` 不是 null，就是讀者 2 到 4 在這個來源上不會採用第二種讀法，回報到 #557。
+2. **#569 的例子**（`--cli`）：第 1 步的第 3 場用它自己的 id、span `this` 把開始時間移到兩天後 → 用它自己的 id、span `this`，`occurrence_date` 分別為原日、
+   原日前一天（主機在 UTC 以東；以西則為後一天）、顯示的開始日，只改 `notes`：顯示的開始日要成功；兩種讀法的日子不同時，原日與另一天都要以
+   「The recurrence ID does not establish its original day here」拒絕，什麼都沒寫。
+3. **create-undo**（重啟後的 session MCP，行為探測確認是新 binary 之後；只由維護者本人做）：這個形狀要系列有了與 create 紀錄相同的時區、
+   而場次的數字是牆上時間，本機做不出來（`clear_timezone` 之後 #236 的 `timezone` 比對會先拒絕）。可做的對照：session 上 `create_event` 建每週 ×5 的
+   計時系列 → `--cli` 把第 3 場的標題改掉再改回 → session `undo`（create-undo）：數字是時刻、場次在系列的時刻上，要刪掉整個系列，和這次改動之前一樣；
+   以 `modified_occurrences` 拒絕就是時刻的比對在這個來源上不成立，回報到 #557。
+
+任何一步與預期不同就回報。結束後刪掉拋棄式日曆，隔一分鐘以上 `list_calendars` 兩次，名稱含 `#557` 的都是 0。
+
+## Release gate：第一個時刻在午夜後幾秒的那一天（#572）
+
+#572 把 `AllDayRange.storedDays` 辨識 iCloud 形狀的午夜缺口下限由 60 秒改成 1 秒。秒級缺口只出現在 1946 年以前的地方平時（本機 2026f 時區資料掃到 13 天，4 到 56 秒，例如 America/Whitehorse 1900-08-20 從 23:59:59 跳到 00:00:12）。這一天全天事件的儲存形狀（從 00:00:12 起、到下一天 00:00:11）是由 #546 量過的一小時形狀推得，只有純函式測試（`AllDayStoredDaysTests`）；lane 的 session 沒有日曆授權，下列各格都沒有做過，**不擋 tag**。
+
+用 `--cli`，server 程序一律設 `TZ=America/Whitehorse`，只在名稱含 `#572` 的拋棄式日曆上做，`list_events` 一律帶該日曆名。EventKit 回的原始起訖只有不校正秒級缺口的 binary 看得到，所以每一格讀兩次：一次用 #572 之前的 `main`（例如 `af499214`，只用帶日曆名的 `list_events`），一次用剛 build 的 binary：
+
+1. 用剛 build 的 binary `create_event` `all_day: true`、`start_time` 與 `end_time` 都是 `1900-08-20`。舊 binary 讀到的是原始起訖：預期 `1900-08-20T09:00:12Z` 到 `1900-08-21T09:00:11Z`。新 binary 讀到的預期是 `1900-08-20T09:00:12Z` 到 `1900-08-21T08:59:59Z`。
+2. 同樣建 `1900-08-19` 與 `1900-08-21` 各一天：兩個 binary 讀到的相同。
+3. 舊 binary 讀到的原始起訖不是「00:00:12 到下一天 00:00:11」時，記在 #572：那是另一種形狀，新 binary 照原樣顯示，校正沒有作用。
+4. iCloud 收不下 1900 年的事件（建立失敗或日期被改）時，記下回應，這一格記成無法在裝置上量。
+
+結果記在 #572。結束後依 id 刪掉拋棄式日曆，隔一分鐘以上 `list_calendars` 兩次，名稱含 `#572` 的都是 0。
+
+## Release gate：沒有時區的系列經修改場次的 id 做 span `future` 刪除被拒絕（#549）
+
+（span `future` 的更新見下一節 #550。）
+
+#549 的拒絕（`DetachedOccurrenceSpan.floatingFollowingDeleteRefusal`）只有純函式測試，接到 `delete_event`、#428 與 #436 那三處只用
+原始碼釘住，沒有在 `EKEvent` 上跑過。拒絕在讀紀錄與刪除之前，不寫入、也不進 undo，是 stateless 的：用剛 build、Developer ID 簽章的
+release binary 的 `--cli`，只在名稱含 `#549` 的拋棄式日曆上做，在時差不是 0 的 Mac 上（例如 `+08:00`）。`update_event`、`delete_event`
+帶 `occurrence_date` 只讀系列所在的日曆（37f94bd6 之後）；`list_events` 一律只列這個日曆。**這一節還沒有在裝置上跑過，不擋 tag**。
+
+1. 照第 8 格（F）的做法建沒有時區的每週系列（6 場、還沒開始、有 `end_date`），讀回 `item_timezone` 是 null；span `this` 原地改第 3 場的
+   標題，讀回它的 id（`/RID=` 是牆上時間讀成 UTC，#539）。
+2. `delete_event` 經那個 id、span `future`：拒絕，訊息含 `(#549, measured on iCloud for an occurrence edited in place and for one moved later)`
+   與 `Nothing was deleted.`；另一次 `--cli` 的 `list_events` 6 場不變（含第 3 場）。
+3. 照訊息：`delete_event` 經那個 id、span `this` 刪第 3 場：只有第 3 場不在，其他 5 場不變。訊息沒有給經系列 id 的路，整串或從某一場起的部分
+   交給行事曆 App（PR #648 verify r3）。
+4. 另一個同樣的系列，span `this` 原地改**第 1 場**的標題 → `delete_event` 用系列 id、span `all`（#428 經第一場的那條路）：拒絕，訊息以
+   `This series' first occurrence was edited on its own` 開頭、以 `Nothing was deleted.` 結尾，6 場不變。`delete_events_batch` 的 `event_ids`
+   只放系列 id、span `all`，先 `dry_run: true`、再 `false`：兩次那一列都是同一則拒絕，結尾是 `This row deleted nothing.`，什麼都沒刪。訊息提
+   `delete_event` 的 span `this` 與行事曆 App，不提經系列 id 的 span `all`（PR #648 verify r2：每一場都被單獨修改過時，那條路會再碰到同一個拒絕）。
+   另一個同樣的系列，span `this` 刪掉第 1 場、再原地改第 2 場的標題 → 同樣用系列 id、span `all`：拒絕，訊息以
+   `This series' first occurrence was deleted and the earliest one left was edited on its own` 開頭，什麼都沒刪。
+5. 對照（第 8 格以外）：有時區（Asia/Taipei）的同樣系列，原地改第 3 場，經它的 id 帶 span `future` 刪除：照常刪除，第 3 場起都不在
+   （#549 表格第 4 列的形狀）。
+6. 往前移的形狀（PR #648 verify）：另一個同樣的系列，把第 3 場移到第 2 場的前一天 → 經它的 id、span `future` 刪除：拒絕，與第 2 步同一則
+   訊息，6 場都在。
+
+這台 Mac 在第 3 場 `/RID=` 數字給的時刻與 UTC 的時差為 0（不在夏令時間切換時）時，兩種讀法相同，第 2 步不會被拒絕；若在那裡跑，記下剩下哪些場次（#549 在時差 0 沒有量過）。結果記在 #549。結束後
+依 id 刪掉拋棄式日曆，隔一分鐘以上 `list_calendars` 兩次，名稱含 `#549` 的都是 0。
+
+## Release gate：浮動系列的修改場次讓 #503 拒絕時寫明原因（#553）
+
+#553 只改拒絕訊息的原因，哪些呼叫被拒絕沒有改變（`DeletedOccurrenceVerdictEquivalenceTests` 的 4,000 組產生輸入）。純判定有單元測試，
+哪些場次算「兩種讀法」（`deletedOccurrenceVerdict` 裡的條件）只用原始碼釘住，沒有在 `EKEvent` 上跑過。這一格**沒有跑過，不擋 tag**；
+拒絕不寫入，是 stateless 的，用剛 build 的 binary 的 `--cli`，只在名稱含 `#553` 的拋棄式日曆上做，在時差不是 0 的 Mac 上（例如 `+08:00`）：
+
+1. 照 #532 那一節第 13 格（G）的做法建沒有時區、晚上 20:00、每週、還沒開始的系列（它引用第 8 格的做法），讀回 `item_timezone` 是 null；
+2. span `this` 原地改第 3 場的標題，讀回它的 id（`/RID=` 是牆上時間讀成 UTC）；
+3. `update_event` 用系列 id、span `all`，只帶 `timezone: "Asia/Taipei"`：要被拒絕，訊息含 `carries its original time either as an instant`
+   與 `(#539, #553)`，不含 `a listed occurrence falls where the rule gives none`，什麼都沒寫（另一次 `--cli` 的 `list_events` 只列這個日曆，6 場不變）。
+
+這台 Mac 在第 3 場 `/RID=` 數字給的時刻與 UTC 的時差為 0（不在夏令時間切換時）時，同樣的寫入不會被這個檢查拒絕（#645），不要在那樣的 Mac 上做第 3 步。結果記在 #553。結束後依 id 刪掉拋棄式日曆，隔一分鐘以上
+`list_calendars` 兩次，名稱含 `#553` 的都是 0。
+
+## Release gate：經 `/RID=` 讀成兩種時刻的修改場次做 span `future` 更新被拒絕（#550）
+
+#550 的拒絕（`DetachedOccurrenceSpan.floatingFollowingUpdateRefusal`，條件與 #549 共用 `readsTwoWays`）只有純函式測試，接到
+`updateEvent` 只用原始碼釘住，沒有在 `EKEvent` 上跑過。拒絕的時機看解析出的物件有沒有自己的重複規則，與 canonical spec 那條 requirement 的分法相同：
+沒有自己的重複規則時，檢查的是那個物件本身，拒絕在用它建 undo 紀錄的 snapshot 之前；有自己的重複規則時，必須帶 `occurrence_date`，檢查的是它選出的場次，
+拒絕在 snapshot 建好之後、指定任何欄位之前。兩條路都不寫入、也不進 undo。下面做 span `future` 呼叫的步驟都經場次自己的 id，是照第一條路設計的：
+這個檢查會拒絕的是第 2、7 步與第 4 步讀回 null 的那一支；第 5 步是對照（場次有時區，不拒絕），第 4 步讀回系列時區的那一支也不拒絕；第 6 步是 span `all`，這個檢查的兩條路都走不到。
+iCloud 上被單獨修改過的場次不回報自己的重複規則，所以經它自己的 id 走第一條路；這一節還沒有跑過，這也還沒有在這裡量到。第二條路在兩種情形會拒絕：`occurrence_date`
+選到 store 回報為單獨修改過的場次，或呼叫者傳入的 id 本身帶 `/RID=`（場次自己的 id 解析成帶規則的物件）；兩種情形都還要那個場次是計時、本身沒有時區，而且它的識別碼或外部識別碼帶的 `/RID=` 數字讀成兩種時刻（經系列 id 時只有外部識別碼帶得到，因為查找選的是識別碼就是系列 id 的事件）。
+經系列 id 加 `occurrence_date` 在 iCloud 上每次都走第二條路，系列 id 不帶 `/RID=`，查找也只選系列 id 底下的場次，不會選到單獨修改過的場次（#532），
+所以不會拒絕；場次自己的 id 解析成帶規則的物件，在 iCloud 上沒有見過，Google 與 Exchange 沒有量過；沒有步驟涵蓋第二條路上的拒絕。這個拒絕是 stateless 的：用剛 build、
+Developer ID 簽章的 release binary 的 `--cli`，只在名稱含 `#550` 的拋棄式日曆上做，在第 3 場 `/RID=` 數字給的時刻與 UTC 的時差不是 0（不在夏令時間切換時）的 Mac 上。`list_events` 一律只列這個日曆。
+**這一節還沒有在裝置上跑過，不擋 tag**。
+
+1. 照 #549 那一節第 1 步建沒有時區的系列並原地改第 3 場的標題，讀回它的 id。
+2. `update_event` 經那個 id、span `future`、只帶 `title`：拒絕，訊息含 `(#550, measured on iCloud)` 與 `Nothing was written.`；另一次 `--cli`
+   的 `list_events` 讀回 6 場，標題都不變。
+3. 照訊息：`update_event` 經那個 id、span `this` 改標題：只有第 3 場的標題改了（訊息不給經系列 id 的路，PR #648 verify r3）。記下每一場的標題與開始（
+   開始的那一天都不變）。
+4. 第 13 格（G）的形狀（被修改之後才給系列時區）：**`56d8d8c9` 之前的簽章 build 只用來替系列設時區**（見第 13 格；它沒有這個檢查，
+   不要用它做讀回或更新）。之後換回這次要測的 build：先讀回被修改場次的 `item_timezone`，記下它是 null 還是系列的時區。null 時，第 2 步的
+   呼叫要被拒絕；是系列的時區時，這個修正不拒絕它，呼叫照常執行，記下之後的場次在哪一天（#550 的量測形狀，這個修正沒有涵蓋）。
+5. 對照：有時區的同樣系列（場次在有時區時被修改），經它的 id 帶 span `future` 改標題：照常更新（第 10 格的形狀）。
+6. span `all`（PR #648 verify，這次沒有改、也沒有量過）：另一個沒有時區的同樣系列，原地改**第 1 場**的標題 → `update_event` 經第 1 場自己的 id、
+   span `all` 改標題，另一個同樣的系列改用系列 id、span `all`（#428 路線）：這兩個都不被這個檢查拒絕，做的是同一個從第一場起的 `.futureEvents`
+   儲存。記下每一場的標題與開始在哪一天；之後的場次換了一天就回報到 #550。
+7. 往前移的形狀：同 #549 那一節第 6 步，但改成 `update_event` 帶 span `future` 改標題：拒絕，與第 2 步同一則訊息，6 場的標題都不變。
+
+結果記在 #550。結束後依 id 刪掉拋棄式日曆，隔一分鐘以上 `list_calendars` 兩次，名稱含 `#550` 的都是 0。
+
+## Release gate：搬移讓系列換了 identifier 之後，單一場次刪除的復原仍認得它（#537）
+
+#537 讓會把 undo 紀錄改到新 identifier 的寫入（`move_events_batch` 的 in-place 搬移與它的 undo、`update_event` 對整個系列
+改行事曆；`update_event` 的 undo 與 `keep_later_edits` 也呼叫，但只跑在一次性事件上，所以什麼都不記）把系列的改名記進
+`SeriesRecreations`（`noteRename`，與重建的紀錄分開，所有系列合計最多 512 筆不同的改名，依第一次記下的順序淘汰；同一筆再記一次不會移到最後）。#321 的檢查先用 `main` 原本的名稱比對，再加上
+改名得到的名稱（`aliases(of:)`，從原系列自己的 event identifier 出發、每一跳都只認 event identifier，只加經過至少一次改名才得到的名稱；
+改名得到的 external identifier 只在記下它的那個行事曆、而且該系列在檢查當下仍在那裡、讀回的 UID 仍是那一個時才算）。這只有純函式、記憶體內 store 與原始碼釘選的測試；整串搬移在 Google 帳號內會不會讓系列換 identifier
+沒有量過（#435 只量過一次性事件），這串步驟在任何 store 上都沒有跑過。undo 有狀態，`--cli` 走不到。這一節不擋 tag：
+在有 Google 帳號、維護者在場時，於重啟後的 session MCP 上（行為探測確認是新 binary 之後）做。使用者在 Google 帳號手動建兩個
+拋棄式日曆 GA、GB（`create_calendar` 只建在預設來源），名稱都含 `#537`。
+
+**與 `main` 的比較**：`main` 以 event identifier 或 external identifier（UID）任一認得系列，而 UID 不經任何工具顯示，所以
+不能只看 event identifier 推論 `main` 寫不寫。每一個形狀都在同一帳號、用 #537 之前的 binary 再做一次（另一個標題），比較
+兩版在第 4 步寫了幾個事件。
+
+1. 用 `--cli` 在 GA 建一個開始於約六年前、不設結束的每週系列（自己的標題）。
+2. session：`delete_event` span `this` 刪掉約五年前的一個場次（它在整個系列刪除的擷取視窗之外，同 #321 第 4 步）→
+   `delete_event` span `all` → `undo`：系列依規則回來，那個五年前的時段也回來。用 session 的 `list_events`（只列 GA）
+   記下重建系列的 id（之後只比對是否相同，不寫進任何公開文字）。
+3. session：`move_events_batch` 用重建系列的 id、span `all` 搬到 GB，記下 `id_changed` 與新 id；再 `undo` 搬回 GA，記下回應
+   是否有 `(new ID: …)`。搬移或搬回被拒絕時，記下訊息（寫進 #537 的只照本節最後一段），這一步不算數。
+4. session：先看 `undo_history`，最上面要是第 2 步那筆單一場次刪除；再 `undo`：回應是「already restored by its series」、
+   什麼都沒寫；用 session 的 `list_events`（只列 GA，範圍含那一天）讀回那天只有重建系列的一個場次。`main` 那一版若也寫 0 個，
+   記成「兩版都判為已佔」回報到 #537：搬回後 event identifier 或 UID 有一個沒變時（假設的情況，例如 event identifier 換了、UID 沒換；
+   #435 在 Google 帳號內對一次性事件量到的是兩者都換），
+   `main` 也認得出系列，這個形狀分不出兩版，但不表示沒有改名。
+5. 前提量過的變體（#484 量過 Google 帳號內改行事曆會換 identifier）：重做第 1、2 步（另一個標題），第 3 步改成 session 的
+   `update_event` 用重建系列的 id、span `all`、`calendar_name` 為 GB，再用回應裡的 id 做一次 `calendar_name` 為 GA（兩次都是
+   順向的更新）。這兩次各留下一筆循環事件更新的標記，在單一場次刪除那筆之上：先 `undo` 兩次，每次都以循環事件更新的訊息拒絕並
+   丟棄該筆（什麼都不寫），再做第 4 步。記下兩次更新的 `id_changed`。任一次更新被拒絕時，記下訊息，這一形狀不算數。
+6. 跨帳號：開放式或跨約五年以上的系列，整串搬到另一個帳號會先被 #503/#506 拒絕（不是 #511），記下拒絕訊息，這一形狀不算數。
+   改用有結束、全長約四年半的每週系列：第一場在第 2 步的整個系列刪除之前約 1500 天（約四年一個月），`end_date` 在那次刪除之後
+   約 180 天。擷取視窗從 `end_date` 加一天往前 1460 天起，也就是刪除之前約 1279 天（約三年半；`deleteWindow` 取刪除前 1094 天與
+   這個值較早的一個）。第 2 步刪掉刪除之前約 1400 天（約三年十個月）的一個場次，在視窗起點之前約 120 天，整個系列刪除的 undo
+   會依規則把它帶回來。第 3 步改成搬到另一個帳號的拋棄式日曆再搬回 GA；被 #503、#506
+   或 #511 拒絕時記下訊息，這一形狀不算數。其餘同第 4 步。
+
+沒有量過：檢查讀別名所在的行事曆與 UID 時，用的是本 server 持有的 store。刷新通常是 undo 讀記錄的行事曆時（就在檢查之前）要求的：
+只在本 server 的呼叫於上次要求刷新之後把 store 標成過時時才要求（寫入會標記，有些失敗的寫入與讀取也會；這個標記在要求刷新時就清掉，不是在刷新跑完時）；
+那次讀取沒找到行事曆時，先把 store 標成過時再讀一次，這次讀取就會要求刷新。刷新在背景
+執行，列出 holder 與查 `storedEvent` 都不等它。所以外部程式（行事曆 App、同步）搬走系列之後，檢查讀到的可能是舊狀態。
+
+**列出 holder 的舊狀態（另做一輪，不需要 Google 帳號）**：這一輪不用 GA、GB，也不接在上面的步驟之後。這一輪不改名：重建的系列靠
+`main` 的重建紀錄以 event identifier 對上，所以只量列出 holder；查 `storedEvent` 會不會讀到舊狀態，這一輪量不到，維持沒有量過。
+這一輪在搬移之前用掉本 server 寫入留下的刷新要求（第 c 步），再看 undo 列出 holder 時讀到什麼。
+第 c 步要求的刷新在背景執行，何時跑完這一輪看不到；undo 時有沒有再要求刷新，這一輪也看不到（讀行事曆沒找到時，不論標記原本如何，都會先標成過時再讀一次，那次讀取會要求刷新）。
+不必用 #537 之前的 binary 再做：兩版列出 holder 的方式相同。下面的結果都是從程式推的，沒有量過。
+
+a. 用 `--cli` 的 `create_calendar` 在預設來源建兩個拋棄式日曆 GC、GD，名稱都含 `#537`，而且每一輪用沒用過的名稱（例如加上當天日期與序號）。
+   兩次回應的 `action` 都要是 `created`；同標題的日曆已經在時（例如前一輪依收尾規則留下的），`create_calendar` 不新建，回
+   `{"action": "skipped", "reason": "duplicate", …}` 和那個日曆的 id，這時停下，這一輪不算數。再用 `--cli` 在 GC 建一個開始於約六年前、
+   不設結束的每週系列，標題 T 只用在這一輪。
+b. session：先 `list_events`，`calendar_name` 為 GC，範圍含約五年前要刪的那一天，`fields` 同第 c 步：要讀到 T 的場次；讀不到就停下，
+   這一輪不算數。要刪的那一天記為 D。再用這次讀到的 T 的系列識別碼（`list_events` 對沒被單獨修改過的場次顯示的那一個）加 `occurrence_date` D
+   呼叫 `delete_event` span `this`，刪掉 D 的場次 → 用同一個識別碼呼叫 `delete_event` span `all`：兩次都要回刪除成功，
+   任一次失敗就停下，不呼叫 `undo`，這一輪不算數 → `undo_history`：最上面要是 T 的整個系列刪除，不是就停下，不呼叫 `undo`，這一輪不算數
+   → `undo`：系列依規則回來，D 的時段也回來。
+c. session：`list_events`，`calendar_name` 為 GC，範圍只含 D，`fields` 為 `["title", "calendar", "is_recurring"]`：讀到 T 的
+   一個場次。這次讀取用掉第 b 步 undo 寫入後留下的刷新要求；從這裡到第 f 步，session 只呼叫第 e、f 步寫的兩個工具。
+   等至少 60 秒再做第 d 步，讓這次要求的刷新有時間在搬移之前跑完（是否跑完，這一輪看不到）。
+d. 使用者本人在 Mac 前做，不可用 AppleScript 或其他腳本代替：在行事曆 App 跳到 T 的第一場（約六年前）那一天，在那一場把行事曆改成 GD，
+   行事曆 App 問要套用到哪些場次時，選套用到整個系列（或這一場與之後所有場次）的那一個；記下時間。
+   行事曆 App 沒有問要套用到哪些場次就改了時，在本機記下這件事，照樣做第 e 步：搬移有沒有把整個系列搬到 GD，由第 e 步的讀取決定，
+   第 d 步不另外停下。
+   從較晚的場次改，推得會把系列切成兩段（沒有量過），D 那一場就會留在 GC，第 e 步過不了。
+e. `--cli`（新的 process）的 `list_events` 兩次，`calendar_name` 各為 GC、GD，範圍與 `fields` 同第 c 步：GC 沒有標題 T 的事件，
+   GD 有標題 T、`is_recurring` 為 true 的事件。不是這樣就停下，這一輪不算數。
+   session 的 `list_events` 讀的是同一個 store，可能一樣是舊的，不能拿來判定，所以前提與讀回都用 `--cli`。
+   然後 session：`undo_history`（只讀紀錄，不讀行事曆）：最上面要是第 b 步那筆單一場次刪除；不是就停下，不呼叫 `undo`，這一輪不算數。
+f. session：`undo`，在本機記下回應與從第 d 步到這一步經過的時間。
+g. `--cli` 的 `list_events` 兩次，同第 e 步。
+h. session：`list_events`，同第 c 步。它在 undo 之後才讀，只看得出 session 那時的 store，不改變上面的判定。
+
+- 舊狀態：第 f 步回應的 `message` 以「Undone: the deleted occurrence of 'T' is already restored by its series, so nothing was written」開頭，
+  第 g 步 GC 沒有標題 T 的事件、GD 仍有標題 T、`is_recurring` 為 true 的事件。
+  GC 裡沒有別的系列，所以這個組合表示 undo 列出 GC 的 holder 時，讀到的是搬走之前的狀態；當時有沒有要求刷新這一輪看不到，
+  所以它不表示沒有要求。回報到 #537。
+  第 h 步若仍在 GC 讀到 T 的場次，表示 session 的 store 到那時仍是舊的；讀不到則只表示那時已看到搬移。
+- 一次性事件：第 f 步回應的 `message` 以「Undone: restored the deleted occurrence of 'T' as a one-off event」開頭，第 g 步 GC 有一個標題 T、
+  沒有 `is_recurring` 這個鍵的事件（一次性事件的輸出不帶這個鍵），GD 仍有 T 的場次。這只表示列出 GC 時沒有找到對得上的 holder：
+  和「列出時已看到搬移」相符，但不是證明，所以這個結果只記下來，不解讀。
+
+回報只照這一條，格式只有下面兩種，不得依性質相似類推第三種；
+兩種都不貼回應原文，也不貼 `list_events` 的任何一列、identifier、來源名稱或行事曆名稱；細節記在本機，私下交給維護者；經過的時間只記在本機。
+
+- (A) 走到第 f 步，而且第 a 到 e 步都符合預期：寫進 #537 的只有標題 T、判定的結果（舊狀態或一次性事件；第 f、g 步不合這兩種時寫「其他結果」），
+  以及第 f 步回應的 `message` 是上面兩種開頭中的哪一種（或「其他回應」）。
+- (B) 在第 a 到 e 步中的第 X 步停下（不符預期，或該步寫的停下條件成立）：寫進 #537 的只有標題 T 與「第 X 步不符預期」。
+  第 f 步之前停下的一輪沒有回應可以歸類。
+
+結束時收拾第 a 步回 `created` 的日曆（這一輪停在哪一步都照做；回 `skipped` 的同名日曆不是這一輪建的，不碰）：
+1. 用 `--cli` 的 `list_events` 兩次，`calendar_name` 各為 GC、GD，範圍從 T 的第一場那一天到執行當天之後一年，`fields` 同第 c 步，`limit` 10000：
+   回應沒有 `truncated` 這個鍵（只有列被截掉時才帶 `truncated: true`，這時 `event_count` 大於 `events` 的列數）。有這個鍵時停下，不刪，記在本機，私下交給維護者。
+2. 用 `--cli` 依讀到的 id 刪掉標題 T 的事件：系列以它的識別碼呼叫 `delete_event` span `all`，一次性事件以它的識別碼呼叫 `delete_event`。
+3. 用 `--cli` 對 GC、GD 各呼叫一次 `delete_calendar`，帶 `require_empty: true`：它在現在前後約 200 年內找事件，空的日曆（找不到任何事件）通過並被刪掉。
+   範圍只能確認讀到的那一段，所以是否只剩這一輪的事件由這一步判定，不由第 1 步的讀取判定。被拒絕時（回應的 `message` 以「Refusing to delete the calendar:
+   require_empty is set and it holds at least」開頭，表示裡面還有事件；或以「Refusing to delete the calendar」開頭的其他拒絕），以及回應是其他錯誤時
+   （`--cli` 的錯誤回應是 `{"error":true,"message":"…"}`，`message` 是別的文字，例如以「Calendar not found: 」開頭，或沒有權限的說明），都不要再刪，也不要拿掉
+   `require_empty` 再刪，記在本機，私下交給維護者；這個日曆照留下的處理，見本節最後一段。
+
+結果記在 #537：每個形狀只寫標題、判定的結果（用 #537 的 binary 與 #537 之前的 binary 在第 4 步各寫了幾個事件、「兩版都判為已佔」，或「這一形狀不算數」）、
+兩版第 4 步的回應各是不是「already restored by its series」，以及第 3、5 步記下的 `id_changed`（true 或 false）與搬回的回應有沒有 `(new ID: …)`（有或沒有）；
+這些是真假值與計數，不是 identifier。第 3、5、6 步記下的拒絕訊息不貼原文，只寫是哪一步、哪一個形狀，以及是哪一個檢查拒絕的（它的 issue 號，例如 #503、#506、#511）。
+`list_events` 的列、identifier、來源名稱與行事曆名稱都不寫進 #537，細節記在本機。結束後依 id 刪掉拋棄式日曆（GA、GB 與另一個帳號的那個由使用者刪），
+隔一分鐘以上 `list_calendars` 兩次：除了依「列出 holder 的舊狀態」那一輪的收尾規則留下、記在本機的日曆，名稱含
+`#537` 的都是 0。
+
+## Release gate：整串移動一個週期之後的整個系列刪除 undo（#560）
+
+**尚未執行。** #560（策略 W，維護者 2026-12-08 的決定）讓整個系列刪除的紀錄在系列第一個時段同時記了沒改過的場次與單獨改過的場次時（`SeriesExceptions.collidesAtFirstSlot`），undo 在寫入之前從紀錄判斷（`CollisionYield.decide`）：紀錄沒有說明的規則時段（不是保留的時段、不是其他改過場次記錄的時段）至少有一個時，把那個改過的場次照其他改過的場次一樣寫回：在它的開始時間以獨立的一次性事件回來、帶著修改；系列第一個場次照規則回來；未說明的時段照原本的方式移除，單獨刪除的數目扣掉那個場次自己留下的時段（前提是那個時段在未說明的時段之中；紀錄只有開始時間，所以 undo 檢查開始時間：在視窗內，經 stand-in 時還要剛好在一個未說明的時段上。已知限制寫成可以對照紀錄檢查的條件，從程式讀出、沒有量過：(a) 每有一個記錄下來的改過場次（寫回的那個也算）自己的時段不是重建的系列在視窗內的時段，單獨刪除的數目就少一；每有一個改過場次記錄在較後一個沒改過場次的時段上、而且開始時間不在任何未說明的時段上（開始在未說明時段上的不算，#659），每多一筆記錄在另一筆紀錄也記、沒有沒改過場次佔著的時段上，或自己的時段在視窗內卻不在紀錄裡（移到視窗外一年以上的場次；舊 `/RID=` 在視窗外的場次，開始於視窗內、紀錄沒有說明的時段時會寫回，#665），就多一；(b) 這樣的場次自己的時段若是重建的系列在視窗外有的時段，它旁邊會多一個刪除前沒有的規則場次；(c) 即使沒有任何場次落在 (a)、(b)，開始於視窗外（視窗之前、之後，或兩個視窗之間）、或經 stand-in 不在未說明時段一秒之內開始的，仍被拒絕。這些限制來自紀錄只有每個改過場次的開始時間，沒有它離開的時段；記錄那個時段的工作由 #673 追蹤。回答給出數目，並說它可能差一個或更多；紀錄裡還有其他改過的場次時，再說可能因其中每一個而差一，多或少都有可能。這個 gate 的步驟不涵蓋這些形狀）；一個都沒有時、改過的場次開始於視窗外、經 stand-in 時不在未說明的時段上開始、第一個時段記了不只一個改過的場次、規則不處理時、或經 stand-in 讀到的紀錄在系列有一條規則以次數結束（旁邊另有沒有結束的規則也算）或那個改過的場次開始於 stand-in 之前時（#662），undo 被拒絕：什麼都不寫、紀錄保留；批次裡有這樣的成員時，整批在讀任何日曆之前就被拒絕，`restore_available` 也一樣。`undo_history` 依同一個判斷列出這筆紀錄會被拒絕，或改過的場次會以帶修改的一次性事件回來。整個系列刪除給 `undo_note`（`RulesAloneOnUndo.collision`，不帶數目），說 undo 會怎麼做，經 stand-in 的實際刪除也給（從紀錄判斷）；dry run 經 stand-in 不給。判斷、restore 與預告只有純函式、記憶體內 store、handler 與原始碼釘選的測試。結果依賴三件只從程式讀出來、工具也看不到的事：移動之後 store 把沒改過的第一個場次記在第一個時段；undo 重建的系列讀回時開始時間等於記錄的開始時間；刪除走的是系列物件還是 stand-in。工具的輸出看不到這三件事（`list_events` 沒有 occurrence date，刪除與 undo 的回應也不說走哪條路），所以這個 gate 只比對看得到的結果，不判定內部原因。
+
+路徑由步驟決定：第 1、2 步沒有刪過任何場次，系列物件照常可讀，預期走系列物件；第 3、4 步先單獨刪掉移動後的第一個場次，依 #326、#335（第一場被刪除的系列，經第一個剩下的場次讀取；#335 的 release gate 第 2 步就是這個刪除）預期走 stand-in。工具不顯示路徑，所以路徑是依步驟預期的，不是觀察到的。
+
+undo 是 stateful，`--cli` 走不到（見上表），所以**出 #560 的那個版本打 tag 之前**，在重啟後的 session MCP 上做，先做行為探測：session 的 `delete_event` 工具說明含 `the edited occurrence comes back as a separate one-off event at its start, with its edit`（#560 寫回的版本加入），沒有就停下，測試表面不是新版。
+
+**每一步用自己的拋棄式 iCloud 日曆**，名稱含 `#560` 與步驟號（例如 `#560 step 1`），用 `--cli` 建，再用 `--cli` 的 `list_calendars` 確認來源是 iCloud：結果在本機依這一步的日曆名稱過濾，只看那一列的來源，其他日曆的名稱、ID 與帳號不顯示、不記下（不是 iCloud 就停下，記成測試環境的問題）。系列的建立、改標題、單獨刪除與整串移動都用 `--cli`（不進 session 的 undo stack）；刪除與 undo 在 session MCP 上做；讀回一律用 `--cli` 的 `list_events`，只列這一步的拋棄式日曆，範圍從第一場前一天到最後一場後兩天，每次記下每一筆的 `title` 與 `start_date`。每一步都有兩次讀回：**刪除之前**（setup 完成後；與步驟寫的形狀不符就停下，這一步不算數，不要把 setup 的失敗當成 undo 的失敗）與 **undo 之後**。刪除之前的讀回之後，再用 session 的 `list_events`（只列這一步的拋棄式日曆，同一個範圍）逐筆比對每一筆的 `(start_date, title)` 與 `--cli` 的讀回相同（不只比場次數與標題：整串移動沒傳到 session 時，場次數與標題可能一樣、日子卻不同）；不同（跨 process 的寫入沒傳到長駐 process 的 store，#287、#511 的同一種檢查）就停下，這一步不算數。
+
+**量測期間沒有別的寫入者**：session MCP 的 undo 歷史是這個 session 共用的，量測期間不讓同一個 session 的其他代理、其他工作或排程寫行事曆或提醒事項（同 #544 第 14 列的前提）；否則下面的檢查與 `undo` 之間可能插進別人的紀錄，`undo` 或 `discard_id` 就會作用在那筆上。
+
+**每次 `undo` 或 `discard_id` 之前**，緊接著（中間不做別的呼叫）：確認 session 的 `delete_event` 回應是 `action: deleted`，並重讀 `undo_history` 確認最上面那筆是這一步的整個系列刪除（`discard_id` 前確認那筆的 id 就是要移除的那筆），記下它列出的說明；`undo_history` 會回傳這個 session 的每一筆紀錄，只看這一步需要的最上面那筆，其他紀錄的說明（可能是使用者真實行事曆的標題）不讀進紀錄、不抄下、不回報；任一項不符就停下，不呼叫 `undo`，這一步不算數（否則 undo 會作用在較舊的紀錄上）。**`undo` 被拒絕時**，這一步的最後一個動作是 `undo` 帶那筆紀錄的 `discard_id` 移除它，再用 `undo_history` 確認它已不在最上面。
+
+1. **每日 +24 小時、經系列物件**（2026-11-17 在 `main` 量過的是每日、十場、有結束日的系列往後移一天；那次的結束日落在哪一天、移動時怎麼寫 `recurrence` 沒有記下，這一步照這裡寫的做）：`--cli` 建 `Asia/Taipei` 06:00 起、每日、十場、`end_date` 為第十場當天的系列，標題用固定的拋棄式標題 → `--cli` `update_event` span `this` 把第二場（第二天）改成另一個拋棄式標題 → `--cli` 用系列 ID、span `all`，`start_time` 為第二天 06:00，同一次呼叫帶 `recurrence`（每日、`end_date` 往後一天，所以仍是十場）。不帶 `recurrence` 時 #509 預期會拒絕，這個形狀沒有試過 → 讀回（刪除之前）：十個場次從第二天起，第三天是改過的標題 → session：`delete_event` span `all`，記下回應的 `undo_note` → 檢查上面的兩項 → `undo`，記下回應 → 讀回（undo 之後）。
+   預期：`undo_note` 是 #560 寫回的那句（`Undo is expected to restore this series with its recorded exceptions:`，含 `as a separate one-off event at its start, with its edit`）、沒有數目；`undo_history` 那筆的說明含 `comes back as a separate one-off event at its start, with its edit (#560)`；undo 回應是依例外還原（`Restored from the series rules with its exceptions`），`0 occurrence(s) deleted on their own earlier stayed deleted, 1 occurrence(s) edited on their own came back`，結尾是 `Of those one-off events, 1 is an occurrence edited on its own whose record named the series' first slot`，沒有「first occurrence was edited or deleted on its own」那句；讀回十個事件，和刪除之前的讀回逐筆相同：**第三天**是改過的標題（一次性事件），其他九天是原本的標題。
+1b. **同第 1 步，另有一個場次被單獨刪除**（沒有量過）：同第 1 步，整串移動之後再用 `--cli` `delete_event` span `this` 刪掉移動後的第五場（第六天）→ 讀回（刪除之前）：九個場次，第三天是改過的標題、第六天沒有場次 → 其餘同第 1 步。
+   預期：`undo_note` 是 #560 寫回的那句；undo 回應是依例外還原，`1 occurrence(s) deleted on their own earlier stayed deleted, 1 occurrence(s) edited on their own came back`，結尾同第 1 步；讀回九個事件，和刪除之前的讀回逐筆相同（第三天是改過的標題，第六天沒有場次）。
+2. **每週 +7 天、經系列物件**（沒有量過）：同第 1 步，換成每週、六場、`start_time` 往後七天、`end_date` 往後七天。預期同第 1 步，讀回六個事件，和刪除之前的讀回逐筆相同（**第三週**那天是改過的標題）。
+3. **每日 +24 小時、經 stand-in、以結束日結束**（沒有量過）：`--cli` 建同第 1 步的系列 → `--cli` 把第三場（第三天）改標題 → `--cli` 用系列 ID、span `all` 往後移一天（同第 1 步帶 `recurrence`）→ `--cli` `delete_event` span `this` 刪掉移動後的第一場（第二天）→ 讀回（刪除之前）：九個場次從第三天起，第四天是改過的標題 → session：`delete_event` span `all`（系列 ID），記下回應 → 檢查上面的兩項 → `undo`，記下回應 → 讀回（undo 之後）。
+   預期：刪除的 `undo_note` 是 #560 寫回的那句（經 stand-in 的實際刪除從紀錄判斷）；undo 回應同第 1 步（依例外還原、`0 … stayed deleted, 1 … came back`、結尾是寫回的那句）；讀回從第三天起的九個事件，和刪除之前的讀回逐筆相同（**第四天**是改過的標題），第二天沒有場次。
+4. **每日 +24 小時、經 stand-in、以次數結束**（沒有量過）：同第 3 步，但建立時用 `occurrence_count: 10` 取代 `end_date`，移動時的 `recurrence` 也帶 `occurrence_count: 10`。讀回（刪除之前）同第 3 步。
+   預期：刪除的 `undo_note` 是 #560 拒絕的那句（`Undo of this series is refused, writing nothing and keeping its entry`，原因是規則以次數結束）；`undo_history` 那筆的說明含 `undo will be refused, writing nothing`；undo 被拒絕，回應以 `Cannot undo the deletion of the recurring event` 開頭、說明同一個原因、以 `call undo with discard_id set to its id.` 結尾；`undo_history` 最上面仍是那筆整個系列刪除；讀回（undo 之後）沒有任何場次（什麼都沒寫）。接著照上面的規則用 `discard_id` 移除它。
+5. **清理**（每次都做，前面任何一步停下也做）：先看 `undo_history` 最上面那筆（其他紀錄同上不抄下），若是這次 gate 的紀錄，逐筆用 `discard_id` 移除（每次 `discard_id` 之前都緊接著重讀 `undo_history`，只看最上面那筆，確認是這次 gate 的）；再用 `--cli` 的 `delete_calendar` 依 ID 刪掉每一步的拋棄式日曆（不在 session MCP 上刪：那裡的 `delete_calendar` 會在 undo 歷史留下會被拒絕的紀錄，壓在使用者自己的紀錄上面）；隔一分鐘以上數兩次：`list_calendars` 的結果在本機依名稱過濾，只留下數目，名稱含 `#560` 的都是 0。
+
+結果與預期不同時，不歸給單一原因，也不推論內部的日期：寫出哪一項看得到的結果與預期不同（`undo_note`、undo 回應、讀回，各用下面列出的回答之一）。
+
+**公開回報（#560 是公開 repo）只寫三樣**：拋棄式場次的標題、每一步得到的是下面哪一個列出的回答、以及判定（符合預期／不符）。不寫事件 ID、來源名稱、日曆名稱，也不貼工具回應的全文：undo 的回應會帶重建事件的新 ID。回應全文、`start_date` 與讀回的紀錄只留在本機。
+
+- `undo_note`（改寫）：#560 寫回的那句／#560 拒絕的那句（寫出原因）／帶數目的那句／沒有／其他。
+- undo 的回應：依例外還原、結尾是寫回的那句（寫出維持刪除與一次性事件的數目）／依例外還原、沒有寫回的那句／只依規則重建／拒絕（寫出原因；已用 `discard_id` 移除）／其他。
+- 讀回：事件數，以及和刪除之前的讀回是否逐筆相同；不同時，預期那一天是原本的標題、改過的標題，還是沒有事件。
+
+## Release gate：整個系列搬移之後，單獨修改過的場次自己刪除的復原（#660）
+
+**拒絕的條件**（封閉列舉，兩條都成立才拒絕，只在 #321 的檢查認為記錄的時段已被佔著時；verify r3 之後維護者 2026-12-10 的決定拿掉了開始時間的日期格條件）：紀錄是單獨修改過的場次；系列（記錄的名字、復原從它重建的、或本伺服器的改名給它的）沒有依規則的場次（識別碼不帶 `/RID=` 的一般場次）在它開始的時間開始。拒絕時什麼都不寫、保留紀錄，訊息寫出開始時間與記錄的時段。接受的代價：時段其實已經回來、以前回答已在是對的紀錄，也會被拒絕；例如被單獨移動過、時段已由系列帶回來的場次，或時段由系列依規則帶回來、而佔著那個時段的場次之後又被改過的場次。批次的復原裡，場次的成員輪到時才用同一條規則判定（批次裡有系列的成員時，那時它已經復原）：紀錄的時段沒被佔著就寫回；時段被佔著而兩個條件都成立就拒絕（`discard_id` 會放棄保留下來的整筆紀錄，連同它還留著的每個成員）；時段被佔著、但它開始的時間有依規則的場次，就照舊回答已在。例如系列沒有搬移時，系列的紀錄通常已把那個場次的時段記成單獨刪除（識別碼帶 `/RID=` 的列先於系列那一列執行），所以會寫回；整個系列搬移之後（第 7 步），紀錄指著已過時、由重建的系列佔著的時段，那個成員會被拒絕，雖然它真正的時段維持刪除。訊息只寫伺服器知道的事：開始時間、紀錄裡的時段、檢查無法判斷，並請到這兩個地方看；要手動重建，先 `discard_id` 再建立。批次裡，排在它之前復原的成員維持已復原，紀錄保留所有還沒復原的成員，包括這一個。
+
+#660 的拒絕（`StaleSlotCheck`，經 `EventKitError.undoSlotUndecidable` 回報）只有記憶體內 store、handler 與批次 runner 的測試。它依賴的
+裝置行為只在 #560 量過一次：iCloud 上整個系列搬移之後，單獨修改過的場次的 `/RID=` 仍是它原本的時段。undo 是 stateful，`--cli` 走不到（見上表），
+所以**出 #660 的版本打 tag 之前**，在重啟後的 session MCP 上（行為探測確認是新 binary 之後：用第 2 步的形狀，舊 binary 回
+`is already restored by its series` 或 `its restored series already has an occurrence at its slot`，新的回 `the check cannot decide whether it is already back`）做，
+只用名稱含 `#660` 的拋棄式 iCloud 日曆 A、B。系列的建立、場次的修改與整個系列的搬移都用 `--cli`（不進 session 的 undo stack）；session 上只做
+刪除、搬移、`undo`、`undo_history` 與 `list_events`。**每一次 `list_events`（session 或 `--cli`）都帶 `calendar_name`，只列拋棄式日曆 A 或 B**，
+不讀其他日曆。每個系列用自己的標題：
+
+1. `--cli` 在 A 建從下週開始、每天 10:00、6 次、`end_date` 在最後一場之後一週的系列 → `--cli` 用系列 id、span `this`、第二場的
+   `occurrence_date` 只改 `title` → `--cli` 用系列 id、span `all` 把 `start_time` 往後移 24 小時（`end_time` 對應）→ `--cli` 的 `list_events`
+   （`calendar_name` A）記下改過標題那一場的開始，以及它的 id 的 `/RID=` 讀成時刻是否等於搬移後第一場的開始（只記「等於／不等於」）。不等於就停下來，
+   後面各步不算數。
+2. session：先 `list_events`（`calendar_name` A），確認 session 看得到搬移後的系列與改過的標題（看不到就停下來，同 #287 的檢查）→ `delete_event`
+   用那一場自己的 id、span `this` → `undo`：要以 `the check cannot decide whether it is already back` 拒絕，訊息寫出那一場的開始時間與記錄的時段
+   （第 1 步記下的搬移後第一場的開始），結尾是
+   `call undo with discard_id set to its id.`，什麼都沒寫（另一次 `--cli` 的 `list_events`（`calendar_name` A）讀回 5 場，那一場的時間仍是空的），
+   `undo_history` 最上面仍是那筆刪除 → `undo` 帶它的 `discard_id` 移除。
+3. 整個系列刪除夾在中間（verify r1 的 Variant A）：另建同樣的系列並做第 1 步 → session：用那一場自己的 id、span `this` 刪除 → `delete_event`
+   用系列 id、span `all` → `undo`（系列重建，那一場的時間維持刪除）→ `undo`：要以同一段拒絕，什麼都沒寫 → `discard_id` 移除。
+4. split 搬移：另建同樣的系列並做第 1 步 → session：`move_events_batch` 用改過標題那一場自己的 id、span `this`、`occurrence_dates` 為它現在開始的
+   那一天，搬到 B（`split`）→ `undo`：要以 `Cannot undo the move of an occurrence of an event` 與 `The copy the move made was not looked up` 拒絕，
+   A 仍是 5 場（`calendar_name` A）、B 有那一份副本（`calendar_name` B）→ `discard_id` 移除。
+5. 對照組：在 A 另建同樣的系列，只做第 1 步的改標題、不搬移 → session：用那一場自己的 id 刪除 → `undo`：要寫回一次性事件（`restored the deleted
+   occurrence … as a one-off event`），`list_events`（`calendar_name` A）讀回 6 場。再在 A 另建一個系列，用 `--cli` 把第二場單獨往後移 2 小時（不搬移系列）
+   → session：用它自己的 id 刪除 → `undo`：要寫回一次性事件，`list_events`（`calendar_name` A）讀回 6 場。這兩個對照組刪掉的是記錄的時段上唯一的場次，
+   時段沒有被佔著，#321 的檢查就不成立、走不到 #660 的檢查，新舊 binary 都寫回一次性事件；它們只確認系列沒被搬移時照舊寫回
+   （時段被佔著、場次被單獨移動過的情況見下一步，以及 `StaleSlotRecreatedTests` 的同日移動）。
+6. 同一天內的移動與整個系列的搬移（verify r3，兩種順序都要拒絕）：
+   (a) 先改標題、再搬系列、再在同一天內移動：在 A 另建同樣的系列並做第 1 步 → `--cli` 用那一場自己的 id、span `this` 把它在同一天內往後移
+       2 小時 → session：先 `list_events`（`calendar_name` A）→ 用那一場自己的 id、span `this` 刪除 → `undo`：要以 `the check cannot decide
+       whether it is already back` 拒絕，什麼都沒寫 → `discard_id` 移除。這個形狀只依賴量過的行為（#560，以及 #428、#532：單獨修改過的場次
+       保留它的 `/RID=`）。
+   (b) 先在同一天內移動、再搬系列：在 A 另建同樣的系列 → `--cli` 用系列 id、span `this`、第二場的 `occurrence_date` 把它在同一天內往後移 2 小時
+       （`start_time`、`end_time`）→ `--cli` 用系列 id、span `all` 把系列往後移 24 小時 → `--cli` 的 `list_events`（`calendar_name` A）記下改過時間
+       那一場現在的開始在第幾天（第三天的 12:00 是跟著系列搬移了，第二天的 12:00 是沒有跟著），以及它的 id 的 `/RID=` 讀成時刻是否等於搬移後第一場
+       的開始（只記「等於／不等於」）→ session：先 `list_events`（`calendar_name` A）→ 用那一場自己的 id、span `this` 刪除 → `undo`，記下它回答哪一種：
+       - 回 `the check cannot decide whether it is already back`（拒絕）：符合現在的規則；接著 `undo` 帶它的 `discard_id` 移除，再做下一步。
+       - 回 `restored the deleted occurrence … as a one-off event`（寫回）：記錄的時段沒有被佔著（例如 `/RID=` 跟著系列搬移了），回報到 #679。
+       - 回 `its restored series already has an occurrence at its slot`（照舊回答）：與現在的規則不符（那一場的開始沒有依規則的場次時應拒絕），回報到 #660。
+       改過時間的場次會不會跟著系列搬移沒有量過（#560 只量過改標題的），「跟著／沒跟著」與「等於／不等於」連同判定回報到 #679。
+7. 以自己的 id 和系列一起刪掉的場次（`delete_events_batch`，`recreateDeletedEvent` 那條路）：在 A 另建同樣的系列並做第 1 步 → session：先
+   `list_events`（`calendar_name` A）→ `delete_events_batch` 的 `event_ids` 帶 `[改過標題那一場自己的 id, 系列 id]`、span `all`、`dry_run: false`
+   （預設是 dry run）→ `undo`：批次先復原系列（重建，那一場的時間維持刪除），再以 `failed before anything of it was written (the check could not decide
+   whether it is already back)` 停下；`list_events`（`calendar_name` A）讀回重建的系列 5 場、那一場的時間是空的；`undo_history` 最上面是只剩那一場的
+   批次紀錄（還沒復原的成員，包括這一個）→ 再 `undo`：同一段拒絕、什麼都沒寫 → `discard_id` 移除。
+
+**回報到 #660 與 #679 的內容**（公開 issue）：只寫每一步的判定（符合／不符合，及不符合時是哪一句預期沒出現）、場次數、第 1 步的「等於／不等於」與第 6 步 (b) 的「跟著／沒跟著」「等於／不等於」；不貼工具的
+原始輸出、id、`/RID=` 數字，也不寫拋棄式日曆以外的任何日曆名稱。結束後依 id 刪掉拋棄式日曆，隔一分鐘以上數兩次殘留，每次都是 `list_calendars` 的
+結果在本機依名稱過濾後只留下數目，名稱含 `#660` 的都是 0。
+
+## Release gate：availability 的 undo（#657）
+
+#657 的寫入在 iCloud 上用本機簽章的 build 以 `--cli` 量過（2026-12-12，結果見 #657）。undo 是 stateful，`--cli` 走不到（見上表），
+而 #236 的 guard 會比對 `availability`。這一節**不擋 tag**；出 #657 的版本之後，在重啟後的 session MCP 上（行為探測：`create_event`
+帶 `availability` 時回應有 `availability`），只用名稱含 `#657` 的拋棄式日曆：
+
+1. `create_event` 一次性全天事件帶 `availability: free` → 等至少 60 秒、什麼都不改 → `undo` 要刪掉它。以 `availability` 拒絕，
+   就是同步後值變了，記下讀回的值回報到 #657。
+2. `create_event` 一次性事件不帶 `availability` → `update_event` 帶 `availability: free` → `undo`：用 `--cli` 的 `list_events`
+   （只列這個日曆）讀回原本的值。
+3. `update_event` 帶 `availability: free` → 用 `--cli` 改標題 → `undo` 帶 `keep_later_edits: true`：`availability` 回到原本的值，
+   標題是 `--cli` 寫的。
+4. 有 Google 或 Exchange 帳號時（沒有就記成無法執行），在該來源手動建的拋棄式日曆上 `create_event` 帶 `tentative`，記下回應的
+   `availability` 與 `availability_note`，再用 `--cli` 讀回。
+
+結果記在 #657。結束後依 id 刪掉拋棄式日曆，隔一分鐘以上 `list_calendars` 兩次，名稱含 `#657` 的都是 0。
+
+## Release gate：交通時間的 undo（#628）
+
+#628 的寫入、讀回、整串與複製在 iCloud 上用本機簽章的 build 以 `--cli` 量過（2026-12-12，結果見 #628）。undo 是 stateful，`--cli`
+走不到，而事件快照現在記錄交通時間、#236 的 guard 也比對它（`travel_time`）。這一節**不擋 tag**；出 #628 的版本之後，在重啟後的
+session MCP 上（行為探測：`create_event` 帶 `travel_time_minutes` 時回應有 `travel_time_minutes`），只用名稱含 `#628` 的拋棄式日曆：
+
+1. `create_event` 一次性事件帶 `travel_time_minutes: 30` → 由使用者在 Calendar.app 看這筆事件，記下是否顯示交通時間（不算通過條件）→
+   用 `--cli` 的 `list_events` 讀一次並記下 `travel_time_minutes`（有沒有讀到）→ 等至少 60 秒、什麼都不改 → 再讀一次並記下 → `undo` 要刪掉它。
+   以 `travel_time` 拒絕時，比對的是 MCP 存檔後的快照與 undo 當下讀到的值（到整秒，任一邊讀不到時不比），兩次 `--cli` 讀值只是診斷資料（分鐘相同、秒數不同也會被拒絕）；把兩次讀值與拒絕訊息回報到 #628。
+2. `create_event` 不帶 → `update_event` 帶 `travel_time_minutes: 45` → `undo`：用 `--cli` 的 `list_events`（只列這個日曆）讀回沒有
+   `travel_time_minutes`。
+3. 帶 30 分鐘的事件 → `delete_event` → `undo`：重建的事件讀回 30。
+4. `update_event` 帶 45 → 用 `--cli` 改標題 → `undo` 帶 `keep_later_edits: true`：交通時間回到原本的值，標題是 `--cli` 寫的。
+
+結果記在 #628。結束後依 id 刪掉拋棄式日曆，隔一分鐘以上 `list_calendars` 兩次，名稱含 `#628` 的都是 0。

@@ -12,8 +12,9 @@
 // (10s by default; since #233 it caps a hung child instead of giving the child a fixed
 // 1s window to write), SIGTERM→SIGKILL escalation, and a 3s hard `waitUntilExit` cap
 // with a force-reap SIGKILL — so a stuck child costs at most ~16.5s per helper call (10 +
-// 0.5s SIGTERM grace + 3 + 1s force-reap + two 1s drain bounds) instead of wedging the 20m
-// job timeout. Most tests make one call; the warmed default-mode test makes two (warm-up +
+// 0.5s SIGTERM grace + 3 + 1s force-reap + two 1s drain bounds) instead of wedging a CI
+// test step until its cap (#636: 20 minutes for `swift test`, 15 for the Buddhist-locale
+// pass). Most tests make one call; the warmed default-mode test makes two (warm-up +
 // timed spawn), so its worst case is ~33s. A healthy child exits on stdin EOF right after the banner: roughly 0.4-1.0s
 // from spawn to exit on the hosts measured for #233, about 0.02s with the banner
 // suppressed. The spawned binary also inherits the same EventKit fast-fail under CI=1, so
@@ -34,20 +35,6 @@ final class TCCDriftDetectorBannerTests: XCTestCase {
 
     // MARK: - Setup
 
-    /// Locate the built binary. SwiftPM tests run from the package root, so debug
-    /// builds live at `.build/debug/CheICalMCP`. Release builds at `.build/release/`.
-    /// We prefer debug since `swift test` always builds debug.
-    private func locateBuiltBinary() throws -> URL {
-        let cwd = FileManager.default.currentDirectoryPath
-        let candidates = [
-            "\(cwd)/.build/debug/CheICalMCP",
-            "\(cwd)/.build/release/CheICalMCP"
-        ]
-        for path in candidates where FileManager.default.isExecutableFile(atPath: path) {
-            return URL(fileURLWithPath: path)
-        }
-        throw XCTSkip("CheICalMCP binary not found at \(candidates). Run `swift build` first.")
-    }
 
     /// What `spawnAndCaptureStderr` observed.
     private struct SpawnResult {
@@ -104,7 +91,8 @@ final class TCCDriftDetectorBannerTests: XCTestCase {
     ///
     /// CI hang note (#122 R3): the GitHub Actions macos-latest runner can leave the MCP
     /// loop in a state where SIGTERM is ignored (ad-hoc-signed binary + TCC sandbox quirks),
-    /// causing `waitUntilExit()` to block past the 20m job timeout. We therefore escalate
+    /// causing `waitUntilExit()` to block until the CI cap (then the 20m job timeout; since #636 the test
+    /// step's own cap). We therefore escalate
     /// SIGTERM → SIGKILL after a short grace window, and read stderr off a background queue
     /// so the read can't deadlock on a child that hasn't closed its fds yet.
     private func spawnAndCaptureStderr(
@@ -115,12 +103,7 @@ final class TCCDriftDetectorBannerTests: XCTestCase {
         sigtermGrace: TimeInterval = 0.5,
         until: ((String) -> Bool)? = nil
     ) throws -> SpawnResult {
-        let process = Process()
-        process.executableURL = binary
-        process.arguments = arguments
-        if let env = environment {
-            process.environment = env
-        }
+        let process = try LaunchedBinary.process(binary, arguments: arguments, environment: environment)   // #600
 
         let stderr = Pipe()
         let stdin = Pipe()
@@ -217,7 +200,7 @@ final class TCCDriftDetectorBannerTests: XCTestCase {
 
         // Bounded `waitUntilExit`. Even SIGKILL'd processes can briefly remain in
         // uninterruptible kernel states (TCC sandbox checks, NFS, etc.); we don't
-        // want a stuck child to wedge the whole test job for 20 minutes. After a
+        // want a stuck child to wedge a CI test step until its cap (#636). After a
         // 3-second hard cap we abandon the wait and force-reap via a second SIGKILL
         // (idempotent — sending SIGKILL to a zombie is a no-op).
         let waitQueue = DispatchQueue(label: "spawnAndCaptureStderr.wait")
@@ -351,7 +334,7 @@ final class TCCDriftDetectorBannerTests: XCTestCase {
     /// produced false reds, while 5.0 s still catches the 10-second class of regression
     /// #127 is about.
     func testBannerAppearsInDefaultMCPServerMode() throws {
-        let binary = try locateBuiltBinary()
+        let binary = try LaunchedBinary.debugBuild()
         let resolvedBinaryPath = BinaryPathResolver.resolveArgv0(binary.path)
 
         // Untimed warm-up exec. The first exec of a freshly linked or copied binary can include
@@ -411,7 +394,7 @@ final class TCCDriftDetectorBannerTests: XCTestCase {
         // Under a launcher that makes every child its own responsible process, the child is
         // already self-responsible, decides `alreadySelfResponsible`, and never re-execs.
         try ChildAttribution.requireHostAttributedChild()
-        let binary = try locateBuiltBinary()
+        let binary = try LaunchedBinary.debugBuild()
         // FORCE, so the re-exec happens on every host: whether a plain run re-execs depends on
         // the runner's own grant (status-aware rule), and Terminal / Xcode / CI may have one.
         var env = ProcessInfo.processInfo.environment.filter { !$0.key.hasPrefix("CHE_ICAL_MCP_") }
@@ -437,7 +420,7 @@ final class TCCDriftDetectorBannerTests: XCTestCase {
 
     /// Setting `CHE_ICAL_MCP_NO_BANNER=1` must completely suppress banner output.
     func testBannerSuppressedByEnvironmentVariable() throws {
-        let binary = try locateBuiltBinary()
+        let binary = try LaunchedBinary.debugBuild()
         var env = ProcessInfo.processInfo.environment
         env["CHE_ICAL_MCP_NO_BANNER"] = "1"
 
@@ -457,7 +440,7 @@ final class TCCDriftDetectorBannerTests: XCTestCase {
 
     /// `--version` exits before the MCP-server-mode code path, so no banner.
     func testNoBannerForVersionFlag() throws {
-        let binary = try locateBuiltBinary()
+        let binary = try LaunchedBinary.debugBuild()
         let run = try spawnAndCaptureStderr(
             binary: binary,
             arguments: ["--version"]
@@ -474,7 +457,7 @@ final class TCCDriftDetectorBannerTests: XCTestCase {
     /// `--help` exits before banner too. Same path as `--version`, separate test to
     /// document the contract explicitly.
     func testNoBannerForHelpFlag() throws {
-        let binary = try locateBuiltBinary()
+        let binary = try LaunchedBinary.debugBuild()
         let run = try spawnAndCaptureStderr(
             binary: binary,
             arguments: ["--help"]
@@ -522,19 +505,19 @@ final class TCCDriftDetectorBannerTests: XCTestCase {
         let block = code[setupStart...setupEnd].joined(separator: "\n")
         XCTAssertFalse(block.contains("emitStartupBanner"), "(a) the --setup block must not emit the banner itself")
         let headless = try XCTUnwrap(block.range(of: "SetupRunner.requestBoth(nonInteractive: true)"),
-                                     "(b) the non-interactive branch must request headlessly")
+                                     "(b) the non-interactive branch must report headlessly")
         let elseBranch = try XCTUnwrap(block.range(of: #"\}\s*else\s*\{"#, options: .regularExpression,
                                                    range: headless.upperBound..<block.endIndex),
                                        "(b) the --setup block must have an interactive branch")
         XCTAssertNotNil(block.range(of: #"\bexit\("#, options: .regularExpression,
                                     range: headless.upperBound..<elseBranch.lowerBound),
                         "(b) the non-interactive branch must end in exit(")
-        XCTAssertNotNil(block.range(of: "SetupRunner.runInteractive()", range: elseBranch.upperBound..<block.endIndex),
+        XCTAssertNotNil(block.range(of: "SetupRunner.runInteractive(target: SetupGrantTarget(setupTarget))", range: elseBranch.upperBound..<block.endIndex),
                         "(b) the interactive branch must call SetupRunner.runInteractive()")
 
         let runner = try String(contentsOf: sources.appendingPathComponent("SetupRunner.swift"), encoding: .utf8)
             .components(separatedBy: "\n").map(Self.codeOnly).joined(separator: "\n")
-        XCTAssertNotNil(runner.range(of: #"static\s+func\s+runInteractive\(\)\s*->\s*Never"#, options: .regularExpression),
+        XCTAssertNotNil(runner.range(of: #"static\s+func\s+runInteractive\(target: SetupGrantTarget\)\s*->\s*Never"#, options: .regularExpression),
                         "(c) runInteractive() must never return, or the banner could follow it")
     }
 
@@ -577,7 +560,7 @@ final class TCCDriftDetectorBannerTests: XCTestCase {
     /// to the mcpb path, we just run from any arbitrary path and assert the banner
     /// recognizes the alternate path.
     func testBannerHandlesArbitraryBinaryPath() throws {
-        let builtBinary = try locateBuiltBinary()
+        let builtBinary = try LaunchedBinary.debugBuild()
         let tempDir = URL(fileURLWithPath: NSTemporaryDirectory())
             .appendingPathComponent("CheICalMCP-banner-test-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)

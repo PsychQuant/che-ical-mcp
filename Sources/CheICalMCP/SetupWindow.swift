@@ -29,29 +29,78 @@ enum SetupEntityState: Equatable {
 
     var isGranted: Bool { self == .granted }
 
+    /// Whether this entity's row offers a control that opens its System Settings privacy pane (#622):
+    /// denied, write-only and error, the states a request from the window cannot fix. A granted row
+    /// needs none, and Grant presents the system dialog for a row that is not yet determined.
+    var offersSettingsPane: Bool {
+        switch self {
+        case .denied, .writeOnly, .error: return true
+        case .granted, .notDetermined: return false
+        }
+    }
+
     /// Short human-readable summary shown under the entity name.
     var summary: String {
         switch self {
         case .granted: return "full access granted"
-        case .writeOnly: return "write-only (partial — upgrade to full access in System Settings)"
-        case .denied: return "denied — use Open System Settings below to grant"
-        case .notDetermined: return "not yet determined — click Grant"
+        // #671: the state only. The rows show the status of the process macOS checks for this run, which
+        // is not always CheICalMCP, so they do not say what to click.
+        case .writeOnly: return "write-only (partial)"
+        case .denied: return "denied or restricted"
+        case .notDetermined: return "not yet determined"
         case .error(let m): return "error — \(m)"
         }
+    }
+}
+
+/// The System Settings privacy pane of each entity (#622). A pure value so the mapping is testable
+/// without opening System Settings.
+enum SetupSettingsPane {
+    static func urlString(for entity: EKEntityType) -> String {
+        entity == .reminder
+            ? "x-apple.systempreferences:com.apple.preference.security?Privacy_Reminders"
+            : "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars"
     }
 }
 
 #if canImport(AppKit) && canImport(SwiftUI)
 /// The `--setup` GUI: a launch-on-demand window showing live Calendar / Reminders
 /// status, per-entity Grant buttons that fire EventKit's `requestFullAccess*` (the
-/// system dialog), the resolved binary path being authorized, and Copy / Open-Settings
-/// fallbacks. Re-checks on a timer so it flips to Ready the instant access is granted.
+/// system dialog), the resolved binary path being authorized, a Copy button for it, and, in a
+/// row that is denied, write-only or in an error state, a button that opens that entity's
+/// System Settings pane (#622). Re-checks on a timer so it flips to Ready the instant access is granted.
 ///
 /// Mirrors che-apple-mail-mcp's `SetupWindow` (che-apple-mail-mcp#213), but richer:
 /// EventKit has a request API (FDA does not), so this can grant directly rather than
 /// only sending the user to System Settings. Gated behind `--setup` (see `SetupRunner`):
 /// AppKit/SwiftUI are load-time deps, but this runloop only *starts* under interactive
 /// `--setup` — the stdio MCP path never enters it. (#164, follow-up to #163)
+/// Which process a grant made in this run's window is recorded for (#671), as the lookup `main.swift`
+/// made for the run's target line read it. The window is given that result; it makes no lookup of its own.
+enum SetupGrantTarget: Equatable {
+    case cheICalMCP, otherProcess, unknown
+
+    init(_ result: ResponsibleProcessResult) {
+        switch result {
+        case .unavailable: self = .unknown
+        case .resolved(let process): self = process.isSelf ? .cheICalMCP : .otherProcess
+        }
+    }
+
+    /// The sentence the window shows above its rows. It names no other process: the run's line in
+    /// Terminal does, and a name would have to be made safe to display.
+    var sentence: String {
+        switch self {
+        case .cheICalMCP:
+            return "A grant made in this window is recorded for CheICalMCP (the Authorization target line this run printed before the window opened)."
+        case .otherProcess:
+            return "A grant made in this window is NOT recorded for CheICalMCP: see the WARNING line this run printed before the window opened, before using a button."
+        case .unknown:
+            return "This run could not find which process a grant made here is recorded for: see the Authorization target line it printed before the window opened, before using a button."
+        }
+    }
+}
+
 @MainActor
 final class SetupModel: ObservableObject {
     @Published var calendar: SetupEntityState
@@ -61,13 +110,18 @@ final class SetupModel: ObservableObject {
     /// WHICH (buried) binary the grant applies to.
     let binaryPath: String
 
+    /// Which process a grant made here is recorded for (#671).
+    let target: SetupGrantTarget
+
     private let probe: AuthorizationStatusSource
     private var timer: Timer?
 
     init(
+        target: SetupGrantTarget,
         probe: AuthorizationStatusSource = LiveAuthorizationStatusSource(),
         binaryPath: String = RunningBinaryPath.current()  // kernel path first (#360)
     ) {
+        self.target = target
         self.probe = probe
         self.binaryPath = binaryPath
         self.calendar = SetupEntityState.from(probe.authorizationStatus(for: .event))
@@ -127,12 +181,10 @@ final class SetupModel: ObservableObject {
         }
     }
 
-    /// Deep-link to the System Settings privacy pane for an entity (denial fallback).
+    /// Deep-link to the System Settings privacy pane for an entity (denial fallback). Called from
+    /// that entity's row (#622).
     func openSettings(_ entity: EKEntityType) {
-        let pane = entity == .reminder
-            ? "x-apple.systempreferences:com.apple.preference.security?Privacy_Reminders"
-            : "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars"
-        if let url = URL(string: pane) {
+        if let url = URL(string: SetupSettingsPane.urlString(for: entity)) {
             NSWorkspace.shared.open(url)
         }
     }
@@ -146,9 +198,15 @@ final class SetupModel: ObservableObject {
 @MainActor
 final class SetupAppDelegate: NSObject, NSApplicationDelegate {
     private var window: NSWindow?
+    private let target: SetupGrantTarget
+
+    init(target: SetupGrantTarget) {
+        self.target = target
+        super.init()
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        let hosting = NSHostingController(rootView: SetupView())
+        let hosting = NSHostingController(rootView: SetupView(target: target))
         let win = NSWindow(contentViewController: hosting)
         win.title = "CheICalMCP — Calendar & Reminders Setup"
         win.styleMask = [.titled, .closable, .miniaturizable]
@@ -163,28 +221,33 @@ final class SetupAppDelegate: NSObject, NSApplicationDelegate {
 }
 
 struct SetupView: View {
-    @StateObject private var model = SetupModel()
+    @StateObject private var model: SetupModel
+
+    init(target: SetupGrantTarget) {
+        _model = StateObject(wrappedValue: SetupModel(target: target))
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Calendar & Reminders access setup").font(.title2).bold()
+
+            Text(model.target.sentence)
+                .font(.callout)
+                .fixedSize(horizontal: false, vertical: true)
 
             entityRow("Calendar", state: model.calendar, entity: .event)
             entityRow("Reminders", state: model.reminders, entity: .reminder)
 
             Divider()
 
-            Text("You are authorizing THIS binary:")
+            Text("This binary:")
                 .font(.caption).foregroundColor(.secondary)
             Text(model.binaryPath)
                 .font(.system(.caption, design: .monospaced))
                 .textSelection(.enabled)
                 .foregroundColor(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            HStack {
-                Button("Open System Settings") { model.openSettings(.event) }
-                Button("Copy binary path") { model.copyBinaryPath() }
-            }
+            Button("Copy binary path") { model.copyBinaryPath() }
 
             Spacer()
 
@@ -212,9 +275,15 @@ struct SetupView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer()
-            if !state.isGranted {
-                Button("Grant \(name) access") {
-                    Task { await model.grant(entity) }
+            VStack(alignment: .trailing, spacing: 6) {
+                if !state.isGranted {
+                    Button("Grant \(name) access") {
+                        Task { await model.grant(entity) }
+                    }
+                }
+                // #622: this row's own pane; before, one button always opened Calendars.
+                if state.offersSettingsPane {
+                    Button("Open System Settings") { model.openSettings(entity) }
                 }
             }
         }
@@ -222,26 +291,23 @@ struct SetupView: View {
 }
 #endif
 
-/// Entry point for the interactive `--setup` window. On AppKit+SwiftUI platforms this
-/// runs a foreground `NSApplication` hosting `SetupView`; elsewhere it degrades to the
-/// headless `SetupRunner.requestBoth` flow. Never returns.
+/// Entry point for the interactive `--setup` window: a foreground `NSApplication` hosting
+/// `SetupView`. Never returns. A build without AppKit or SwiftUI stops at a compile-time error
+/// (#621): the headless fallback that stood there blocked the main actor on a semaphore while the
+/// task that would signal it waited for the main actor, and the package targets macOS only, so a
+/// corrected fallback could never be built or run.
 enum SetupWindow {
     @MainActor
-    static func run() -> Never {
+    static func run(target: SetupGrantTarget) -> Never {
         #if canImport(AppKit) && canImport(SwiftUI)
         let app = NSApplication.shared
         app.setActivationPolicy(.regular)            // foreground app -> TCC dialogs can attach
-        let delegate = SetupAppDelegate()
+        let delegate = SetupAppDelegate(target: target)
         app.delegate = delegate
         app.run()                                    // window-driven; exits when the window closes
         exit(0)                                      // unreachable — satisfies Never
         #else
-        let sema = DispatchSemaphore(value: 0)
-        var bad = false
-        Task { @MainActor in bad = await SetupRunner.requestBoth(nonInteractive: false); sema.signal() }
-        sema.wait()
-        SetupRunner.printGuidanceIfNeeded(bad)
-        exit(bad ? 1 : 0)
+        #error("The interactive --setup window needs AppKit and SwiftUI; this package targets macOS only (#621).")
         #endif
     }
 }

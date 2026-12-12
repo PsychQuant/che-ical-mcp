@@ -143,7 +143,7 @@ if CommandLine.arguments.contains("--print-tcc-path") {
             "SELECT service, client, auth_value, datetime(last_modified,'unixepoch','localtime') FROM access WHERE client LIKE '%CheICalMCP%'"
           (auth_value: 0=denied, 1=unknown, 2=granted, 3=limited)
 
-        System Settings (manual toggle):
+        System Settings panes for these two services:
           System Settings → Privacy & Security → Calendar
           System Settings → Privacy & Security → Reminders
 
@@ -180,13 +180,15 @@ if CommandLine.arguments.contains("--setup") {
         includeCI: false)
     if nonInteractive {
         print("WARNING: --setup appears to be running in a non-interactive session.")
-        print("Permission dialogs cannot appear here. Run this command from Terminal.app instead.\n")
+        print("Permission dialogs cannot appear here.\n")
     }
 
-    print("CheICalMCP Setup — Requesting Calendar & Reminders permissions...")
-    print("(This triggers macOS TCC permission dialogs for this binary)")
-    print(ResponsibleProcessFormatter.setupTargetLine(
-        LiveResponsibleProcessSource().responsibleProcess(for: getpid())) + "\n")
+    // #622: each path prints its own opening lines; the interactive one opens the window, which
+    // requests nothing until a Grant button is clicked.
+    for line in SetupRunner.openingLines(nonInteractive: nonInteractive) { print(line) }
+    // One lookup for the run: the target line prints it, and the window is given the same result (#671).
+    let setupTarget = LiveResponsibleProcessSource().responsibleProcess(for: getpid())
+    print(ResponsibleProcessFormatter.setupTargetLine(setupTarget) + "\n")
 
     // The interactive requests must run inside a foreground NSApplication so EventKit's TCC
     // dialogs can present. A bare CLI async request has no foreground-app context or running
@@ -195,14 +197,17 @@ if CommandLine.arguments.contains("--setup") {
     // SetupWindow.run() (che-apple-mail-mcp#213). The non-interactive path can't present a dialog anyway, so it
     // reports status headlessly (skip / already-granted) and exits — never entering the loop.
     if nonInteractive {
-        let bad = await SetupRunner.requestBoth(nonInteractive: true)
-        SetupRunner.printGuidanceIfNeeded(bad)
+        let bad = await SetupRunner.requestBoth(nonInteractive: true)   // prints the per-state guidance (#625)
         exit(bad ? 1 : 0)
     } else {
         // Top-level code is @MainActor-isolated (SE-0343), so we can drive
-        // NSApplication directly on the main thread. runInteractive() never returns
-        // (the delegate exits once the TCC dialogs resolve).
-        SetupRunner.runInteractive()
+        // NSApplication directly on the main thread.
+        // runInteractive() never returns; the app ends when the setup window is closed
+        // (requests happen only from the window's Grant buttons, #622).
+        // The window's sentence points to the line printed above: write it out before the window opens,
+        // also where stdout is a file (the cross-model review of 2026-12-11).
+        fflush(stdout)
+        SetupRunner.runInteractive(target: SetupGrantTarget(setupTarget))
     }
 }
 

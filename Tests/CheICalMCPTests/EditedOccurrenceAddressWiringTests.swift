@@ -17,6 +17,14 @@ final class EditedOccurrenceAddressWiringTests: XCTestCase {
         SourceScan.collapsingWhitespace(try XCTUnwrap(SourcePins.body(of: declaration, in: try SourcePins.source("EventKit/OccurrenceLookup.swift")), declaration))
     }
 
+    /// #574: the text between the braces of the first function whose declaration contains
+    /// `declaration`, comments stripped and string literals kept (no literal in these bodies holds a brace).
+    private func literalsKeptBody(of declaration: String, in file: String) throws -> String? {
+        let stripped = SourceScan.strippingComments(try SourcePins.source(file))
+        guard let start = stripped.range(of: declaration) else { return nil }
+        return SourceScan.body(of: "{", in: String(stripped[start.lowerBound...]))
+    }
+
     private func repoFile(_ relative: String) throws -> String {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent()
@@ -152,9 +160,17 @@ final class EditedOccurrenceAddressWiringTests: XCTestCase {
         XCTAssertEqual(day, whole)
         let pure = try lookupBody(of: "static func dayReadings<")
         assertOnce("enumerate(window.start, window.end, scope(seriesCalendar: seriesCalendar)) { event in readings.append(read(event)) return false }", in: pure)
-        for slot in ["occurrenceDate", "calendarItemExternalIdentifier", "isDetached", "/RID="] {
+        for slot in ["occurrenceDate", "calendarItemExternalIdentifier", "isDetached"] {
             XCTAssertFalse(day.contains(slot), "dayReadings reads \(slot)")
             XCTAssertFalse(pure.contains(slot), "OccurrenceLookup.dayReadings reads \(slot)")
+        }
+        // #574: `/RID=` is a string literal's text, which the blanked bodies above never hold, so it
+        // is checked on the bodies with comments stripped and literals kept.
+        for (file, declaration) in [("EventKit/EventKitManager.swift", "func dayReadings("),
+                                    ("EventKit/OccurrenceLookup.swift", "static func dayReadings<")] {
+            let withLiterals = try XCTUnwrap(literalsKeptBody(of: declaration, in: file), declaration)
+            XCTAssertFalse(withLiterals.isEmpty, declaration)
+            XCTAssertFalse(withLiterals.contains("/RID="), "\(declaration) reads /RID=")
         }
         // PR #562 verify r1 (K8): the initializer the loop calls reads the four fields and nothing
         // else, the start from `startDate`, not a slot. The body is pinned exactly, where the
@@ -260,7 +276,13 @@ final class EditedOccurrenceAddressWiringTests: XCTestCase {
         assertOnce("DetachedOccurrenceSpan.slotMarker", in: address)
         assertOnce("let digits = identifier.unicodeScalars.dropFirst(prefix.unicodeScalars.count)", in: collapsed)
         assertOnce("guard !digits.isEmpty, digits.allSatisfy({ (\"0\"...\"9\").contains($0) }) else { return nil }", in: collapsed)
-        XCTAssertEqual(count("digits", in: address), 3, "digits are used only by the echo's shape check")
+        // #652: the word `digits` is counted in `SourceScan.codeOnly`, which strips comments, blanks the
+        // text of every string literal (so the #549 and #550 texts, which say "digits" in words, drop
+        // out) and keeps the code inside each interpolation, `\( )` and `\#…( )` alike. Three is the
+        // count main asserted: the binding and the two uses in the echo's shape check. Any other
+        // reference in code, including one inside an interpolation, raises it.
+        XCTAssertEqual(count("digits", in: SourceScan.codeOnly(try SourcePins.source("EventKit/EditedOccurrenceAddress.swift"))), 3,
+                       "digits are used only by the echo's shape check")
         // No listing of the series is left for this search in Sources.
         for file in try SourceScan.swiftFiles() {
             let code = SourceScan.strippingComments(try String(contentsOf: file, encoding: .utf8))
@@ -283,10 +305,11 @@ final class EditedOccurrenceAddressWiringTests: XCTestCase {
                            "whose identifier has another shape",
                            "Google and Exchange were not run for this change",
                            "`No occurrence of this event falls on occurrence_date.`",
-                           "answers `deleted`, and leaves the edited occurrence itself",
+                           "answered `deleted`, and left the edited occurrence itself",
                            "(#548, cause not separated)",
                            // PR #545 narrowing round.
-                           "an occurrence edited on its own and moved to another day, asked for by the day it was moved off",
+                           // #574: not selected by that day; the call answers for what starts on it.
+                           "An occurrence edited on its own and moved to another day is not selected by the day it was moved off:",
                            "and this server does not read that date. So the refusal says both directions without the original date",
                            "Every span `future` refusal also says, whatever the occurrence, what #550 measured on iCloud",
                            "no refusal prints or implies the original date of an occurrence"]),
@@ -298,9 +321,9 @@ final class EditedOccurrenceAddressWiringTests: XCTestCase {
                                  "ID 是別種形狀的被修改場次",
                                  "這次改動沒有在 Google 與 Exchange 上跑",
                                  "`No occurrence of this event falls on occurrence_date.`",
-                                 "回應 `deleted`，卻留下被修改的那個場次本身",
+                                 "回應了 `deleted`，卻留下了被修改的那個場次本身",
                                  "（#548，原因還沒分開）",
-                                 "被單獨修改過並移到別天的場次，用它被移走的那一天來指",
+                                 "被單獨修改過並移到別天的場次，用它被移走的那一天來指是指不到的",
                                  "所以訊息不寫原本的日期，寫出兩個方向",
                                  "都會寫出 #550 在 iCloud 量到的",
                                  "任何拒絕訊息都不寫、也不暗示場次原本的日期"]),
@@ -309,8 +332,8 @@ final class EditedOccurrenceAddressWiringTests: XCTestCase {
                               "The not-found answer of `update_event` and `delete_event` prints the requested day, not a UTC instant",
                               "answer a conflict error of its own",
                               "Google and Exchange were not run for this change",
-                              "the call answers `deleted`, and the edited occurrence itself stays, #549",
-                              "an occurrence edited on its own and moved to another day, asked for by the day it was moved off",
+                              "the call answered `deleted`, and the edited occurrence itself stayed, #549",
+                              "an occurrence edited on its own and moved to another day is not selected by the day it was moved off, and the call answers for what starts on that day",
                               "give both directions without the original date",
                               "No refusal prints or implies an occurrence's original date."]),
             (".claude/rules/mcp-binary-version-testing.md", ["## Release gate：系列識別碼加日期指到被單獨修改過的場次（#532、#534、#535）",
@@ -324,12 +347,29 @@ final class EditedOccurrenceAddressWiringTests: XCTestCase {
                                                              "13. **G（場次被修改之後才有時區的系列，PR #545 verify r2）**",
                                                              "session MCP 只用在第 12 格",
                                                              "**至少一小時後再查",
-                                                             "任何一則拒絕訊息都不可以有原本的日期"]),
+                                                             "任何一則拒絕訊息都不可以有原本的日期",
+                                                             // #574 (PR #630 r1): the moved-off day answers for what starts on it.
+                                                             "東西（系列沒有場次在那一天開始時回找不到），與 `main` 相同（#574）",
+                                                             "回找不到，#574），這是限制，不是量到的缺陷"]),
         ]
         for pin in pins {
             let text = try repoFile(pin.file)
             for phrase in pin.phrases {
                 XCTAssertEqual(count(phrase, in: text), 1, "\(pin.file): \(phrase)")
+            }
+        }
+        // #574: the texts these replaced stated the measured shapes of #549 in the present tense and
+        // said a moved-off occurrence answers not found, where the call answers for what starts on the day.
+        let gone: [(file: String, phrases: [String])] = [
+            ("README.md", ["Two cases answer not found although the calendar has the occurrence", "answers `deleted`, and leaves the edited occurrence itself"]),
+            ("README_zh-TW.md", ["有兩種情況行事曆上有場次、答案卻是找不到"]),
+            ("CHANGELOG.md", ["Limits, in which the answer stays not found"]),
+            (".claude/rules/mcp-binary-version-testing.md", ["用它被移走的那一天來指，回找不到", "用它被移走的那一天來指回找不到"]),
+        ]
+        for pin in gone {
+            let text = try repoFile(pin.file)
+            for phrase in pin.phrases {
+                XCTAssertEqual(count(phrase, in: text), 0, "#574: \(pin.file): \(phrase)")
             }
         }
     }

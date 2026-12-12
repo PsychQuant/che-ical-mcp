@@ -46,6 +46,45 @@ private actor CountingSimilarSearches: EventWriteSource {
     func occurrenceDateTimeZone(identifier: String) async throws -> TimeZone? { nil }
 }
 
+/// #591 (decisions on #592): creates every row in the calendar named by `calendar_name`, in the
+/// account `calendar_source` (default `iCloud`): its identifier is `cal-<source>-<name>`, so two
+/// accounts can hold same-named calendars. The saved calendar's name is `<name> (saved)`, unlike the
+/// request's `calendar_name`, so a response that copies the request's name is told apart; when
+/// `savedNames` is given, the n-th created event's calendar has its n-th entry as name instead
+/// (`nil`: no name). The search of a (title, calendar identifier) pair in `failing` throws; others
+/// find nothing. Every search is recorded.
+private actor FailingSimilarSearches: EventWriteSource {
+    struct Refused: Error {}
+    struct Pair: Hashable { let title: String; let calendar: String }
+    let failing: Set<Pair>
+    let savedNames: [String?]
+    private(set) var searches: [Pair] = []
+    private var created = 0
+    init(failing: Set<Pair>, savedNames: [String?] = []) { self.failing = failing; self.savedNames = savedNames }
+
+    func updateEventValue(_ request: EventUpdateRequest) async throws -> EventWriteValue {
+        EventWriteValue(eventIdentifier: request.identifier, title: nil, isAllDay: false, startDate: Date(), endDate: Date())
+    }
+
+    func createEventValue(_ request: EventCreateRequest) async throws -> EventCreateValue {
+        created += 1
+        let name = request.calendarName ?? "Default"
+        var event = EventWriteValue(eventIdentifier: "created-\(created)", title: request.title, isAllDay: false,
+                                    startDate: request.startDate, endDate: request.endDate)
+        event.calendarIdentifier = "cal-\(request.calendarSource ?? "iCloud")-\(name)"
+        event.calendarTitle = savedNames.isEmpty ? "\(name) (saved)" : savedNames[created - 1]
+        return EventCreateValue(event: event, isDuplicate: false, existingSeriesIdentifier: nil)
+    }
+
+    func similarEventValues(title: String, calendarIdentifier: String, excluding: Set<String>, limit: Int) async throws -> [SimilarEventValue] {
+        searches.append(Pair(title: title, calendar: calendarIdentifier))
+        if failing.contains(Pair(title: title, calendar: calendarIdentifier)) { throw Refused() }
+        return []
+    }
+
+    func occurrenceDateTimeZone(identifier: String) async throws -> TimeZone? { nil }
+}
+
 final class BatchSimilarEventsHandlerTests: XCTestCase {
     private func row(_ title: String, calendar: String) -> Value {
         .object(["title": .string(title), "calendar_name": .string(calendar),
@@ -53,7 +92,7 @@ final class BatchSimilarEventsHandlerTests: XCTestCase {
     }
 
     private func run(_ rows: [Value], on fake: CountingSimilarSearches) async throws -> [String: Any] {
-        let server = try await CheICalMCPServer(eventWriteSource: fake)
+        let server = try await TestServer.make(eventWriteSource: fake)
         let raw = try await server.executeToolCall(name: "create_events_batch", arguments: ["events": .array(rows)])
         return try XCTUnwrap(JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any])
     }
@@ -129,7 +168,7 @@ final class BatchSimilarEventsHandlerTests: XCTestCase {
     /// A saved event without a calendar identifier is not searched (no calendar to confine it to).
     func testARowWhoseSavedEventHasNoCalendarIsNotSearched() async throws {
         let fake = FakeEventWriteSource()
-        let server = try await CheICalMCPServer(eventWriteSource: fake)
+        let server = try await TestServer.make(eventWriteSource: fake)
         let raw = try await server.executeToolCall(name: "create_events_batch", arguments: ["events": .array([row("Standup", calendar: "A")])])
         let response = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any])
         let rows = try XCTUnwrap(response["results"] as? [[String: Any]])
@@ -137,5 +176,69 @@ final class BatchSimilarEventsHandlerTests: XCTestCase {
         XCTAssertNil(response["similar_events_errors"], "\(response)")
         let searched = await fake.similarSearches
         XCTAssertEqual(searched, 0)
+    }
+
+    // MARK: - Failed searches (#591, the decisions on #592)
+
+    private func run(_ rows: [Value], failing: Set<FailingSimilarSearches.Pair>) async throws -> [String: Any] {
+        try await run(rows, on: FailingSimilarSearches(failing: failing))
+    }
+
+    private func run(_ rows: [Value], on fake: FailingSimilarSearches) async throws -> [String: Any] {
+        let server = try await TestServer.make(eventWriteSource: fake)
+        let raw = try await server.executeToolCall(name: "create_events_batch", arguments: ["events": .array(rows)])
+        return try XCTUnwrap(JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any])
+    }
+
+    private func row(_ title: String, calendar: String, source: String) -> Value {
+        guard case .object(var fields) = row(title, calendar: calendar) else { return row(title, calendar: calendar) }
+        fields["calendar_source"] = .string(source)
+        return .object(fields)
+    }
+
+    /// Each entry as "title in name (identifier)", in the order searched; every entry carries the
+    /// four keys and a non-empty error.
+    private func errorEntries(_ response: [String: Any]) throws -> [String] {
+        let entries = try XCTUnwrap(response["similar_events_errors"] as? [[String: Any]], "\(response)")
+        return try entries.map { entry in
+            XCTAssertEqual(Set(entry.keys), ["title", "calendar", "calendar_id", "error"])
+            XCTAssertFalse(try XCTUnwrap(entry["error"] as? String).isEmpty)
+            return "\(try XCTUnwrap(entry["title"] as? String)) in \(try XCTUnwrap(entry["calendar"] as? String)) (\(try XCTUnwrap(entry["calendar_id"] as? String)))"
+        }
+    }
+
+    // spec-example: batch-similar-events / errors kept
+    /// The same title failing in two calendars of the same name, in two accounts, keeps both errors,
+    /// told apart by `calendar_id`; `calendar` is the name of the saved event's calendar, not the
+    /// request's `calendar_name`. The rows still succeed.
+    func testTheSameTitleFailingInTwoCalendarsKeepsBothErrors() async throws {
+        let response = try await run([row("Standup", calendar: "Work", source: "iCloud"), row("Standup", calendar: "Work", source: "Google")],
+                                     failing: [.init(title: "Standup", calendar: "cal-iCloud-Work"), .init(title: "Standup", calendar: "cal-Google-Work")])
+        let rows = try XCTUnwrap(response["results"] as? [[String: Any]])
+        XCTAssertEqual(rows.map { $0["success"] as? Bool }, [true, true])
+        XCTAssertEqual(try errorEntries(response), ["Standup in Work (saved) (cal-iCloud-Work)", "Standup in Work (saved) (cal-Google-Work)"])
+    }
+
+    /// Two rows of one title in one calendar whose name reads differently between them (renamed
+    /// between the rows, or no name on the second) are still one title and calendar: searched once,
+    /// with one error carrying the first row's name (#590, #591).
+    func testOneCalendarWhoseNameDiffersBetweenRowsIsSearchedOnce() async throws {
+        for second in ["A (renamed)", nil] as [String?] {
+            let fake = FailingSimilarSearches(failing: [.init(title: "Standup", calendar: "cal-iCloud-A")], savedNames: ["A (saved)", second])
+            let response = try await run([row("Standup", calendar: "A"), row("Standup", calendar: "A")], on: fake)
+            let searches = await fake.searches
+            XCTAssertEqual(searches, [.init(title: "Standup", calendar: "cal-iCloud-A")], "second name \(second ?? "nil")")
+            XCTAssertEqual(try errorEntries(response), ["Standup in A (saved) (cal-iCloud-A)"], "second name \(second ?? "nil")")
+        }
+    }
+
+    /// Only the failed search is listed, also when another title's search in the same calendar
+    /// succeeds (the spec example's second row); with no failure the field is absent.
+    func testOnlyFailedSearchesAreListed() async throws {
+        let one = try await run([row("Standup", calendar: "A"), row("Retro", calendar: "A")],
+                                failing: [.init(title: "Retro", calendar: "cal-iCloud-A")])
+        XCTAssertEqual(try errorEntries(one), ["Retro in A (saved) (cal-iCloud-A)"])
+        let none = try await run([row("Standup", calendar: "A")], failing: [])
+        XCTAssertNil(none["similar_events_errors"], "\(none)")
     }
 }

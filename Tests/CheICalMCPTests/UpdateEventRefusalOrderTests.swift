@@ -50,7 +50,9 @@ final class UpdateEventRefusalOrderTests: XCTestCase {
         let text = try updateEventBodyBeforeSave().joined(separator: "\n").filter { !$0.isWhitespace }
         // Every argument is pinned (#373 verify round 3): the planned start, the planned all-day
         // state, the requested zone, the clear flag, the stored zone and the host calendar.
-        XCTAssertTrue(text.contains("WeekdayCheck.weekday(of:originalDay??datePlan.datesToWrite?.start??event.startDate,"
+        // #557: the day is each of the original days, or the planned start when there is none.
+        XCTAssertTrue(text.contains("fordayinoriginalDays.isEmpty?[datePlan.datesToWrite?.start??event.startDate]:originalDays{"
+                                    + "letweekday=WeekdayCheck.weekday(of:day,"
                                     + "resultIsAllDay:datePlan.isAllDay,requested:timezone,clearTimezone:clearTimezone,"
                                     + "stored:event.timeZone,host:Calendar.current)"),
                       "updateEvent passes the values the event will have after the update to WeekdayCheck")
@@ -78,5 +80,19 @@ final class UpdateEventRefusalOrderTests: XCTestCase {
         for refusal in ["AllDayRange.planUpdate(", "EventKitError.allDayTimezoneConflict", "EventKitError.weekdayMismatch("] {
             XCTAssertTrue(text.contains(refusal), "updateEvent before its save contains \(refusal)")
         }
+    }
+
+    /// #628 review round 4: the travel time setter, which the pin above does not count as a write, runs
+    /// before the first field is assigned, with no refusal between it and that write but its own,
+    /// which rolls the event back first.
+    func testTheTravelTimeWriteComesBeforeTheFirstAssignmentAndRollsBackOnFailure() throws {
+        let lines = try updateEventBodyBeforeSave()
+        let write = try XCTUnwrap(lines.firstIndex { $0.contains("!EventTravelTime.write(") }, "updateEvent writes the travel time")
+        let firstWrite = try XCTUnwrap(lines.firstIndex(where: isEventWrite), "updateEvent writes the event")
+        XCTAssertLessThan(write, firstWrite)
+        guard write < firstWrite else { return }
+        let between = lines[(write + 1)..<firstWrite].map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        XCTAssertEqual(between, ["event.rollback()", "throw EventKitError.travelTimeUnsupported", "}"])
+        XCTAssertEqual(lines.filter { $0.contains("EventTravelTime.write(") }.count, 1, "one travel time write")
     }
 }

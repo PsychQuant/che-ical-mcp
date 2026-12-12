@@ -67,17 +67,18 @@ BINARY=$(find ~/Library/Application\ Support/Claude -name CheICalMCP 2>/dev/null
 "$BINARY" --setup
 ```
 
-Expected output:
+Terminal prints these two lines, then the line that section 4 of grant-attribution (linked below) is about:
 
 ```
-CheICalMCP Setup — Requesting Calendar & Reminders permissions...
-(This triggers macOS TCC permission dialogs for this binary)
-
-Calendar access: ✓ granted
-Reminders access: ✓ granted
+CheICalMCP Setup — opening the setup window...
+(Nothing is requested until a Grant button is clicked there. Before using the window, read the next line: https://github.com/PsychQuant/che-ical-mcp/blob/main/plugin/skills/troubleshoot-tcc/references/grant-attribution.md#4-giving-cheicalmcp-its-own-access. Close the window to finish.)
 ```
 
-macOS will pop up two dialogs (one for Calendar, one for Reminders). Click **Allow** on both.
+A window titled **CheICalMCP — Calendar & Reminders Setup** opens. It lists Calendar and Reminders with their current status and shows the path of the binary that runs it, labelled `This binary:` ([#164](https://github.com/PsychQuant/che-ical-mcp/issues/164)).
+
+What to read in Terminal before pressing anything, and what to do for each row of the window: [section 4 of grant-attribution](https://github.com/PsychQuant/che-ical-mcp/blob/main/plugin/skills/troubleshoot-tcc/references/grant-attribution.md#4-giving-cheicalmcp-its-own-access). This archive does not contain that file; the link opens it on GitHub.
+
+When both rows are granted, the window says **Both granted — Calendar & Reminders ready.** Close the window; that ends `--setup`.
 
 ### Step 4 — restart Claude Desktop
 
@@ -87,35 +88,33 @@ Quit and reopen Claude Desktop. Calendar tool calls should now succeed.
 
 ### Dialog doesn't appear at all
 
-TCC may have a stale `denied` record blocking the new prompt. Switch CheICalMCP on, or off and on, in System Settings → Privacy & Security → Calendar / Reminders ([#382](https://github.com/PsychQuant/che-ical-mcp/issues/382)). Then re-run Step 3.
+TCC may hold a `denied` record that blocks the prompt ([#154](https://github.com/PsychQuant/che-ical-mcp/issues/154), [#382](https://github.com/PsychQuant/che-ical-mcp/issues/382)). Since #671 the binary prints no switch to change for it; the reference linked under the next heading says what its output tells and what to collect.
 
 **Last resort**, only on CheICalMCP v1.11.0 or later: `tccutil reset Calendar` (or `tccutil reset Reminders`) without a bundle id clears that permission for **every app** on the Mac, and command-line tools or hosts recorded by version number may not ask again. The user decides and runs it; an agent must not.
 
 > Never `tccutil reset <service> com.checheng.CheICalMCP`: it fails with `OSStatus error -10814` for this bare binary, which has no LaunchServices registration (#357).
 
-### Alt method — manually toggle in System Settings
+### Alt method — System Settings
 
-If `--setup` keeps failing, you can grant access manually:
+Which grant macOS checks, and what to click or switch on: [grant-attribution](https://github.com/PsychQuant/che-ical-mcp/blob/main/plugin/skills/troubleshoot-tcc/references/grant-attribution.md).
 
-1. Open **System Settings → Privacy & Security → Calendar**
-2. Look for **CheICalMCP** in the list; toggle it on. If it's not listed, run `"$BINARY" --setup` (Step 3): the access request adds it, since an app appears in this pane only after it requests access.
-3. Repeat for **Privacy & Security → Reminders**.
-4. Restart Claude Desktop.
+Restart Claude Desktop afterwards.
 
 ### Symptom: tool calls fail with `accessDenied` after upgrade
 
 > **Corrected #114**: pre-v1.9.0 this section claimed cdhash invalidation was the cause. That hypothesis was disproved by #108 Phase 1 smoke (TCC grants survived 5 binary swaps because csreq is stable across cdhash for the same Developer-ID identity). The real silent-failure mode was the in-process `has*Access` cache anti-pattern, structurally fixed in v1.9.0 (#108 Phase 2): every Calendar/Reminders call now reads fresh TCC state instead of trusting a cached boolean.
 
-If you see `accessDenied` after upgrade on v1.9.0+, the underlying TCC state actually IS denied (System Settings toggle, framework-layer reset, etc.). Run the Step 1 SQL query to confirm `auth_value` — if `0`, follow [Dialog doesn't appear at all](#dialog-doesnt-appear-at-all). Stale-cache silent failures cannot happen with the per-call gate.
+If you see `accessDenied` after upgrade on v1.9.0+, the underlying TCC state actually IS denied (changed in System Settings, a framework-layer reset, etc.). Run the Step 1 SQL query to confirm `auth_value` — if `0`, follow [Dialog doesn't appear at all](#dialog-doesnt-appear-at-all). Stale-cache silent failures cannot happen with the per-call gate.
 
 If you're on **v1.8.x or earlier** AND seeing this symptom, upgrading to v1.9.0+ is the structural fix; the manual Steps 1–4 remediation is a stopgap for that older release line. See [#108](https://github.com/PsychQuant/che-ical-mcp/issues/108) for the full root-cause analysis and the disproved-hypothesis audit trail.
 
 ### A second, unnamed entry (e.g. `2.1.202`) in the permission list
 
-You may see an extra entry in **System Settings → Privacy & Security → Calendar / Reminders** showing a bare version-number string (e.g. `2.1.202`) with a question-mark icon, next to `CheICalMCP`. That is **not** part of this `.mcpb` — it's the **Claude Code CLI's native binary** (`~/.local/share/claude/versions/<version>`), which macOS TCC lists as the *responsible process* for calendar access made from Claude Code sessions ([#168](https://github.com/PsychQuant/che-ical-mcp/issues/168)).
+You may see an extra line in **System Settings → Privacy & Security → Calendar / Reminders** showing a bare version number (e.g. `2.1.202`) with a question-mark icon, next to `CheICalMCP`. It is not part of this `.mcpb`: it is the **Claude Code CLI's native binary** (`~/.local/share/claude/versions/<version>`), which macOS lists by its file name ([#168](https://github.com/PsychQuant/che-ical-mcp/issues/168)); the path changes with every Claude Code update ([#170](https://github.com/PsychQuant/che-ical-mcp/issues/170)).
 
-- **Claude Desktop users**: this entry is irrelevant to the `.mcpb`. Desktop launches MCP servers through its `Helpers/disclaimer`, which makes the `.mcpb` binary its own TCC client — the `CheICalMCP` entry alone is what matters here.
-- **If you also use Claude Code**: from v1.23.0 the plugin install uses that version-number entry only while it has full Calendar and Reminders access, or while a policy restricts it ([#367](https://github.com/PsychQuant/che-ical-mcp/issues/367)); otherwise it re-execs as its own responsible process ([#343](https://github.com/PsychQuant/che-ical-mcp/issues/343)) and the grant is CheICalMCP's own (allow its prompt once, or run `CheICalMCP --setup` in the foreground; once allowed, any process that runs this binary from a context without full access of its own, `--cli` included and a host you denied included, though not a host a policy restricts, uses it without a separate consent; `CHE_ICAL_MCP_NO_DISCLAIM=1` only affects the environment that sets it). On v1.21.0 and earlier or with `CHE_ICAL_MCP_NO_DISCLAIM=1`, keep it toggled ON too, and note it can go stale after Claude Code updates (the versioned path rotates, [#170](https://github.com/PsychQuant/che-ical-mcp/issues/170)). Full two-layer walkthrough: the `troubleshoot-tcc` skill in the plugin.
+Whether it matters for the server you use: 
+
+Which grant macOS checks, and what to click or switch on: [grant-attribution](https://github.com/PsychQuant/che-ical-mcp/blob/main/plugin/skills/troubleshoot-tcc/references/grant-attribution.md).
 
 ### Verifying the fix worked
 

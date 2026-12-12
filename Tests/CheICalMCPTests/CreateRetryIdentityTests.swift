@@ -104,6 +104,35 @@ final class CreateRetryIdentityTests: XCTestCase {
                        CreateRetryIdentity.Retitled(occurrenceID: "S/RID=818294400", seriesID: "S"))
     }
 
+    /// #591, the maintainer's decision on #588 (option b): the skipped answer does not compare the
+    /// series' kind with the request's. `Request` carries no kind: the handler builds it from the
+    /// title, the start (an all-day start is its day's 00:00) and the host zone, and passes the series
+    /// lookup unfiltered (`CreateRetryIdentityWiringTests`); the duplicate heuristic matched an
+    /// all-day event. So this input is what an all-day recurring retry at that 00:00 resolves.
+    /// When the series object reads as a timed event, the answer is the timed series on any host.
+    /// When it reads as the all-day first occurrence, the `/RID=` is read as a floating date: its
+    /// UTC date taken on the host's day. On a host east of UTC (Taipei) that is the day before the
+    /// request, so the matched occurrence's identifier is kept; on a host at or west of UTC (UTC, Los
+    /// Angeles) it is the request's day, so the answer is the series there too. Which of the two
+    /// EventKit returns was not measured on a device.
+    func testAnAllDayRetryAtATimedSeriesMidnightAnswersTheSeriesOrKeepsTheOccurrenceByHostOffset() {
+        // (host, that host's 2026-12-07 00:00, the answer when read as the all-day occurrence)
+        let hosts: [(String, TimeInterval, String?)] = [("Asia/Taipei", 818_265_600, nil), ("UTC", 818_294_400, "S"),
+                                                        ("America/Los_Angeles", 818_323_200, "S")]
+        for (zone, seconds, allDayAnswer) in hosts {
+            let midnight = Date(timeIntervalSinceReferenceDate: seconds)
+            let allDayRequest = ExclusionRetryTarget.Request(title: title, start: midnight, host: TimeZone(identifier: zone)!)
+            let slot = match("S/RID=\(Int(seconds))", start: midnight)
+            func series(allDay: Bool) -> (String) throws -> ExclusionRetryTarget.SeriesFacts? {
+                { _ in ExclusionRetryTarget.SeriesFacts(hasRecurrenceRules: true, timeZone: nil, title: self.title, isAllDay: allDay, firstStart: midnight) }
+            }
+            XCTAssertEqual(CreateRetryIdentity.answeredSeries(recurring: true, match: slot, request: allDayRequest, series: series(allDay: false)),
+                           "S", "read as timed, \(zone)")
+            XCTAssertEqual(CreateRetryIdentity.answeredSeries(recurring: true, match: slot, request: allDayRequest, series: series(allDay: true)),
+                           allDayAnswer, "read as the all-day occurrence, \(zone)")
+        }
+    }
+
     /// The text names both identifiers only in the echoed shape, says nothing was written, and
     /// carries no `<`, `>` or `&` (#166).
     func testTheRetitledText() {

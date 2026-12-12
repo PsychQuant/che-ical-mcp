@@ -102,7 +102,7 @@ final class EventLookupTests: XCTestCase {
 
     // MARK: - #288: a lookup that raises
 
-    private func assertLookupFails(_ store: CheICalRaisingEventStore, _ label: String,
+    private func assertLookupFails(_ store: GuardedRaisingEventStore, _ label: String,
                                    file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertThrowsError(try EventLookup.event(identifier: "some-id", in: store), label, file: file, line: line) { error in
             guard case EventKitError.eventLookupFailed(let identifier) = error else {
@@ -119,16 +119,16 @@ final class EventLookupTests: XCTestCase {
     func testEveryRaiseIsAFailedLookupWhateverItsName() {
         for name in [NSExceptionName.undefinedKeyException, .genericException, .internalInconsistencyException,
                      .invalidArgumentException, NSExceptionName("")] {
-            assertLookupFails(CheICalRaisingEventStore(raising: name), name.rawValue)
+            assertLookupFails(GuardedRaisingEventStore(raising: name), name.rawValue)
         }
     }
 
     func testARaiseWithNoNameIsAFailedLookupToo() {
-        assertLookupFails(CheICalRaisingEventStore(raisingWithoutAName: ()), "no name")
+        assertLookupFails(GuardedRaisingEventStore(raisingWithoutAName: ()), "no name")
     }
 
     func testALookupThatReturnsNothingIsNotFoundNotAFailure() throws {
-        XCTAssertNil(try EventLookup.event(identifier: "gone", in: CheICalRaisingEventStore(raising: nil)))
+        XCTAssertNil(try EventLookup.event(identifier: "gone", in: GuardedRaisingEventStore(raising: nil)))
     }
 
     /// `eventNotFound` is what a caller reads as "create it": the failed-lookup answer must differ.

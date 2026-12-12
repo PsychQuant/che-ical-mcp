@@ -18,8 +18,8 @@ final class ConferenceModuleDocsTests: XCTestCase {
     }
 
     private let contract = "plugin/rules/modules/conference.md"
-    private let spec = "openspec/changes/add-conference-module/specs/conference-module/spec.md"
-    private let design = "openspec/changes/add-conference-module/design.md"
+    private let spec = "openspec/specs/conference-module/spec.md"
+    private let design = "openspec/changes/archive/2026-12-02-add-conference-module/design.md"
     private let changelog = "plugin/CHANGELOG.md"
     private let skill = "plugin/skills/archive-event/SKILL.md"
     private let eventModules = "plugin/rules/event-modules.md"

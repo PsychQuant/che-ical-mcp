@@ -1,4 +1,5 @@
 import XCTest
+@testable import CheICalMCP
 
 /// Shared checks for the TCC remedy text (#357, minimal scope after verify round 3).
 ///
@@ -26,12 +27,13 @@ enum TCCRemedyAssertions {
         _ text: String, pane: String, file: StaticString = #filePath, line: UInt = #line
     ) {
         assertNoReset(text, file: file, line: line)
-        // Round 5: the code does not see an off switch on these surfaces, so "on, or off and on".
-        XCTAssertTrue(text.contains("witch CheICalMCP on, or off and on, in System Settings → Privacy & Security → \(pane) (#382)"),
-                      text, file: file, line: line)
+        // #671: no code surface prints the switch sentence any more. The surface does not establish which
+        // process a switch would apply to (the code-requirement check reads records of every install), so it
+        // links to the grant-attribution reference and names no pane.
+        XCTAssertFalse(text.contains("witch CheICalMCP on"), text, file: file, line: line)
+        XCTAssertFalse(text.contains("Privacy & Security → \(pane)"), text, file: file, line: line)
+        XCTAssertTrue(text.contains("What to do: \(GrantGuidance.sourceURL)#"), text, file: file, line: line)
         XCTAssertFalse(text.contains("to see which process macOS checks"), text, file: file, line: line)
-        XCTAssertFalse(text.contains("re-checking"), text, file: file, line: line)
-        XCTAssertTrue(text.contains("off and on"), text, file: file, line: line)
         XCTAssertFalse(text.contains("shows which"), "run from Terminal it shows Terminal's context: \(text)", file: file, line: line)
     }
 }

@@ -23,6 +23,11 @@ protocol SeriesExceptionsStoreSource {
     /// count's last possible slot, or unknown. With the series' start it places
     /// `SeriesExceptionsPlanner.deleteWindow`.
     func seriesEnd(of series: Event) -> SeriesExceptionsPlanner.SeriesEnd
+    /// #560 fix round 4: whether some rule of the series ends by count, whatever its other rules do (an open rule
+    /// beside it makes `seriesEnd(of:)` open). The record of a whole-series delete keeps it (`SeriesExceptions`).
+    func anyRuleEndsByCount(of series: Event) -> Bool
+    /// #560: the zone the store expands an all-day series or one with no time zone in (`CollisionYield.zone`).
+    var hostZone: TimeZone { get }
     func startDate(of event: Event) -> Date
     /// The slot the rules gave an occurrence: its `occurrenceDate`, else its start.
     func slot(of occurrence: Event) -> Date
@@ -36,8 +41,10 @@ protocol SeriesExceptionsStoreSource {
     /// A new, unsaved event in the store.
     func makeEvent() -> Event
     /// The recorded calendar of `snapshot` as an event undo reads it (#269,
-    /// `EventKitManager.restoreCalendar(for:kind:)`): access checked, the view refreshed, and read
-    /// once more after a miss before `EventKitError.undoCalendarMissing` stands.
+    /// `EventKitManager.restoreCalendar(for:kind:)`): access checked, a refresh asked for
+    /// only when a call of this server marked the store stale since a refresh was last asked for (a write does; some failed writes and some reads do too;
+    /// the mark is cleared when the refresh is asked for, which runs in the background, and the read does not wait for it),
+    /// and, after a miss, the store marked stale and read once more (that read asks for a refresh) before `EventKitError.undoCalendarMissing` stands.
     func restoreCalendar(for snapshot: EventSnapshot, kind: EventRestoreKind) async throws -> Calendar
     /// The recorded calendar of `snapshot` from the calendars the store lists now, without the
     /// #269 read (the one-offs of an exceptions restore, which go into the calendar the recreated
@@ -53,14 +60,24 @@ protocol SeriesExceptionsStoreSource {
     func isStored(_ event: Event) throws -> Bool
     func markNeedsRefresh()
 
-    /// The events in `calendar` from `slot` for `length` (at least a minute), each with its
-    /// identifiers and rule slot, read after a refresh when this server wrote since the last one
-    /// (`OccurrenceSlotGuard`, #321).
+    /// The occurrences of series in `calendar` over `OccurrenceSlotGuard.listingRange(slot:length:)` (from
+    /// 366 days before `slot` to 366 days after its end, `length` at least a minute), each with its
+    /// identifiers and rule slot (`OccurrenceSlotGuard.holder`, #321; a plain one-off event holds no slot and
+    /// is left out). The production store calls `refreshIfNeeded` first, which asks for a refresh
+    /// only when a call of this server marked the store stale since a refresh was last asked for (a write does; some failed writes and some reads do too;
+    /// the mark is cleared when the refresh is asked for); on the undo paths the calendar read just before took
+    /// that request when there was one, so the listing asks only when another call marked the store
+    /// stale in between. The refresh runs in the background, so the listing is not guaranteed to read
+    /// after it.
     func slotHolders(at slot: Date, length: TimeInterval, in calendar: Calendar) -> [OccurrenceSlotGuard.SeriesHolder]
     /// #321: notes that undo recreated the series recorded as `recorded` as `recreated`.
     func noteRecreation(of recorded: UndoPostState.OccurrenceIDs, as recreated: UndoPostState.OccurrenceIDs)
     /// #321: the series undo recreated from `recorded` in this process (`SeriesRecreations`).
     func recreations(of recorded: UndoPostState.OccurrenceIDs) -> [UndoPostState.OccurrenceIDs]
+    /// #537: the names renames this server made gave `recorded` (`SeriesRecreations.aliases`), as the
+    /// check of #321 compares them with holders listed in `calendar` (`SeriesAlias.idsForCheck`, which
+    /// reads where a renamed series is now).
+    func renamedAliases(of recorded: UndoPostState.OccurrenceIDs, in calendar: Calendar) -> [UndoPostState.OccurrenceIDs]
 }
 
 /// The production `SeriesExceptionsStoreSource`: `EventKitManager`'s store, and the manager's own
@@ -77,6 +94,8 @@ final class EventKitSeriesExceptionsStore: SeriesExceptionsStoreSource {
     private let refreshIfNeeded: () -> Void
     private let note: (UndoPostState.OccurrenceIDs, UndoPostState.OccurrenceIDs) -> Void
     private let readRecreations: (UndoPostState.OccurrenceIDs) -> [UndoPostState.OccurrenceIDs]
+    private let readAliases: (UndoPostState.OccurrenceIDs) -> [SeriesAlias]
+    private let place: (String) -> EventPlace?
     // Set only on the short-lived store used for a delete capture.
     var observeForForecast: ((SeriesExceptionsPlanner.ObservedOccurrence) -> Void)?
 
@@ -86,6 +105,8 @@ final class EventKitSeriesExceptionsStore: SeriesExceptionsStoreSource {
          markNeedsRefresh: @escaping () -> Void,
          refreshIfNeeded: @escaping () -> Void,
          noteRecreation: @escaping (UndoPostState.OccurrenceIDs, UndoPostState.OccurrenceIDs) -> Void,
+         aliases: @escaping (UndoPostState.OccurrenceIDs) -> [SeriesAlias],
+         place: @escaping (String) -> EventPlace?,
          recreations: @escaping (UndoPostState.OccurrenceIDs) -> [UndoPostState.OccurrenceIDs]) {
         self.eventStore = eventStore
         self.readRestoreCalendar = restoreCalendar
@@ -94,6 +115,8 @@ final class EventKitSeriesExceptionsStore: SeriesExceptionsStoreSource {
         self.refreshIfNeeded = refreshIfNeeded
         self.note = noteRecreation
         self.readRecreations = recreations
+        self.readAliases = aliases
+        self.place = place
     }
 
     func identifiers(of event: EKEvent) -> UndoPostState.OccurrenceIDs {
@@ -107,6 +130,12 @@ final class EventKitSeriesExceptionsStore: SeriesExceptionsStoreSource {
         SeriesExceptionsPlanner.seriesEnd(rules: (series.recurrenceRules ?? []).map(DetachedOccurrenceSpan.RuleExtent.init),
                                           firstStart: series.startDate, calendar: Foundation.Calendar.gregorian(in: series.timeZone ?? .current))
     }
+
+    func anyRuleEndsByCount(of series: EKEvent) -> Bool {
+        (series.recurrenceRules ?? []).contains { ($0.recurrenceEnd?.occurrenceCount ?? 0) > 0 }
+    }
+
+    var hostZone: TimeZone { TimeZone.current }
 
     func startDate(of event: EKEvent) -> Date { event.startDate }
 
@@ -178,5 +207,9 @@ final class EventKitSeriesExceptionsStore: SeriesExceptionsStoreSource {
 
     func recreations(of recorded: UndoPostState.OccurrenceIDs) -> [UndoPostState.OccurrenceIDs] {
         readRecreations(recorded)
+    }
+
+    func renamedAliases(of recorded: UndoPostState.OccurrenceIDs, in calendar: EKCalendar) -> [UndoPostState.OccurrenceIDs] {
+        readAliases(recorded).map { $0.idsForCheck(listedIn: calendar.calendarIdentifier, place: place) }
     }
 }

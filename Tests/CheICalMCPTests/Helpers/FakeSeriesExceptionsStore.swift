@@ -51,6 +51,9 @@ final class FakeSeriesExceptionsStore: SeriesExceptionsStoreSource {
     var seriesSlots: [Date] = []
     /// #319: `seriesEnd(of:)` of every series.
     var seriesEnd: SeriesExceptionsPlanner.SeriesEnd = .open
+    /// #560 fix round 4: `anyRuleEndsByCount(of:)`; nil reads `seriesEnd.isCount` (one rule). Set it for a series with
+    /// a count rule and an open rule, whose `seriesEnd` is open.
+    var anyRuleEndsByCountOverride: Bool?
     /// #319: how many occurrences `observed(_:)` built a snapshot for.
     private(set) var observedCount = 0
     var observeForForecast: ((SeriesExceptionsPlanner.ObservedOccurrence) -> Void)?
@@ -102,6 +105,10 @@ final class FakeSeriesExceptionsStore: SeriesExceptionsStoreSource {
     func hasCalendar(_ event: Event) -> Bool { event.calendar != nil }
 
     func seriesEnd(of series: Event) -> SeriesExceptionsPlanner.SeriesEnd { seriesEnd }
+
+    func anyRuleEndsByCount(of series: Event) -> Bool { anyRuleEndsByCountOverride ?? seriesEnd.isCount }
+
+    var hostZone: TimeZone { zone }
 
     func startDate(of event: Event) -> Date { event.start }
 
@@ -219,6 +226,42 @@ final class FakeSeriesExceptionsStore: SeriesExceptionsStoreSource {
 
     func recreations(of recorded: UndoPostState.OccurrenceIDs) -> [UndoPostState.OccurrenceIDs] {
         recreationLog.recreations(of: recorded)
+    }
+
+    /// #537: what `EventKitManager.noteSeriesRename` notes after a move or a calendar change gave the
+    /// series a new identifier (production notes it on the manager's table, which this store stands in for).
+    func noteRename(from old: String, to new: String?, externalIdentifier: String?, calendar: String?,
+                    hasRecurrenceRules: Bool = true, isDetached: Bool = false) {
+        recreationLog.noteRename(from: old, to: new, externalIdentifier: externalIdentifier, calendarIdentifier: calendar,
+                                 hasRecurrenceRules: hasRecurrenceRules, isDetached: isDetached)
+    }
+
+    func renamedAliases(of recorded: UndoPostState.OccurrenceIDs, in calendar: String) -> [UndoPostState.OccurrenceIDs] {
+        recreationLog.aliases(of: recorded).map { $0.idsForCheck(listedIn: calendar, place: place) }
+    }
+
+    /// #537: where the store holds the event `id` now, with its external identifier.
+    func place(_ id: String) -> EventPlace? {
+        guard let event = events.first(where: { $0.id == id }), let calendar = event.calendar else { return nil }
+        return EventPlace(calendarIdentifier: calendar, externalIdentifier: event.external)
+    }
+
+    /// #537: the store moves every event of the series `id` (its occurrences, and those edited on their
+    /// own under `<id>/RID=…`) to `calendar`, as a whole-series move does.
+    func moveSeries(_ id: String, to calendar: String) {
+        for event in events where event.id == id || (event.id ?? "").hasPrefix(id + "/") { event.calendar = calendar }
+    }
+
+    /// #537: the store gives every event of the series `id` (its occurrences, and those edited on their
+    /// own under `<id>/RID=…`) the identifier `newID` and the external identifier `newExternal`, keeping
+    /// any `/RID=` suffix, as a move within a Google account did for a one-off event (#435).
+    func renameSeries(_ id: String, to newID: String, external newExternal: String) {
+        for event in events {
+            guard let current = event.id, current == id || current.hasPrefix(id + "/") else { continue }
+            let suffix = String(current.dropFirst(id.count))
+            event.id = newID + suffix
+            event.external = newExternal + suffix
+        }
     }
 
     struct CalendarRow: Equatable {

@@ -44,7 +44,7 @@ final class DeleteUndoFollowHandlerTests: XCTestCase {
     }
 
     private func undo(_ history: CalendarUndoManager, on store: FakeSeriesExceptionsStore) async throws -> CallTool.Result {
-        let server = try await CheICalMCPServer(
+        let server = try await TestServer.make(
             undoManager: history,
             undoExecutionSource: EventKitManager.forTesting(probe: DeniedProbe(), seriesExceptionsStore: store, undoHistory: history))
         return await server.handleToolCallForTesting(name: "undo", arguments: [:])
@@ -52,7 +52,7 @@ final class DeleteUndoFollowHandlerTests: XCTestCase {
 
     private func undo(_ history: CalendarUndoManager, source: any UndoExecutionSource,
                       arguments: [String: Value] = [:]) async throws -> CallTool.Result {
-        let server = try await CheICalMCPServer(undoManager: history, undoExecutionSource: source)
+        let server = try await TestServer.make(undoManager: history, undoExecutionSource: source)
         return await server.handleToolCallForTesting(name: "undo", arguments: arguments)
     }
 
@@ -281,8 +281,8 @@ final class DeleteUndoFollowHandlerTests: XCTestCase {
                                               saved: UndoSnapshotFixtures.event(title: "Series after"), fields: ["title"],
                                               before: exceptions, after: exceptions)), "Series before"),
             // A move by copy is not flagged (#559): its undo restores the original first and then reports
-            // a copy it does not find as not found (where the original's slot is already held it writes
-            // nothing and does not look the copy up).
+            // a copy it does not find as not found (for a split move whose occurrence's slot its series
+            // already holds it writes nothing and does not look the copy up).
         ]
         for (operation, title) in cases {
             let history = CalendarUndoManager()

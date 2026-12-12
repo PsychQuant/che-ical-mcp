@@ -33,6 +33,8 @@ docs/private/
 
 # Competitor source code (local reference only)
 references/
+# A plugin skill's reference files are part of the plugin (#672).
+!plugin/skills/*/references/
 .spectra/
 openspec/.vector-search.db*
 
