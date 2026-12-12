@@ -247,11 +247,20 @@ final class CalendarResolutionTests: XCTestCase {
         XCTAssertEqual(try count("try CalendarLookup.one(kind: entityType, candidates: { eventStore.calendars(for: $0) }, name: name, source: source, id: id, offersID: offersID, identifier: { $0.calendarIdentifier }, title: { $0.title }, sourceTitle: { $0.source.title })", in: manager), 1)
     }
 
+    /// Review round 3: the three range reads and the #428 recursive update forward `calendarID` as given.
+    func testTheReadsAndTheRecursiveUpdateForwardCalendarID() throws {
+        XCTAssertEqual(try count("calendarSource: calendarSource, calendarID: calendarID,", in: "EventRangeReadSource.swift"), 3)
+        XCTAssertEqual(try count("calendarName: calendarName, calendarSource: calendarSource, calendarID: calendarID, isAllDay: isAllDay", in: "EventKit/EventKitManager.swift"), 1)
+    }
+
     /// Verify round 2 (row 8): an empty id, and a canonically equivalent look-alike of an id, select nothing.
     func testAnEmptyOrLookAlikeIDSelectsNothing() {
         let kelvin = Cal(id: "K1", title: "Work")
         XCTAssertEqual(refusal { try lookup(events: [kelvin], id: "") }, "Calendar not found: (empty calendar_id)")
         XCTAssertTrue(refusal { try lookup(events: [kelvin], id: "\u{212A}1") }.contains("Calendar not found"))
+        // Review round 3: a candidate whose own id is empty is not selected by an empty calendar_id either.
+        let blank = Cal(id: "", title: "Work")
+        XCTAssertEqual(refusal { try lookup(events: [blank], id: "") }, "Calendar not found: (empty calendar_id)")
         let composed = Cal(id: "caf\u{E9}", title: "Work")
         XCTAssertTrue(refusal { try lookup(events: [composed], id: "cafe\u{301}") }.contains("Calendar not found"))
     }

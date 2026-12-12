@@ -1163,7 +1163,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         onOccurrence && span == .thisEvent && !applyToAll && changesCalendar
     }
 
-    static let occurrenceCalendarReason = "A new calendar on one occurrence moves the whole series, so it cannot be combined with an edit of one occurrence. To move the series, use move_events_batch with span 'all'. To move this occurrence alone, use move_events_batch with its occurrence_dates and span 'this', which copies it out of the series as a single event. To edit the occurrence, leave calendar_name and calendar_id out. Nothing was written."
+    static let occurrenceCalendarReason = "A new calendar on one occurrence moves the whole series, so it cannot be combined with an edit of one occurrence. To move the series, use move_events_batch with span 'all'. To move this occurrence alone, use move_events_batch with its occurrence_dates and span 'this', which copies it out of the series as a single event; move_events_batch names its target by name and source only, so when the target shares its name with another calendar of its account, rename one of them first or move the occurrence in the Calendar app. To edit the occurrence, leave calendar_name and calendar_id out. Nothing was written."
 
     /// #564: one timed occurrence of a series made all-day on its own (span this) was stored on other
     /// days than the ones asked for (iCloud, host Asia/Taipei: a timed weekly series with a zone of its
