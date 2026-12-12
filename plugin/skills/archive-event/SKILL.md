@@ -151,7 +151,7 @@ The folder holds a `.gitignore` that lists `raw/`, so the raw source stays out o
 
 **Reading the same source again** (a re-paste, a correction, a revised page, also when every change is kept or declined) uses the folder found as above: a reading is appended to the manifest, the previous structured files are kept under names that carry their reading's time in full with its offset, and the earlier readings' `structured` entries are changed to those names (`program.20261208T143000+0700.json`, then `-2` if that name is taken), and the new ones take the plain names. For a partial correction (a message that names only some items) the structured file is the previous one with the named items replaced, so the comparison lists only the named items that changed. Without an earlier reading it holds only the named items and its reading is marked `partial`; a first reading, and a reading compared with a `partial` one, report no differences. The report lists what differs between the two. The comparison of two readings is reported only: snapshot files are data anyone can edit, so it never changes what the conference module's section 6 or the lodging module's section 4 decides.
 
-**Secrets.** The structured files and the manifest hold no value the conference module masks (its section 4) and none of the kinds the lodging module's secrets rule lists (its section 3). `raw/` holds the source verbatim, secrets included: it stays out of git, but anyone who can read the project folder can read it, and the report says so when a folder is first made with the raw source written.
+**Secrets.** The structured files and the manifest hold no value the conference module masks (its section 4) and none of the kinds the lodging module's secrets rule lists (its section 3). `raw/` holds the source verbatim, secrets included: it stays out of git, but anyone who can read the project folder can read it, and the report says so the first time a raw source is written to a folder.
 
 **State.** The `state/archives.json` entry gains `snapshot`: the folder's path relative to the working directory. An entry without `snapshot` works as before and is not back-filled: no snapshot is made for readings that happened before. The next archive of that source writes one and sets `snapshot`. A `snapshot` that names a folder the steps above do not accept is said in the report, never an error.
 
@@ -328,7 +328,7 @@ After archiving, report:
 - which message the time came from, when the source was a thread
 - any estimated field and its basis
 - whether correction tracking is available for this source
-- the snapshot: its folder and whether it is new, which reading this is and what differs from the previous one, whether the calendar writes to the snapshot's own item took effect, and any part that is pending and why; when this reading's raw source was written to a folder first made, that `raw/` holds the source verbatim, and when it was not written, why
+- the snapshot: its folder and whether it is new, which reading this is and what differs from the previous one, whether the calendar writes to the snapshot's own item took effect, and any part that is pending and why; when this reading is the first whose raw source was written to its folder, that `raw/` holds the source verbatim, and when it was not written, why
 - same-day deadlines found, scoped as above
 
 ## Related

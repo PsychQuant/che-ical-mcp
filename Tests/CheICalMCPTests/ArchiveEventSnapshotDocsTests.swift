@@ -240,7 +240,7 @@ final class ArchiveEventSnapshotDocsTests: XCTestCase {
         for part in ["its folder and whether it is new", "which reading this is and what differs from the previous one",
                      "whether the calendar writes to the snapshot's own item took effect", "any part that is pending and why",
                      "and when it was not written, why",
-                     "when this reading's raw source was written to a folder first made, that `raw/` holds the source verbatim"] {
+                     "when this reading is the first whose raw source was written to its folder, that `raw/` holds the source verbatim"] {
             XCTAssertTrue(item.contains(part), "the snapshot report item names \(part)")
         }
     }
