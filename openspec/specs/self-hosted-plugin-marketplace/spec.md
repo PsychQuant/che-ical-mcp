@@ -80,3 +80,68 @@ updated: 2026-06-23
 code:
   - .tmp-claude-desktop-bug-report.md
 -->
+
+---
+### Requirement: The wrapper starts the server only with a binary that is not older than the plugin's pin
+
+The plugin's wrapper SHALL take the version in `plugin.json` as the pin. When the installed binary reports a version older than the pin, the wrapper SHALL download the pinned release's `CheICalMCP` asset from `https://github.com/<repo>/releases/download/v<pin>/CheICalMCP`. With a pin, it SHALL look up the newest release only after that address answered HTTP 404 without a redirect, and SHALL read it from the redirect of `https://github.com/<repo>/releases/latest`. Every lookup and download SHALL start at `github.com` (the parts of an asset go to the address it redirects to), and the wrapper SHALL NOT address one to `api.github.com`. A response with a text content type SHALL count as a failed download. When the server supports byte ranges, the asset SHALL be downloaded in parts at once; a failed part SHALL lead to one plain download. An asset SHALL NOT be installed unless its SHA-256 is the one published as `CheICalMCP.sha256`. The wrapper SHALL ignore `~/.curlrc`. The download SHALL run in a background process that a signal to the wrapper does not end. The wrapper SHALL wait up to 20 seconds for a download, its own or the one another wrapper's live lock stands for, and SHALL decide again when another's lock becomes free in that time. A download that has not ended by then SHALL count as a release that could not be installed here.
+
+After the download section, when the installed binary still reports a version older than the pin, the wrapper SHALL NOT start it and SHALL end with exit status 1 and a line on standard error that names the pinned version, the installed version and the cause. There are two exceptions, in which the installed binary is started with a warning: the pinned asset's address answered HTTP 404 without a redirect (no release, or no such asset, under the pinned tag yet), and the pinned release was downloaded before and its asset reports an older version or no version.
+
+A binary that reports a version newer than the pin SHALL be started without a download. A binary that reports no version is outside this requirement.
+
+#### Scenario: The pinned release cannot be downloaded
+
+- **WHEN** the installed binary reports a version older than the pin, the download of the pinned asset fails with anything other than an HTTP 404 without a redirect, and no earlier download recorded that the pinned release's asset reports an older version or none
+- **THEN** the installed file is left as it is, the wrapper ends with exit status 1 without starting it, and its message names the pin, the installed version and the cause
+
+##### Example: a failed download does not start the older binary
+
+- **GIVEN** a pin of 1.23.0, an installed binary that reports 1.22.0, a release v1.23.0, and a download that fails with no HTTP response
+- **WHEN** the wrapper runs
+- **THEN** it exits 1, prints nothing on standard output, and standard error has "the plugin wants v1.23.0", "reports v1.22.0", "the download of release v1.23.0 failed (HTTP status 000, curl exit 7)" and "The older binary is not started"; the next run, with the download working, installs 1.23.0 and starts it
+
+#### Scenario: The pinned tag has no release yet
+
+- **WHEN** the pinned asset's address answers HTTP 404
+- **THEN** the wrapper looks up the newest release, installs it when it is newer than what is installed, and starts the installed binary with a warning
+
+##### Example: an unreleased pin still starts the installed binary
+
+- **GIVEN** a pin of 1.23.0, an installed binary that reports 1.22.0, no release v1.23.0, and a lookup of the newest release that fails
+- **WHEN** the wrapper runs
+- **THEN** the binary that reports 1.22.0 is started, standard error has "no download URL found, keeping existing binary", and no line says a binary was not started
+
+#### Scenario: No request to the API
+
+- **WHEN** the wrapper downloads or looks up a release
+- **THEN** every lookup and download starts at `github.com`, and none goes to `api.github.com`
+
+##### Example: no case asks api.github.com
+
+- **GIVEN** every case of `scripts/tests/plugin-wrapper-test.sh`, whose `curl` stand-in logs each URL
+- **WHEN** the cases have run
+- **THEN** no logged URL contains `api.github.com`, and an upgrade to a pinned release that exists asked for the pinned asset and its checksum, and not for the newest release
+
+#### Scenario: The download takes longer than the wrapper waits
+
+- **WHEN** the download of the pinned release has not ended after the wrapper's 20 seconds
+- **THEN** the wrapper ends with exit status 1 without starting the older binary, and the download goes on and installs the pinned release for the next start
+
+##### Example: a slow download outlives the wrapper
+
+- **GIVEN** a pin of 1.23.0, an installed binary that reports 1.22.0, and an asset that takes 30 seconds to download
+- **WHEN** the wrapper runs, and runs again after the download has ended
+- **THEN** the first run exits 1 and says the download goes on in the background, the second starts the binary that reports 1.23.0, and the asset was downloaded once
+
+<!-- @trace
+source: idd-703-wrapper-installs-the-pin
+updated: 2026-12-12
+code:
+  - CHANGELOG.md
+  - plugin/bin/che-ical-mcp-wrapper.sh
+  - plugin/CHANGELOG.md
+  - Tests/CheICalMCPTests/ArchivedChangesDocsTests.swift
+tests:
+  - scripts/tests/plugin-wrapper-test.sh
+-->

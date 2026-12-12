@@ -1,3 +1,7 @@
+> Note (2026-12-09, #663): entry 2.2 says that when the two `--cli` runs read differently, the run reports to #591 without holding the tag. Row 14 as merged is narrower: a differing pair whose row 11 answer is `skipped` falls in class (2) and holds the tag, and #663 points that sentence to the closed list instead of giving it a verdict of its own. These entries describe the change as archived on 2026-12-06 and are not rewritten.
+
+> Note (2026-12-10, #663): after the maintainer's decisions of 2026-12-09 and 2026-12-10 (https://github.com/PsychQuant/che-ical-mcp/issues/663#issuecomment-7547232323, https://github.com/PsychQuant/che-ical-mcp/issues/663#issuecomment-7571600431, https://github.com/PsychQuant/che-ical-mcp/issues/663#issuecomment-7572297809 and https://github.com/PsychQuant/che-ical-mcp/issues/663#issuecomment-7573194690), more cases hold the tag than the row 11 `skipped` named above: a row 10 `skipped` whose `id` is not the identifier the read-back's four other occurrences share (weeks two, three, four and six), any row 10 `skipped` when they share none, and a read-back that fails twice (its pass condition now also checks that the setup's edit of the first occurrence landed). Row 14 of the #544 release gate as merged with #663 gives the closed list. The text below is as archived.
+
 ## 1. Pins
 
 - [x] 1.1 `ExclusionRetryGateDocsTests` 改掉引用三句被換掉的句子的 pin，並為第 13 列依規則分開的 `main` 回應、第 14 列的兩次讀取條件與 tag 封閉清單加 pin；改 rules 檔之前跑，新 pin 要是紅的。驗證：`swift test --filter ExclusionRetryGateDocsTests` 在 rules 檔改之前失敗。

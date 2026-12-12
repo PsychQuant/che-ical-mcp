@@ -175,20 +175,10 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
     /// row 14).
     static func setupCommandHint(binaryPath: String) -> String {
         guard !TCCDriftDetector.pathHasControlChars(binaryPath) else {
-            return "run the binary at \(EventKitErrorSanitizer.escapeForStderr(binaryPath)) with --setup "
+            return "the binary at \(TCCDriftDetector.escapeBidiControls(EventKitErrorSanitizer.escapeForStderr(binaryPath))), with the flag --setup "
                 + "(its path has control characters, so no command is printed)"
         }
         return "\(TCCDriftDetector.shellSingleQuote(binaryPath)) --setup"
-    }
-
-    /// What stands where `tccutil reset <service> com.checheng.CheICalMCP` stood (#357): that
-    /// command fails with -10814 for a bare binary (no LaunchServices registration, README
-    /// erratum). Round 4 (R1): no new remedy prose — this is the sentence main already uses in
-    /// the self-attributed, already-denied access-denied branch, with the pane name, and #382 as
-    /// the pointer to the open device question. Round 5: "on, or off and on", because these
-    /// surfaces do not see an off switch. No reset of any kind.
-    static func switchOnStep(pane: String) -> String {
-        "switch CheICalMCP on, or off and on, in System Settings → Privacy & Security → \(pane) (#382)"
     }
 
     /// The "Re-prompt" section of `--print-tcc-path`, built here (not inline in `main.swift`)
@@ -198,10 +188,12 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         calendarStatus: EKAuthorizationStatus,
         remindersStatus: EKAuthorizationStatus
     ) -> String {
+        // #671: the command is this binary's own; what a run of it prints and what to do is in the
+        // reference. No switch is named: this section does not know which process macOS checks.
         var lines = [
-            "Re-prompt (run from Terminal, NOT over SSH):",
+            "This binary's --setup command:",
             "  \(setupCommandHint(binaryPath: binaryPath))",
-            "  If that does not restore access: " + switchOnStep(pane: "Calendar / Reminders"),
+            "  \(GrantGuidance.whatToDoInSetup)",
         ]
         // #368: a `restricted` status comes from a configuration profile or Screen Time; no
         // prompt appears for it, so nothing in this section can change it.
@@ -252,163 +244,49 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         attribution: ResponsibleHostKind? = nil,
         restrictedByPolicy: Bool = false
     ) -> String {
+        // #671: every branch says what this call read, in the same order: the status, the process
+        // its lookup named (`GrantGuidance.checkedLine`, the one sentence that names a process), the
+        // session, this server's own `--setup` command, and the link to the reference for what to do.
+        var lines: [String] = []
         if restrictedByPolicy {
-            let checked: String
-            switch attribution {
-            case .selfBinary?: checked = "CheICalMCP"
-            case .claudeCode?: checked = "Claude Code"
-            case .appBundle(let name)? where ResponsibleProcessFormatter.responseSafeAppName(name) != nil: checked = name
-            default: checked = "the process macOS checks for this server (`CheICalMCP --print-tcc-path` shows which one)"
-            }
-            return """
-            \(type) access is restricted on this Mac (TCC status `restricted`): a configuration \
-            profile (MDM) or a Screen Time restriction controls it, so no prompt will appear and \
-            the System Settings switch cannot change it. Ask whoever manages this Mac to allow \
-            \(type) access for \(checked).
-            """
+            lines.append("\(type) access is restricted on this Mac (TCC status `restricted`): a configuration "
+                + "profile (MDM) or a Screen Time restriction controls it, so no prompt will appear and no "
+                + "switch in System Settings changes it. Only whoever manages this Mac can allow it.")
+        } else if deniedByStatus {
+            // The gate carries `denied` and `restricted` alike, and the restriction is read again when this
+            // text is written, so the status is given as either (the cross-model review of 2026-12-11).
+            lines.append("\(type) access denied. The status this server's check read was `denied` or "
+                + "`restricted`, for which macOS shows this server no prompt.")
+        } else {
+            lines.append("\(type) access denied.")
         }
-        if isSSH && isNonInteractive {
-            return """
-            \(type) access denied (SSH + non-interactive session detected). \
-            macOS TCC does not carry privacy permissions to SSH sessions, \
-            and permission dialogs cannot appear in non-interactive environments. Workarounds:
-            1. Run 'CheICalMCP --setup' once from Terminal on the target Mac (not over SSH)
-            2. Or manually add CheICalMCP in: \
-            System Settings → Privacy & Security → \(type)
-            3. Or grant Full Disk Access to /usr/sbin/sshd: \
-            System Settings → Privacy & Security → Full Disk Access → add sshd
-            4. After any step, restart both the SSH session and the non-interactive job \
-            (launchd service, CI runner, etc.)
-            """
-        }
+        lines.append(GrantGuidance.checkedLine(attribution))
         if isSSH {
-            return """
-            \(type) access denied (SSH session detected). \
-            macOS TCC does not carry privacy permissions to SSH sessions. Workarounds:
-            1. Run CheICalMCP once LOCALLY first to trigger the TCC permission dialog
-            2. Or grant Full Disk Access to /usr/sbin/sshd: \
-            System Settings → Privacy & Security → Full Disk Access → add sshd
-            3. After either step, restart the SSH session
-            """
+            lines.append("`SSH_CLIENT` or `SSH_CONNECTION` is set in this server's environment.")
         }
         if isNonInteractive {
-            return """
-            \(type) access denied (non-interactive session detected — launchd / CI runner / no TTY). \
-            macOS TCC cannot show permission dialogs in non-interactive sessions. Workarounds:
-            1. Run this binary's setup once from Terminal to trigger the TCC permission dialog: \
-            \(setupHint)
-            2. Or switch CheICalMCP on, or off and on, in System Settings → Privacy & Security → \(type) \
-            (if it is not listed, step 1 adds it: an app appears there once it requests access)
-            3. After granting permission, restart the non-interactive job (launchd service, CI runner, etc.)
-            """
+            lines.append("This server treated its session as non-interactive and requested no access (it does so "
+                + "when its parent is launchd, it has no GUI login session, or `CI` is set in its environment).")
         }
-        // #154 dead-end signature under the `.mcpb` install: TCC status was already `.denied`
-        // at the gate, so a bare `--setup` cannot re-prompt (the status-first check skips
-        // requestFullAccess unless the status is `.notDetermined`). Recommending `--setup`
-        // here actively misleads — Terminal `--setup` reads the *lying* `.fullAccess` legacy
-        // row and no-ops, while the MCP context stays denied. Name the real blocker (#63032)
-        // and point at the paths that actually work. (#158)
-        if isMCPB && deniedByStatus {
-            return """
-            \(type) access denied (Claude Desktop `.mcpb` install; macOS TCC already reports this \
-            binary as denied — not a first-run prompt). Re-running `--setup` will NOT fix this: the \
-            status-first check only calls requestFullAccess on `.notDetermined`, so an already-denied \
-            status short-circuits. This is the #154 signature — a stale Developer-ID TCC row \
-            csreq-mismatches and reads back denied in the MCP context, while a Terminal `--setup`/`--cli` \
-            sees the *lying* `.fullAccess` row and no-ops. Real blocker: csreq mismatch on a legacy \
-            pinned row + Claude Desktop attribution lacking usage strings \
-            (ref anthropics/claude-code#63032, https://github.com/anthropics/claude-code/issues/63032). \
-            What actually works:
-            1. Use the Claude Code plugin install path — a different spawn chain that avoids Claude.app's \
-            `disclaimer` wrapper entirely (see #132): in Claude Code, run \
-            `claude plugin install che-ical-mcp@psychquant-claude-plugins`
-            2. Or \(switchOnStep(pane: type))
-            3. Or, for one-off calendar data, fall back to `.ics` import
-            4. Track the upstream fix: anthropics/claude-code#63032 (and #58239)
-            """
-        }
-        // #133 / #163: first-run under `.mcpb` (status was `.notDetermined`, or the dialog could not
-        // present) — here `--setup` from a foreground Terminal context IS the fix, because the status
-        // is still requestable. Distinct from the `deniedByStatus` dead end above.
         if isMCPB {
-            return """
-            \(type) access denied (Claude Desktop `.mcpb` install). On macOS 14+ the TCC \
-            permission dialog only presents from a foreground app context, so grant THIS \
-            binary access by running its setup once from Terminal:
-            1. \(setupHint)
-            2. Click Allow on the \(type) dialog, then fully quit + reopen Claude Desktop (Cmd+Q)
-            3. If still denied after granting (a signed-binary entitlement edge case still \
-            under investigation), use the Claude Code plugin install path, which avoids \
-            Claude.app's `disclaimer` wrapper — in Claude Code, run: \
-            `claude plugin install che-ical-mcp@psychquant-claude-plugins`
-            4. Background / follow / 👍 the upstream tracker: \
-            anthropics/claude-code#58239 (https://github.com/anthropics/claude-code/issues/58239)
-            """
-        }
-        // #343: name the process macOS actually checks. The old step "Enable access for the
-        // MCP server or Terminal" named neither of them under the Claude Code daemon.
-        switch attribution {
-        case .selfBinary?:
-            if deniedByStatus {
-                // macOS already recorded "Don't Allow": no prompt will appear and --setup cannot
-                // re-prompt (the #154 / #158 dead end), so do not promise one.
-                // `tccutil reset <service> com.checheng.CheICalMCP` is not offered: for a bare
-                // binary it fails with -10814 (no LaunchServices registration; README erratum).
-                return """
-                \(type) access denied. \(ResponsibleProcessFormatter.advice(for: .selfBinary))
-                macOS already has a "Don't Allow" recorded for CheICalMCP, so no prompt will appear.
-                1. Switch CheICalMCP on in System Settings → Privacy & Security → \(type)
-                2. Restart Claude Desktop/Code
-                """
+            lines.append("This binary's path contains `Claude Extensions/local.mcpb.`, as a Claude Desktop `.mcpb` install's does.")
+            if deniedByStatus && !restrictedByPolicy {
+                // #154 / #158: a `denied` status under the `.mcpb` install can be a TCC record made for
+                // an older build, which this binary no longer satisfies.
+                lines.append("A `denied` status here can be the #154 case: a TCC record made for an older "
+                    + "build that this binary no longer satisfies (anthropics/claude-code#63032). Not "
+                    + "dependent on this access: the Claude Code plugin install "
+                    + "(`claude plugin install che-ical-mcp@psychquant-claude-plugins`)"
+                    + (type == "Calendar" ? ", or `.ics` import for one-off calendar data." : "."))
             }
-            return """
-            \(type) access denied. \(ResponsibleProcessFormatter.advice(for: .selfBinary))
-            1. Allow the macOS prompt for CheICalMCP, or run its setup from Terminal: \(setupHint)
-            2. Open System Settings → Privacy & Security → \(type) and switch CheICalMCP on (instead of step 1)
-            3. Restart Claude Desktop/Code
-            """
-        // A host is checked and has no grant: the steps are the same ones the banner prints
-        // (#343 verify round 2, row 1), so the two cannot contradict each other.
-        case .claudeCode(let version)?:
-            return ([
-                "\(type) access denied. \(ResponsibleProcessFormatter.advice(for: .claudeCode(version: version)))",
-            ] + numbered(ResponsibleProcessFormatter.hostAttributedRemedy(
-                setupCommand: setupHint, settingsPane: type, alsoEnable: nil)))
-                .joined(separator: "\n")
-        case .appBundle(let name)?:
-            // The name comes from a path anyone can create and is returned to an MCP client, so
-            // only a plain name is echoed (round 2, row 9).
-            let app = ResponsibleProcessFormatter.responseSafeAppName(name)
-            let checked = app.map { "\($0)'s grant" } ?? "the grant of the app that launched this server"
-            let toggle = app.map { "enable \($0)" }
-                ?? "enable the app that launched this server (`CheICalMCP --print-tcc-path` shows its name)"
-            let steps = ResponsibleProcessFormatter.hostAttributedRemedy(
-                setupCommand: setupHint, settingsPane: type, alsoEnable: toggle)
-            return (["\(type) access denied. macOS checks \(checked) here, not CheICalMCP's."] + numbered(steps))
-                .joined(separator: "\n")
-        case .otherExecutable?, .unknown?:
-            return ([
-                "\(type) access denied. macOS checks another process here, not CheICalMCP "
-                    + "(run `CheICalMCP --print-tcc-path` to see which one).",
-            ] + numbered(ResponsibleProcessFormatter.hostAttributedRemedy(
-                setupCommand: setupHint, settingsPane: type, alsoEnable: nil)))
-                .joined(separator: "\n")
-        case nil:
-            return """
-            \(type) access denied. Please grant permission:
-            1. Open System Settings → Privacy & Security → \(type)
-            2. Enable access for CheICalMCP, or for the process macOS checks here \
-            (run `CheICalMCP --print-tcc-path` to see which one)
-            3. Or grant this exact binary access by running its setup from Terminal: \
-            \(setupHint)
-            4. Restart Claude Desktop/Code
-            """
         }
+        if !restrictedByPolicy {
+            lines.append("This server's --setup command: \(setupHint)")
+        }
+        lines.append(GrantGuidance.whatToDoForAToolError)
+        return lines.joined(separator: "\n")
     }
 
-    private static func numbered(_ steps: [String]) -> [String] {
-        steps.enumerated().map { "\($0.offset + 1). \($0.element)" }
-    }
 
     /// Whether the current status of `typeName`'s service is `.restricted` (#343 verify
     /// round 2, row 9). The gate reports `.denied` and `.restricted` alike as `deniedByStatus`;
@@ -465,7 +343,8 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
 
     // MARK: - Refresh Management
 
-    /// Refresh EventKit sources if needed (called before read operations)
+    /// Asks EventKit for a refresh of its sources (`refreshSourcesIfNecessary`, which runs in the background
+    /// and is not waited for) when the store was marked stale, and clears the mark when it asks.
     func refreshIfNeeded() {
         if needsRefresh {
             eventStore.refreshSourcesIfNecessary()
@@ -473,7 +352,8 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         }
     }
 
-    /// Mark that EventKit sources need to be refreshed (called after write operations)
+    /// Marks the store stale, so the next `refreshIfNeeded` asks for a refresh; called after writes, and after
+    /// some failed writes and some reads.
     func markNeedsRefresh() {
         needsRefresh = true
         refreshMarks &+= 1
@@ -755,6 +635,9 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         /// #544: set on a skipped retry with exclusions whose match was an occurrence edited on its own:
         /// the identifier of the series the retry was checked against.
         var seriesIdentifier: String? = nil
+        /// #657: the answer of the write's support check for the value passed; nil when none was
+        /// passed or nothing was written.
+        var availabilitySupported: Bool? = nil
     }
 
     /// Find an existing event that matches by title and start date on the same calendar.
@@ -878,7 +761,9 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         alarmOffsets: [Int]? = nil,
         recurrenceRule: RecurrenceRuleInput? = nil,
         structuredLocation: StructuredLocationInput? = nil,
-        timezone: TimeZone? = nil
+        timezone: TimeZone? = nil,
+        availability: String? = nil,
+        travelTimeMinutes: Int? = nil
     ) async throws -> CreateEventResult {
         try await ensureCalendarAccess()
 
@@ -1015,6 +900,18 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         event.location = location
         event.isAllDay = isAllDay
         event.calendar = calendar
+        // #657: only a value the calendar supports, as for a copy (#272); otherwise its default stays,
+        // and the handler's availability_note says so from the value read after the save.
+        var availabilitySupported: Bool?
+        if let name = availability, let wanted = EventAvailabilityInput.availability(named: name) {
+            let value = EventSnapshot.availabilityForCopy(source: wanted, supported: calendar.supportedEventAvailabilities)
+            availabilitySupported = value != nil
+            if let value { event.availability = value }
+        }
+        // #628: refused before the save where the undocumented key is missing; nothing is written.
+        if let minutes = travelTimeMinutes, !EventTravelTime.write(Double(minutes * 60), to: event) {
+            throw EventKitError.travelTimeUnsupported
+        }
 
         if let urlString = url, let eventURL = URL(string: urlString) {
             event.url = eventURL
@@ -1077,7 +974,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         let createdID = event.eventIdentifier ?? ""
         await CalendarUndoManager.shared.record(.createEvent(id: createdID, title: event.title ?? title,
                                                              created: postWriteSnapshot(eventID: createdID, saved: event)))
-        return CreateEventResult(event: event, isDuplicate: false)
+        return CreateEventResult(event: event, isDuplicate: false, availabilitySupported: availabilitySupported)
     }
 
     /// #182 — pre-save exclusion window validation. Static + EventKit-free so CI can
@@ -1317,8 +1214,10 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         applyToAll: Bool = false,
         timezone: TimeZone? = nil,
         clearTimezone: Bool = false,
-        skippedMidnightEndpoint: String? = nil
-    ) async throws -> (event: EKEvent, seriesIdentifier: String?, matchedOccurrence: MatchedOccurrence?, deletionsChecked: DeletionCheckHorizon?) {
+        skippedMidnightEndpoint: String? = nil,
+        availability: String? = nil,
+        travelTimeMinutes: Int? = nil
+    ) async throws -> (event: EKEvent, seriesIdentifier: String?, matchedOccurrence: MatchedOccurrence?, deletionsChecked: DeletionCheckHorizon?, availabilitySupported: Bool?) {
         try await ensureCalendarAccess()
 
         // #236 (PR #259 verify #5): refreshed, so the snapshot undo restores is not a stale copy
@@ -1329,7 +1228,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
             // #428: the series reaches no stand-in, and its first occurrence was edited on its own:
             // the same write through that occurrence's own id, which answers for the series.
             if applyToAll, let first = try firstEditedOccurrenceID(of: identifier) {
-                let saved: (event: EKEvent, seriesIdentifier: String?, matchedOccurrence: MatchedOccurrence?, deletionsChecked: DeletionCheckHorizon?)
+                let saved: (event: EKEvent, seriesIdentifier: String?, matchedOccurrence: MatchedOccurrence?, deletionsChecked: DeletionCheckHorizon?, availabilitySupported: Bool?)
                 do {
                     saved = try await updateEvent(
                         identifier: first.id, fields: fields, title: title, startDate: startDate, endDate: endDate, notes: notes,
@@ -1337,7 +1236,8 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
                         alarmOffsets: alarmOffsets, recurrenceRule: recurrenceRule, clearRecurrence: clearRecurrence,
                         structuredLocation: structuredLocation, span: span, occurrenceDate: occurrenceDate, applyToAll: applyToAll,
                         timezone: timezone, clearTimezone: clearTimezone,
-                        skippedMidnightEndpoint: skippedMidnightEndpoint)
+                        skippedMidnightEndpoint: skippedMidnightEndpoint, availability: availability,
+                        travelTimeMinutes: travelTimeMinutes)
                 } catch EventKitError.occurrenceAddressRefused(let reason) {
                     // verify r2: the occurrence's texts speak to a caller who named it.
                     throw EventKitError.occurrenceAddressRefused(reason: DetachedOccurrenceSpan.throughSeriesID(reason, allEdited: first.allEdited, firstDeleted: first.firstDeleted))
@@ -1347,7 +1247,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
                     throw EventKitError.seriesWriteRefused(reason: DetachedOccurrenceSpan.throughSeriesIDStartedRule(reason, allEdited: first.allEdited))
                 }
                 return (saved.event, UpdatedIdentifier.seriesThroughOccurrence(saved: saved.event.eventIdentifier), saved.matchedOccurrence,
-                        saved.deletionsChecked)
+                        saved.deletionsChecked, saved.availabilitySupported)
             }
             throw notFoundError(id: identifier)
         }
@@ -1928,6 +1828,14 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
             wholeSeries: applyToAll, throughOwnOccurrence: addressesOwnOccurrence, viaStandIn: resolved.viaStandIn,
             requested: fields, written: SeriesUpdateUndo.writtenValues(title: title, notes: notes, location: location))
 
+        // #628: written first, after every refusal; where it cannot be written (the key is missing, or
+        // the setter raises), that write is rolled back and the call refused before any other field
+        // is assigned (#373's order, review round 3).
+        if let minutes = travelTimeMinutes, !EventTravelTime.write(Double(minutes * 60), to: event) {
+            event.rollback()
+            throw EventKitError.travelTimeUnsupported
+        }
+
         if let t = title { event.title = t }
 
         if let dates = datePlan.datesToWrite {
@@ -1959,6 +1867,17 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
 
         if let newCalendar = newCalendar {
             event.calendar = newCalendar
+        }
+
+        // #657: after the calendar is final, only a value that calendar supports (as undo's restore, #245).
+        // The answer of this check goes back with the result, for the response's note.
+        var availabilitySupported: Bool?
+        if let name = availability, let wanted = EventAvailabilityInput.availability(named: name), let target = event.calendar {
+            availabilitySupported = EventSnapshot.availabilityForCopy(source: wanted, supported: target.supportedEventAvailabilities) != nil
+            if let value = EventSnapshot.availabilityToWrite(recorded: wanted, supported: target.supportedEventAvailabilities,
+                                                             current: event.availability) {
+                event.availability = value
+            }
         }
 
         // Update alarms
@@ -2050,7 +1969,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
             masterRefreshed: masterRefreshed,
             master: masterRefreshed ? masterEvent.eventIdentifier : nil,
             occurrence: event.eventIdentifier)
-        return (event, seriesIdentifier, matchedOccurrence, deletionsChecked)
+        return (event, seriesIdentifier, matchedOccurrence, deletionsChecked, availabilitySupported)
     }
 
     /// The zone a date-only `occurrence_date` is read in for `delete_event` and
@@ -2182,7 +2101,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
             }
             anchor = span == .futureEvents ? SeriesDeleteAnchor(of: masterEvent, viaStandIn: resolved.viaStandIn) : nil
             snapshots = DeletedEventSnapshots(series: masterEvent, removed: occurrence, span: span,
-                                              seriesExceptions: { self.captureSeriesExceptionsForDelete(of: masterEvent, anchor: anchor) })
+                                              seriesExceptions: { self.captureSeriesExceptionsForDelete(of: masterEvent, anchor: anchor, readThroughStandIn: resolved.viaStandIn) })
             try eventStore.remove(occurrence, span: span)
         } else if hadRules {
             throw EventKitError.invalidTimeRange(
@@ -2197,7 +2116,9 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         let kind = snapshots.kind(span: span, seriesResolves: { seriesResolves(identifier: identifier) })
         let record = snapshots.record(for: kind)
         await CalendarUndoManager.shared.record(record)
-        return RulesAloneForecast.expected(of: record, unplacedEdits: { anchor?.forecast(for: snapshots.series) })
+        return RulesAloneForecast.expected(of: record, unplacedEdits: {
+            RulesAloneOnUndo.forecast(for: snapshots.series, anchor: anchor, viaStandIn: span == .futureEvents && resolved.viaStandIn)
+        })
     }
 
     /// Delete an entire recurring event series by removing from the earliest occurrence.
@@ -2237,7 +2158,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         // rebuilds the whole series), consistent with single deleteEvent.
         // #285: a series' exceptions are listed before the removal takes them away.
         let anchor = SeriesDeleteAnchor(of: event, viaStandIn: resolved.viaStandIn)
-        let snapshot = EventSnapshot.recordingSeriesDelete(of: event, capture: { self.captureSeriesExceptionsForDelete(of: event, anchor: anchor) })
+        let snapshot = EventSnapshot.recordingSeriesDelete(of: event, capture: { self.captureSeriesExceptionsForDelete(of: event, anchor: anchor, readThroughStandIn: resolved.viaStandIn) })
         // #538: read before the removal.
         let removedID = DeleteUndoFollow.removedIdentifier(eventIdentifier: event.eventIdentifier, hasRules: event.hasRecurrenceRules)
         if event.hasRecurrenceRules {
@@ -2247,7 +2168,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         }
         markNeedsRefresh()
         await CalendarUndoManager.shared.record(.deleteEvent(id: removedID, snapshot: snapshot))
-        return .series(unplacedEdits: anchor?.forecast(for: snapshot))
+        return .series(unplacedEdits: RulesAloneOnUndo.forecast(for: snapshot, anchor: anchor, viaStandIn: resolved.viaStandIn))
     }
 
     /// #436 (PR #465 verify r1): what the batch's route through the first occurrence refuses, as
@@ -2320,7 +2241,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
                     continue
                 }
                 let anchor = forecast.isSuppressed ? nil : SeriesDeleteAnchor(of: event, viaStandIn: resolved.viaStandIn)
-                let snapshot = EventSnapshot.recordingSeriesDelete(of: event, capture: { self.captureSeriesExceptionsForDelete(of: event, anchor: anchor) })
+                let snapshot = EventSnapshot.recordingSeriesDelete(of: event, capture: { self.captureSeriesExceptionsForDelete(of: event, anchor: anchor, readThroughStandIn: resolved.viaStandIn) })
                 // #538: read before the removal.
                 let removedID = DeleteUndoFollow.removedIdentifier(eventIdentifier: event.eventIdentifier, hasRules: event.hasRecurrenceRules)
                 if event.hasRecurrenceRules {
@@ -2331,7 +2252,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
                 successCount += 1
                 let record = UndoOperation.deleteEvent(id: removedID, snapshot: snapshot)
                 undoOperations.append(record)
-                forecast.recorded(record, identifier: id, anchor: anchor)
+                forecast.recorded(record, identifier: id, anchor: anchor, viaStandIn: resolved.viaStandIn)
             } catch {
                 let code = EventKitErrorSanitizer.writeFailureLog(
                     handler: "deleteEventsBatch",
@@ -2356,7 +2277,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
             failedCount: failures.count,
             failures: failures,
             throughFirstOccurrence: throughFirstOccurrence,
-            rulesAloneOnUndo: forecast.expected
+            rulesAloneOnUndo: forecast.expected, undoRefusedByCollision: forecast.collisionRefusal
         )
     }
 
@@ -2533,7 +2454,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
                     anchor = span == .futureEvents && !forecast.isSuppressed
                         ? SeriesDeleteAnchor(of: masterEvent, viaStandIn: resolvedRow.viaStandIn) : nil
                     snapshots = DeletedEventSnapshots(series: masterEvent, removed: occurrence, span: span,
-                                                      seriesExceptions: { self.captureSeriesExceptionsForDelete(of: masterEvent, anchor: anchor) })
+                                                      seriesExceptions: { self.captureSeriesExceptionsForDelete(of: masterEvent, anchor: anchor, readThroughStandIn: resolvedRow.viaStandIn) })
                     let removedStart = occurrence.startDate, removedSlot = occurrence.occurrenceDate
                     try eventStore.remove(occurrence, span: span)
                     if let removedStart {
@@ -2564,7 +2485,8 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
                 if kind != .wholeEvent || undoSeenWholeIdentifiers.insert(item.identifier).inserted {
                     let record = snapshots.record(for: kind)
                     undoOperations.append(record)
-                    forecast.recorded(record, identifier: item.identifier, anchor: anchor)
+                    forecast.recorded(record, identifier: item.identifier, anchor: anchor,
+                                      viaStandIn: span == .futureEvents && hadRules && item.occurrenceDate != nil && resolvedRow.viaStandIn)
                 }
             } catch {
                 let code = EventKitErrorSanitizer.writeFailureLog(
@@ -2588,7 +2510,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
             failures: failures,
             coveredCount: coveredCount,
             followingOccurrencesDeleted: followingOccurrencesDeleted,
-            rulesAloneOnUndo: forecast.expected
+            rulesAloneOnUndo: forecast.expected, undoRefusedByCollision: forecast.collisionRefusal
         )
     }
 
@@ -2838,7 +2760,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
             })
             undo = outcome.undo
             return (outcome.value.eventIdentifier ?? "",
-                    Self.fieldsNotCarriedOver(from: subject, to: outcome.value) + planned.notCarriedOver)
+                    Self.fieldsNotCarriedOver(from: subject, to: outcome.value, sourceTravelTime: copied.travelTime) + planned.notCarriedOver)
         }
 
         let result = try EventMoveExecutor.run(
@@ -2911,6 +2833,10 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
                                                          supported: calendar.supportedEventAvailabilities) {
             copy.availability = value
         }
+        // #628: the source's travel time, where it can be read and written here.
+        if let seconds = EventTravelTime.seconds(of: source), seconds > 0 {
+            EventTravelTime.write(seconds, to: copy)
+        }
         // #230: whole alarms; rebuilt from offsets, absolute and location alarms landed at the
         // event start and email alarms became display alarms.
         for alarm in alarms ?? (source.alarms ?? []).map(AlarmSnapshot.init(from:)) {
@@ -2927,16 +2853,26 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
     }
 
     /// Fields the source actually had that `makeCopy` did not keep (#226).
-    static func fieldsNotCarriedOver(from source: EKEvent, to copy: EKEvent) -> [String] {
+    /// `sourceTravelTime`: the source's travel time read before a move removed it (#628 review
+    /// round 1); otherwise it is read off `source`.
+    static func fieldsNotCarriedOver(from source: EKEvent, to copy: EKEvent, sourceTravelTime: Double?? = nil) -> [String] {
         lostFields(hasCoordinates: source.structuredLocation?.geoLocation != nil,
                    sourceAvailability: source.availability,
-                   copyAvailability: copy.availability)
+                   copyAvailability: copy.availability,
+                   sourceTravelTime: sourceTravelTime ?? EventTravelTime.seconds(of: source), copyTravelTime: EventTravelTime.seconds(of: copy))
     }
 
     static func lostFields(hasCoordinates: Bool,
                            sourceAvailability: EKEventAvailability,
-                           copyAvailability: EKEventAvailability) -> [String] {
+                           copyAvailability: EKEventAvailability,
+                           sourceTravelTime: Double? = nil, copyTravelTime: Double? = nil) -> [String] {
         var lost: [String] = []
+        // #628: a travel time the source had and the copy did not keep.
+        // Review round 2: also when the minutes the tools show differ (30.4 s and 29.6 s round alike).
+        if let source = sourceTravelTime, source > 0,
+           copyTravelTime.map({ $0.rounded() != source.rounded() || EventTravelTime.minutes($0) != EventTravelTime.minutes(source) }) ?? true {
+            lost.append("travel_time")
+        }
         if hasCoordinates { lost.append("structured_location") }
         // A source without availability (`.notSupported`: subscribed, holiday or local
         // calendars) had nothing to lose (#272 verify).
@@ -3810,6 +3746,10 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         // #244 D3 first: a member that can never be restored refuses and discards the record,
         // which must win over #248 B's refusal below, which keeps it (PR #278 round 2, finding 24).
         try verifyBatchMemberRestorable(.batch(ops), verb: .undo)
+        // #560 (verify r6 row 1): a member whose record the undo refuses (`CollisionYield`) refuses the whole batch here,
+        // before the restore destinations are read and before `restore_available` splits it, so no member is written
+        // and the answer is this refusal, not #248 B's advice to restore what is in place. The entry is kept.
+        if let refusal = UndoOperation.collisionUndoRefusal(ofBatch: ops, host: TimeZone.current) { throw refusal }
         // #287: asked to restore what it can, the batch takes the same steps through
         // `UndoBatchPartialRestore` (`undoBatchRestoringAvailable`).
         if restoreAvailable { return try await undoBatchRestoringAvailable(ops) }
@@ -3960,9 +3900,10 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
     /// #269 verify: the calendars a single event undo restores into, and the batch pre-check's read
     /// too. Calendar access is checked first: without it the store lists no calendar, and every
     /// recorded calendar would be judged missing. Then the store's view, after asking for a refresh
-    /// only when a call of this server marked the store stale since the last refresh (a write does;
-    /// some failed writes and some reads do too) (`refreshIfNeeded`: the refresh runs in the background
-    /// and is not waited for), as `reminderListsForRestore` reads the lists.
+    /// only when a call of this server marked the store stale since a refresh was last asked for (a write
+    /// does; some failed writes and some reads do too) (`refreshIfNeeded`: the mark is cleared when the
+    /// refresh is asked for, and the refresh runs in the background and is not waited for), as
+    /// `reminderListsForRestore` reads the lists.
     func eventCalendarsForRestore() async throws -> [EKCalendar] {
         try await ensureCalendarAccess()
         refreshIfNeeded()
@@ -3993,9 +3934,9 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
     /// resolves a recorded list with `ReminderSnapshot.resolveList`: `applyReminderSnapshot`, and a
     /// batch undo's pre-check before its first write (PR #282). Reminders access is checked first:
     /// without it the store lists no list, and every recorded list would be judged missing. A
-    /// refresh is asked for only when a call of this server marked the store stale since the last
-    /// refresh (`markNeedsRefresh`: a write does; some failed writes and some reads do too), and it runs
-    /// in the background and is not waited for; a list another client or an account sync added in the meantime is not covered by it, which
+    /// refresh is asked for only when a call of this server marked the store stale since a refresh was
+    /// last asked for (`markNeedsRefresh`: a write does; some failed writes and some reads do too; the mark
+    /// is cleared when the refresh is asked for), and it runs in the background and is not waited for; a list another client or an account sync added in the meantime is not covered by it, which
     /// is what the refusal's retry advice is for. `ReminderUndoWiringTests` pins this body and that
     /// the undo path reads the lists nowhere else.
     func reminderListsForRestore() async throws -> [EKCalendar] {
@@ -4177,6 +4118,8 @@ enum EventKitError: LocalizedError {
     /// the all-day flag and shift occurrence days (defense-in-depth behind the
     /// handler-level guard).
     case allDayTimezoneConflict
+    /// #628: the undocumented travel-time key is missing (or raised); nothing was written.
+    case travelTimeUnsupported
     /// #226: a move the policy refuses. `reason` is one of `EventMovePolicy`'s fixed strings
     /// (no EventKit text, no user input), so it is safe to return verbatim.
     case moveRefused(reason: String)
@@ -4258,6 +4201,10 @@ enum EventKitError: LocalizedError {
     /// title is set by someone else and an account name is often an e-mail address (#37), and this
     /// text is trusted and sits next to the `discard_id` instruction. So the case carries neither.
     case undoCalendarMissing(event: String, hasIdentifier: Bool, kind: EventRestoreKind)
+    /// #660: #321's slot check cannot decide whether a deleted occurrence edited on its own is back
+    /// (`StaleSlotCheck`); the undo writes nothing and keeps its entry. The title (shown through
+    /// `undoShownTitle`) and the record's own start, in its zone.
+    case undoSlotUndecidable(event: String, start: Date, slot: Date, zone: TimeZone, kind: EventRestoreKind)
 
     var errorDescription: String? {
         switch self {
@@ -4274,18 +4221,17 @@ enum EventKitError: LocalizedError {
             )
         case .insufficientAccess(let type):
             return """
-            \(type) access is write-only — read operations need full access. To upgrade:
-            1. Open System Settings → Privacy & Security → \(type)
-            2. Find CheICalMCP and switch from "Write only" to "Full access"
-            3. Restart Claude Desktop/Code
-            (write-only access is a macOS 14+ partial-grant state introduced for privacy-conscious workflows; read operations explicitly cannot fall back silently)
+            \(type) access is write-only: this server's tools need full access \
+            (write-only is the partial state macOS 14 introduced; no tool falls back to it).
+            \(GrantGuidance.checkedLine(EventKitManager.currentAttribution()))
+            This server's --setup command: \(EventKitManager.resolvedSetupCommandHint())
+            \(GrantGuidance.whatToDoForAToolError)
             """
         case .unknownAuthState(let type, let statusValue):
             return """
             \(type) access in unknown authorization state (raw value: \(statusValue)). This build doesn't recognize the EKAuthorizationStatus case macOS returned — likely a future macOS adding a new partial-access state. Workarounds:
-            1. Run 'CheICalMCP --setup' from Terminal to force a fresh authorization round-trip
-            2. Or \(EventKitManager.switchOnStep(pane: type))
-            3. Or update CheICalMCP to a newer release that recognizes the new state
+            A release that recognizes the state is needed to read it; that alone grants no access.
+            \(GrantGuidance.whatToDoForAToolError)
             """
         case .unsupportedEntityType(let rawValue):
             return """
@@ -4352,6 +4298,8 @@ enum EventKitError: LocalizedError {
             return "all_day events are floating calendar days — timezone does not apply. Omit timezone, or set all_day to false for a timed event."
         case .moveRefused(let reason):
             return reason
+        case .travelTimeUnsupported:
+            return EventTravelTime.unsupportedMessage
         case .standInRefused(let reason):
             return reason
         case .writeStoreBusy:
@@ -4470,6 +4418,8 @@ enum EventKitError: LocalizedError {
             // The way on in `UndoTargetChangedError`'s words: the user is asked and the entry
             // discarded; no other tool is named (#377).
             return "Cannot undo \(which) \(state). Undo does not use another calendar of the same name. Nothing was written for this event and this history entry was kept; older undo entries stay blocked \(blocked).\(retry) \(loss). To go on, ask the user whether to give up this undo; if they agree, read undo_history and call undo with discard_id set to its id."
+        case .undoSlotUndecidable(let event, let start, let slot, let zone, let kind):
+            return StaleSlotCheck.reason(event: event, start: start, slot: slot, zone: zone, kind: kind)
         case .exclusionConflict(let existingId, let date):
             return "An existing series (event ID \(existingId)) matches this event but still has an occurrence on \(date) — its exclusion set differs from the request. Not modifying the existing series; adjust it explicitly or change the request."
         case .exclusionEditedOccurrence(let existingId, let date):
@@ -4552,6 +4502,9 @@ struct BatchDeleteResult {
     /// #539 step 6: the rows whose undo is expected to bring a series back from its rules alone
     /// (`RulesAloneForecast`).
     var rulesAloneOnUndo: [RulesAloneForecast.Row] = []
+    /// #560 (verify r6 row 2): a recorded member's undo is refused (`CollisionYield`), so this call's undo is refused
+    /// whole and restores no row; `rulesAloneOnUndo` is then empty and the call gives one note instead.
+    var undoRefusedByCollision: CollisionYield.Refusal? = nil
 }
 
 struct DuplicatePair: Sendable {

@@ -1,6 +1,6 @@
 ---
 name: check-tcc
-description: Print che-ical-mcp's current TCC permission state, binary path, and ready-to-paste re-prompt commands. Use when user says "check TCC", "permission status", "tccutil"。
+description: Print che-ical-mcp's current TCC permission state, binary path, and this binary's `--setup` command. Use when user says "check TCC", "permission status", "tccutil"。
 allowed-tools:
   - Bash
 ---
@@ -31,23 +31,19 @@ Run the v1.9.0+ binary's `--print-tcc-path` diagnostic, then present the output 
 
    | Status | Meaning | Next step |
    |---|---|---|
-   | `fullAccess (granted)` | ✅ OK | Tools should work |
-   | `notDetermined` | Never asked | Run `"$BINARY" --setup` from Terminal |
-   | `denied` | Explicitly denied | Switch CheICalMCP on, or off and on, in System Settings → Privacy & Security (#382; see `troubleshoot-tcc` skill Step 4) |
-   | `writeOnly` | Partial access | Upgrade in System Settings manually |
+   | `fullAccess (granted)` | Granted in the context this ran in | See step 4 |
+   | `notDetermined` | Never asked in the context this ran in | See step 4 |
+   | `denied` | Refused in the context this ran in | See step 4 |
+   | `writeOnly` | Partial access | See step 4 |
    | `restricted` | System policy | Check Screen Time / MDM |
 
-4. **v1.23.0+ (#343)**: the server reads the host context's status first. With full Calendar and Reminders access the host's grant is kept, and a host a policy restricts keeps its attribution too (#367); otherwise the server re-execs as its own responsible process and only the `CheICalMCP` entry matters. The `TCC attribution` line in the output names the process macOS checks. The host table below applies to a host with full access of its own, to one a policy restricts, with `CHE_ICAL_MCP_NO_DISCLAIM=1`, and on v1.21.0 and earlier (v1.22.0 re-exec'd by default only under Claude Code, and under any host with `CHE_ICAL_MCP_FORCE_DISCLAIM`).
+4. **Say whose status this is before suggesting anything.** The status is the one of the context this command ran in, which is not always what the failing server sees.
 
-   **Remind about the two TCC layers (#168)**: the status above is **context-dependent** — it reflects the attribution of the context this command ran in (for a Claude Code session's Bash tool, that's the Claude Code side), not an absolute property of the binary. Besides the `CheICalMCP` entry, System Settings → Privacy & Security → Calendar / Reminders may need a **host-layer entry** toggled ON:
+   Which grant macOS checks, and what to click or switch on: [grant-attribution](../skills/troubleshoot-tcc/references/grant-attribution.md).
 
-   | Host | Host-layer entry |
-   |---|---|
-   | Claude Code | A version-number entry like `2.1.202` (= the Claude Code native binary; rotates on every update, #170) |
-   | Terminal / VS Code | The app's own name |
-   | Claude Desktop | None needed (disclaimer isolation — the `.mcpb` `CheICalMCP` entry is self-contained) |
+   Section 2 of that file says why this output alone does not show what the failing server sees. To act, read one start of the failing server's stderr and follow section 3; when that stderr cannot be read, collect and report as section 2 lists. Suggest no change in System Settings from this output alone.
 
-5. **If user wants the full troubleshooting walkthrough**, suggest `troubleshoot-tcc` skill (covers both layers + the complete authorization checklist) or paste the `mcpb/README.md` link.
+5. **If user wants the full troubleshooting walkthrough**, suggest the `troubleshoot-tcc` skill or paste the `mcpb/README.md` link.
 
 ## Why this command exists
 

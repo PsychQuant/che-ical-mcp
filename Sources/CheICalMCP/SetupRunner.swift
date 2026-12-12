@@ -52,7 +52,7 @@ enum SetupEntityOutcome: Equatable {
         case .skippedWouldBlock:
             return "\(label) access: ⤼ skipped — non-interactive session; requestFullAccess would block on a TCC dialog that can't appear here (#143). Nothing was requested; see below."
         case .writeOnly:
-            return "\(label) access: ◐ write-only (partial — upgrade to full access in System Settings)"
+            return "\(label) access: ◐ write-only (partial)"
         case .error(let safeMessage):
             return "\(label) access: ✗ error — \(safeMessage)"
         }
@@ -120,36 +120,30 @@ enum SetupRunner {
 
     /// The header of the guidance block. It says nothing about whose grant it is: the lines above can name no
     /// app (`Authorization target: unknown`), and a run from Terminal.app may name another (#625).
-    static let guidanceHeader = "What to do:"
+    static let guidanceHeader = "Not granted:"
 
-    /// What to do for each entity that is not granted, by its own state (#625). Empty when every entity
-    /// is granted. Before #625 one block told every entity to "enable CheICalMCP" in System Settings, where an
-    /// entity that was never requested is not listed and a write-only one is already on.
+    /// The state of each entity that is not granted, then the link to the reference for what to do
+    /// (#671). Empty when every entity is granted. Before #671 each line told the reader what to click or
+    /// switch on, for an app the run could not always name.
     static func guidanceLines(_ reports: [(label: String, outcome: SetupEntityOutcome)]) -> [String] {
         let lines = reports.compactMap { guidanceLine(label: $0.label, outcome: $0.outcome) }
-        return lines.isEmpty ? [] : ["", guidanceHeader] + lines
+        return lines.isEmpty ? [] : ["", guidanceHeader] + lines + [GrantGuidance.whatToDoInSetup]
     }
 
-    /// One entity's guidance line; nil for a granted one. `.denied` also stands for a status a policy
-    /// restricts (`setupAccessDecision`), which System Settings cannot change.
+    /// One entity's state; nil for a granted one. `.denied` also stands for a status a policy
+    /// restricts (`setupAccessDecision`).
     static func guidanceLine(label: String, outcome: SetupEntityOutcome) -> String? {
-        let fromTerminal = "Run this same binary with --setup from Terminal.app in this user's logged-in desktop session on the Mac"
-        let target = "the app named on this run's `Authorization target:` or `WARNING: macOS will record this grant for` line "
-            + "(`Authorization target: unknown` means it could not be found)"
         switch outcome {
         case .alreadyGranted, .granted:
             return nil
         case .skippedWouldBlock:
-            return "  \(label): nothing was requested. This run was detected as non-interactive, so no dialog can appear here. "
-                + "\(fromTerminal), and click Grant \(label) access in the window that opens."
+            return "  \(label): not determined. Nothing was requested: this run was detected as non-interactive, so no dialog can appear here."
         case .denied:
-            return "  \(label): denied or restricted. If it is denied, switch it on in System Settings → Privacy & Security → "
-                + "\(label) for \(target); if a policy restricts it, it cannot be changed there."
+            return "  \(label): denied or restricted."
         case .writeOnly:
-            return "  \(label): write-only. In System Settings → Privacy & Security → \(label), upgrade it to full access for "
-                + "\(target); an entry that is already on is not enough."
+            return "  \(label): write-only."
         case .error:
-            return "  \(label): the request failed. \(fromTerminal)."
+            return "  \(label): the request failed."
         }
     }
 
@@ -162,9 +156,9 @@ enum SetupRunner {
     static func openingLines(nonInteractive: Bool) -> [String] {
         nonInteractive
             ? ["CheICalMCP Setup — non-interactive session: reporting Calendar & Reminders access; nothing is requested.",
-               "(No permission dialog can appear here. To grant access, run this same binary with --setup from Terminal.app in this user's logged-in desktop session on the Mac; in the window that opens, click Grant for an entity not yet decided. For one that is denied or write-only, its Open System Settings button only opens the System Settings pane, where access is switched on or upgraded to full access (unless a policy restricts it).)"]
+               "(No permission dialog can appear here. \(GrantGuidance.whatToDoInSetup))"]
             : ["CheICalMCP Setup — opening the setup window...",
-               "(Nothing is requested until you click a Grant button there; macOS shows its permission dialog for a row that is not yet determined, and a denied row gets none and has its own Open System Settings button. Close the window to finish.)"]
+               "(Nothing is requested until a Grant button is clicked there. Before using the window, read the next line: \(GrantGuidance.setupURL). Close the window to finish.)"]
     }
 
     /// Interactive path: present the SwiftUI `SetupWindow` inside a foreground
@@ -173,7 +167,7 @@ enum SetupRunner {
     /// the app ends when the window is closed. The window-driving lives in `SetupWindow`, which
     /// does not compile without AppKit and SwiftUI (#621).
     @MainActor
-    static func runInteractive() -> Never {
-        SetupWindow.run()
+    static func runInteractive(target: SetupGrantTarget) -> Never {
+        SetupWindow.run(target: target)
     }
 }

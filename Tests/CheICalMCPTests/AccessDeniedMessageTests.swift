@@ -6,291 +6,307 @@ import XCTest
 /// Pure-unit tests for `EventKitManager.accessDeniedMessage(...)` — the injectable
 /// formatter behind `EventKitError.accessDenied`'s `errorDescription` (#158).
 ///
-/// The point of #158 is the `deniedByStatus` branch: under the `.mcpb` install, when
-/// TCC status was already `.denied` at the gate, a bare `--setup` cannot re-prompt (the
-/// status-first check only requests on `.notDetermined`). The message must NOT lead with
-/// `--setup` there — it must name the real blocker (anthropics/claude-code#63032) and the
-/// paths that actually work (Claude Code plugin path, the System Settings entry, `.ics` import).
-/// Until #357, step 2 was `tccutil reset <service> com.checheng.CheICalMCP`, which fails with
-/// -10814 for a bare binary (no LaunchServices registration).
+/// #671: every branch says what this call read, in one order (the status, the process its lookup named,
+/// the session, this server's own `--setup` command) and links to the grant-attribution reference for what
+/// to do. It names no click and no switch, and makes no claim about whose grant is checked beyond the
+/// lookup's own result. The tests keep the names they had while the answer carried steps (#154, #158, #343,
+/// #357, #367, #368, #649); each now holds what its branch says and that its old step is gone.
 final class AccessDeniedMessageTests: XCTestCase {
 
     private let hint = "\"/buried/path/CheICalMCP\" --setup"
+    private let whatToDo = "What to do: https://github.com/PsychQuant/che-ical-mcp/blob/main/plugin/skills/troubleshoot-tcc/references/grant-attribution.md#from-a-tool-error"
 
-    // MARK: - #154 dead-end signature (deniedByStatus + .mcpb) — the fix
+    private func message(
+        _ type: String = "Calendar", ssh: Bool = false, nonInteractive: Bool = false, mcpb: Bool = false,
+        denied: Bool = false, attribution: ResponsibleHostKind? = nil, restricted: Bool = false
+    ) -> String {
+        EventKitManager.accessDeniedMessage(
+            type: type, isSSH: ssh, isNonInteractive: nonInteractive, isMCPB: mcpb, deniedByStatus: denied,
+            setupHint: hint, attribution: attribution, restrictedByPolicy: restricted)
+    }
+
+    private static let attributions: [ResponsibleHostKind?] = [
+        nil, .selfBinary, .claudeCode(version: "2.1.309"), .appBundle(name: "Visual Studio Code"),
+        .appBundle(name: "Evil\u{202E}App"), .otherExecutable(path: "/sbin/launchd"), .unknown]
+
+    /// Every combination of the inputs, with the inputs.
+    private func everyAnswer() -> [(text: String, attribution: ResponsibleHostKind?, restricted: Bool)] {
+        var out: [(String, ResponsibleHostKind?, Bool)] = []
+        for type in ["Calendar", "Reminders"] {
+            for ssh in [false, true] { for nonInteractive in [false, true] {
+                for mcpb in [false, true] { for denied in [false, true] { for restricted in [false, true] {
+                    for attribution in Self.attributions {
+                        out.append((message(type, ssh: ssh, nonInteractive: nonInteractive, mcpb: mcpb, denied: denied,
+                                            attribution: attribution, restricted: restricted), attribution, restricted))
+                    }
+                } } }
+            } }
+        }
+        return out
+    }
+
+    // MARK: - #671: one shape for every branch
+
+    /// The reading rule (#671 item 3): every answer has exactly one line that starts with
+    /// `GrantGuidance.checkedPrefix`, and what follows it names the process the lookup read, or says it is
+    /// not named or not known. No other line of the answer says "macOS checks".
+    func testEveryAnswerNamesTheCheckedProcessOnOneLine() {
+        for (text, attribution, _) in everyAnswer() {
+            let lines = text.components(separatedBy: "\n")
+            let named = lines.filter { $0.hasPrefix(GrantGuidance.checkedPrefix) }
+            XCTAssertEqual(named, [GrantGuidance.checkedLine(attribution)], text)
+            XCTAssertEqual(lines.filter { $0.contains("macOS checks") }.count, 1, text)
+            XCTAssertEqual(lines.last, whatToDo, text)
+        }
+        XCTAssertEqual(GrantGuidance.checkedLine(.selfBinary), "Process macOS checks, by a lookup made when this answer was written: CheICalMCP (this binary).")
+        XCTAssertEqual(GrantGuidance.checkedLine(.claudeCode(version: "2.1.309")), "Process macOS checks, by a lookup made when this answer was written: Claude Code 2.1.309.")
+        XCTAssertEqual(GrantGuidance.checkedLine(.claudeCode(version: nil)), "Process macOS checks, by a lookup made when this answer was written: Claude Code.")
+        XCTAssertEqual(GrantGuidance.checkedLine(.appBundle(name: "Terminal")), "Process macOS checks, by a lookup made when this answer was written: the app Terminal.")
+        XCTAssertEqual(GrantGuidance.checkedLine(.otherExecutable(path: "/sbin/launchd")),
+                       "Process macOS checks, by a lookup made when this answer was written: another process, which this answer does not name.")
+        XCTAssertEqual(GrantGuidance.checkedLine(.unknown),
+                       "Process macOS checks, by a lookup made when this answer was written: another process, which this answer does not name.")
+        XCTAssertEqual(GrantGuidance.checkedLine(nil), "Process macOS checks, by a lookup made when this answer was written: not known (the lookup failed).")
+    }
+
+    /// No answer tells the reader to click, switch, enable, allow, run or restart anything. The patterns are
+    /// the ones the scan of the sources uses (`PrintedGrantTextsTests.stepPatterns`, without regard to case);
+    /// the one line they match is the `.mcpb` line that names an install which does not depend on this access.
+    func testNoAnswerGivesAStep() {
+        var alternatives = 0
+        for (text, _, _) in everyAnswer() {
+            for line in text.components(separatedBy: "\n") where PrintedGrantTextsTests.isStep(line) {
+                XCTAssertTrue(line.contains("Not dependent on this access: the Claude Code plugin install"), "\(line)\nin:\n\(text)")
+                alternatives += 1
+            }
+            for word in ["1. ", "2. ", "Open System Settings", "Full Disk Access", "manually add"] {
+                XCTAssertFalse(text.contains(word), "\(word) in:\n\(text)")
+            }
+        }
+        XCTAssertGreaterThan(alternatives, 0, "the patterns see the alternative's line, so they are live here")
+        XCTAssertTrue(PrintedGrantTextsTests.isStep("restart the client"))
+    }
+
+    /// An app bundle named like this binary is another process, and its line does not read as CheICalMCP's.
+    func testAnAppNamedLikeThisBinaryIsNotReadAsThisBinary() {
+        for name in ["CheICalMCP", "cheicalmcp"] {
+            let line = GrantGuidance.checkedLine(.appBundle(name: name))
+            XCTAssertEqual(line, "Process macOS checks, by a lookup made when this answer was written: an app named CheICalMCP, which is not this binary.")
+            XCTAssertNotEqual(line, GrantGuidance.checkedLine(.selfBinary))
+        }
+        // A name that only looks like this binary's (its last letter is Cyrillic) passes the name check; the
+        // two lines still differ by "(this binary)" and "the app".
+        let lookalike = GrantGuidance.checkedLine(.appBundle(name: "CheICalMC\u{0420}"))
+        XCTAssertTrue(lookalike.contains("written: the app CheICalMC") || lookalike.contains("an app this answer does not name"), lookalike)
+        XCTAssertFalse(lookalike.contains("(this binary)"), lookalike)
+        XCTAssertTrue(GrantGuidance.checkedLine(.selfBinary).hasSuffix("CheICalMCP (this binary)."))
+    }
+
+    // MARK: - #154 dead-end signature (deniedByStatus + .mcpb)
 
     func testMCPBDeniedByStatus_doesNotLeadWithSetup() {
-        let msg = EventKitManager.accessDeniedMessage(
-            type: "Calendar", isSSH: false, isNonInteractive: false,
-            isMCPB: true, deniedByStatus: true, setupHint: hint)
-
-        // Must explicitly tell the user --setup will NOT fix this (the dead end).
-        XCTAssertTrue(msg.contains("will NOT fix"),
-            "the deniedByStatus/.mcpb message must state --setup does not fix the #154 state")
-        // Must NOT present a bare `--setup` as step 1 (the misleading v1.11.0 text).
-        XCTAssertFalse(msg.contains("1. \(hint)"),
-            "step 1 must not be a bare `--setup` hint for the dead-end signature")
+        let msg = message(mcpb: true, denied: true)
+        XCTAssertTrue(msg.hasPrefix("Calendar access denied. The status this server's check read was `denied` or `restricted`, for which macOS shows this server no prompt.\n"), msg)
+        // It does not say what a `--setup` run would do: that run may read another process's status.
+        XCTAssertFalse(msg.contains("does not ask again"), msg)
     }
 
     func testMCPBDeniedByStatus_namesRealBlockerAndSignature() {
-        let msg = EventKitManager.accessDeniedMessage(
-            type: "Calendar", isSSH: false, isNonInteractive: false,
-            isMCPB: true, deniedByStatus: true, setupHint: hint)
-
-        XCTAssertTrue(msg.contains("#154"), "must name the #154 signature")
-        XCTAssertTrue(msg.contains("63032"),
-            "must reference the real upstream blocker anthropics/claude-code#63032")
-        XCTAssertTrue(msg.contains("csreq"), "must name the csreq mismatch mechanism")
+        let msg = message(mcpb: true, denied: true)
+        XCTAssertTrue(msg.contains("This binary's path contains `Claude Extensions/local.mcpb.`, as a Claude Desktop `.mcpb` install's does."), msg)
+        XCTAssertTrue(msg.contains("A `denied` status here can be the #154 case: a TCC record made for an older build that this binary no longer satisfies (anthropics/claude-code#63032)."), msg)
     }
 
     func testMCPBDeniedByStatus_pointsAtWorkingAlternatives() {
-        let msg = EventKitManager.accessDeniedMessage(
-            type: "Calendar", isSSH: false, isNonInteractive: false,
-            isMCPB: true, deniedByStatus: true, setupHint: hint)
-
-        XCTAssertTrue(msg.contains("claude plugin install che-ical-mcp@psychquant-claude-plugins"),
-            "must point at the working Claude Code plugin install path")
-        // #357 (deliberate change to the #158 pin): `tccutil reset Calendar com.checheng.CheICalMCP`
-        // fails with -10814 for a bare binary. Step 2 is main's existing switch sentence (round 4,
-        // R1), and this text goes to the model, so it carries no reset at all.
-        TCCRemedyAssertions.assertSwitchRemedy(msg, pane: "Calendar")
-        XCTAssertTrue(msg.contains(".ics"), "must mention the `.ics` import fallback")
+        let msg = message(mcpb: true, denied: true)
+        XCTAssertTrue(msg.contains("Not dependent on this access: the Claude Code plugin install (`claude plugin install che-ical-mcp@psychquant-claude-plugins`), or `.ics` import for one-off calendar data."), msg)
+        // `.ics` import is about calendar data, so a Reminders answer does not offer it.
+        let reminders = message("Reminders", mcpb: true, denied: true)
+        XCTAssertFalse(reminders.contains(".ics"), reminders)
+        XCTAssertTrue(reminders.contains("(`claude plugin install che-ical-mcp@psychquant-claude-plugins`)."), reminders)
+        // The System Settings switch it offered is gone (#671).
+        XCTAssertFalse(msg.contains("System Settings → Privacy & Security"), msg)
     }
 
     func testMCPBDeniedByStatus_settingsPaneTracksType() {
-        // The System Settings pane must follow the entity type, not hardcode Calendar (it was
-        // the tccutil service name until #357).
-        let reminders = EventKitManager.accessDeniedMessage(
-            type: "Reminders", isSSH: false, isNonInteractive: false,
-            isMCPB: true, deniedByStatus: true, setupHint: hint)
-        TCCRemedyAssertions.assertSwitchRemedy(reminders, pane: "Reminders")
-        XCTAssertFalse(reminders.contains("Privacy & Security → Calendar"), reminders)
+        // The answer names no pane any more; the entity is in its first words.
+        XCTAssertTrue(message("Reminders", mcpb: true, denied: true).hasPrefix("Reminders access denied."))
+        XCTAssertFalse(message("Reminders", mcpb: true, denied: true).contains("Privacy & Security"))
     }
 
     // MARK: - #357: no access-denied text carries a reset
 
     func testNoAccessDeniedBranchCarriesAReset() {
-        let attributions: [ResponsibleHostKind?] = [
-            nil, .selfBinary, .claudeCode(version: "2.1.309"), .appBundle(name: "Visual Studio Code"),
-            .otherExecutable(path: "/sbin/launchd"), .unknown]
-        for type in ["Calendar", "Reminders"] {
-            for ssh in [false, true] { for nonInteractive in [false, true] {
-                for mcpb in [false, true] { for denied in [false, true] { for restricted in [false, true] {
-                    for attribution in attributions {
-                        let msg = EventKitManager.accessDeniedMessage(
-                            type: type, isSSH: ssh, isNonInteractive: nonInteractive, isMCPB: mcpb,
-                            deniedByStatus: denied, setupHint: hint, attribution: attribution,
-                            restrictedByPolicy: restricted)
-                        XCTAssertFalse(msg.contains("tccutil"), msg)
-                    }
-                } } }
-            } }
-        }
+        for (text, _, _) in everyAnswer() { XCTAssertFalse(text.contains("tccutil"), text) }
     }
 
     func testUnknownAuthStateMessage_givesTheSwitchRemedy() {
+        // #671: it gives no switch and no `--setup` step, and does not call an update the fix: a release that
+        // knows the state can read it, which grants nothing.
         let msg = EventKitError.unknownAuthState(type: "Calendar", statusValue: 99).errorDescription ?? ""
-        TCCRemedyAssertions.assertSwitchRemedy(msg, pane: "Calendar")
+        XCTAssertTrue(msg.contains("raw value: 99"), msg)
+        XCTAssertTrue(msg.contains("A release that recognizes the state is needed to read it; that alone grants no access."), msg)
+        XCTAssertTrue(msg.hasSuffix(whatToDo), msg)
+        XCTAssertFalse(msg.contains("switch"), msg)
+        XCTAssertFalse(msg.contains("--setup"), msg)
+        XCTAssertFalse(msg.contains("tccutil"), msg)
     }
 
     func testNonInteractiveBranch_saysAnUnlistedEntryIsAddedBySetup() {
-        // Observed on one Mac (macOS 27): the pane has no add button; an app is listed only
-        // after it requests access.
-        let msg = EventKitManager.accessDeniedMessage(
-            type: "Reminders", isSSH: false, isNonInteractive: true,
-            isMCPB: false, deniedByStatus: false, setupHint: hint)
+        // #649: it said that running `--setup` triggers the dialog and that "step 1 adds" CheICalMCP to the
+        // pane. Neither is said now: a request follows a Grant click, and what lists an app was not measured.
+        let msg = message("Reminders", nonInteractive: true)
         XCTAssertFalse(msg.contains("manually add"), msg)
-        XCTAssertTrue(msg.contains("if it is not listed, step 1 adds it"), msg)
+        XCTAssertFalse(msg.contains("step 1 adds it"), msg)
+        XCTAssertFalse(msg.contains("to trigger the TCC permission dialog"), msg)
     }
 
-    // MARK: - First-run .mcpb (notDetermined path) — --setup still IS the fix
+    // MARK: - First-run .mcpb (notDetermined path)
 
     func testMCPBFirstRun_stillLeadsWithSetup() {
-        // deniedByStatus:false = status was .notDetermined (or request couldn't present) →
-        // `--setup` from a foreground Terminal genuinely re-prompts, so keep leading with it.
-        let msg = EventKitManager.accessDeniedMessage(
-            type: "Calendar", isSSH: false, isNonInteractive: false,
-            isMCPB: true, deniedByStatus: false, setupHint: hint)
-
-        XCTAssertTrue(msg.contains("1. \(hint)"),
-            "first-run .mcpb message must still present `--setup` as step 1")
-        XCTAssertTrue(msg.contains("58239"), "first-run message tracks #58239")
-        XCTAssertFalse(msg.contains("#154"),
-            "first-run message must not mislabel itself as the #154 dead end")
-        XCTAssertFalse(msg.contains("will NOT fix"),
-            "first-run message must not tell the user --setup fails")
+        // It no longer leads with a step. It says the install, gives this server's own command, and links.
+        let msg = message(mcpb: true)
+        XCTAssertEqual(msg, """
+            Calendar access denied.
+            Process macOS checks, by a lookup made when this answer was written: not known (the lookup failed).
+            This binary's path contains `Claude Extensions/local.mcpb.`, as a Claude Desktop `.mcpb` install's does.
+            This server's --setup command: \(hint)
+            \(whatToDo)
+            """)
+        XCTAssertFalse(msg.contains("#154"), msg)
     }
 
-    // MARK: - Regression: other branches unchanged by the refactor
+    // MARK: - The session lines
 
     func testSSHBranch_unchanged() {
-        let msg = EventKitManager.accessDeniedMessage(
-            type: "Calendar", isSSH: true, isNonInteractive: false,
-            isMCPB: false, deniedByStatus: false, setupHint: hint)
-        XCTAssertTrue(msg.contains("SSH session detected"))
-        XCTAssertTrue(msg.contains("Full Disk Access"))
+        // #671 changed it: the SSH workarounds (run locally first, Full Disk Access for sshd) are gone.
+        let msg = message(ssh: true)
+        XCTAssertTrue(msg.contains("\n`SSH_CLIENT` or `SSH_CONNECTION` is set in this server's environment.\n"), msg)
+        XCTAssertFalse(msg.contains("Full Disk Access"), msg)
+        XCTAssertFalse(msg.contains("LOCALLY"), msg)
     }
 
     func testSSHNonInteractiveBranch_unchanged() {
-        let msg = EventKitManager.accessDeniedMessage(
-            type: "Calendar", isSSH: true, isNonInteractive: true,
-            isMCPB: false, deniedByStatus: false, setupHint: hint)
-        XCTAssertTrue(msg.contains("SSH + non-interactive session detected"))
+        let msg = message(ssh: true, nonInteractive: true)
+        XCTAssertTrue(msg.contains("is set in this server's environment.\nThis server treated its session as non-interactive and requested no access (it does so when its parent is launchd, it has no GUI login session, or `CI` is set in its environment).\n"), msg)
+        XCTAssertFalse(msg.contains("sshd"), msg)
     }
 
     func testNonInteractiveBranch_usesInjectedHint() {
-        let msg = EventKitManager.accessDeniedMessage(
-            type: "Reminders", isSSH: false, isNonInteractive: true,
-            isMCPB: false, deniedByStatus: false, setupHint: hint)
-        XCTAssertTrue(msg.contains("non-interactive session detected"))
-        XCTAssertTrue(msg.contains(hint), "non-interactive message uses the injected setup hint")
+        let msg = message(nonInteractive: true)
+        XCTAssertTrue(msg.contains("\nThis server's --setup command: \(hint)\n"), msg)
     }
 
     func testGenericBranch_unchanged() {
-        let msg = EventKitManager.accessDeniedMessage(
-            type: "Calendar", isSSH: false, isNonInteractive: false,
-            isMCPB: false, deniedByStatus: false, setupHint: hint)
-        XCTAssertTrue(msg.contains("Open System Settings → Privacy & Security → Calendar"))
-        XCTAssertTrue(msg.contains(hint))
+        XCTAssertEqual(message(attribution: .selfBinary), """
+            Calendar access denied.
+            Process macOS checks, by a lookup made when this answer was written: CheICalMCP (this binary).
+            This server's --setup command: \(hint)
+            \(whatToDo)
+            """)
     }
 
-    // MARK: - #343: the generic branch names the process macOS checks
+    // MARK: - #343: the answer names the process macOS checks
 
     private func generic(_ attribution: ResponsibleHostKind?) -> String {
-        EventKitManager.accessDeniedMessage(
-            type: "Calendar", isSSH: false, isNonInteractive: false,
-            isMCPB: false, deniedByStatus: false, setupHint: hint, attribution: attribution)
+        message(attribution: attribution)
     }
 
     func testGenericBranch_withoutAttribution_doesNotBlameTerminal() {
-        // The old line "Enable access for the MCP server or Terminal" named neither of the
-        // processes macOS checked under the Claude Code daemon (#343).
         let msg = generic(nil)
-        XCTAssertFalse(msg.contains("for the MCP server or Terminal"))
-        XCTAssertTrue(msg.contains("--print-tcc-path"), "point at the tool that shows which process macOS checks")
+        XCTAssertFalse(msg.contains("Terminal"), msg)
+        XCTAssertTrue(msg.contains("not known (the lookup failed)"), msg)
     }
 
     func testSelfAttribution_leadsWithItsOwnGrantAndSetup() {
         let msg = generic(.selfBinary)
-        XCTAssertTrue(msg.contains("CheICalMCP's own grant"))
-        XCTAssertTrue(msg.contains("1. Allow the macOS prompt for CheICalMCP, or run its setup from Terminal: \(hint)"))
+        XCTAssertTrue(msg.contains("written: CheICalMCP (this binary).\n"), msg)
+        XCTAssertTrue(msg.contains(hint), msg)
     }
 
     func testClaudeCodeAttribution_explainsItCannotBePrompted_andGivesTheSharedRemedy() {
+        // The answer names Claude Code and gives the link; the cause list and the three steps are gone
+        // (#661 item 3, #671). `advice(for:)` still says it has no purpose string, where the banner prints it.
         let msg = generic(.claudeCode(version: "2.1.309"))
-        XCTAssertTrue(msg.contains("no Calendar or Reminders purpose string"))
-        XCTAssertTrue(msg.contains("CHE_ICAL_MCP_NO_DISCLAIM"))
-        XCTAssertTrue(msg.contains("CHE_ICAL_MCP_DISCLAIMED"))
-        XCTAssertFalse(msg.contains("Remove CHE_ICAL_MCP_NO_DISCLAIM"),
-                       "the opt-out may never have been set: the re-exec can also have failed or been skipped")
-        // Status-aware rule: after a restart a host without access re-execs, so the grant
-        // `--setup` creates is the one that serves it.
-        XCTAssertTrue(msg.contains("Restart the MCP client"))
-        XCTAssertTrue(msg.contains(hint))
+        XCTAssertTrue(msg.contains("written: Claude Code 2.1.309.\n"), msg)
+        XCTAssertTrue(msg.hasSuffix(whatToDo), msg)
+        for gone in ["CHE_ICAL_MCP_NO_DISCLAIM", "CHE_ICAL_MCP_DISCLAIMED", "Restart the MCP client", "re-exec"] {
+            XCTAssertFalse(msg.contains(gone), gone)
+        }
     }
 
     func testAppAttribution_namesTheApp() {
         let msg = generic(.appBundle(name: "Visual Studio Code"))
-        XCTAssertTrue(msg.contains("enable Visual Studio Code"))
-        XCTAssertFalse(msg.contains("unset CHE_ICAL_MCP_NO_DISCLAIM"))
-        // Round 2 row 1: `--setup` alone did not help a host that was never re-executed. With
-        // the status-aware rule it does, after a restart — the message has to say so.
-        XCTAssertTrue(msg.contains("Restart the MCP client"))
-        XCTAssertTrue(msg.contains(hint), "--setup is how CheICalMCP gets its own grant under any host")
+        XCTAssertTrue(msg.contains("written: the app Visual Studio Code.\n"), msg)
+        XCTAssertFalse(msg.contains("enable Visual Studio Code"), msg)
     }
 
     func testOtherExecutableAttribution_givesTheSharedRemedy() {
         let msg = generic(.otherExecutable(path: "/sbin/launchd"))
-        XCTAssertTrue(msg.contains("Restart the MCP client"))
-        XCTAssertTrue(msg.contains(hint))
-        XCTAssertTrue(msg.contains("--print-tcc-path"))
+        XCTAssertTrue(msg.contains("written: another process, which this answer does not name.\n"), msg)
+        XCTAssertFalse(msg.contains("/sbin/launchd"), msg)
+        XCTAssertTrue(msg.hasSuffix(whatToDo), msg)
     }
 
     func testAppNameOutsideTheSafeSet_isNotEchoedIntoTheResponse() {
-        // The bundle name comes from a path anyone can create, and this message is returned to
-        // an MCP client. Round 2 row 9: escaping control characters alone let any text through.
-        let long = String(repeating: "A", count: 200)
-        for name in [long, "Evil`whoami`", "Tool\"; rm -rf ~; \""] {
+        for name in ["Evil\u{202E}App", "A\nB", "x`y", "<script>", String(repeating: "a", count: 65)] {
             let msg = generic(.appBundle(name: name))
-            XCTAssertFalse(msg.contains(name), "name \(name.prefix(20))")
-            XCTAssertTrue(msg.contains("the app that launched this server"))
+            XCTAssertFalse(msg.contains(name), msg)
+            XCTAssertTrue(msg.contains("written: an app this answer does not name.\n"), msg)
         }
-        XCTAssertTrue(generic(.appBundle(name: "ターミナル")).contains("enable ターミナル"))
     }
 
     func testAppNameLength_isCountedInScalars() {
-        // Verify round 3 row 22: 40 "e + combining acute" pairs are 40 characters but 80 scalars;
-        // counting characters let combining marks stretch a name past the bound.
-        XCTAssertNil(ResponsibleProcessFormatter.responseSafeAppName(String(repeating: "e\u{0301}", count: 40)))
-        XCTAssertEqual(ResponsibleProcessFormatter.responseSafeAppName("Visual Studio Code"), "Visual Studio Code")
+        // 64 scalars pass, 65 do not; a combining mark counts.
+        XCTAssertTrue(generic(.appBundle(name: String(repeating: "a", count: 64))).contains(String(repeating: "a", count: 64)))
+        let combining = String(repeating: "e\u{301}", count: 33)   // 66 scalars, 33 characters
+        XCTAssertFalse(generic(.appBundle(name: combining)).contains(combining))
     }
 
+    // MARK: - #367 / #368: a policy restriction
+
     func testRestrictedByPolicy_namesThePolicyAndOffersNoPromptOrSwitch() {
-        // `.restricted` is a configuration profile or Screen Time, not a recorded "Don't Allow":
-        // neither a prompt nor the System Settings switch can change it (round 2 row 9).
-        for mcpb in [false, true] {
-            let msg = EventKitManager.accessDeniedMessage(
-                type: "Calendar", isSSH: false, isNonInteractive: false,
-                isMCPB: mcpb, deniedByStatus: true, setupHint: hint, attribution: .selfBinary,
-                restrictedByPolicy: true)
-            XCTAssertTrue(msg.contains("restricted"))
-            XCTAssertTrue(msg.contains("configuration profile"))
-            XCTAssertFalse(msg.contains("Allow the macOS prompt"))
-            XCTAssertFalse(msg.contains(hint))
-            XCTAssertFalse(msg.contains("tccutil"))
-        }
+        let msg = message(denied: true, attribution: .selfBinary, restricted: true)
+        XCTAssertEqual(msg, """
+            Calendar access is restricted on this Mac (TCC status `restricted`): a configuration profile (MDM) or a Screen Time restriction controls it, so no prompt will appear and no switch in System Settings changes it. Only whoever manages this Mac can allow it.
+            Process macOS checks, by a lookup made when this answer was written: CheICalMCP (this binary).
+            \(whatToDo)
+            """)
+        XCTAssertFalse(msg.contains("--setup"), msg)
     }
 
     func testRestrictedByPolicy_asksForAccessForTheProcessMacOSChecks() {
-        // #367: a restricted host keeps its attribution, so the policy has to allow the host;
-        // allowing CheICalMCP would not change what macOS checks.
-        func msg(_ attribution: ResponsibleHostKind?) -> String {
-            EventKitManager.accessDeniedMessage(
-                type: "Calendar", isSSH: false, isNonInteractive: false, isMCPB: false,
-                deniedByStatus: true, setupHint: hint, attribution: attribution, restrictedByPolicy: true)
+        // The process is on its own line, as in every answer, for each kind of host.
+        for (attribution, named) in [
+            (ResponsibleHostKind.selfBinary, "CheICalMCP (this binary)"), (.claudeCode(version: "2.1.309"), "Claude Code 2.1.309"),
+            (.appBundle(name: "Terminal"), "the app Terminal"), (.otherExecutable(path: "/x"), "another process, which this answer does not name"),
+        ] {
+            let msg = message(denied: true, attribution: attribution, restricted: true)
+            XCTAssertTrue(msg.contains("\nProcess macOS checks, by a lookup made when this answer was written: \(named).\n"), msg)
         }
-        XCTAssertTrue(msg(.selfBinary).contains("Calendar access for CheICalMCP"))
-        let app = msg(.appBundle(name: "Visual Studio Code"))
-        XCTAssertTrue(app.contains("Calendar access for Visual Studio Code"), app)
-        XCTAssertFalse(app.contains("access for CheICalMCP"), app)
-        XCTAssertTrue(msg(.claudeCode(version: "2.1.309")).contains("Calendar access for Claude Code"))
-        for unnamed: ResponsibleHostKind? in [.otherExecutable(path: "/tmp/x"), .unknown, nil,
-                                             .appBundle(name: "bad\u{1B}name")] {
-            let m = msg(unnamed)
-            XCTAssertTrue(m.contains("--print-tcc-path"), m)
-            XCTAssertFalse(m.contains("/tmp/x"), "a path is not echoed to the client")
-            XCTAssertFalse(m.unicodeScalars.contains { $0.value == 0x1B })
-        }
+        XCTAssertTrue(message(denied: true, attribution: nil, restricted: true).contains("not known (the lookup failed)"))
+        // A restriction takes precedence over the SSH and `.mcpb` wording of the first line.
+        XCTAssertTrue(message(ssh: true, mcpb: true, denied: true, restricted: true).hasPrefix("Calendar access is restricted on this Mac"))
     }
 
     func testSelfAttributionAlreadyDenied_doesNotPromiseAPrompt() {
-        // Once the user pressed "Don't Allow" the status is .denied: no prompt will appear
-        // and --setup cannot re-prompt (the #154 / #158 dead end), so the first step must
-        // be the System Settings switch, not "allow the prompt".
-        let msg = EventKitManager.accessDeniedMessage(
-            type: "Calendar", isSSH: false, isNonInteractive: false,
-            isMCPB: false, deniedByStatus: true, setupHint: hint, attribution: .selfBinary)
-        XCTAssertFalse(msg.contains("Allow the macOS prompt"))
-        XCTAssertTrue(msg.contains("System Settings → Privacy & Security → Calendar"))
-        // Round 2 row 9: `tccutil reset … com.checheng.CheICalMCP` fails with -10814 for a bare
-        // binary (README erratum), so it is not offered as a fix.
-        XCTAssertFalse(msg.contains("tccutil reset Calendar com.checheng.CheICalMCP"))
+        let msg = message(denied: true, attribution: .selfBinary)
+        XCTAssertTrue(msg.contains("for which macOS shows this server no prompt"), msg)
+        XCTAssertFalse(msg.contains("Allow the macOS prompt"), msg)
+        XCTAssertFalse(msg.contains("#154"), msg)   // the #154 sentence is the `.mcpb` install's
     }
 
     func testAttribution_doesNotOverrideTheSSHBranch() {
-        let msg = EventKitManager.accessDeniedMessage(
-            type: "Calendar", isSSH: true, isNonInteractive: false,
-            isMCPB: false, deniedByStatus: false, setupHint: hint, attribution: .selfBinary)
-        XCTAssertTrue(msg.contains("SSH session detected"))
+        let msg = message(ssh: true, attribution: .claudeCode(version: "2.1.309"))
+        XCTAssertTrue(msg.contains("`SSH_CLIENT` or `SSH_CONNECTION` is set in this server's environment"), msg)
+        XCTAssertTrue(msg.contains("written: Claude Code 2.1.309."), msg)
     }
 
-    // SSH takes precedence over deniedByStatus (an SSH denial is not the #154 signature).
     func testSSHPrecedesDeniedByStatus() {
-        let msg = EventKitManager.accessDeniedMessage(
-            type: "Calendar", isSSH: true, isNonInteractive: false,
-            isMCPB: true, deniedByStatus: true, setupHint: hint)
-        XCTAssertTrue(msg.contains("SSH session detected"),
-            "SSH branch must win over the #154 branch")
-        XCTAssertFalse(msg.contains("#154"))
+        // Both are said now: the status first, then the session.
+        let msg = message(ssh: true, mcpb: true, denied: true)
+        let status = try! XCTUnwrap(msg.range(of: "The status this server's check read was `denied` or `restricted`"))
+        let session = try! XCTUnwrap(msg.range(of: "`SSH_CLIENT` or `SSH_CONNECTION` is set"))
+        XCTAssertLessThan(status.lowerBound, session.lowerBound)
     }
 }

@@ -346,7 +346,7 @@ final class UndoCalendarMissingTests: XCTestCase {
         XCTAssertEqual(SourcePins.ranges(of: "func undoDeletedEvent(_ snapshot: EventSnapshot, removedID: String?, kind: EventRestoreKind = .recreateDeleted)", in: wrapperSource).count, 1)
         XCTAssertEqual(SourcePins.ranges(of: "kind: EventRestoreKind = .recreateDeletedOccurrence)", in: wrapperSource).count, 1)
         let readOccurrence = try body("private func undoDeletedOccurrence<", in: wrappers)
-        XCTAssertTrue(readOccurrence.contains("let calendar = try await store.restoreCalendar(for: snapshot, kind: kind) return try SeriesExceptionsUndo.undoDeleteOccurrence(snapshot, notCarriedOver: notCarriedOver, calendar: calendar, in: store)"), readOccurrence)
+        XCTAssertTrue(readOccurrence.contains("let calendar = try await store.restoreCalendar(for: snapshot, kind: kind) return try SeriesExceptionsUndo.undoDeleteOccurrence(snapshot, notCarriedOver: notCarriedOver, kind: kind, calendar: calendar, in: store)"), readOccurrence)
         let seam = "EventKit/SeriesExceptionsUndo.swift"
         let undoDelete = try body("static func recreateDeletedEvent<", in: seam)
         XCTAssertTrue(undoDelete.contains("let event = store.makeEvent() store.apply(snapshot, to: event, calendar: calendar) try store.save(event)"), undoDelete)

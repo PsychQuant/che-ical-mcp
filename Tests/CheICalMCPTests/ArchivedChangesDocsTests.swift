@@ -7,6 +7,9 @@ import XCTest
 /// (the maintainer's decision: nothing is marked done by archiving). Later changes in the list modify
 /// requirements of earlier ones (#621 / #622 two of `setup-window-gui`; #625 one more of it and one of
 /// #621's; #658 and its fix rounds the series-rename requirement of #537, then of each earlier #658 change;
+/// #667's fix round two requirements of `edited-occurrence-addressing` that #667 modified;
+/// #669 that of #658's last fix round; #660's fix rounds its stale-slot requirement, each replacing the
+/// one before;
 /// #674 the grant-and-data requirement of #597, and its fix rounds the snapshot requirement of #674):
 /// each such requirement is compared with the latest delta that modifies it (`supersededLater`).
 final class ArchivedChangesDocsTests: XCTestCase {
@@ -60,11 +63,89 @@ final class ArchivedChangesDocsTests: XCTestCase {
         ("idd-674-fix3", ["event-source-archiving"], nil),
         ("idd-674-fix4", ["event-source-archiving"], nil),
         ("idd-674-fix5", ["event-source-archiving"], nil),
+        // #667: modifies two requirements of `edited-occurrence-addressing`; its fix round modifies both again.
+        ("idd-667-floating-refusal-texts-low-findings", ["edited-occurrence-addressing"], nil),
+        ("idd-667-fix1", ["edited-occurrence-addressing"], nil),
+        // #669: modifies the series-rename requirement again (the stale mark is cleared when the refresh is
+        // asked for; a missed read marks the store stale and reads again).
+        ("idd-669-series-rename-guard-low-findings-left-by", ["undo-history-discard"], nil),
+        // #666: modifies two other requirements of `edited-occurrence-addressing` (the move row, and the
+        // Example "Floating series by start only"), neither of the two #667 modified.
+        ("idd-666-move-row-not-measured", ["edited-occurrence-addressing"], nil),
+        // #560 (verify r9): the latest change to the #560 requirement; the twelve earlier #560 changes are not listed
+        // (verify r9 row 9, left as it is), so none of them needs a `supersededLater` entry. Its task 3.1 (the full
+        // suites) was open at the archive and is ticked only after the suites ran, not by archiving.
+        ("idd-560-limits-as-conditions", ["undo-history-discard"], nil),
+        // #560 (verify r10): modifies the same requirement again (the answer names no direction; #673's scope).
+        ("idd-560-answer-off-by-one", ["undo-history-discard"], nil),
+        // #560 (verify r11, the maintainer's decision): modifies it again (the #673 forecast removed).
+        ("idd-560-drop-673-forecast", ["undo-history-discard"], nil),
+        // #660: adds one requirement (the refusal where the slot check cannot decide).
+        ("idd-660-stale-slot-undo-refusal", ["undo-history-discard"], nil),
+        // #660 verify round 1: replaces that requirement.
+        ("idd-660-fix1", ["undo-history-discard"], "- [ ] 3.1 "),
+        // #660 verify round 2: replaces that requirement again (the text, the stated limits, the docs table).
+        ("idd-660-fix2", ["undo-history-discard"], nil),
+        // #660 verify round 3: replaces it once more (condition 2 removed, the maintainer's decision 2026-12-10).
+        ("idd-660-fix3", ["undo-history-discard"], nil),
+        // #660: the accepted cost in its concrete form (the maintainer's decision 2026-12-10, comment 7573910288).
+        ("idd-660-fix3b", ["undo-history-discard"], nil),
+        // #660 verify round 4: the refusal's text simplified (the maintainer's decision 2026-12-10, comment 7575190858).
+        ("idd-660-fix4", ["undo-history-discard"], nil),
+        // #660 verify round 5: the batch case and the accepted cost stated by their properties.
+        ("idd-660-fix5", ["undo-history-discard"], nil),
+        // #660 verify round 6: pins and the batch property's wording.
+        ("idd-660-fix6", ["undo-history-discard"], nil),
+        // #659: modifies the #560 requirement again (the count leaves out the slot a stale record at a later plain
+        // slot left, when the occurrence starts at it).
+        ("idd-659-stale-record-count", ["undo-history-discard"], nil),
+        // #665 (a): modifies the same requirement again (an edited occurrence recorded outside the windows that starts
+        // inside them is kept apart and written back).
+        ("idd-665-stray-records", ["undo-history-discard"], nil),
+        // #672: a new capability (one source for grant-attribution guidance, its rows checked against the code).
+        ("idd-672-grant-guidance-single-source", ["grant-guidance-single-source"], nil),
+        // #671: the binary's printed texts link to that source; modifies four requirements of setup-permission-flow.
+        ("idd-671-printed-grant-texts", ["setup-permission-flow", "grant-guidance-single-source"], nil),
+        // #671, review round 1: modifies two of those requirements and the one #671 added to the single-source spec.
+        ("idd-671-fix1", ["setup-permission-flow", "grant-guidance-single-source"], nil),
+        // #671, review round 2: the same three requirements again.
+        ("idd-671-fix2", ["setup-permission-flow", "grant-guidance-single-source"], nil),
+        // #671, review round 3: two scenarios of one requirement.
+        ("idd-671-fix3", ["setup-permission-flow"], nil),
+        // #695: rows of the post-merge review of #659 and #665 (the windows' gap, two known limits, two texts).
+        ("idd-695-undo-review-rows", ["undo-history-discard"], nil),
+        // #695, review round 1: row 3's narrowing taken out (a known limit instead), three texts made exact.
+        ("idd-695-fix1", ["undo-history-discard"], nil),
+        // #657: availability on the event write tools and on event reads (a new capability).
+        ("idd-657-event-availability", ["event-availability"], nil),
+        // #628: travel_time_minutes on the event write tools, reads, undo and copies (a new capability).
+        ("idd-628-event-travel-time", ["event-travel-time"], nil),
+        // #703: the plugin wrapper installs the pin without the API and does not start an older binary.
+        ("idd-703-wrapper-installs-the-pin", ["self-hosted-plugin-marketplace"], nil),
     ]
 
     /// The requirements of an archived change that a later change in `changes` modifies. The archive
     /// keeps the text that was decided then; the canonical spec is compared with the later delta.
     static let supersededLater: [String: Set<String>] = [
+        "idd-695-undo-review-rows": [
+            "### Requirement: An edited occurrence's recorded slot is read as an instant, and a whole-series delete forecasts its undo",
+        ],
+        // #695 modifies it again (the windows' gap, the known limits of the slots taken).
+        "idd-665-stray-records": [
+            "### Requirement: An edited occurrence's recorded slot is read as an instant, and a whole-series delete forecasts its undo",
+        ],
+        "idd-560-answer-off-by-one": [
+            "### Requirement: An edited occurrence's recorded slot is read as an instant, and a whole-series delete forecasts its undo",
+        ],
+        "idd-560-limits-as-conditions": [
+            "### Requirement: An edited occurrence's recorded slot is read as an instant, and a whole-series delete forecasts its undo",
+        ],
+        "idd-560-drop-673-forecast": [
+            "### Requirement: An edited occurrence's recorded slot is read as an instant, and a whole-series delete forecasts its undo",
+        ],
+        "idd-659-stale-record-count": [
+            "### Requirement: An edited occurrence's recorded slot is read as an instant, and a whole-series delete forecasts its undo",
+        ],
         "setup-window-gui": [
             "### Requirement: Interactive --setup presents TCC dialogs from a foreground app context",
             "### Requirement: The window grants access directly and surfaces the authorization target binary",
@@ -72,6 +153,25 @@ final class ArchivedChangesDocsTests: XCTestCase {
         ],
         "idd-621-setup-window-fallback-and-texts": [
             "### Requirement: Interactive --setup presents TCC dialogs from a foreground app context",
+            "### Requirement: The window grants access directly and surfaces the authorization target binary",
+        ],
+        "idd-671-printed-grant-texts": [
+            "### Requirement: Permission-denied responses surface the resolvable binary path and --setup command",
+            "### Requirement: The window grants access directly and surfaces the authorization target binary",
+            "### Requirement: The binary's printed texts say what the run read and link to the source",
+        ],
+        "idd-671-fix2": [
+            "### Requirement: Permission-denied responses surface the resolvable binary path and --setup command",
+        ],
+        "idd-671-fix1": [
+            "### Requirement: Permission-denied responses surface the resolvable binary path and --setup command",
+            "### Requirement: The window grants access directly and surfaces the authorization target binary",
+            "### Requirement: The binary's printed texts say what the run read and link to the source",
+        ],
+        // #671 modifies both again (the opening lines and the lines after the status link to the reference).
+        "idd-625-noninteractive-lines": [
+            "### Requirement: Interactive --setup presents TCC dialogs from a foreground app context",
+            "### Requirement: Non-interactive --setup reports status without blocking on a dialog",
         ],
         "idd-537-series-rename-guard": [
             "### Requirement: The occurrence slot check follows a series this server renamed",
@@ -81,6 +181,27 @@ final class ArchivedChangesDocsTests: XCTestCase {
         ],
         "idd-658-fix1": [
             "### Requirement: The occurrence slot check follows a series this server renamed",
+        ],
+        "idd-660-stale-slot-undo-refusal": [
+            "### Requirement: An occurrence's own delete is refused where the slot check cannot decide",
+        ],
+        "idd-660-fix1": [
+            "### Requirement: An occurrence's own delete is refused where the slot check cannot decide",
+        ],
+        "idd-660-fix2": [
+            "### Requirement: An occurrence's own delete is refused where the slot check cannot decide",
+        ],
+        "idd-660-fix3": [
+            "### Requirement: An occurrence's own delete is refused where the slot check cannot decide",
+        ],
+        "idd-660-fix3b": [
+            "### Requirement: An occurrence's own delete is refused where the slot check cannot decide",
+        ],
+        "idd-660-fix4": [
+            "### Requirement: An occurrence's own delete is refused where the slot check cannot decide",
+        ],
+        "idd-660-fix5": [
+            "### Requirement: An occurrence's own delete is refused where the slot check cannot decide",
         ],
         "idd-658-fix2": [
             "### Requirement: The occurrence slot check follows a series this server renamed",
@@ -102,6 +223,13 @@ final class ArchivedChangesDocsTests: XCTestCase {
         ],
         "idd-674-fix4": [
             "### Requirement: The archived source is kept as a snapshot in the project folder",
+        ],
+        "idd-658-fix3": [
+            "### Requirement: The occurrence slot check follows a series this server renamed",
+        ],
+        "idd-667-floating-refusal-texts-low-findings": [
+            "### Requirement: Span future refusals say what the identifier takes",
+            "### Requirement: A span future update through an occurrence whose recurrence ID reads two ways is refused",
         ],
     ]
 

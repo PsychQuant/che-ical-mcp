@@ -24,7 +24,7 @@ final class PrintTCCPathSectionTests: XCTestCase {
     func testSection_offersNoReset_andGivesTheSwitchRemedy() {
         for status in [EKAuthorizationStatus.notDetermined, .denied, .restricted, .fullAccess, .writeOnly] {
             let s = section(status, status)
-            XCTAssertTrue(s.hasPrefix("Re-prompt"), s)
+            XCTAssertTrue(s.hasPrefix("This binary's --setup command:\n  '\(path)' --setup\n  What to do: https://github.com/PsychQuant/che-ical-mcp/blob/main/plugin/skills/troubleshoot-tcc/references/grant-attribution.md#4-giving-cheicalmcp-its-own-access"), s)
             TCCRemedyAssertions.assertSwitchRemedy(s, pane: "Calendar / Reminders")
         }
     }

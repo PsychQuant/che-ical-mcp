@@ -30,7 +30,11 @@ extension EventKitManager {
         let calendarRead: Result<EKCalendar, Error>
         do { calendarRead = .success(try await restoreCalendar(for: old, kind: .revertUpdate)) } catch { calendarRead = .failure(error) }
         var merge: UndoKeepLaterEdits.Plan?
-        let target = try await verifiedHistoryTarget(of: operation, verb: .undo, keepingLaterEdits: { _, elsewhere in
+        let target = try await verifiedHistoryTarget(of: operation, verb: .undo, keepingLaterEdits: { item, elsewhere in
+            // #628 review round 3: a travel time the update changed but that did not read back after it
+            // cannot show a later edit, so it overlaps unless it is already the value undo writes.
+            let elsewhere = UndoKeepLaterEdits.withUnseenTravelTime(elsewhere, changedByUpdate: changedByUpdate, saved: saved,
+                                                                     old: old, current: (item as? EKEvent).flatMap(EventTravelTime.seconds(of:)))
             guard let plan = UndoKeepLaterEdits.plan(changedByUpdate: changedByUpdate, changedElsewhere: elsewhere,
                                                      groups: UndoKeepLaterEdits.eventGroups),
                   plan.overlapping.isEmpty else { return elsewhere }

@@ -1,3 +1,5 @@
+> Note (2026-12-09, #669): #669 replaced the refresh wording of 1.1 and 1.2 and, of what 1.4 describes, the stale-read run's one reporting rule (now two closed formats) and the matching of answers by how they begin (now by how the answer's `message` begins). The entries are as archived.
+
 ## 1. Texts
 
 - [x] 1.1 The requirement "The occurrence slot check follows a series this server renamed" (this change's delta) and the CHANGELOG #537 entry: a refresh only when a call of this server marked the store stale since the last refresh; a noted return covers a holder told by UID alone only when the renamed series is found in A with that UID at the check. Verify: `SeriesRenameDocsTests` pins the new wording in the CHANGELOG and, after the archive, in the canonical spec; `ArchivedChangesDocsTests` compares the canonical requirement with this delta.

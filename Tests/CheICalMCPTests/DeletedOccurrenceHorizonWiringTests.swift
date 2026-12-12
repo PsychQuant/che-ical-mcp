@@ -14,8 +14,8 @@ final class DeletedOccurrenceHorizonWiringTests: XCTestCase {
         XCTAssertTrue(update.contains("horizonFrom: crossesAccounts || changesPattern || datePlan.isAllDay != event.isAllDay ? nil : Date())"))
         XCTAssertEqual(SourcePins.ranges(of: "horizonFrom:", in: update).count, 1)
         XCTAssertTrue(update.contains("case .noneThrough(let until): deletionsChecked = DeletionCheckHorizon(until: until, zone: Self.occurrenceZone(of: event))"))
-        XCTAssertTrue(update.contains("return (event, seriesIdentifier, matchedOccurrence, deletionsChecked)"))
-        XCTAssertTrue(update.contains("saved.matchedOccurrence,\n                        saved.deletionsChecked)"))
+        XCTAssertTrue(update.contains("return (event, seriesIdentifier, matchedOccurrence, deletionsChecked, availabilitySupported)"))
+        XCTAssertTrue(update.contains("saved.matchedOccurrence,\n                        saved.deletionsChecked, saved.availabilitySupported)"))
         // Verify r2 (MEDIUM 1): the route window is shown in the event's zone, as occurrence_start is.
         XCTAssertTrue(update.contains("let named = window.map { (from: OccurrenceStart.string($0.start, zone: zone), before: OccurrenceStart.string($0.end, zone: zone)) }"))
         XCTAssertTrue(update.contains("case .deleted(let blocked, let window):"))

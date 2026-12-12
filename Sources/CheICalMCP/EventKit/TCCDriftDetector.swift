@@ -235,7 +235,8 @@ struct TCCDriftDetector {
         // `bundleID`, `version`, and numeric values are author-controlled — they
         // would not normally carry control chars, but we escape consistently to
         // make the "all stderr writes go through the sanitizer" rule mechanical.
-        let safePath = EventKitErrorSanitizer.escapeForStderr(runningBinaryPath)
+        // #671: the bidirectional controls too, which `escapeForStderr` leaves as they are.
+        let safePath = escapeBidiControls(EventKitErrorSanitizer.escapeForStderr(runningBinaryPath))
         // `bundleID` is no longer printed: it only fed the `tccutil reset` lines #357 removed.
         let safeVersion = EventKitErrorSanitizer.escapeForStderr(version)
 
@@ -274,29 +275,34 @@ struct TCCDriftDetector {
             // not know the attribution (it may be unavailable), so the line names "the process
             // macOS checks", not CheICalMCP (round-3 LOW 13).
             lines.append("[banner] Calendar access is restricted by a policy (configuration profile or Screen Time); --setup cannot change it — ask whoever manages this Mac to allow Calendar access for the process macOS checks")
+            lines.append("[banner] \(GrantGuidance.whatToDoForAServer)")
             // #368 verify (DA): the policy covers Calendar only, so the Reminders line follows
             // the Reminders status. `--setup` prompts only from `notDetermined`; the status may
             // be a host's, so the other lines name "that entry", not CheICalMCP (round 3).
             switch remindersStatus {
             case .notDetermined:
                 if pathHasControlChars(runningBinaryPath) {
-                    lines.append("[banner] Reminders access not granted — binary path has control chars; run the binary at \(safePath) with --setup (it prompts only while the status is notDetermined)")
+                    lines.append("[banner] Reminders access not granted — status notDetermined; binary at \(safePath) (its path has control chars, so no command is printed)")
                 } else {
-                    lines.append("[banner] Reminders access not granted — grant via: \(shellSingleQuote(runningBinaryPath)) --setup (it prompts only while the status is notDetermined)")
+                    lines.append("[banner] Reminders access not granted — status notDetermined; this binary's --setup command: \(shellSingleQuote(runningBinaryPath)) --setup")
                 }
+                lines.append("[banner] For Reminders: \(GrantGuidance.whatToDoInSetup)")
             case .denied:
-                lines.append("[banner] Reminders access denied — --setup will not prompt from this status: switch that entry on, or off and on, in System Settings → Privacy & Security → Reminders")
+                lines.append("[banner] Reminders access denied")
+                lines.append("[banner] For Reminders: \(GrantGuidance.whatToDoInSetup)")
             case .writeOnly:
-                lines.append("[banner] Reminders access is write-only — System Settings → Privacy & Security → Reminders → that entry's Options… → Full Access")
+                lines.append("[banner] Reminders access is write-only")
+                lines.append("[banner] For Reminders: \(GrantGuidance.whatToDoInSetup)")
             default:
                 break  // restricted (a policy) or granted: nothing --setup or a switch can add
             }
         } else if !calendarAccessGranted, !hostSignalPresent {
             if pathHasControlChars(runningBinaryPath) {
-                lines.append("[banner] Calendar access not granted — binary path has control chars; grant via System Settings → Privacy & Security → Calendar for binary at \(safePath)")
+                lines.append("[banner] Calendar access not granted — binary at \(safePath) (its path has control chars, so no command is printed)")
             } else {
-                lines.append("[banner] Calendar access not granted — grant via: \(shellSingleQuote(runningBinaryPath)) --setup")
+                lines.append("[banner] Calendar access not granted — this binary's --setup command: \(shellSingleQuote(runningBinaryPath)) --setup")
             }
+            lines.append("[banner] \(GrantGuidance.whatToDoForAServer)")
         }
 
         for signal in report.signals {
@@ -326,16 +332,18 @@ struct TCCDriftDetector {
                     // #357: the `tccutil reset <service> <bundle id>` part is gone (-10814 for a bare
                     // binary). The recorded row belongs to another path, i.e. another install, so
                     // the remedy is this binary's own `--setup`; that row is left alone.
-                    if pathHasControlChars(runningPath) {
-                        lines.append("[drift]   → (binary path contains control chars; manual remediation required: run the binary at \(safePath) with --setup)")
-                    } else {
-                        lines.append("[drift]   → \(shellSingleQuote(runningPath)) --setup")
-                    }
+                    // #671: the record is another path's, and this line does not establish which process
+                    // macOS checks for this start, so it names no command to run: the reference does.
+                    // Cross-model review of 2026-12-11, second pass: a command here sent a reader to make
+                    // CheICalMCP's grant while the server stays under a host (a restricted one, or one kept
+                    // with full access), where that grant is not the one checked. So: the link only.
+                    _ = runningPath
+                    lines.append("[drift]   → \(GrantGuidance.whatToDoForAServer)")
                 } else {
                     // Unknown service: don't emit a copy-pasteable command (avoid being a
                     // social-engineering vector via TCC.db `service`-column poisoning,
                     // per verify findings B3 / DA F3).
-                    lines.append("[drift]   → (unrecognized TCC service '\(safeService)' — manual remediation required: System Settings → Privacy & Security)")
+                    lines.append("[drift]   → (unrecognized TCC service '\(safeService)') \(GrantGuidance.whatToDoForAServer)")
                 }
 
             case .staleProcesses(let count, let oldestStartedAt, let samplePIDs):
@@ -356,7 +364,7 @@ struct TCCDriftDetector {
             case .csreqMismatch(let service, let hasEntitlement):
                 let safeLabel = EventKitErrorSanitizer.escapeForStderr(humanReadableService(service))
                 lines.append("[drift] TCC.db \(safeLabel) entry pins a code requirement this binary no longer satisfies")
-                lines.append("[drift]   (silent denial — access refused at use time while every status API reports green; #154/#155)")
+                lines.append("[drift]   (when this is the record macOS checks for this process, a silent denial is possible: access refused at use time while a status API still reports it granted; #154/#155)")
                 if hasEntitlement == false {
                     lines.append("[drift]   this binary also lacks the personal-information entitlement — hardened-runtime re-prompts are policy-blocked")
                 }
@@ -366,10 +374,13 @@ struct TCCDriftDetector {
                 if let pane = settingsPaneName(forService: service) {
                     // #357 round 4 (R1): main's switch sentence; it names no path, so the
                     // control-char and clean variants are the same line.
-                    lines.append("[drift]   → \(EventKitManager.switchOnStep(pane: pane))")
+                    // #671: the check reads the most recent record per service under CheICalMCP's name
+                    // without comparing its path, so no switch is named (the reference says to report it).
+                    _ = pane
+                    lines.append("[drift]   → \(GrantGuidance.whatToDoForAServer)")
                 } else {
                     let safeService = EventKitErrorSanitizer.escapeForStderr(service)
-                    lines.append("[drift]   → (unrecognized TCC service '\(safeService)' — manual remediation: System Settings → Privacy & Security)")
+                    lines.append("[drift]   → (unrecognized TCC service '\(safeService)') \(GrantGuidance.whatToDoForAServer)")
                 }
 
             case .hostAttributedUngranted(let host, let hostPath):
@@ -384,9 +395,7 @@ struct TCCDriftDetector {
                 // constant prose plus the command from setupCommandHint, which is already safe to
                 // print (quoted clean path, or an escaped description): escaping the line again
                 // doubled the backslashes of `'\''` and broke the quoting (verify round 3 row 2).
-                let setupCommand = EventKitManager.setupCommandHint(binaryPath: runningBinaryPath)
-                for step in ResponsibleProcessFormatter.hostAttributedRemedy(
-                    setupCommand: setupCommand, settingsPane: "Calendar / Reminders", alsoEnable: nil) {
+                for step in ResponsibleProcessFormatter.hostAttributedRemedy() {
                     lines.append("[drift]   → \(step)")
                 }
 
@@ -396,6 +405,7 @@ struct TCCDriftDetector {
                 lines.append("[drift] EventKit access is restricted by a policy, and macOS checks a host instead of CheICalMCP (#367)")
                 lines.append("[drift]   responsible process: \(safeHost)")
                 lines.append("[drift]   → \(line)")
+                lines.append("[drift]   → \(GrantGuidance.whatToDoForAServer)")
             }
         }
 
@@ -469,10 +479,30 @@ struct TCCDriftDetector {
     /// resume at `\xA0` (NBSP), so the C1 range is control-only.
     static func pathHasControlChars(_ s: String) -> Bool {
         for scalar in s.unicodeScalars
-        where scalar.value < 0x20 || scalar.value == 0x7F || (0x80...0x9F).contains(scalar.value) {
+        where scalar.value < 0x20 || scalar.value == 0x7F || (0x80...0x9F).contains(scalar.value)
+            || isBidiControl(scalar) {
             return true
         }
         return false
+    }
+
+    /// The bidirectional controls (#671, the cross-model review of 2026-12-11): they reorder what a viewer
+    /// shows, so a path that holds one gets no runnable command, like one with a control character.
+    static func isBidiControl(_ scalar: Unicode.Scalar) -> Bool {
+        switch scalar.value {
+        case 0x061C, 0x200E, 0x200F, 0x202A...0x202E, 0x2066...0x2069: return true
+        default: return false
+        }
+    }
+
+    /// Writes each bidirectional control as `\u{XXXX}`; `escapeForStderr` leaves them as they are.
+    static func escapeBidiControls(_ s: String) -> String {
+        var out = ""
+        for scalar in s.unicodeScalars {
+            if isBidiControl(scalar) { out += "\\u{" + String(scalar.value, radix: 16, uppercase: true) + "}" }
+            else { out.unicodeScalars.append(scalar) }
+        }
+        return out
     }
 
     /// Decode a hex string (from SQL `hex(csreq)`, uppercase) into raw bytes for the

@@ -39,17 +39,22 @@ final class SetupWindowDocsTests: XCTestCase {
         }
         XCTAssertFalse(step3.contains("pop up two dialogs"))
         XCTAssertFalse(step3.contains("access: ✓ granted"), "an interactive run prints no access line")
-        XCTAssertEqual(step3.components(separatedBy: "has its own **Open System Settings** button").count - 1, 1,
-                       "a denied row's own settings button is named once")
-        XCTAssertEqual(step3.components(separatedBy: "or a `WARNING:` line when the grant will be recorded for another app").count - 1, 1,
-                       "the line after the two is not always an Authorization target line")
+        // #672: what to do for each row of the window is in the grant-attribution source, which Step 3 links to.
+        XCTAssertFalse(step3.contains("has its own **Open System Settings** button"))
+        XCTAssertEqual(step3.components(separatedBy: "grant-attribution.md#4-giving-cheicalmcp-its-own-access)").count - 1, 1,
+                       "Step 3 links to the source's section on the window once")
+        let source = try repoFile(GrantGuidanceSingleSourceTests.sourcePath)
+        XCTAssertEqual(source.components(separatedBy: "Builds with #622 give a denied, write-only or error row an Open System Settings button.").count - 1, 1,
+                       "the source names a denied row's own settings button once")
+        // #672: Step 3 no longer explains the line after the two; the source's section 4 does.
+        XCTAssertFalse(step3.contains("or a `WARNING:` line when the grant will be recorded for another app"))
     }
 
     func testTheLaunchdBlockSaysAWindowOpens() throws {
         let block = try section("### launchd / Automation", in: try repoFile("README.md"))
         XCTAssertFalse(block.contains("triggers TCC permission dialog"))
         XCTAssertFalse(block.contains("in the dialog that appears"))
-        XCTAssertEqual(block.components(separatedBy: "# Step 1: Run once from Terminal (opens the setup window)").count - 1, 1)
+        XCTAssertEqual(block.components(separatedBy: "# Run once from Terminal.app on the Mac (opens the setup window)").count - 1, 1)
     }
 
     func testTheSourceCommentsNoLongerDescribeAHeadlessFallback() throws {
@@ -66,9 +71,12 @@ final class SetupWindowDocsTests: XCTestCase {
         let skill = try repoFile("plugin/skills/troubleshoot-tcc/SKILL.md")
         XCTAssertFalse(skill.contains("Two macOS dialogs should appear"))
         XCTAssertFalse(skill.contains("click **Allow** on both dialogs (Calendar + Reminders)"))
-        let step5 = try section("### Step 5: Trigger re-prompt via `--setup`", in: skill)
-        XCTAssertEqual(step5.components(separatedBy: "the setup window opens and nothing is requested until a Grant button is clicked").count - 1, 1)
-        XCTAssertEqual(skill.components(separatedBy: "in the setup window click each Grant button and **Allow** in the macOS dialog").count - 1, 1)
+        // #672: the skill's `--setup` step links to the source, which describes the window.
+        let step5 = try section("### Step 5: Give CheICalMCP its own access with `--setup`", in: skill)
+        XCTAssertEqual(step5.components(separatedBy: "references/grant-attribution.md#4-giving-cheicalmcp-its-own-access)").count - 1, 1)
+        XCTAssertFalse(skill.contains("in the setup window click each Grant button"))
+        let source = try repoFile(GrantGuidanceSingleSourceTests.sourcePath)
+        XCTAssertEqual(source.components(separatedBy: "A window opens; nothing is requested until a Grant button is clicked (read from the code).").count - 1, 1)
     }
 
     /// The changelog entries and the user-present release gate of #621 / #622 stand once each.

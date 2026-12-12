@@ -29,6 +29,8 @@ struct FakeFormattableEvent: EventFormattingSource {
     var formatLocation: String?
     var formatNotes: String?
     var formatURL: URL?
+    var formatAvailability: String? = "free"
+    var formatTravelTimeMinutes: Int? = 30
 
     var recurrenceRulesFragment: [[String: Any]]?
     var structuredLocationFragment: [String: Any]?

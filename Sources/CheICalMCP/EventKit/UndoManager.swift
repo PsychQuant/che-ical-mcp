@@ -104,6 +104,9 @@ struct EventSnapshot {
     /// #245: a delete-undo recreated a free event busy (the calendar default). `.notSupported` when
     /// the event's calendar has none; written back only where the calendar supports it.
     let availability: EKEventAvailability
+    /// #628: the travel time in seconds; nil where it cannot be read here. Written back by both
+    /// event arms when it differs, and compared by the post-state guard.
+    var travelTime: Double?
     /// #285: the exceptions of a series whose whole-series delete this snapshot records; nil for
     /// every other record and when they could not be listed. Set through `withExceptions`.
     private(set) var exceptions: SeriesExceptions? = nil
@@ -171,6 +174,7 @@ struct EventSnapshot {
         self.recurrenceRules = includeRecurrence ? event.recurrenceRules?.map(RecurrenceRuleSnapshot.init) : nil
         self.timeZone = event.timeZone
         self.availability = availability ?? event.availability
+        self.travelTime = EventTravelTime.seconds(of: event)
     }
     /// Names can be duplicated across accounts; history restores only its original calendar.
     /// #269: a missing calendar throws `EventKitError.undoCalendarMissing` (`calendarMissing`), which
@@ -220,6 +224,14 @@ struct EventSnapshot {
         if let value = Self.availabilityToWrite(recorded: availability, supported: calendar.supportedEventAvailabilities,
                                                 current: event.availability) {
             event.availability = value
+        }
+
+        // Travel time (#628): written back, best effort, when it differs. The write can fail without an
+        // exception (an event, a new one for a delete-undo included, whose class lacks the setter) or
+        // be dropped by the store; the event is then saved with the travel time it has, and the undo
+        // does not say so (a known limit, review rounds 1 and 2).
+        if let travelTime, EventTravelTime.seconds(of: event) != travelTime {
+            EventTravelTime.write(travelTime, to: event)
         }
 
         // Alarms (#230): rebuilt from value snapshots, and only those that differ
@@ -559,11 +571,18 @@ enum UndoOperation {
         case .deleteEvent(_, let snapshot):
             // Verify round 4, findings 11/15: the listing says it before the undo runs (#285).
             var restore = ""
+            // #560 (verify r6 row 5): the listing says what the undo will do with a collision, from the same decision.
+            if case .refuse(let refusal) = collisionDecision(host: TimeZone.current) {
+                return "Deleted event: \(undoVisibleTitle(snapshot.title)) (undo will be refused, writing nothing: \(CollisionYield.reason(refusal)); discard_id gives this entry up)"
+            }
             if snapshot.restoresFromRules {
                 // #319: a single record names its window by its instants (PR #494 round 1).
                 restore = snapshot.exceptions.map {
                     " (undo recreates the series and its exceptions within the checked window\($0.extraWindows.isEmpty ? "" : "s") (\(UndoOperation.windowRanges($0.windows))): \(UndoOperation.seriesExceptionsListingNote))"
                 } ?? " (undo recreates the series from its rules: \(UndoOperation.seriesRulesListingNote))"
+            }
+            if case .writeBack = collisionDecision(host: TimeZone.current), restore.hasSuffix(")") {
+                restore = String(restore.dropLast()) + "; " + UndoOperation.collisionWrittenBackListing + ")"
             }
             return "Deleted event: \(undoVisibleTitle(snapshot.title))\(restore)"
         case .deleteOccurrence(let snapshot, _):
@@ -604,6 +623,10 @@ enum UndoOperation {
             if batchMemberUndoRefusal != nil {
                 return "Batch (\(operations); undo not available: a member deleted an occurrence and the following ones of a recurring event)"
             }
+            // #560 (verify r6 row 5): a member whose undo is refused refuses the whole batch.
+            if let found = firstCollisionRefusal(host: TimeZone.current) {
+                return "Batch (\(operations); undo will be refused, writing nothing, because in one of its series \(CollisionYield.reason(found.refusal)); discard_id gives up every item of this entry)"
+            }
             let series = seriesRecreatedFromRules
             let withExceptions = seriesRecreatedWithExceptions
             guard series + withExceptions > 0 else { return "Batch (\(operations))" }
@@ -614,6 +637,8 @@ enum UndoOperation {
             if withExceptions > 0 {
                 parts.append("undo recreates \(withExceptions) series and \(withExceptions == 1 ? "its" : "their") exceptions within the checked window or windows: \(UndoOperation.seriesExceptionsListingNote)")
             }
+            let writtenBack = ops.filter { if case .writeBack = $0.collisionDecision(host: TimeZone.current) { return true }; return false }.count
+            if writtenBack > 0 { parts.append(UndoOperation.collisionWrittenBackListing) }
             return "Batch (\(operations); \(parts.joined(separator: "; ")))"
         }
     }

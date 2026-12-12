@@ -38,6 +38,10 @@ protocol EventFormattingSource {
     var formatLocation: String? { get }
     var formatNotes: String? { get }
     var formatURL: URL? { get }
+    /// #657: the free/busy value's name; nil when the calendar keeps none.
+    var formatAvailability: String? { get }
+    /// #628: the travel time in minutes; nil when it cannot be read here.
+    var formatTravelTimeMinutes: Int? { get }
 
     // MARK: - Fragment accessors (pre-formatted opaque blobs;
     //         nil → skip emission of corresponding key)
@@ -67,6 +71,8 @@ extension EKEvent: EventFormattingSource {
     var formatLocation: String? { location }
     var formatNotes: String? { notes }
     var formatURL: URL? { url }
+    var formatAvailability: String? { EventAvailabilityInput.name(of: availability) }
+    var formatTravelTimeMinutes: Int? { EventTravelTime.minutes(EventTravelTime.seconds(of: self)) }
 
     var recurrenceRulesFragment: [[String: Any]]? {
         guard hasRecurrenceRules, let rules = recurrenceRules else { return nil }

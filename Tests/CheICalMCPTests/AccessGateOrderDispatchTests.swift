@@ -679,6 +679,8 @@ final class RestoreCalendarOnlyStore: SeriesExceptionsStoreSource {
     func identifiers(of event: EKEvent) -> UndoPostState.OccurrenceIDs { used("identifiers") }
     func hasCalendar(_ event: EKEvent) -> Bool { used("hasCalendar") }
     func seriesEnd(of series: EKEvent) -> SeriesExceptionsPlanner.SeriesEnd { used("seriesEnd") }
+    func anyRuleEndsByCount(of series: EKEvent) -> Bool { used("anyRuleEndsByCount") }
+    var hostZone: TimeZone { used("hostZone") }
     func startDate(of event: EKEvent) -> Date { used("startDate") }
     func slot(of occurrence: EKEvent) -> Date { used("slot") }
     func observed(_ occurrence: EKEvent) -> SeriesExceptionsPlanner.ObservedOccurrence { used("observed") }

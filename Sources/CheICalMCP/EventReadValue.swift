@@ -21,6 +21,8 @@ struct EventReadValue: EventFormattingSource, @unchecked Sendable {
     let formatLocation: String?
     let formatNotes: String?
     let formatURL: URL?
+    let formatAvailability: String?
+    let formatTravelTimeMinutes: Int?
     let recurrenceRulesFragment: [[String: Any]]?
     let structuredLocationFragment: [String: Any]?
     let attendeesFragment: [[String: Any]]?
@@ -40,6 +42,8 @@ struct EventReadValue: EventFormattingSource, @unchecked Sendable {
         formatLocation = event.formatLocation
         formatNotes = event.formatNotes
         formatURL = event.formatURL
+        formatAvailability = event.formatAvailability
+        formatTravelTimeMinutes = event.formatTravelTimeMinutes
         recurrenceRulesFragment = event.recurrenceRulesFragment
         structuredLocationFragment = event.structuredLocationFragment
         attendeesFragment = event.attendeesFragment

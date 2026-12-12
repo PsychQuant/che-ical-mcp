@@ -52,7 +52,7 @@ final class OccurrenceOriginWiringTests: XCTestCase {
         // Round 5: the holder is told whether the event is an occurrence of a series.
         XCTAssertEqual(count("hasRecurrenceRules: event.hasRecurrenceRules,", in: holders), 1)
         XCTAssertEqual(count("isDetached: event.isDetached)", in: holders), 1)
-        XCTAssertEqual(count("refreshIfNeeded()", in: holders), 1, "a refresh is asked for only when the store was marked stale since the last refresh (a write does; some failed writes and some reads do too) and nothing has asked since; it runs in the background")
+        XCTAssertEqual(count("refreshIfNeeded()", in: holders), 1, "a refresh is asked for only when a call marked the store stale since a refresh was last asked for (a write does; some failed writes and some reads do too); the mark is cleared when the refresh is asked for, and the refresh runs in the background")
     }
 
     /// PR #494 round 3: the whole-series undo notes the recreation right after the series is saved,
@@ -62,7 +62,7 @@ final class OccurrenceOriginWiringTests: XCTestCase {
         let source = SourcePins.code(try SourcePins.source("EventKit/SeriesExceptionsUndo.swift"))
         let body = try XCTUnwrap(SourcePins.body(of: "static func recreateDeletedEvent<", in: source))
         let save = try XCTUnwrap(body.range(of: "try store.save(event)"))
-        let restore = try XCTUnwrap(body.range(of: "outcome = try restore(exceptions, of: event, in: store)"))
+        let restore = try XCTUnwrap(body.range(of: "outcome = try restore(exceptions, of: event, writingBack: writingBack, in: store)"))
         let note = try XCTUnwrap(body.range(of: "store.noteRecreation(of: recorded, as: store.identifiers(of: event))"))
         XCTAssertLessThan(save.lowerBound, note.lowerBound)
         XCTAssertLessThan(note.lowerBound, restore.lowerBound)

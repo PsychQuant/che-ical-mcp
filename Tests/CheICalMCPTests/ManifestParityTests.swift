@@ -743,18 +743,20 @@ final class ManifestParityTests: XCTestCase {
     func testTheDeleteSurfacesSayWhenTheUndoIsForecastFromTheRulesAlone() throws {
         let declared = CheICalMCPServer.defineTools()
         let absent = "A delete without the note can still come back from its rules alone."
-        let model = "The forecast is computed from the recurrence rule. The store may list different slots at undo."
+        // #560 fix round 4: the projection is the count forecast's; the #560 reason is decided from the record.
+        let model = "The count forecast is computed from the recurrence rule. The store may list different slots at undo."
+        let batchModel = "the rule's projection only decides whether a dry run's preview capture runs. The store may list different slots at undo."
         let phrases = [
             "delete_event": ["each recorded window of a simple daily or weekly rule from a proven first slot",
                              "timed RIDs as instants, all-day RIDs by local day, and occurrence date or start without a readable RID",
                              "the forecast assumes the time zone used for the rule is the same at undo",
-                             "Reasons to skip the forecast include a stand-in or an unproven first slot, failed capture or no recorded edit",
+                             "Reasons to skip the count forecast include a stand-in or an unproven first slot, failed capture or no recorded edit",
                              "more than 20,000 expanded slots, and a kept slot absent from the model.", model, absent],
             "delete_events_batch": ["rules_alone_on_undo with event_id and undo_note",
                                     "A recorded delete of an occurrence and the following ones suppresses all forecasts",
                                     "when its listed /RID= ID inherits the series row's answer.",
                                     "after an earlier successful row of the same series",
-                                    "16 additional store listings per call.", model,
+                                    "16 additional store listings per call.", batchModel,
                                     "A span future dry run gives no forecast.", absent]
         ]
         for (name, list) in phrases {
@@ -765,12 +767,29 @@ final class ManifestParityTests: XCTestCase {
         }
         let manifest = try JSONSerialization.jsonObject(with: try Data(contentsOf: try locateManifest())) as? [String: Any]
         let packageSummary = manifest?["long_description"] as? String ?? ""
-        let deletePhrase = "For delete_event, a whole-series delete can add undo_note (a forecast, not given in every case) when the undo's check is expected to apply none of the recorded exceptions: an occurrence edited on its own whose original time, read as undo reads it, is absent from the predicted restore listings, #539. The forecast is computed from the recurrence rule. The store may list different slots at undo. A delete without the note can still come back from its rules alone."
+        let deletePhrase = "For delete_event, a whole-series delete can add undo_note (a forecast, not given in every case) when the undo's check is expected to apply none of the recorded exceptions: an occurrence edited on its own whose original time, read as undo reads it, is absent from the predicted restore listings, #539. The count forecast is computed from the recurrence rule. The store may list different slots at undo. A delete without the note can still come back from its rules alone."
         XCTAssertEqual(packageSummary.components(separatedBy: deletePhrase).count - 1, 1, "mcpb/manifest.json long_description")
+        // #560 (strategy W): the package summary says what the note says, the write-back or the refusal and when,
+        // as Server.swift does.
+        // Verify r8 row 2: the full refusal list, the premise refusals included, and the known limits (#673).
+        for phrase in ["(where a slot of the series is missing from the record, the edited occurrence starts inside the checked window and, for a record read through a stand-in, starts at a missing slot)",
+                       "no slot missing, the edited occurrence starting outside the window, or, through a stand-in, not at a missing slot)",
+                       "Known limits: the undo's count of occurrences deleted on their own"] {
+            XCTAssertEqual(packageSummary.components(separatedBy: phrase).count - 1, 1, "mcpb/manifest.json long_description: \(phrase)")
+        }
+        // The superseded list (a missing slot alone enough for the write-back) is retired.
+        XCTAssertFalse(packageSummary.contains("(where a slot of the series is missing from the record), or the undo refused"), "mcpb/manifest.json long_description")
+        let undoSummary = (manifest?["tools"] as? [[String: Any]] ?? []).first { $0["name"] as? String == "undo" }?["description"] as? String ?? ""
+        XCTAssertEqual(undoSummary.components(separatedBy: "no slot is missing, the edited occurrence starts outside the window, or, through a stand-in, not at a missing slot").count - 1, 1,
+                       "mcpb/manifest.json undo: the #560 refusals")
         let tools = manifest?["tools"] as? [[String: Any]] ?? []
         let batchSummary = tools.first { $0["name"] as? String == "delete_events_batch" }?["description"] as? String ?? ""
-        let batchPhrase = "series rows whose undo's check is forecast to apply none of the recorded exceptions can be listed in rules_alone_on_undo with an undo_note (not in every case), and an eligible span all dry-run row can give the note with up to 16 additional store listings per call, #539. The forecast is computed from the recurrence rule. The store may list different slots at undo. A delete without the note can still come back from its rules alone"
+        let batchPhrase = "series rows whose undo's check is forecast to apply none of the recorded exceptions can be listed in rules_alone_on_undo with an undo_note (not in every case), and an eligible span all dry-run row can give the note with up to 16 additional store listings per call, #539. The count forecast is computed from the recurrence rule. The store may list different slots at undo. A delete without the note can still come back from its rules alone"
         XCTAssertEqual(batchSummary.components(separatedBy: batchPhrase).count - 1, 1, "mcpb/manifest.json delete_events_batch")
+        // #560: the summary keeps the limit of the collision note (decided from the record, through a stand-in too; in a dry
+        // run only where its capture ran, never through a stand-in) and the batch refusal.
+        XCTAssertEqual(batchSummary.components(separatedBy: "decided from the record (through a stand-in too) and in a dry run only where its preview capture ran, never through a stand-in; a refused member refuses the whole batch's undo before any calendar is read or any row restored, restore_available included, and then no row gives a forecast and the call's undo_note says so, #560").count - 1, 1,
+                       "mcpb/manifest.json delete_events_batch: the #560 limit")
     }
 
     /// PR #558 fix round 4: no surface describes the restore rounds 0 to 3 changed and fix round 4 gave back
@@ -953,6 +972,8 @@ final class ManifestParityTests: XCTestCase {
         once("When no occurrence is on that day, the error names the day as a date in the event's time zone, this Mac's for an event with none (#535).", in: delete, "delete_event")
         let move = try descriptions(of: "move_events_batch").declared
         once("to pass in event_ids with the day it starts, read in that occurrence's own time zone, as its occurrence_dates entry.", in: move, "move_events_batch")
+        // #666: in a timed series with no time zone that move was not measured, as the update refusal says.
+        once("as its occurrence_dates entry. In a timed series with no time zone, that move was not measured for an occurrence whose /RID= reads two ways (#666).", in: move, "move_events_batch")
         once("or that no occurrence falls on occurrence_date when nothing does)", in: move, "move_events_batch")
         XCTAssertFalse(move.contains("that row answers that no occurrence falls on occurrence_date,"), "#574: the moved-off day answers for what starts on it")
 
@@ -1162,5 +1183,18 @@ final class ManifestParityTests: XCTestCase {
         for character in ["<", ">", "&"] {
             XCTAssertFalse(undo.summary.contains(character), "manifest undo: \(character)")
         }
+    }
+
+    /// #660 (verify round 1): the manifest's `undo` summary said an occurrence whose slot its restored series
+    /// holds is answered without writing, with no exception; the declared description carries the refusal.
+    /// Both say it once.
+    func testTheUndoSummaryCarriesTheStaleSlotException() throws {
+        let data = try Data(contentsOf: try locateManifest())
+        let manifest = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+        let entries = manifest?["tools"] as? [[String: Any]] ?? []
+        let summary = entries.first { $0["name"] as? String == "undo" }?["description"] as? String ?? ""
+        let declared = CheICalMCPServer.defineTools().first { $0.name == "undo" }?.description ?? ""
+        XCTAssertEqual(summary.components(separatedBy: "except (#660)").count - 1, 1, summary)
+        XCTAssertEqual(declared.components(separatedBy: "(#660)").count - 1, 1, declared)
     }
 }

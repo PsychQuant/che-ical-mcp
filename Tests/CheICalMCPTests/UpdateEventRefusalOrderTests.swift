@@ -81,4 +81,18 @@ final class UpdateEventRefusalOrderTests: XCTestCase {
             XCTAssertTrue(text.contains(refusal), "updateEvent before its save contains \(refusal)")
         }
     }
+
+    /// #628 review round 4: the travel time setter, which the pin above does not count as a write, runs
+    /// before the first field is assigned, with no refusal between it and that write but its own,
+    /// which rolls the event back first.
+    func testTheTravelTimeWriteComesBeforeTheFirstAssignmentAndRollsBackOnFailure() throws {
+        let lines = try updateEventBodyBeforeSave()
+        let write = try XCTUnwrap(lines.firstIndex { $0.contains("!EventTravelTime.write(") }, "updateEvent writes the travel time")
+        let firstWrite = try XCTUnwrap(lines.firstIndex(where: isEventWrite), "updateEvent writes the event")
+        XCTAssertLessThan(write, firstWrite)
+        guard write < firstWrite else { return }
+        let between = lines[(write + 1)..<firstWrite].map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        XCTAssertEqual(between, ["event.rollback()", "throw EventKitError.travelTimeUnsupported", "}"])
+        XCTAssertEqual(lines.filter { $0.contains("EventTravelTime.write(") }.count, 1, "one travel time write")
+    }
 }
