@@ -142,11 +142,11 @@ This plugin requires macOS permissions:
 
 ## Version
 
-Plugin version: 1.24.0 (matches MCP server version)
+Plugin version: 1.25.0 (matches MCP server version)
 
 ### Changelog
 
-**Unreleased**
+**1.25.0** (2026-12-12)
 - **`archive-event` keeps a snapshot of every archived source in the project folder** (#674) — *plugin shell only*: a source line could name a mail, but not a web page whose program lived in a script, a PDF, or a page revised later, and nothing kept the structured program the events were built from. Every archive (a single event, a conference program, a stay) now writes `<source_snapshots>/YYYY-MM-DD_<short name>/` with `_manifest.json`, the source under `raw/` (kept out of git by the folder's own `.gitignore`) and the structured file; `state/archives.json` points to it; the event's source line keeps its Message-ID or URL, which the folder's manifest records for each reading. `source_snapshots` is a new config key, relative to the working directory, default `sources`. Reading a source again adds a reading to the same folder, also when every change is kept or declined, and reports what changed, without changing any module's dedup. The snapshot is written after the calendar writes.
 
 **1.24.0** (2026-12-11)

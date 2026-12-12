@@ -583,7 +583,7 @@ macOS TCC（透明度、同意與控制）的隱私權限是**依應用程式**�
 
 ## 技術細節
 
-- **目前版本**：v1.24.0
+- **目前版本**：v1.25.0
 - **框架**：[MCP Swift SDK](https://github.com/modelcontextprotocol/swift-sdk) v0.12.0
 - **行事曆 API**：EventKit（原生 macOS 框架）
 - **傳輸**：stdio
@@ -596,6 +596,7 @@ macOS TCC（透明度、同意與控制）的隱私權限是**依應用程式**�
 
 | 版本 | 變更 |
 |------|------|
+| v1.25.0 | **事件的交通時間與忙碌狀態；同名日曆改為拒絕，`calendar_id` 指定其中一個**：`create_event`、`create_events_batch`、`update_event` 可帶 `travel_time_minutes`（#628）與 `availability`（#657），事件讀取也會回傳兩者。同一帳號下兩個同名日曆會被拒絕，不再一起讀；七個事件工具可帶 `calendar_id`（#604，破壞性變更）。外掛 wrapper 從固定位址安裝指定版本的 binary，不啟動較舊的版本（#703，破壞性變更）。`archive-event` 會保留每個歸檔來源的快照（#674）。 |
 | v1.24.0 | **undo 能做的更多、判斷不了就拒絕；授權相關文字改連到單一說明文件**：`undo` 可還原 iCloud 上的整串修改（#263）、可保留之後的編輯（#265，需明確指定）、可還原被拒絕批次中能還原的部分（#287）；整串刪除的 undo 會帶回先前會遺失的單獨修改場次（#560、#665），計數也正確（#659）。修正 `update_event` 對系列的兩個資料遺失問題（#503、#509）。**行為上的 Breaking**：讀取單獨修改場次 `/RID=` 的寫入與 undo，在兩種讀法可能不一致時拒絕（#549、#550、#557、#569、#660）；單一有時間的場次不會單獨改成全天（#564）；只寫日期的 `recurrence.end_date` 包含當天（#584）；`create_events_batch` 的 `similar_events_errors` 改為陣列（#591）。binary 關於缺少存取權的文字只陳述這次讀到的內容，並連到 grant-attribution 說明文件，不再給步驟（#671、#672）。`--setup` 開啟的視窗在按下 Grant 之前不送出任何請求（#622、#625）。完整條目見 `CHANGELOG.md`。 |
 | v1.23.0 | **self-disclaim 依 host 的授權決定，所有 host 同一條規則**（#343、#367）：host 對 Calendar 與 Reminders 都有完整權限就保留它的授權，被 policy 限制的 host 也保留；其他 host（含 Claude Code）會 re-exec，改用 CheICalMCP 自己的授權（由 `--setup` 建立）。banner、存取被拒訊息與 `--print-tcc-path` 給同一套步驟，並說明何時是刻意保留 host 的授權；可直接貼上的指令改用單引號。**升級**：CheICalMCP 還沒授權的話，在前景跑一次 `~/bin/CheICalMCP --setup`，再重啟 client。另有資料遺失修正：`update_event` 不再讓已開始的系列（#451、#478）或從單一場次改規則的系列（#434）丟失或移動場次；完整清單見 CHANGELOG。 |
 | v1.22.0 | **Claude Code 下 CheICalMCP 成為自己的 responsible process**（#343）：當 macOS 回報的 responsible process 是 Claude Code，二進位以 disclaim 屬性原地 re-exec，改由 `CheICalMCP` 的授權被檢查（Claude Code 更新也不再使它失效）；`--setup` 在任何主機都會 re-exec；其他主機維持自己的授權。`--print-tcc-path`、啟動橫幅與拒絕訊息會指出 macOS 實際檢查的 process。尚未驗證：Claude Code 為主機時經 re-exec 真的讀到行事曆。遷移步驟與同一使用者的取捨見 CHANGELOG。 |

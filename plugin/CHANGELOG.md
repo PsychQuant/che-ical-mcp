@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.25.0] - 2026-12-12
+
 - **`archive-event` keeps a snapshot of every archived source in the project folder** (#674) — *plugin shell only*: a source line could name a mail, but not a web page whose program lived in a script, a PDF, or a page revised later, and nothing kept the structured program the events were built from. Every archive (a single event, a conference program, a stay) now writes `<source_snapshots>/YYYY-MM-DD_<short name>/` with `_manifest.json`, the source under `raw/` (kept out of git by the folder's own `.gitignore`) and the structured file; `state/archives.json` points to it; the event's source line keeps its Message-ID or URL, which the folder's manifest records for each reading. `source_snapshots` is a new config key, relative to the working directory, default `sources`. Reading a source again adds a reading to the same folder, also when every change is kept or declined, and reports what changed, without changing any module's dedup. The snapshot is written after the calendar writes.
 - **Travel time on events** (#628): `create_event`, `create_events_batch` and `update_event` take `travel_time_minutes` (0 to 1440), event reads return it. It uses an undocumented EventKit key; where that key is missing the call is refused with `TRAVEL_TIME_UNSUPPORTED`.
 - **Free/busy on events** (#657): `create_event`, `create_events_batch` and `update_event` take `availability` (`busy`, `free`, `tentative`, `unavailable`), written only where the calendar supports it (on iCloud, `free` and `busy`), and event reads return it. The response says when the value was not kept.

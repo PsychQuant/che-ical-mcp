@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.25.0] - 2026-12-12
+
 ### Added
 
 - **`list_calendars` rows carry `entity_types`** (#604): `["event"]` or `["reminder"]`, the list the row was read from. An event calendar and a reminder list can share a title and an account, and `list_calendars` without `type` returns both.
