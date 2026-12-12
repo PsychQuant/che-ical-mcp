@@ -2334,8 +2334,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         startDate: Date? = nil,
         endDate: Date? = nil,
         calendarName: String? = nil,
-        calendarSource: String? = nil,
-        calendarID: String? = nil
+        calendarSource: String? = nil
     ) async throws -> [EKEvent] {
         return try await searchEvents(
             keywords: [keyword],
@@ -2343,8 +2342,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
             startDate: startDate,
             endDate: endDate,
             calendarName: calendarName,
-            calendarSource: calendarSource,
-            calendarID: calendarID
+            calendarSource: calendarSource
         )
     }
 

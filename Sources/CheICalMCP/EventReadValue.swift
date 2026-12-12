@@ -102,7 +102,7 @@ struct CalendarReadValue: Sendable, Equatable {
     let entityTypes: [String]
 
     init(identifier: String, title: String, typeRawValue: Int, allowsContentModifications: Bool,
-         isSubscribed: Bool, sourceTitle: String, sourceType: EKSourceType?, entityTypes: [String] = []) {
+         isSubscribed: Bool, sourceTitle: String, sourceType: EKSourceType?, entityTypes: [String]) {
         self.identifier = identifier
         self.title = title
         self.typeRawValue = typeRawValue
@@ -118,7 +118,7 @@ struct CalendarReadValue: Sendable, Equatable {
     /// trapping, which the handler did before (PR #495 round 1).
     /// `entityTypes` is the list the calendar was read from (`event` for an event calendar, `reminder`
     /// for a reminder list), not a property the calendar reports about itself.
-    init(_ calendar: EKCalendar, entityTypes: [String] = []) {
+    init(_ calendar: EKCalendar, entityTypes: [String]) {
         let source: EKSource? = calendar.source
         self.init(identifier: calendar.calendarIdentifier, title: calendar.title, typeRawValue: calendar.type.rawValue,
                   allowsContentModifications: calendar.allowsContentModifications, isSubscribed: calendar.isSubscribed,

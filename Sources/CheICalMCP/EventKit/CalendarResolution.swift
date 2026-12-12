@@ -29,7 +29,11 @@ enum CalendarLookup {
                               identifier: (Item) -> String, title: (Item) -> String,
                               sourceTitle: (Item) -> String) -> Outcome<Item> {
         if let id {
-            guard let selected = all.first(where: { identifier($0) == id }) else { return .notFound }
+            // Verify round 2 (row 8): an empty id is refused as such, and ids compare by code point, so a
+            // canonically equivalent look-alike selects nothing.
+            guard !id.isEmpty,
+                  let selected = all.first(where: { identifier($0).unicodeScalars.elementsEqual(id.unicodeScalars) })
+            else { return .notFound }
             if let name {
                 // The title is compared as a lookup compares it (exact, then ignoring case), with the
                 // source beside it when there is one.

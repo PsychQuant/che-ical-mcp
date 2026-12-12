@@ -141,7 +141,7 @@ final class EventReadValueTests: XCTestCase {
     func testACalendarValueListsTheSameRow() {
         let value = CalendarReadValue(identifier: "C1", title: "#490", typeRawValue: EKCalendarType.calDAV.rawValue,
                                       allowsContentModifications: true, isSubscribed: false,
-                                      sourceTitle: "iCloud", sourceType: .calDAV)
+                                      sourceTitle: "iCloud", sourceType: .calDAV, entityTypes: ["event"])
         let row = value.listedRow
         XCTAssertEqual(row["id"] as? String, "C1")
         XCTAssertEqual(row["title"] as? String, "#490")
@@ -165,8 +165,10 @@ final class EventReadValueTests: XCTestCase {
     func testACalendarValueIsReadFromAnEKCalendar() {
         let calendar = EKCalendar(for: .event, eventStore: store)
         calendar.title = "#490 in memory"
-        let value = CalendarReadValue(calendar)
+        let value = CalendarReadValue(calendar, entityTypes: ["reminder"])
         XCTAssertEqual(value.identifier, calendar.calendarIdentifier)
+        // #604 verify round 2 (row 3): a row built from a calendar carries the list name it was given.
+        XCTAssertEqual(value.listedRow["entity_types"] as? [String], ["reminder"])
         XCTAssertEqual(value.title, "#490 in memory")
         XCTAssertEqual(value.typeRawValue, calendar.type.rawValue)
         XCTAssertEqual(value.allowsContentModifications, calendar.allowsContentModifications)

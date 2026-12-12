@@ -236,6 +236,26 @@ final class CalendarResolutionTests: XCTestCase {
         XCTAssertEqual(try count("try await listEvents(startDate: startDate, endDate: endDate, calendarName: calendarName, calendarSource: calendarSource)", in: "EventBatchDeletionSource.swift"), 1)
     }
 
+    /// Verify round 2 (rows 1 and 2): the copy and move targets and the reminder tools get the rename remedy
+    /// through the default `offersID: false` of `findCalendar` and `findCalendars`, and both forward every
+    /// argument to `resolveCalendar`, which forwards them to `CalendarLookup.one`.
+    func testTheLookupsForwardEveryArgumentAndDefaultToTheRenameRemedy() throws {
+        let manager = "EventKit/EventKitManager.swift"
+        XCTAssertEqual(try count("id: String? = nil, offersID: Bool = false, entityType: EKEntityType ) throws -> EKCalendar {", in: manager), 1)
+        XCTAssertEqual(try count("id: String? = nil, offersID: Bool = false, entityType: EKEntityType ) throws -> [EKCalendar] {", in: manager), 1)
+        XCTAssertEqual(try count("try resolveCalendar(name: name, source: source, id: id, offersID: offersID, entityType: entityType)", in: manager), 2)
+        XCTAssertEqual(try count("try CalendarLookup.one(kind: entityType, candidates: { eventStore.calendars(for: $0) }, name: name, source: source, id: id, offersID: offersID, identifier: { $0.calendarIdentifier }, title: { $0.title }, sourceTitle: { $0.source.title })", in: manager), 1)
+    }
+
+    /// Verify round 2 (row 8): an empty id, and a canonically equivalent look-alike of an id, select nothing.
+    func testAnEmptyOrLookAlikeIDSelectsNothing() {
+        let kelvin = Cal(id: "K1", title: "Work")
+        XCTAssertEqual(refusal { try lookup(events: [kelvin], id: "") }, "Calendar not found: (empty calendar_id)")
+        XCTAssertTrue(refusal { try lookup(events: [kelvin], id: "\u{212A}1") }.contains("Calendar not found"))
+        let composed = Cal(id: "caf\u{E9}", title: "Work")
+        XCTAssertTrue(refusal { try lookup(events: [composed], id: "cafe\u{301}") }.contains("Calendar not found"))
+    }
+
     func testTheManagerLooksUpOnlyCalendarsOfTheRequestedKind() throws {
         let manager = try SourcePins.source("EventKit/EventKitManager.swift")
         let body = try XCTUnwrap(SourcePins.body(of: "private func resolveCalendar(", in: manager))
