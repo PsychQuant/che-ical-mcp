@@ -142,7 +142,7 @@ actor ReadIsolationProbe: EventRangeReadSource, CalendarListSource {
     func listCalendarValues(for entityType: EKEntityType?) async throws -> [CalendarReadValue] {
         calendarTypes.append(entityType)
         return [CalendarReadValue(identifier: "C1", title: "#490 calendar", typeRawValue: EKCalendarType.calDAV.rawValue,
-                                  allowsContentModifications: true, isSubscribed: false, sourceTitle: "iCloud", sourceType: .mobileMe)]
+                                  allowsContentModifications: true, isSubscribed: false, sourceTitle: "iCloud", sourceType: .mobileMe, entityTypes: ["event"])]
     }
 }
 

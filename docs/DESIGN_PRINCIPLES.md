@@ -74,14 +74,14 @@ When ambiguity is detected:
 #### Example Error Message
 
 ```
-Multiple calendars found with name '教學課表'.
-Available sources: iCloud, Google
-Please specify calendar_source to disambiguate.
+Multiple calendars found with name '教學課表'. Please specify calendar_source to disambiguate (use list_calendars to enumerate).
 ```
+
+Calendars of one account that share a name cannot be told apart by `calendar_source`. That refusal gives their count and ids and asks for `calendar_id`, or for a rename where the tool takes no `calendar_id` (#604).
 
 This error message:
 - States the problem clearly
-- Lists all available options
+- Says where the options are listed (`list_calendars`; source titles are left out of the error text, since a calendar server can set them, #37)
 - Provides actionable guidance
 
 ---
@@ -107,9 +107,7 @@ This error message:
 
 #### Good (Natural Language):
 ```
-Multiple calendars found with name '教學課表'.
-Available sources: iCloud, Google
-Please specify calendar_source to disambiguate.
+Multiple calendars found with name '教學課表'. Please specify calendar_source to disambiguate (use list_calendars to enumerate).
 ```
 
 #### Avoid (Technical Jargon):
@@ -156,9 +154,9 @@ parameter for unique resolution.
    )
 
 3. MCP returns error:
-   "Multiple calendars found with name '教學課表'.
-    Available sources: iCloud, Google
-    Please specify calendar_source to disambiguate."
+   "Multiple calendars found with name '教學課表'. Please specify calendar_source to disambiguate
+    (use list_calendars to enumerate)."
+   The AI reads the two sources from list_calendars.
 
 4. AI asks user: "您要加到 iCloud 還是 Google 的教學課表？"
 
