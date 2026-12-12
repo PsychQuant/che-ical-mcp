@@ -26,14 +26,14 @@ final class EventAvailabilityWiringTests: XCTestCase {
         XCTAssertLessThan(check.lowerBound, write.lowerBound)
         XCTAssertLessThan(write.lowerBound, save.lowerBound)
         // #428: the call through the first occurrence edited on its own carries the value too.
-        XCTAssertTrue(body.contains("skippedMidnightEndpoint: skippedMidnightEndpoint, availability: availability)"))
+        XCTAssertTrue(body.contains("skippedMidnightEndpoint: skippedMidnightEndpoint, availability: availability,"))
     }
 
     func testTheSeamPassesTheValueBothWaysAndReadsItBackAfterTheSave() throws {
         let seam = SourcePins.code(try SourcePins.source("EventWriteSource.swift"))
-        XCTAssertTrue(seam.contains("skippedMidnightEndpoint: request.skippedMidnightEndpoint, availability: request.availability)"))
-        XCTAssertTrue(seam.contains("timezone: request.timezone, availability: request.availability)"))
-        XCTAssertTrue(seam.contains("availability: EventAvailabilityInput.name(of: event.availability))"))
+        XCTAssertTrue(seam.contains("skippedMidnightEndpoint: request.skippedMidnightEndpoint, availability: request.availability,"))
+        XCTAssertTrue(seam.contains("timezone: request.timezone, availability: request.availability,"))
+        XCTAssertTrue(seam.contains("availability: EventAvailabilityInput.name(of: event.availability),"))
         // The note uses the write's own check, carried back from the manager, not one made again.
         XCTAssertTrue(seam.contains("value.availabilitySupported = saved.availabilitySupported"))
         XCTAssertTrue(seam.contains("event.availabilitySupported = result.availabilitySupported"))

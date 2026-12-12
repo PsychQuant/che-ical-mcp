@@ -72,7 +72,7 @@ final class NoUnrequestedAllCalendarQueryWiringTests: XCTestCase {
     /// event to show either, so they are pinned here).
     func testTheAdapterRecordsTheSavedCalendarAndForwardsIt() throws {
         let adapter = SourceScan.collapsingWhitespace(try code(try SourceScan.sourcesDirectory().appendingPathComponent("EventWriteSource.swift")))
-        XCTAssertEqual(SourcePins.ranges(of: "seriesIdentifier: seriesIdentifier, calendarIdentifier: event.calendar?.calendarIdentifier, calendarTitle: event.calendar?.title, availability: EventAvailabilityInput.name(of: event.availability))", in: adapter).count, 1)
+        XCTAssertEqual(SourcePins.ranges(of: "seriesIdentifier: seriesIdentifier, calendarIdentifier: event.calendar?.calendarIdentifier, calendarTitle: event.calendar?.title, availability: EventAvailabilityInput.name(of: event.availability), travelTimeMinutes: EventTravelTime.minutes(EventTravelTime.seconds(of: event)))", in: adapter).count, 1)
         XCTAssertEqual(SourcePins.ranges(of: "try await findSimilarEvents(title: title, calendarIdentifier: calendarIdentifier, excluding: excluding, limit: limit)", in: adapter).count, 1)
     }
 

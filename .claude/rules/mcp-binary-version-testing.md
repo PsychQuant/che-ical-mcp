@@ -2032,3 +2032,19 @@ undo 是 stateful，`--cli` 走不到（見上表），所以**出 #560 的那�
    `availability` 與 `availability_note`，再用 `--cli` 讀回。
 
 結果記在 #657。結束後依 id 刪掉拋棄式日曆，隔一分鐘以上 `list_calendars` 兩次，名稱含 `#657` 的都是 0。
+
+## Release gate：交通時間的 undo（#628）
+
+#628 的寫入、讀回、整串與複製在 iCloud 上用本機簽章的 build 以 `--cli` 量過（2026-12-12，結果見 #628）。undo 是 stateful，`--cli`
+走不到，而事件快照現在記錄交通時間、#236 的 guard 也比對它（`travel_time`）。這一節**不擋 tag**；出 #628 的版本之後，在重啟後的
+session MCP 上（行為探測：`create_event` 帶 `travel_time_minutes` 時回應有 `travel_time_minutes`），只用名稱含 `#628` 的拋棄式日曆：
+
+1. `create_event` 一次性事件帶 `travel_time_minutes: 30` → 由使用者在 Calendar.app 看這筆事件，記下是否顯示交通時間（不算通過條件）→
+   用 `--cli` 的 `list_events` 讀一次並記下 `travel_time_minutes`（有沒有讀到）→ 等至少 60 秒、什麼都不改 → 再讀一次並記下 → `undo` 要刪掉它。
+   以 `travel_time` 拒絕時，比對的是 MCP 存檔後的快照與 undo 當下讀到的值（到整秒，任一邊讀不到時不比），兩次 `--cli` 讀值只是診斷資料（分鐘相同、秒數不同也會被拒絕）；把兩次讀值與拒絕訊息回報到 #628。
+2. `create_event` 不帶 → `update_event` 帶 `travel_time_minutes: 45` → `undo`：用 `--cli` 的 `list_events`（只列這個日曆）讀回沒有
+   `travel_time_minutes`。
+3. 帶 30 分鐘的事件 → `delete_event` → `undo`：重建的事件讀回 30。
+4. `update_event` 帶 45 → 用 `--cli` 改標題 → `undo` 帶 `keep_later_edits: true`：交通時間回到原本的值，標題是 `--cli` 寫的。
+
+結果記在 #628。結束後依 id 刪掉拋棄式日曆，隔一分鐘以上 `list_calendars` 兩次，名稱含 `#628` 的都是 0。

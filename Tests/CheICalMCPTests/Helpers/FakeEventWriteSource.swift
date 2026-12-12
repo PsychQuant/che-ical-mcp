@@ -72,6 +72,8 @@ actor FakeEventWriteSource: EventWriteSource {
             value.availability = request.identifier == "unsupported" ? "busy" : asked
             value.availabilitySupported = request.identifier != "unsupported"
         }
+        // #628: the minutes asked for are kept, except on an event this fake calls `no-travel`.
+        if let minutes = request.travelTimeMinutes { value.travelTimeMinutes = request.identifier == "no-travel" ? nil : minutes }
         if let occurrence = request.occurrenceDate, !request.applyToAll {
             value.matchedOccurrence = MatchedOccurrence(start: occurrence, zone: occurrenceZone)
         }
@@ -82,6 +84,8 @@ actor FakeEventWriteSource: EventWriteSource {
     }
 
     func createEventValue(_ request: EventCreateRequest) async throws -> EventCreateValue {
+        // #628: a create titled `no-key` meets a missing travel-time key, before anything is written.
+        if request.travelTimeMinutes != nil, request.title == "no-key" { throw EventKitError.travelTimeUnsupported }
         creates.append(request)
         // A duplicate is an existing event: its end is five days after the request's (verify round 3).
         let isDuplicate = request.title == "duplicate"
@@ -91,6 +95,8 @@ actor FakeEventWriteSource: EventWriteSource {
                                     // #657: an existing duplicate and an `unsupported` title keep busy.
                                     availability: request.availability.map { isDuplicate || request.title == "unsupported" ? "busy" : $0 })
         if request.availability != nil, !isDuplicate { event.availabilitySupported = request.title != "unsupported" }
+        // #628: an existing duplicate has 15 minutes.
+        if let minutes = request.travelTimeMinutes { event.travelTimeMinutes = isDuplicate ? 15 : minutes }
         return EventCreateValue(event: event, isDuplicate: isDuplicate)
     }
 

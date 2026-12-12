@@ -104,6 +104,9 @@ struct EventSnapshot {
     /// #245: a delete-undo recreated a free event busy (the calendar default). `.notSupported` when
     /// the event's calendar has none; written back only where the calendar supports it.
     let availability: EKEventAvailability
+    /// #628: the travel time in seconds; nil where it cannot be read here. Written back by both
+    /// event arms when it differs, and compared by the post-state guard.
+    var travelTime: Double?
     /// #285: the exceptions of a series whose whole-series delete this snapshot records; nil for
     /// every other record and when they could not be listed. Set through `withExceptions`.
     private(set) var exceptions: SeriesExceptions? = nil
@@ -171,6 +174,7 @@ struct EventSnapshot {
         self.recurrenceRules = includeRecurrence ? event.recurrenceRules?.map(RecurrenceRuleSnapshot.init) : nil
         self.timeZone = event.timeZone
         self.availability = availability ?? event.availability
+        self.travelTime = EventTravelTime.seconds(of: event)
     }
     /// Names can be duplicated across accounts; history restores only its original calendar.
     /// #269: a missing calendar throws `EventKitError.undoCalendarMissing` (`calendarMissing`), which
@@ -220,6 +224,14 @@ struct EventSnapshot {
         if let value = Self.availabilityToWrite(recorded: availability, supported: calendar.supportedEventAvailabilities,
                                                 current: event.availability) {
             event.availability = value
+        }
+
+        // Travel time (#628): written back, best effort, when it differs. The write can fail without an
+        // exception (an event, a new one for a delete-undo included, whose class lacks the setter) or
+        // be dropped by the store; the event is then saved with the travel time it has, and the undo
+        // does not say so (a known limit, review rounds 1 and 2).
+        if let travelTime, EventTravelTime.seconds(of: event) != travelTime {
+            EventTravelTime.write(travelTime, to: event)
         }
 
         // Alarms (#230): rebuilt from value snapshots, and only those that differ

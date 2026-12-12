@@ -22,7 +22,7 @@ enum UndoKeepLaterEdits {
     static let eventGroups: [[String]] = [
         ["start_time", "end_time", "all_day", "timezone", "alarms", "calendar", "availability"],
         ["location", "structured_location"],
-        ["title"], ["notes"], ["url"],
+        ["title"], ["notes"], ["url"], ["travel_time"],
     ]
 
     /// PR #504 round 1: completion joins the dates (M2: a rule restored onto a reminder completed
@@ -43,7 +43,27 @@ enum UndoKeepLaterEdits {
             && old.structuredLocationLon == saved.structuredLocationLon
             && old.structuredLocationRadius == saved.structuredLocationRadius
         if !samePlace, !changed.contains("structured_location") { changed.append("structured_location") }
+        // #628 review rounds 2 and 3: a travel time read before the update and not after it may have
+        // been written by it, so its group is restored. One not read before the update has no value to
+        // restore, so it is not counted (the restore would skip it while reporting it restored).
+        changed.removeAll { $0 == "travel_time" }
+        if old.travelTime != nil, !EventTravelTime.sameKnown(old.travelTime, saved.travelTime) {
+            changed.append("travel_time")
+        }
         return changed
+    }
+
+    /// #628 review round 3: when the update changed the travel time but it did not read back after
+    /// the save, a later edit cannot be seen; it counts as changed elsewhere (so the merge refuses)
+    /// unless the current value is read and already the one undo writes.
+    static func withUnseenTravelTime(_ elsewhere: [String], changedByUpdate: [String], saved: EventSnapshot,
+                                     old: EventSnapshot, current: Double?) -> [String] {
+        // Exactly equal (review round 4): the restore writes the exact value, so 30.4 s read as 29.6 s
+        // rounds alike and still changes the minutes shown.
+        let alreadyRestored = current != nil && current == old.travelTime
+        guard changedByUpdate.contains("travel_time"), saved.travelTime == nil, !elsewhere.contains("travel_time"),
+              !alreadyRestored else { return elsewhere }
+        return elsewhere + ["travel_time"]
     }
 
     static func changedByUpdate(old: ReminderSnapshot, saved: ReminderSnapshot) -> [String] {
@@ -128,6 +148,9 @@ extension EventSnapshot {
             event.availability = value
         }
         if fields.contains("alarms") { AlarmSnapshot.restore(alarms, to: event) }
+        if fields.contains("travel_time"), let travelTime, EventTravelTime.seconds(of: event) != travelTime {
+            EventTravelTime.write(travelTime, to: event)
+        }
         if fields.contains("structured_location"), let locTitle = structuredLocationTitle {
             let structured = EKStructuredLocation(title: locTitle)
             if let lat = structuredLocationLat, let lon = structuredLocationLon {

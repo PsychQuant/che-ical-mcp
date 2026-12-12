@@ -277,7 +277,7 @@ final class DetachedOccurrenceSpanTests: XCTestCase {
     /// not list (`url`). A key added to either fails here until it is put in one of the lists, and
     /// until then the code refuses it, so a new field is never let through unmeasured.
     // #657: availability is refused through an occurrence edited on its own with span all or future (not measured there).
-    private let refusedKeys: Set<String> = ["clear_timezone", "calendar_name", "calendar_source", "clear_recurrence", "availability"]
+    private let refusedKeys: Set<String> = ["clear_timezone", "calendar_name", "calendar_source", "clear_recurrence", "availability", "travel_time_minutes"]
     private let ownTimeKeys = DetachedOccurrenceSpan.seriesTimeUpdateFields
 
     func testEveryKeyOfUpdateEventIsClassified() throws {

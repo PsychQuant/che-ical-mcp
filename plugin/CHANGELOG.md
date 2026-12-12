@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- **Travel time on events** (#628): `create_event`, `create_events_batch` and `update_event` take `travel_time_minutes` (0 to 1440), event reads return it. It uses an undocumented EventKit key; where that key is missing the call is refused with `TRAVEL_TIME_UNSUPPORTED`.
 - **Free/busy on events** (#657): `create_event`, `create_events_batch` and `update_event` take `availability` (`busy`, `free`, `tentative`, `unavailable`), written only where the calendar supports it (on iCloud, `free` and `busy`), and event reads return it. The response says when the value was not kept.
 - **`plugin/CLAUDE.md` lists the `archive-event` skill** (#594) — *documentation only*: the Skills list had no line for it. A test now compares that list with the folders under `plugin/skills/` both ways, so a skill added later without a line fails the suite. The same line was proposed in PR #595.
 - **BREAKING (behavior) — the plugin wrapper does not start a binary older than the plugin's version, except in two cases, and no longer asks the GitHub API** (#703, the maintainer's decision 2026-12-11): after v1.24.0 a restarted session kept running 1.23.0. The wrapper looked for the asset through `api.github.com` without credentials; an answer with no asset URL (an exhausted anonymous rate limit fits what was seen, and was not observed directly) made it print `no download URL found, keeping existing binary` and start the old binary.
