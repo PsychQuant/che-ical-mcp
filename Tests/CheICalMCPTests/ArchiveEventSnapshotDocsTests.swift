@@ -197,7 +197,7 @@ final class ArchiveEventSnapshotDocsTests: XCTestCase {
     func testTheBodyStatesTheStaySourceTheGitignoreCheckAndAPendingCancellation() throws {
         let text = try read(skill)
         assertOnce("for a stay the read message's own Message-ID, not the thread's first (the event's source line follows the lodging module's order of messages, which can stay on a newer message),", in: text)
-        assertOnce("Reading it back means it holds a line `raw/`. Whether git ignores the raw source is then asked of git itself, not read from the file: inside a git work tree, before any file of a reading's `raw/` is written, `git check-ignore -q` on that reading's `raw/<n>/` path must answer ignored and `git ls-files` must list nothing under the folder's `raw/` (both run in the folder, and neither is pre-approved). When either answer is otherwise, git cannot be run, or any part of the path a raw file is written to below the folder (`raw/`, `raw/<n>/`, the file itself) is a symbolic link, no raw source is written for that reading, its `raw` is empty, and the report says why; the structured files and the manifest are written as usual. Outside a git work tree the raw source is written.", in: text)
+        assertOnce("Reading it back means it holds a line `raw/`. Whether git ignores the raw source is then asked of git itself, not read from the file: inside a git work tree, before any file of a reading's `raw/` is written, `git check-ignore -q` on that reading's `raw/<n>/` path must answer ignored and `git ls-files` must list nothing under the folder's `raw/` (both run in the folder, and neither is pre-approved). When either answer is otherwise or git cannot be run, no raw source is written for that reading, its `raw` is empty, and the report says why; the structured files and the manifest are written as usual. Outside a git work tree the raw source is written. Inside a git work tree or not, every path a raw file of the reading is written to is checked before the first of them is written: when any part of one below the folder (`raw/`, `raw/<n>/`, the file itself) is a symbolic link, no raw source is written for that reading, in the same way.", in: text)
         assertOnce("It is built from the values as masked for the structured files (the conference module's section 4, the lodging module's secrets rule), so a masked value never reaches a folder name. It is text from the source, so it is made safe:", in: text)
         assertOnce("A cancellation whose delete still waits for the user's answer keeps no reading.", in: text)
     }
@@ -240,7 +240,7 @@ final class ArchiveEventSnapshotDocsTests: XCTestCase {
         for part in ["its folder and whether it is new", "which reading this is and what differs from the previous one",
                      "whether the calendar writes to the snapshot's own item took effect", "any part that is pending and why",
                      "and when it was not written, why",
-                     "`raw/` holds the source verbatim"] {
+                     "when this reading's raw source was written to a folder first made, that `raw/` holds the source verbatim"] {
             XCTAssertTrue(item.contains(part), "the snapshot report item names \(part)")
         }
     }

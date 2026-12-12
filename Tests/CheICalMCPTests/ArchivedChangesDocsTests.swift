@@ -69,6 +69,8 @@ final class ArchivedChangesDocsTests: XCTestCase {
         ("idd-674-fix7", ["event-source-archiving"], nil),
         // #674 fix round 8: symbolic links on the raw path and the .gitignore, the report on the raw source.
         ("idd-674-fix8", ["event-source-archiving"], nil),
+        // #674 fix round 9: the symbolic-link check before any raw file, inside a git work tree or not.
+        ("idd-674-fix9", ["event-source-archiving"], nil),
         // #667: modifies two requirements of `edited-occurrence-addressing`; its fix round modifies both again.
         ("idd-667-floating-refusal-texts-low-findings", ["edited-occurrence-addressing"], nil),
         ("idd-667-fix1", ["edited-occurrence-addressing"], nil),
@@ -237,6 +239,9 @@ final class ArchivedChangesDocsTests: XCTestCase {
             "### Requirement: The archived source is kept as a snapshot in the project folder",
         ],
         "idd-674-fix7": [
+            "### Requirement: The archived source is kept as a snapshot in the project folder",
+        ],
+        "idd-674-fix8": [
             "### Requirement: The archived source is kept as a snapshot in the project folder",
         ],
         "idd-658-fix3": [
