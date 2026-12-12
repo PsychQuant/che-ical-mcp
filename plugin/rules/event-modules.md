@@ -33,7 +33,7 @@ A config found by the lookup of `calendar-routing.md` can set `conference_module
 
 ## Adding a module
 
-Write `modules/<name>.md` with the four parts above, add one row to the table, and add the `<name>_module: off` key. A module's trigger needs no change in an entry point: each one says "if the input matches a module's trigger in this index", not a module's name. An entry point that keeps its own state (`archive-event`) records how a module changes that state in its own spec; for the conference module that is the `event-source-archiving` requirement "A conference program is archived through the conference module", for the lodging module "A booking confirmation is archived through the lodging module".
+Write `modules/<name>.md` with the four parts above, add one row to the table, and add the `<name>_module: off` key. A module's trigger needs no change in an entry point: each one says "if the input matches a module's trigger in this index", not a module's name. An entry point that keeps its own state (`archive-event`) records how a module changes that state in its own spec; for the conference module that is the `event-source-archiving` requirement "A conference program is archived through the conference module", for the lodging module "A booking confirmation is archived through the lodging module". The source snapshot `archive-event` keeps for every archive, a module's included, is its requirement "The archived source is kept as a snapshot in the project folder"; a module run from another entry point keeps none.
 
 ## Common to every module
 

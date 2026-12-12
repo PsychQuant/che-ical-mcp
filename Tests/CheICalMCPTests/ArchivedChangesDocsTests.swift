@@ -9,7 +9,8 @@ import XCTest
 /// #621's; #658 and its fix rounds the series-rename requirement of #537, then of each earlier #658 change;
 /// #667's fix round two requirements of `edited-occurrence-addressing` that #667 modified;
 /// #669 that of #658's last fix round; #660's fix rounds its stale-slot requirement, each replacing the
-/// one before):
+/// one before;
+/// #674 the grant-and-data requirement of #597, and its fix rounds the snapshot requirement of #674):
 /// each such requirement is compared with the latest delta that modifies it (`supersededLater`).
 final class ArchivedChangesDocsTests: XCTestCase {
 
@@ -52,6 +53,26 @@ final class ArchivedChangesDocsTests: XCTestCase {
         ("idd-658-fix1", ["undo-history-discard"], nil),
         ("idd-658-fix2", ["undo-history-discard"], nil),
         ("idd-658-fix3", ["undo-history-discard"], nil),
+        // #674: modifies #597's requirement (a sixth config key, the files of a source snapshot as data).
+        ("idd-597-archive-event-grants", ["event-source-archiving"], nil),
+        ("idd-674-source-snapshots", ["event-source-archiving"], "- [ ] 2.1 "),
+        // #674 verify round 1: modifies the snapshot requirement of idd-674-source-snapshots.
+        ("idd-674-fix1", ["event-source-archiving"], nil),
+        // #674 second run: modifies the snapshot requirement again (write order, raw per reading).
+        ("idd-674-fix2", ["event-source-archiving"], nil),
+        ("idd-674-fix3", ["event-source-archiving"], nil),
+        ("idd-674-fix4", ["event-source-archiving"], nil),
+        ("idd-674-fix5", ["event-source-archiving"], nil),
+        // #674 fix round 6: the snapshot requirement again (pending identity per item, skipped per kind, the gitignore check).
+        ("idd-674-fix6", ["event-source-archiving"], nil),
+        // #674 fix round 7: the snapshot requirement again (git's own answer for raw, masked short name, module verdicts).
+        ("idd-674-fix7", ["event-source-archiving"], nil),
+        // #674 fix round 8: symbolic links on the raw path and the .gitignore, the report on the raw source.
+        ("idd-674-fix8", ["event-source-archiving"], nil),
+        // #674 fix round 9: the symbolic-link check before any raw file, inside a git work tree or not.
+        ("idd-674-fix9", ["event-source-archiving"], nil),
+        // #674 fix round 10: when raw is empty, and the raw-source notice on the first reading that writes it.
+        ("idd-674-fix10", ["event-source-archiving"], nil),
         // #667: modifies two requirements of `edited-occurrence-addressing`; its fix round modifies both again.
         ("idd-667-floating-refusal-texts-low-findings", ["edited-occurrence-addressing"], nil),
         ("idd-667-fix1", ["edited-occurrence-addressing"], nil),
@@ -194,6 +215,39 @@ final class ArchivedChangesDocsTests: XCTestCase {
         ],
         "idd-658-fix2": [
             "### Requirement: The occurrence slot check follows a series this server renamed",
+        ],
+        "idd-597-archive-event-grants": [
+            "### Requirement: The skill pre-approves no unscoped shell or file write, and treats what it reads as data",
+        ],
+        "idd-674-source-snapshots": [
+            "### Requirement: The archived source is kept as a snapshot in the project folder",
+        ],
+        "idd-674-fix1": [
+            "### Requirement: The archived source is kept as a snapshot in the project folder",
+        ],
+        "idd-674-fix2": [
+            "### Requirement: The archived source is kept as a snapshot in the project folder",
+        ],
+        "idd-674-fix3": [
+            "### Requirement: The archived source is kept as a snapshot in the project folder",
+        ],
+        "idd-674-fix4": [
+            "### Requirement: The archived source is kept as a snapshot in the project folder",
+        ],
+        "idd-674-fix5": [
+            "### Requirement: The archived source is kept as a snapshot in the project folder",
+        ],
+        "idd-674-fix6": [
+            "### Requirement: The archived source is kept as a snapshot in the project folder",
+        ],
+        "idd-674-fix7": [
+            "### Requirement: The archived source is kept as a snapshot in the project folder",
+        ],
+        "idd-674-fix8": [
+            "### Requirement: The archived source is kept as a snapshot in the project folder",
+        ],
+        "idd-674-fix9": [
+            "### Requirement: The archived source is kept as a snapshot in the project folder",
         ],
         "idd-658-fix3": [
             "### Requirement: The occurrence slot check follows a series this server renamed",
