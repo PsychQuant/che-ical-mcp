@@ -119,12 +119,12 @@ final class ArchiveEventSnapshotDocsTests: XCTestCase {
                          String(Self.pendingRule.dropFirst(2)),
                          "A conference run that leaves the set without an umbrella under the program's marker (the "
                          + "module's section 6 names those outcomes) keeps no snapshot, and the report says so.",
-                         "`applied` is true when at least one of the run's calendar writes took effect, and false when none "
-                         + "did or there was none."] {
+                         "`applied` is true when at least one calendar write to that snapshot's own event, set or stay took effect, and false when none did or there was none; a write to another item of the same run does not count."] {
             assertOnce(sentence, in: text)
         }
         for gone in ["the snapshot's path is worked out", "only when at least one calendar write took effect",
-                     "the run keeps no snapshot for it", "no later line that starts with `!raw`"] {
+                     "the run keeps no snapshot for it", "no later line that starts with `!raw`",
+                     "no line after it that starts with `!`", "the message the stay reflects,"] {
             XCTAssertFalse(text.contains(gone), "the earlier order is gone: `\(gone)`")
         }
     }
@@ -191,13 +191,14 @@ final class ArchiveEventSnapshotDocsTests: XCTestCase {
 
     // #674 fix6: the two rules verify round 5 found too wide or unclear, as the body states them (a leading "- ").
     static let pendingRule = "- An event, set or stay still waiting for an answer about which one this source is (the mapping table's answer for the set itself, a rename, a reused reservation number, a possible match, an undetermined event) gets no snapshot, and the report says so. A question about one session of a set already fixed does not stop the set's snapshot, and the run's other events, sets and stays keep theirs."
-    static let skippedRule = "- A create that answers `skipped` hands back an existing event. A conference session the module takes as this set's own (an event of this set with the module's marker lines) is part of the set and its snapshot; one it does not take is left out of the set's snapshot, and the report says so. A stay the lodging module adopts gets the snapshot; one it does not adopt gets none, and the report says so. A single event that answers `skipped` gets no snapshot, and the report says so."
+    static let skippedRule = "- A create that answers `skipped` hands back an existing event, and the snapshot follows the module's own verdict on it. A conference session the module answers *unchanged* for (a module event of this set at the same start) is part of the set and its snapshot; every case the module counts as *kept* is left out of it, and the report says so. A stay the lodging module takes as this stay (the same reservation number, the same stay as the user confirms, or an event the user adopts) gets the snapshot; any other returned event gets none, and the report says so. A single event that answers `skipped` gets no snapshot, and the report says so."
 
     // spec-example: event-source-archiving / the body states the stay source, the gitignore check and a pending cancellation
     func testTheBodyStatesTheStaySourceTheGitignoreCheckAndAPendingCancellation() throws {
         let text = try read(skill)
-        assertOnce("for a stay the Message-ID of the message the stay reflects", in: text)
-        assertOnce("Reading it back means it holds a line `raw/` and no line after it that starts with `!`: any such line (`!raw/`, `!/raw/`, `!*/`, `!**`) can bring `raw/` back into git.", in: text)
+        assertOnce("for a stay the read message's own Message-ID, not the thread's first (the event's source line follows the lodging module's order of messages, which can stay on a newer message),", in: text)
+        assertOnce("Reading it back means it holds a line `raw/`. Whether git ignores the raw source is then asked of git itself, not read from the file: inside a git work tree, before any file of a reading's `raw/` is written, `git check-ignore -q` on that reading's `raw/<n>/` path must answer ignored and `git ls-files` must list nothing under the folder's `raw/` (both run in the folder, and neither is pre-approved). When either answer is otherwise, git cannot be run, or the `.gitignore` or `raw/` is a symbolic link, no raw source is written for that reading, its `raw` is empty, and the report says why; the structured files and the manifest are written as usual. Outside a git work tree the raw source is written.", in: text)
+        assertOnce("It is built from the values as masked for the structured files (the conference module's section 4, the lodging module's secrets rule), so a masked value never reaches a folder name. It is text from the source, so it is made safe:", in: text)
         assertOnce("A cancellation whose delete still waits for the user's answer keeps no reading.", in: text)
     }
 
