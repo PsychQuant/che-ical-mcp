@@ -154,7 +154,7 @@ Available sources: "iCloud", "Google", "Exchange", "CalDAV", "Local"
 
 `find_duplicate_events` is the exception: it takes no `calendar_source`, and refuses one. A name two accounts share reads both calendars, and they count as the two compared. Each side of a pair gives `calendar` and `calendar_source`.
 
-When two calendars of **one account** share a name, `calendar_source` cannot tell them apart and the call is refused with their ids. Pass `calendar_id` (the `id` from `list_calendars`) to `list_events`, `list_events_quick`, `search_events`, `check_conflicts`, `create_event`, `create_events_batch` (per row) or `update_event`; other tools need one of the two calendars renamed.
+When two calendars of **one account** share a name, `calendar_source` cannot tell them apart and the call is refused with their ids (none when any id is empty, longer than 64 characters, or holds anything but ASCII letters, digits and hyphens; `list_calendars` shows them). Pass `calendar_id` (the `id` from `list_calendars`) to `list_events`, `list_events_quick`, `search_events`, `check_conflicts`, `create_event`, `create_events_batch` (per row) or `update_event`; other tools need one of the two calendars renamed.
 
 ## Best Practices
 

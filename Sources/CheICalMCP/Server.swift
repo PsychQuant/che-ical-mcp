@@ -556,7 +556,7 @@ class CheICalMCPServer {
                             "description": .string("Maximum number of reminders to return")
                         ]),
                         "calendar_name": .object(["type": .string("string"), "description": .string("Optional reminder list name")]),
-                        "calendar_source": .object(["type": .string("string"), "description": .string("Calendar source (e.g., 'iCloud', 'Google'). Required when multiple lists share the same name.")])
+                        "calendar_source": .object(["type": .string("string"), "description": .string("Calendar source (e.g., 'iCloud', 'Google'). Narrows a name that lists of different accounts share. Lists of one account that share a name are refused: this tool takes no calendar_id, so rename one of them.")])
                     ])
                 ]),
                 annotations: .init(readOnlyHint: true, destructiveHint: false, openWorldHint: false)
@@ -572,7 +572,7 @@ class CheICalMCPServer {
                         "due_date": .object(["type": .string("string"), "description": .string("Optional due date. A bare date (2026-01-30) makes a date-only reminder, with no time; for a time, ISO8601 with timezone (e.g., 2026-01-30T17:00:00+08:00)")]),
                         "priority": .object(["type": .string("integer"), "description": .string("Priority: 0=none, 1=high, 5=medium, 9=low; an integer from 0 to 9, anything else is refused, not clamped. Omit or JSON null = 0")]),
                         "calendar_name": .object(["type": .string("string"), "description": .string("Target reminder list name (use list_calendars with type='reminder' to see available options)")]),
-                        "calendar_source": .object(["type": .string("string"), "description": .string("Calendar source (e.g., 'iCloud', 'Google'). Required when multiple lists share the same name.")]),
+                        "calendar_source": .object(["type": .string("string"), "description": .string("Calendar source (e.g., 'iCloud', 'Google'). Narrows a name that lists of different accounts share. Lists of one account that share a name are refused: this tool takes no calendar_id, so rename one of them.")]),
                         "recurrence": .object([
                             "type": .string("object"),
                             "description": .string("Recurrence rule. Example: {\"frequency\": \"daily\"} for daily reminder. A key that is not one of this object's properties is refused and nothing is written, so a misspelled bound cannot leave the series open-ended."),
@@ -658,7 +658,7 @@ class CheICalMCPServer {
                         ]),
                         "priority": .object(["type": .string("integer"), "description": .string("New priority: 0=none, 1=high, 5=medium, 9=low; an integer from 0 to 9, anything else is refused before any field is written. Omit or JSON null = left as it is")]),
                         "calendar_name": .object(["type": .string("string"), "description": .string("Move reminder to a different list. A list in another account may give the reminder a new identifier: use the response's id (see id_changed).")]),
-                        "calendar_source": .object(["type": .string("string"), "description": .string("Calendar source (e.g., 'iCloud', 'Google'). Required when multiple lists share the same name.")]),
+                        "calendar_source": .object(["type": .string("string"), "description": .string("Calendar source (e.g., 'iCloud', 'Google'). Narrows a name that lists of different accounts share. Lists of one account that share a name are refused: this tool takes no calendar_id, so rename one of them.")]),
                         "alarms_minutes_offsets": .object([
                             "type": .string("array"),
                             "items": .object(["type": .string("integer")]),
@@ -780,7 +780,7 @@ class CheICalMCPServer {
                         ]),
                         "tag": .object(["type": .string("string"), "description": .string("Filter by tag (without # prefix). Example: \"grocery\"")]),
                         "calendar_name": .object(["type": .string("string"), "description": .string("Optional reminder list name to filter by")]),
-                        "calendar_source": .object(["type": .string("string"), "description": .string("Calendar source (e.g., 'iCloud', 'Google'). Required when multiple lists share the same name.")]),
+                        "calendar_source": .object(["type": .string("string"), "description": .string("Calendar source (e.g., 'iCloud', 'Google'). Narrows a name that lists of different accounts share. Lists of one account that share a name are refused: this tool takes no calendar_id, so rename one of them.")]),
                         "completed": .object(["type": .string("boolean"), "description": .string("Filter: true=completed, false=incomplete, omit or JSON null=all. Must be a JSON boolean; strings and numbers are rejected.")]),
                         "limit": .object([
                             "type": .string("integer"),
@@ -977,7 +977,7 @@ class CheICalMCPServer {
                     "properties": .object([
                         "event_id": .object(["type": .string("string"), "description": .string("The event identifier to copy")]),
                         "target_calendar": .object(["type": .string("string"), "description": .string("Target calendar name to copy to")]),
-                        "target_calendar_source": .object(["type": .string("string"), "description": .string("Target calendar source (e.g., 'iCloud', 'Google'). Required when multiple calendars share the same name.")]),
+                        "target_calendar_source": .object(["type": .string("string"), "description": .string("Target calendar source (e.g., 'iCloud', 'Google'). Narrows a name that calendars of different accounts share. Calendars of one account that share a name are refused: this tool takes no calendar_id, so rename one of them.")]),
                         "delete_original": .object(["type": .string("boolean"), "description": .string("If true, delete the original event after copying (effectively a move) Must be a JSON boolean; strings and numbers are rejected. Omit or JSON null = default.")])
                     ]),
                     "required": .array([.string("event_id"), .string("target_calendar")])
@@ -998,7 +998,7 @@ class CheICalMCPServer {
                             "description": .string("Array of event IDs to move")
                         ]),
                         "target_calendar": .object(["type": .string("string"), "description": .string("Target calendar name to move events to")]),
-                        "target_calendar_source": .object(["type": .string("string"), "description": .string("Target calendar source (e.g., 'iCloud', 'Google'). Required when multiple calendars share the same name.")]),
+                        "target_calendar_source": .object(["type": .string("string"), "description": .string("Target calendar source (e.g., 'iCloud', 'Google'). Narrows a name that calendars of different accounts share. Calendars of one account that share a name are refused: this tool takes no calendar_id, so rename one of them.")]),
                         "span": .object([
                             "type": .string("string"),
                             "enum": .array([.string("this"), .string("all")]),
@@ -1165,7 +1165,7 @@ class CheICalMCPServer {
                     "type": .string("object"),
                     "properties": .object([
                         "calendar_name": .object(["type": .string("string"), "description": .string("Optional (filter mode): scope cleanup to this reminder list only. Omit to clean across all lists on all accounts. Ignored when reminder_ids is supplied.")]),
-                        "calendar_source": .object(["type": .string("string"), "description": .string("Calendar source (e.g., 'iCloud', 'Google'). Only meaningful together with calendar_name — used to disambiguate when multiple calendars share the same name. calendar_source alone (without calendar_name) is rejected because EventKit cannot scope cleanup to 'any calendar from this source'.")]),
+                        "calendar_source": .object(["type": .string("string"), "description": .string("Calendar source (e.g., 'iCloud', 'Google'). Only meaningful together with calendar_name — narrows a name that lists of different accounts share; lists of one account that share a name are refused (this tool takes no calendar_id, so rename one of them). calendar_source alone (without calendar_name) is rejected because EventKit cannot scope cleanup to 'any calendar from this source'.")]),
                         "dry_run": .object(["type": .string("boolean"), "description": .string("Preview deletion without actually deleting (default: true). Set to false to execute deletion. Must be a JSON boolean; strings and numbers are rejected. Omit or JSON null = default.")]),
                         "limit": .object(["type": .string("integer"), "description": .string("Maximum number of reminders to process in this call (default: 1000). If more completed reminders exist, the response includes remaining so callers know to re-invoke. Use to cap blast radius on large backlogs and to avoid multi-MB responses / long-running delete loops. Ignored when reminder_ids is supplied.")]),
                         "reminder_ids": .object([

@@ -1155,7 +1155,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         return .occurrenceOwnId(series: UpdatedIdentifier.seriesOfOccurrenceId(identifier))
     }
 
-    static let occurrenceAcrossAccountsReason = "Moving to a calendar in another account moves the whole series, so it cannot be combined with an edit of one occurrence (occurrence_date with span 'this'). To move the series, call update_event with span 'all' and no occurrence_date, or move_events_batch; to edit the occurrence, leave calendar_name out. A calendar whose account cannot be read counts as another account. Nothing was written."
+    static let occurrenceAcrossAccountsReason = "Moving to a calendar in another account moves the whole series, so it cannot be combined with an edit of one occurrence (occurrence_date with span 'this'). To move the series, call update_event with span 'all' and no occurrence_date, or move_events_batch; to edit the occurrence, leave calendar_name and calendar_id out. A calendar whose account cannot be read counts as another account. Nothing was written."
 
     /// #426: a new calendar on one occurrence, within one account. See
     /// `refusesOccurrenceEditAcrossAccounts` for another account, which comes first.
@@ -1163,7 +1163,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         onOccurrence && span == .thisEvent && !applyToAll && changesCalendar
     }
 
-    static let occurrenceCalendarReason = "A new calendar on one occurrence moves the whole series, so it cannot be combined with an edit of one occurrence. To move the series, use move_events_batch with span 'all'. To move this occurrence alone, use move_events_batch with its occurrence_dates and span 'this', which copies it out of the series as a single event. To edit the occurrence, leave calendar_name out. Nothing was written."
+    static let occurrenceCalendarReason = "A new calendar on one occurrence moves the whole series, so it cannot be combined with an edit of one occurrence. To move the series, use move_events_batch with span 'all'. To move this occurrence alone, use move_events_batch with its occurrence_dates and span 'this', which copies it out of the series as a single event. To edit the occurrence, leave calendar_name and calendar_id out. Nothing was written."
 
     /// #564: one timed occurrence of a series made all-day on its own (span this) was stored on other
     /// days than the ones asked for (iCloud, host Asia/Taipei: a timed weekly series with a zone of its

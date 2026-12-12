@@ -134,7 +134,7 @@ final class UpdatedIdentifierTests: XCTestCase {
         XCTAssertFalse(EventKitManager.refusesCalendarOnOccurrence(onOccurrence: false, span: .thisEvent, applyToAll: false, changesCalendar: true), "a one-off")
         XCTAssertFalse(EventKitManager.refusesCalendarOnOccurrence(onOccurrence: true, span: .futureEvents, applyToAll: false, changesCalendar: true), "not this check")
         let reason = EventKitManager.occurrenceCalendarReason
-        for phrase in ["moves the whole series", "use move_events_batch with span 'all'", "with its occurrence_dates and span 'this'", "leave calendar_name out", "Nothing was written."] {
+        for phrase in ["moves the whole series", "use move_events_batch with span 'all'", "with its occurrence_dates and span 'this'", "leave calendar_name and calendar_id out", "Nothing was written."] {
             XCTAssertTrue(reason.contains(phrase), reason)
         }
     }

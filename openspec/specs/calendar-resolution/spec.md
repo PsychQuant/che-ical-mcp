@@ -8,9 +8,9 @@ How a tool call finds the one calendar it acts on, from a title, a source and a 
 
 ### Requirement: A name and source that match more than one calendar are refused
 
-Only the calendars of the kind a tool works on (event calendars or reminder lists) SHALL be candidates. When more than one candidate matches `calendar_name`, and either `calendar_source` was given or every match has the same source title, the server SHALL refuse the call on every lookup, read or write, and SHALL NOT choose one of them or read them together. The refusal SHALL change nothing in the store. It SHALL give the count of matching calendars. It SHALL list each candidate's `id` when every candidate `id` consists only of ASCII letters, digits and hyphens and is 1 to 64 characters long, and otherwise SHALL list none. It SHALL NOT contain any calendar title or source title. It SHALL tell the caller to pass `calendar_id` when the lookup serves a tool that takes one, and otherwise to rename one of the calendars in the Calendar or Reminders app. `delete_events_batch`, the reminder tools, and the target calendar of `copy_event` and `move_events_batch` take no `calendar_id`.
+Only the calendars of the kind a tool works on (event calendars or reminder lists) SHALL be candidates. When more than one candidate matches `calendar_name`, and either `calendar_source` was given or every match has the same source title, the server SHALL refuse the call on every lookup that resolves one calendar, read or write, and SHALL NOT choose one of them or read them together. The refusal SHALL change nothing in the store. It SHALL give the count of matching calendars. It SHALL list each candidate's `id` when every candidate `id` consists only of ASCII letters, digits and hyphens and is 1 to 64 characters long, and otherwise SHALL list none. It SHALL NOT contain any calendar title or source title. It SHALL tell the caller to pass `calendar_id` when the lookup serves a tool that takes one, and otherwise to rename one of the calendars in the Calendar or Reminders app. `delete_events_batch`, the reminder tools, and the target calendar of `copy_event` and `move_events_batch` take no `calendar_id`.
 
-The one exception: when no `calendar_source` was given and the matches have more than one distinct source title, as written, the server SHALL refuse as it did before #604, with a text that repeats the caller's `calendar_name` and asks for `calendar_source`, and that holds no source title and no `id`. One matching calendar SHALL be used as before.
+The one exception: when no `calendar_source` was given and the matches have more than one distinct source title, as written, the server SHALL refuse as it did before #604, with a text that repeats the caller's `calendar_name` and asks for `calendar_source`, and that holds no source title and no `id`. One matching calendar SHALL be used as before. `find_duplicate_events` does not resolve one calendar: it reads every calendar its `calendar_names` match, as before #604.
 
 #### Scenario: Two event calendars share a title and an account
 
@@ -58,6 +58,20 @@ The one exception: when no `calendar_source` was given and the matches have more
 | the listing delete_events_batch deletes from | rename one of the calendars |
 | the target of copy_event and move_events_batch | rename one of the calendars |
 | the reminder tools | rename one of the calendars |
+
+
+<!-- @trace
+source: idd-604-fix2
+updated: 2026-12-12
+code:
+  - Tests/CheICalMCPTests/UpdatedIdentifierTests.swift
+  - README_zh-TW.md
+  - plugin/skills/calendar-management/SKILL.md
+  - Sources/CheICalMCP/EventKit/EventKitManager.swift
+  - Sources/CheICalMCP/Server.swift
+  - docs/DESIGN_PRINCIPLES.md
+  - README.md
+-->
 
 ---
 ### Requirement: calendar_id selects one calendar
