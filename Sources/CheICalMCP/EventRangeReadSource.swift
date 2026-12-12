@@ -111,6 +111,11 @@ extension EventKitManager: EventRangeReadSource, CalendarListSource {
     /// #604: each row says which list it came from, so event calendars and reminder lists in one
     /// answer are told apart.
     func listCalendarValues(for entityType: EKEntityType?) async throws -> [CalendarReadValue] {
+        // Every list's access is checked before any list is read (#600's gate order): a call that reads
+        // both lists and lacks reminders access is refused before the event calendars are read.
+        for read in CalendarKindLists.reads(for: entityType) {
+            if read.type == .event { try await ensureCalendarAccess() } else { try await ensureReminderAccess() }
+        }
         var values: [CalendarReadValue] = []
         for read in CalendarKindLists.reads(for: entityType) {
             values += try await listCalendars(for: read.type).map { CalendarReadValue($0, entityTypes: [read.name]) }
