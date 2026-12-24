@@ -16,7 +16,9 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 RELEASE="$SCRIPT_DIR/../release.sh"
 URL=https://github.com/PsychQuant/che-ical-mcp.git
 
-TMP=$(mktemp -d "${TMPDIR:-/tmp}/release-test.XXXXXX")
+# macOS sets TMPDIR with a trailing slash; drop it so the paths the script prints (from $PWD) match ours.
+TMP_ROOT=${TMPDIR:-/tmp}; TMP_ROOT=${TMP_ROOT%/}
+TMP=$(mktemp -d "$TMP_ROOT/release-test.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT
 PASS=0
 FAIL=0
