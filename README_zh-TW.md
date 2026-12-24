@@ -686,42 +686,18 @@ macOS TCC（透明度、同意與控制）的隱私權限是**依應用程式**�
 **每次發布的流程**，依這個順序：
 
 1. 在 `main` 上經 pull request 升版本號，並把 `CHANGELOG.md` 與 `plugin/CHANGELOG.md` 的 `[Unreleased]` 摺疊成新版本那一段。v1.20.0 到 v1.22.0 的發布 PR（#313、#352、#355）兩件都做：連同兩份 changelog 改了 `Sources/CheICalMCP/Version.swift`、`Sources/CheICalMCP/Info.plist`、`mcpb/manifest.json`、`plugin/.claude-plugin/plugin.json`、`.claude-plugin/marketplace.json`，以及 `README.md`、`README_zh-TW.md` 與 `plugin/README.md` 的版本號、版本歷史與變更紀錄條目（v1.22.0 改得更多），三個 tag 都在這些 PR 落地的 commit 上，當時是合併 commit（`main` 現在要求線性歷史，PR 落地時不會有合併 commit）。之後 `[Unreleased]` 放打了 tag 的那棵樹沒有出貨的東西，不論何時合併：發布 PR 之後合併的，以及已經在 `main` 上、但這次發布沒有帶的。
-2. 在新的 clone 裡、detach 到發布 PR 落地的那個 commit 上 build：`make release-signed` 從檔案讀版本號、build 工作目錄，所以從更晚的 `main` build，或工作目錄有本機修改、有先前 build 留下的檔案時 build，出來的會含有這次發布沒有點名的程式。下面的區塊會檢查 `HEAD` 是那個完整 SHA、`git status --porcelain` 什麼都不印。
-3. 用 git 在同一個 commit 上打 tag，不強制地 push，從 remote 讀回來，之後才發布。clone 時已經取得 remote 的 tag，所以 tag 已經存在時 `git tag` 就會停下；這段時間 remote 上出現同名的 tag 時，一般的 push 會被拒絕。兩種情況都停下來，查清楚已有的 tag 指著哪裡。`git ls-remote <url> refs/tags/vX.Y.Z 'refs/tags/vX.Y.Z^{}'` 讀這個 tag：lightweight tag 印一行，那個 SHA 就是 commit；annotated tag 印兩行，`^{}` 那一行是 commit，另一行是 tag 物件。它拿 pattern 比對每個 ref 名稱的結尾，所以名為 `x/refs/tags/vX.Y.Z` 的 branch 也會被印出來；區塊只取名稱和這個 tag 完全相同的那幾行。tag 不在 remote 上時它什麼都不印，exit code 仍是 0。區塊在 URL 和 `gh` 的 `--repo` 寫明 repository，所以 `origin` 設成 fork、或環境裡有 `GH_REPO` 時，讀取與發布的地方都不會變。`--verify-tag` 讓 `gh release create` 在 tag 不在 remote 上時中止，所以它不會從預設 branch 建 tag；它不檢查 tag 指著哪個 commit，所以區塊在發布前讀一次 tag、發布後再讀一次。從那次讀取到發布之間，有寫入權限的人仍可以移動這個 tag，沒有東西擋；發布後的那次讀取會看出來。
+2. 在新的 clone 裡、detach 到發布 PR 落地的那個 commit 上 build：`make release-signed` 從檔案讀版本號、build 工作目錄，所以從更晚的 `main` build，或工作目錄有本機修改、有先前 build 留下的檔案時 build，出來的會含有這次發布沒有點名的程式。下面的 `scripts/release.sh` 會檢查 `HEAD` 是那個完整 SHA、`git status --porcelain` 什麼都不印。
+3. 用 git 在同一個 commit 上打 tag，不強制地 push，從 remote 讀回來，之後才發布。clone 時已經取得 remote 的 tag，所以 tag 已經存在時 `git tag` 就會停下；這段時間 remote 上出現同名的 tag 時，一般的 push 會被拒絕。兩種情況都停下來，查清楚已有的 tag 指著哪裡。`git ls-remote <url> refs/tags/vX.Y.Z 'refs/tags/vX.Y.Z^{}'` 讀這個 tag：lightweight tag 印一行，那個 SHA 就是 commit；annotated tag 印兩行，`^{}` 那一行是 commit，另一行是 tag 物件。它拿 pattern 比對每個 ref 名稱的結尾，所以名為 `x/refs/tags/vX.Y.Z` 的 branch 也會被印出來；script 只取名稱和這個 tag 完全相同的那幾行。tag 不在 remote 上時它什麼都不印，exit code 仍是 0。script 在 URL 和 `gh` 的 `--repo` 寫明 repository，所以 `origin` 設成 fork、或環境裡有 `GH_REPO` 時，讀取與發布的地方都不會變。`--verify-tag` 讓 `gh release create` 在 tag 不在 remote 上時中止，所以它不會從預設 branch 建 tag；它不檢查 tag 指著哪個 commit，所以 script 在發布前讀一次 tag、發布後再讀一次。從那次讀取到發布之間，有寫入權限的人仍可以移動這個 tag，沒有東西擋；發布後的那次讀取會看出來。`v*` tag 的保護（repository 規則）可以補上這個缺口；那是 repository 的設定，由維護者決定（#629）。
 
-每一步都在同一個 subshell 裡跑，帶 `set -eu` 與 `pipefail`，第一個失敗的指令或檢查就讓後面全部停下（檢查會先印一行 `stop:` 開頭的訊息）；區塊裡沒有註解，所以貼進沒開 `interactivecomments` 的互動式 zsh 也一樣。打 tag 之前，它檢查那個 commit 的 `Version.swift` 寫的是 `V`；push tag 之前，它檢查 build 留下了每一個要上傳的檔案，因為沒裝 `mcpb` CLI 時 `make release-signed` 以 0 結束、卻沒有 `.mcpb`。換掉 `SHA`、`V` 與 `NOTES`（發布說明，照寫的內容發出去）的值，在要放 clone 的目錄裡執行（平常用 SSH push 的話，URL 改成 SSH 的寫法）：
+`scripts/release.sh` 依序跑第 2、3 步（#629）。第一個失敗的指令或檢查就讓它停下（檢查會先印一行 `stop:` 開頭的訊息），結束時它會說明這次有沒有 push tag。讀任何東西之前，它先檢查參數：版本號是 `X.Y.Z`、SHA 是完整的 40 個字元、發布說明的檔案存在、不是空白、也不是範例文字；發布說明從檔案照寫的內容發出去（`--notes-file`），所以 shell 那一行的引號不會把它截斷。clone 之前，它檢查這裡沒有 `che-ical-mcp-release-X.Y.Z` 目錄、remote 上還沒有 `vX.Y.Z` tag。打 tag 之前，它檢查那個 commit 的五個版本檔都寫 `X.Y.Z`：`Version.swift`、`Info.plist`（`CFBundleVersion`）、`mcpb/manifest.json`、`plugin/.claude-plugin/plugin.json`，以及 `.claude-plugin/marketplace.json` 裡 `che-ical-mcp` 那一項；push tag 之前，它檢查 build 留下了每一個要上傳的檔案，因為沒裝 `mcpb` CLI 時 `make release-signed` 以 0 結束、卻沒有 `.mcpb`。build 之後，它也檢查 `HEAD` 仍是那個 SHA、工作目錄仍然乾淨，而且每個 `.sha256` 檔寫的是它所對應檔案的 `shasum -a 256`。把發布說明寫進一個檔案，在要放 clone 的目錄裡執行 script，不要在 checkout 裡面執行（平常用 SSH push 的話，設定 git 的 `url.git@github.com:.pushInsteadOf https://github.com/`；script 沒有改 URL 的選項）：
 
 ```bash
-(
-set -eu
-set -o pipefail
-SHA='<發布 PR 落地的那個 commit 的完整 SHA>'
-V='X.Y.Z'
-NOTES='<發布說明>'
-URL=https://github.com/PsychQuant/che-ical-mcp.git
-FILES=(mcpb/server/CheICalMCP mcpb/server/CheICalMCP.sha256 "mcpb/che-ical-mcp-$V.mcpb" "mcpb/che-ical-mcp-$V.mcpb.sha256")
-stop() { echo "stop: $*"; exit 1; }
-tag_commit() { git ls-remote "$URL" "refs/tags/v$V" "refs/tags/v$V^{}" | awk -v t="refs/tags/v$V" '$2 == t { c = $1 } $2 == t "^{}" { p = $1 } END { print (p != "" ? p : c) }'; }
-git clone --quiet "$URL" "che-ical-mcp-release-$V"
-cd "che-ical-mcp-release-$V"
-git checkout --quiet --detach "$SHA"
-test "$(git rev-parse HEAD)" = "$SHA" || stop "HEAD is not $SHA"
-test -z "$(git status --porcelain)" || stop "the clone has changes"
-test "$(sed -n 's/^ *static let current = "\(.*\)"$/\1/p' Sources/CheICalMCP/Version.swift)" = "$V" || stop "Version.swift does not say $V"
-git tag "v$V" "$SHA"
-make release-signed
-for f in "${FILES[@]}"; do test -f "$f" || stop "$f was not built"; done
-git push --quiet "$URL" "refs/tags/v$V"
-test "$(tag_commit)" = "$SHA" || stop "the remote tag v$V does not name $SHA"
-gh release create "v$V" "${FILES[@]}" --repo PsychQuant/che-ical-mcp --verify-tag --notes "$NOTES"
-test "$(tag_commit)" = "$SHA" || stop "after publishing, the remote tag v$V does not name $SHA"
-echo "released v$V at $SHA"
-)
+path/to/che-ical-mcp/scripts/release.sh X.Y.Z <發布 PR 落地的那個 commit 的完整 SHA> release-notes.md
 ```
 
-這個區塊（#574）對一個本機的 bare repository 跑過，`make` 與 `gh` 換成替身，貼進互動式的 `zsh -f`：乾淨的一次會發布；`Version.swift` 寫的是別的版本時，在打 tag 之前停下；build 沒有留下 `.mcpb` 時，在 push 之前停下，remote 上沒有 tag；build 途中 remote 出現同名 tag 時停在 push；發布後 tag 被移動時停下；`gh release create` 失敗之後，照下面的做法恢復，發布成功。在 bash 跑也會發布。較早一版的區塊用同樣的方式跑過：tag 已經存在時停在 `git tag`，名為 `x/refs/tags/vX.Y.Z` 的 branch 不影響結果；它改成打 annotated tag 的副本從 `^{}` 那一行讀到 commit。它沒有對 GitHub 跑過。
+push 之前的某一步失敗時，這次沒有 push 任何東西：刪掉 `che-ical-mcp-release-X.Y.Z` 再跑一次。push 之後的某一步失敗時，tag 已經在 remote 上：在同一個目錄用 `--resume` 跑同一行指令。它在先前建的 clone 裡重新檢查 `HEAD`、乾淨的工作目錄、版本檔與每一個要上傳的檔案（連同它的 `.sha256` 檔），讀 tag，`vX.Y.Z` 的 release 已經存在時停下（`gh release view`），發布，再讀一次 tag；它不 clone、不打 tag、不 build，也不 push。push 成功、但緊接著的那次讀取沒有讀到那個 SHA 時，script 會這樣說：先查清楚 tag 指著哪裡，再用 `--resume`。發布後的那次讀取失敗時，release 已經發出去，tag 卻指著別的 commit：不要再跑 script，先查清楚是誰移動了 tag。
 
-push 之後的某一步失敗時，tag 已經在 remote 上，卻沒有 release。不要從頭再跑一次區塊：在新的 clone 裡 `git tag` 會停在已有的 tag。改成 `cd` 進它建的 clone `che-ical-mcp-release-X.Y.Z`，貼上區塊、去掉從 `git clone` 到 `git push` 的那幾行：它會讀 tag、發布、再讀一次 tag。
+`scripts/tests/release-test.sh`（CI 會跑）對一個本機的 bare repository 跑這個 script，用 git 的 `insteadOf` 把 GitHub 的 URL 對到它，`make` 與 `gh` 換成替身。乾淨的一次會發布，環境裡有 `GH_REPO`、remote 上有名為 `x/refs/tags/vX.Y.Z` 的 tag 時也一樣。參數或發布說明不對時，什麼都沒做就停下；tag 已經在 remote 上、或 clone 的目錄已經存在時，在 clone 之前停下；任一個版本檔寫的是別的版本時，在打 tag 之前停下；build 失敗、沒有留下 `.mcpb`、改了受追蹤的檔案，或留下對不上的 `.sha256` 檔時，在 push 之前停下；build 途中 remote 出現同名 tag 時停在 push；push 之後 tag 被移動時，在發布之前停下；發布之後才移動時，在發布後停下。`gh release create` 失敗之後，`--resume` 發布成功，remote 的 tag 是 annotated tag 時也一樣；release 已經存在，或 clone、要上傳的檔案、remote 的 tag 對不上時，`--resume` 會停下。它沒有對 GitHub 跑過。
 
 `make release-signed` 會跑 `scripts/build-mcpb.sh`，建完 universal binary 之後呼叫 `scripts/sign-and-notarize.sh`。簽章 script 會做 pre-flight 檢查（憑證 + notarytool 設定檔），缺東西會 fail-fast 並給出友善訊息。公證通常需要 1–15 分鐘（`notarytool submit --wait` 會 block 直到 Apple 完成）。
 
