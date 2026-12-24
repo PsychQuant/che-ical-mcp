@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Docs
+
+- **The READMEs say what the plugin wrapper does on an upgrade** (#708, wording only): `README.md` ("Upgrading an existing install" and the plugin install note) and the same places in `README_zh-TW.md` said the wrapper downloads on fresh installs only and does not replace an existing binary, and told plugin users to run `--self-update`. They now say what the wrapper has done since #483 and #703: after a plugin update and a restart it installs the plugin's version (a binary that is missing, reports no version or reports an older one is replaced; a newer one is kept), when that version cannot be installed (for example when this start's own download does not finish within 20 s) the older binary is not started and the next start tries again, and while the plugin's release has no binary yet the newest release is installed if it is newer than the installed binary. `--self-update` is described as the path for an install without the plugin. Held by `PluginWrapperUpgradeDocsTests`.
+
 ## [1.25.0] - 2026-12-12
 
 ### Added

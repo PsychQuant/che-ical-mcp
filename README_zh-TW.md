@@ -295,7 +295,7 @@ claude plugin install che-ical-mcp@che-ical-mcp
 - 已經在 Claude Code 裡的話，等價的 slash 指令 `/plugin marketplace add PsychQuant/che-ical-mcp` 與 `/plugin install che-ical-mcp@che-ical-mcp` 效果相同。
 - 用 **Git repo**（`owner/repo`）加 marketplace，不要用 `marketplace.json` 的原始 URL — plugin 的 `source` 是同 repo 的相對路徑（`./plugin`），只有透過 Git 加入時才解析得到。
 - 也一併收錄在 `psychquant-claude-plugins` 聚合 marketplace（`claude plugin install che-ical-mcp@psychquant-claude-plugins`）；兩者提供同一個版本化 binary。
-- Plugin wrapper 首次使用時，若 `~/bin/CheICalMCP` 不存在會自動下載。
+- Plugin wrapper 每次啟動都會檢查 `~/bin/CheICalMCP` 與 plugin 的版本：binary 不存在、回報不出版本或回報較舊的版本時下載該版本，較新的則保留。見 [升級既有安裝](#升級既有安裝)。
 
 ### Claude Code — 獨立 MCP
 
@@ -337,7 +337,9 @@ v1.23.0 之前，這一段要 VS Code 的使用者在 VS Code 的 `Info.plist` �
 
 ### 升級既有安裝
 
-Plugin wrapper 在**全新安裝**時會自動下載，但**不會**取代既有 binary。就地升級：
+**用 plugin 安裝的**不需要自己動手：plugin 更新後重啟 Claude Code，在那次啟動時 wrapper 就會安裝 plugin 版本的 binary（先以 release 發布的 SHA-256 檢查下載的檔案）。比 plugin 版本新的 binary 會保留。若 plugin 的版本裝不上，wrapper 不會啟動較舊的 binary：server 不啟動，錯誤訊息會寫出 plugin 的版本、已安裝的版本與原因，下次啟動再試。原因例如網路或 HTTP 錯誤、檔案無法取代、另一次啟動在 20 秒後仍在安裝，或這次啟動自己的下載在 20 秒內沒有完成（下載會在背景繼續，下次啟動就會找到新的 binary）。plugin 的 release 還沒有 binary 時（下載網址回應 404），wrapper 會查最新的 release，若比已安裝的 binary 新就安裝它；否則帶著警告執行已安裝的版本。plugin 的 release 本身附的是比 plugin 舊的版本，或是回報不出版本的 binary 時，wrapper 也會帶著警告啟動較舊的 binary。
+
+`--self-update` 是給沒有用 plugin 的安裝（上面的獨立 MCP 設定，或從原始碼建置）。就地升級：
 
 ```bash
 ~/bin/CheICalMCP --self-update

@@ -297,7 +297,7 @@ claude plugin install che-ical-mcp@che-ical-mcp
 - Inside Claude Code, the slash equivalents `/plugin marketplace add PsychQuant/che-ical-mcp` and `/plugin install che-ical-mcp@che-ical-mcp` work the same way.
 - Add the marketplace through its **Git repo** (`owner/repo`), not a raw `marketplace.json` URL — the plugin `source` is a same-repo relative path (`./plugin`) that only resolves when added via Git.
 - Also bundled in the `psychquant-claude-plugins` aggregator (`claude plugin install che-ical-mcp@psychquant-claude-plugins`); both serve the same versioned binary.
-- The wrapper auto-downloads the binary to `~/bin/CheICalMCP` on first use if it isn't already there.
+- On each start the wrapper checks `~/bin/CheICalMCP` against the plugin's version: it downloads that version when the binary is missing, reports no version or reports an older one, and keeps a newer one. See [Upgrading an existing install](#upgrading-an-existing-install).
 
 ### Claude Code — standalone MCP
 
@@ -339,7 +339,9 @@ Before v1.23.0 this section told VS Code users to add usage descriptions to VS C
 
 ### Upgrading an existing install
 
-The plugin wrapper auto-downloads on **fresh** installs but does not replace an existing binary. To upgrade in place:
+**With the plugin** there is no step of your own: after the plugin is updated, restart Claude Code, and on that start the wrapper installs the binary of the plugin's version (it checks the download against the release's published SHA-256 first). A binary newer than the plugin's version is kept. If the plugin's version cannot be installed, the older binary is not started: the server does not start, the wrapper's error line names the plugin's version, the installed one and the cause, and the next start tries again. Causes are, for example, a network or HTTP error, a file that cannot be replaced, another start still installing after 20 s, or this start's own download not finishing within 20 s (it goes on in the background, and the next start finds the new binary). While the plugin's release has no binary yet (its download address answers 404), the wrapper looks up the newest release and installs it if it is newer than the installed binary; otherwise the installed one runs with a warning. When the plugin's release itself ships an older version than the plugin's, or a binary that reports no version, the wrapper also starts the older binary, with a warning.
+
+`--self-update` is for an install without the plugin (the standalone MCP setup above, or a build from source). To upgrade in place:
 
 ```bash
 ~/bin/CheICalMCP --self-update
