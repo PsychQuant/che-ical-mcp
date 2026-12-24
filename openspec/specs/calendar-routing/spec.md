@@ -8,7 +8,7 @@ Defines how the che-ical-mcp plugin decides which calendar an event is created i
 
 ### Requirement: Config lookup walks up and the closest file wins
 
-The plugin SHALL look for `.claude/.ical/config.yaml` starting in the current working directory and moving to each parent directory in turn, and SHALL use the first file found. It SHALL NOT merge the contents of more than one config file. The walk SHALL stop at the user's home directory, at the filesystem root, or at a git repository boundary, whichever comes first, where a directory holding a `.git` entry is the last directory searched. A config file SHALL be ignored with a warning, and the walk SHALL continue, when the file, its `.ical` directory or its `.claude` directory (each judged at its physical path) is not owned by the current user or is writable by group or others, so that a file planted in or swapped within a shared directory cannot redirect events. If no file is found, the plugin SHALL look for `~/.claude/.ical/config.yaml`. If that is also absent, the plugin SHALL keep today's behavior, in which the caller names the calendar.
+The plugin SHALL look for `.claude/.ical/config.yaml` starting in the current working directory and moving to each parent directory in turn, and SHALL use the first file found. It SHALL NOT merge the contents of more than one config file. The walk SHALL stop at the user's home directory, at the filesystem root, or at a git repository boundary, whichever comes first, where a directory holding a `.git` entry is the last directory searched. A config file SHALL be ignored with a warning, and the walk SHALL continue, when the file, its `.ical` directory or its `.claude` directory (each judged at its physical path) is not owned by the current user or is writable by group or others, so that a file planted in or swapped within a shared directory cannot redirect events. A candidate the walk sees but cannot use SHALL also be ignored with a warning naming it, and the walk SHALL continue: a `config.yaml` that is not a regular file or is a symbolic link that leads nowhere, or a `.ical` or `.claude` directory that exists but cannot be entered. A directory with no `.claude`, a `.claude` with no `.ical`, or a `.ical` with no `config.yaml`, has no candidate and SHALL produce no warning. If no file is found, the plugin SHALL look for `~/.claude/.ical/config.yaml`. If that is also absent, the plugin SHALL keep today's behavior, in which the caller names the calendar.
 
 #### Scenario: A parent folder's config covers a subfolder
 
@@ -39,6 +39,12 @@ The plugin SHALL look for `.claude/.ical/config.yaml` starting in the current wo
 - **GIVEN** the nearest `.claude/.ical/config.yaml` is owned by the current user but its `.ical` directory is writable by group or others, and the user-level config exists
 - **WHEN** an event is created
 - **THEN** the file is ignored with a warning naming it, and the lookup continues
+
+#### Scenario: A candidate the finder cannot use is ignored with a warning
+
+- **GIVEN** the nearest `.claude/.ical/config.yaml` is a directory, or a symbolic link that leads nowhere, or its `.ical` or `.claude` directory cannot be entered, and the user-level config exists
+- **WHEN** an event is created
+- **THEN** the candidate is ignored with a warning naming it, and the lookup continues
 
 #### Scenario: The user-level config is the fallback
 
