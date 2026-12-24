@@ -123,6 +123,35 @@ final class ArchiveEventSkillDocsTests: XCTestCase {
         }
     }
 
+    // Not tied to a spec Example (#715): §2 step 1 reads the mapped event by its id with no keyword, then checks its
+    // notes for the lodging marker. A keyword search for `lodging-module:` never returns a single event without that
+    // line, so "the id found without it" could not be reached and every mapped meeting or flight read as not found.
+    func testTheMappedEventIsReadWithoutTheMarkerKeyword() throws {
+        let body = try parts().body
+        let step = try XCTUnwrap(DocSections.line(of: body, startingWith: "1. **`state/archives.json` maps it**"),
+                                 "§2 has one step for a state mapping hit")
+        XCTAssertFalse(step.contains("keyword `lodging-module:`"),
+                       "a keyword search cannot return a mapped event that has no lodging marker")
+        XCTAssertFalse(step.contains("`search_events`"), "`search_events` needs a keyword; the step reads by id")
+        // #715 verify: four years of all calendars with notes can exceed the client's output limit, and a cut
+        // answer reads as "id not found"; the id is located with minimal fields, the notes read over one day.
+        XCTAssertFalse(step.contains("no `limit`"), "the step must not rule out a `limit` for a longer range")
+        XCTAssertFalse(step.contains("with the default detail level or `notes` among the `fields`, and take the event"),
+                       "the four-year read must not ask for notes")
+        for needle in ["in two `list_events` calls over **all calendars** (no calendar filter)",
+                       "with minimal fields (`fields: [\"start_date\"]`; `id` is always included), and take the event with the mapped id",
+                       "Four years are at most 1462 days, so no default limit cuts that answer",
+                       "a longer range needs `limit: 10000`",
+                       "a cut answer would read as \"id not found\"",
+                       "over one day around its start (from the day before its `start_date` to the day after), with `notes` among the `fields`",
+                       "read without a keyword, so an event whose notes hold no marker is found too",
+                       "then check its notes for a `lodging-module:` marker line",
+                       "**The id found without it** → `update_event` on the mapped event directly.",
+                       "**The id not found** (moved out of range, or deleted) → unknown"] {
+            XCTAssertTrue(step.contains(needle), "§2 step 1 must say `\(needle)`")
+        }
+    }
+
     // Not tied to a spec Example: the archive of change `idd-597-archive-event-grants` added one requirement, and
     // `idd-674-source-snapshots` modified it (a sixth config key, the snapshot files as data). The canonical spec
     // holds the later text; the earlier archive keeps the text decided then. Neither metadata carries an e-mail.
