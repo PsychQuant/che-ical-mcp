@@ -65,7 +65,8 @@ final class FloatingFollowingUpdateDocsTests: XCTestCase {
                         "- **Floating span-future refusal texts: the remaining wording from #652's fourth verify round** (#667, wording only): ",
                         "says why the refusal does not name `move_events_batch`: within one account that route needs an `occurrence_dates` day the caller would have to work out (PR #648 round 3)",
                         // #667 verify round 1: the sentence says exactly which negatives are scoped.
-                        "The negative pins this change touches check a replaced phrase only where it was: in the #550 gate section, cell 8 in the #532 section, the last line of the #549 gate in its section, the two zh README paragraphs, and the #549 and #652 entries; older negatives in the same test classes still read whole files."],
+                        // #680 item 1: the list names every place #667 scoped, the #553 gate section and the #667 entry included.
+                        "The negative pins this change touches check a replaced phrase only where it was: in the #550 gate section, the #553 gate section, cell 8 in the #532 section, the last line of the #549 gate in its section, the two zh README paragraphs, and the #549, #652 and #667 entries; older negatives in the same test classes still read whole files."],
                        in: "CHANGELOG.md")
         let changelog = try text("CHANGELOG.md")
         // #667: scoped to the #652 entry, so a sentence elsewhere that uses the phrase does not fail this test.
@@ -74,6 +75,8 @@ final class FloatingFollowingUpdateDocsTests: XCTestCase {
         XCTAssertFalse(entry.contains("Where the two readings are one instant (at offset 0"), "#667: offset 0 is an example")
         let entry667 = try XCTUnwrap(DocSections.line(of: changelog, startingWith: "- **Floating span-future refusal texts: the remaining wording from #652's fourth verify round** (#667, wording only): "))
         XCTAssertFalse(entry667.contains("The docs tests check a replaced phrase only in the section or entry it belonged to."), "#667 verify round 1")
+        XCTAssertFalse(entry667.contains("in the #550 gate section, cell 8 in the #532 section"), "#680 item 1: the #553 gate section is listed")
+        XCTAssertFalse(entry667.contains("and the #549 and #652 entries;"), "#680 item 1: the #667 entry is listed")
         // The section that holds these entries keeps a blank line after its Changed heading (#652 verify round 1).
         // It was [Unreleased] when the entries were written and is [1.24.0] since that release.
         let section = try XCTUnwrap(changelog.components(separatedBy: "\n## [").first { $0.hasPrefix("1.24.0]") })
@@ -128,7 +131,8 @@ final class FloatingFollowingUpdateDocsTests: XCTestCase {
             // #667 verify round 1: through the series' identifier only the external identifier can carry the digits.
             "（經系列 id 時只有外部識別碼帶得到，因為查找選的是識別碼就是系列 id 的事件）。",
             // #667 verify round 1: the premise ties the offset to the occurrence's time, as the #549 last line does.
-            "在第 3 場 `/RID=` 數字給的時刻與 UTC 的時差不是 0（不在夏令時間切換時）的 Mac 上。",
+            // #680 item 2: to the edited occurrence of each step, since step 4 uses the shape of cell 13 (G).
+            "在被修改的場次 `/RID=` 數字給的時刻與 UTC 的時差不是 0（不在夏令時間切換時）的 Mac 上（第 1 到 3 步與第 7 步是第 3 場，第 4 步是第 13 格（G）原地修改的那一場）。",
             "經系列 id 加 `occurrence_date` 在 iCloud 上每次都走第二條路，系列 id 不帶 `/RID=`，查找也只選系列 id 底下的場次，不會選到單獨修改過的場次（#532），",
             "所以不會拒絕；場次自己的 id 解析成帶規則的物件，在 iCloud 上沒有見過，Google 與 Exchange 沒有量過；沒有步驟涵蓋第二條路上的拒絕。這個拒絕是 stateless 的："
         ] {
@@ -142,7 +146,9 @@ final class FloatingFollowingUpdateDocsTests: XCTestCase {
                      // #667: the second path's two cases, and one check on two paths.
                      "第二條路只有在 `occurrence_date`", "選到 store 回報為單獨修改過的場次時才會拒絕", "兩個檢查都走不到",
                      // #667 verify round 1.
-                     "而且它的識別碼帶的 `/RID=` 數字讀成兩種時刻", "在時差不是 0 的 Mac 上。"] {
+                     "而且它的識別碼帶的 `/RID=` 數字讀成兩種時刻", "在時差不是 0 的 Mac 上。",
+                     // #680 item 2.
+                     "在第 3 場 `/RID=` 數字給的時刻與 UTC 的時差不是 0（不在夏令時間切換時）的 Mac 上。"] {
             // #667: scoped to the #550 section; generic phrases may occur in other sections.
             XCTAssertFalse(section.contains(gone), "#550 section: \(gone)")
         }
@@ -151,5 +157,46 @@ final class FloatingFollowingUpdateDocsTests: XCTestCase {
         XCTAssertFalse(cell8.contains("改成一句：計時"), "#532 section: 改成一句：計時")
         // Other sections may name Google and Exchange; the #550 section does not label its second path by them.
         XCTAssertFalse(section.contains("（Google、Exchange）"), "#550 section labels the second path by source")
+    }
+
+    /// #680 item 3: the opening premises of the #549 and #553 gates tie the offset to the time the edited
+    /// occurrence's digits give, as their last lines and the #550 premise do; #549's names the occurrence of each step.
+    func testTheGatePremisesStateTheOffsetConditionTheSameWay() throws {
+        // #553 edits the third occurrence only. #549's step 4 goes through the first occurrence edited on its own
+        // (`firstEditedOccurrenceID`, `floatingThroughSeriesDeleteReason`), and in its second series, whose first
+        // occurrence was deleted, through the earliest one left, the second (PR #680 verify): the premise names the
+        // occurrence of each step, as #550's does.
+        let premise553 = "在第 3 場 `/RID=` 數字給的時刻與 UTC 的時差不是 0（不在夏令時間切換時）的 Mac 上（例如 `+08:00`）："
+        let premise549 = "在被修改的場次 `/RID=` 數字給的時刻與 UTC 的時差不是 0（不在夏令時間切換時）的 Mac 上（例如 `+08:00`；第 1 到 3 步與第 6 步是第 3 場，第 4 步的第一個系列是第 1 場，第二個系列是第 2 場，也就是第 1 場刪掉後留下的最早一場）。"
+        let gate549 = try gateSection("## Release gate：沒有時區的系列經修改場次的 id 做 span `future` 刪除被拒絕（#549）")
+        let gate553 = try gateSection("## Release gate：浮動系列的修改場次讓 #503 拒絕時寫明原因（#553）")
+        for (name, section, premise) in [("#549", gate549, premise549), ("#553", gate553, premise553)] {
+            XCTAssertEqual(section.components(separatedBy: premise).count - 1, 1, "\(name) gate: \(premise)")
+            XCTAssertFalse(section.contains("在時差不是 0 的 Mac 上"), "\(name) gate still opens with the bare offset")
+        }
+        XCTAssertFalse(gate549.contains("在第 3 場 `/RID=` 數字給的時刻與 UTC 的時差不是 0（不在夏令時間切換時）的 Mac 上（例如 `+08:00`）。"),
+                       "#549 gate: step 4 does not go through the third occurrence")
+        XCTAssertTrue(try gateSection550().contains("`/RID=` 數字給的時刻與 UTC 的時差不是 0（不在夏令時間切換時）的 Mac 上"))
+    }
+
+    /// #680 item 4: the dated notes on the archived tasks of #667 say what `ArchivedChangesDocsTests` does: it
+    /// checks that the first change's two requirement headings occur once in the canonical spec, skips the
+    /// comparison of their bodies as superseded, and compares the canonical spec with the delta of `idd-667-fix1`.
+    func testTheArchivedNotesSayWhichDeltaIsCompared() throws {
+        let first = try ArchivedChangesDocsTests.archived("idd-667-floating-refusal-texts-low-findings")
+        let fix = try ArchivedChangesDocsTests.archived("idd-667-fix1")
+        for change in [first, fix] {
+            let tasks = try text(change + "/tasks.md")
+            XCTAssertTrue(tasks.hasPrefix("> Note (2026-12-24, #680):"), "\(change)/tasks.md opens with the #680 note")
+            let note = try XCTUnwrap(tasks.components(separatedBy: "\n\n").first)
+            // PR #680 verify: the headings are still asserted once (`ArchivedChangesDocsTests`
+            // `testEveryDeltaRequirementStandsInTheCanonicalSpecWithTheSameText`); only the body comparison is skipped.
+            XCTAssertFalse(note.contains("skips the two requirements of"), "\(change): the note overstates what is skipped")
+            for needle in ["checks that the heading of each of the two requirements of `idd-667-floating-refusal-texts-low-findings` occurs once in the canonical spec",
+                           "skips the comparison of their bodies as superseded",
+                           "compares the canonical spec, word for word, with the delta of `idd-667-fix1`"] {
+                XCTAssertTrue(note.contains(needle), "\(change): the #680 note must say `\(needle)`")
+            }
+        }
     }
 }
