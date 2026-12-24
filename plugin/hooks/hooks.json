@@ -11,6 +11,11 @@
             "type": "command",
             "command": "\"${CLAUDE_PLUGIN_ROOT}\"/hooks/itinerary-reminder.sh start",
             "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}\"/hooks/duplicate-registration.sh",
+            "timeout": 5
           }
         ]
       }
