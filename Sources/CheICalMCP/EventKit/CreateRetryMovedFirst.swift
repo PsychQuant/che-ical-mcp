@@ -3,9 +3,12 @@ import Foundation
 
 /// #585: a recurring `create_event` retry whose series' first occurrence was moved on its own off the
 /// requested start. The title lookup and the retitled read (#578) both read only the 30-second window
-/// around the requested start. Once the first occurrence is moved out of that window (for a timed one:
-/// later by more than 30 seconds, or earlier by more than its length plus 30 seconds), the window holds
-/// no event of the series, so `main` creates a second series.
+/// around the requested start. Once a timed first occurrence is moved out of that window (later by more
+/// than 30 seconds, or earlier by more than its length plus 30 seconds), the window holds no event of the
+/// series. An all-day first occurrence moved to the day before still overlaps the window, but the title
+/// lookup takes only an all-day event that starts on the requested day, and #578's check that the first
+/// occurrence was edited in place needs its start to be the requested start; moved further, it leaves the
+/// window too. In each of these cases neither read takes the series, so `main` creates a second series.
 ///
 /// This read runs only after both missed, for a recurring request. It looks at the window around the
 /// second slot of the request's own rule, takes the series an event there belongs to (the bare
