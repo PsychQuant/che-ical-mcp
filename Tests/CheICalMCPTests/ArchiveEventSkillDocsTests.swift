@@ -36,6 +36,9 @@ final class ArchiveEventSkillDocsTests: XCTestCase {
     /// blank and comment lines, since a YAML block sequence goes on past them. A line there that is not an entry fails.
     private func allowedTools(file: StaticString = #filePath, line: UInt = #line) throws -> [String] {
         let lines = try parts().front.components(separatedBy: "\n")
+        // #640: only the first `allowed-tools:` key is read below, so a second or quoted key would never be read.
+        XCTAssertEqual(lines.filter { $0.contains("allowed-tools") }, ["allowed-tools:"],
+                       "the frontmatter names `allowed-tools` on one line, the plain key", file: file, line: line)
         guard let start = lines.firstIndex(where: { $0.hasPrefix("allowed-tools:") }) else { return [] }
         var entries: [String] = []
         for raw in lines[(start + 1)...] {
@@ -90,6 +93,9 @@ final class ArchiveEventSkillDocsTests: XCTestCase {
     func testTheBodySaysWhatRunsWithoutAsking() throws {
         let body = try parts().body
         for needle in ["**What runs without asking (closed list):**",
+                       "**What runs without asking (closed list):** the calendar tools in the frontmatter, `Read`, and one shell command, the config finder,",
+                       "Every other shell command and every file write, the writes of `state/archives.json` and of a source "
+                       + "snapshot included, is left to the user's own permission settings, as it would be without this skill.",
                        "is left to the user's own permission settings",
                        "each write is approved, or not, where it happens",
                        "Whether a skill's own grant is checked the same way is not stated, and nothing here depends on it.",
@@ -177,6 +183,66 @@ final class ArchiveEventSkillDocsTests: XCTestCase {
             let lines = try read(path).components(separatedBy: "\n").filter { $0.hasPrefix(prefix) }
             XCTAssertEqual(lines.count, 1, "\(path) has the entry once")
             XCTAssertTrue(lines.first?.contains("*plugin shell only*") ?? false, "\(path): the entry is plugin shell only")
+        }
+    }
+
+    // Not tied to a spec Example (#640 item 2): the closed list names what this skill pre-approves; Claude Code's own
+    // read-only commands run without asking too, by Claude Code's rules.
+    func testTheClosedListSaysClaudeCodesReadOnlyCommandsAreNotTheSkills() throws {
+        assertOnce("Claude Code's own read-only commands (such as `ls`, `cat`, `grep` and read-only `git`) also run "
+                   + "without asking, by Claude Code's permission rules and not by a grant of this skill; the list above "
+                   + "names what this skill pre-approves.",
+                   in: try parts().body)
+    }
+
+    // Not tied to a spec Example (#640 item 3): a bare `Write` or `Edit` grant is not limited to the working
+    // directories, so the reason for dropping it does not say it was.
+    func testTheReasonDoesNotNarrowTheOldGrantToTheWorkingDirectories() throws {
+        let body = try parts().body
+        XCTAssertFalse(body.contains("pre-approved writes to every file in the working directories"),
+                       "a bare grant is not limited to the working directories")
+        assertOnce("a bare `Write` or `Edit` grant pre-approves writes to any file, outside the working directories too",
+                   in: body)
+        let prefix = "- **`archive-event` pre-approves only the calendar tools, `Read` and the config finder** (#597)"
+        for path in ["plugin/CHANGELOG.md", "plugin/README.md"] {
+            let entry = try XCTUnwrap(DocSections.line(of: try read(path), startingWith: prefix), "\(path) has the #597 entry once")
+            XCTAssertFalse(entry.contains("every file in the working directories"), "\(path): the #597 entry narrows the bare grants")
+            XCTAssertTrue(entry.contains("the bare grants pre-approved writes to any file, outside the working directories too"),
+                          "\(path): the #597 entry says what the bare grants covered")
+        }
+    }
+
+    // Not tied to a spec Example (#640 item 1): a refused or failed write of the state file is reported, with what it
+    // leaves unrecorded, instead of losing the mapping (and a stay's cancellation record) without a word.
+    func testARefusedStateWriteIsReported() throws {
+        let body = try parts().body
+        assertOnce("When that write is refused (the user's permission settings refuse it, or nobody can approve it, as in "
+                   + "`dontAsk` mode or a `claude -p` run) or fails, say so in the report and name what it would have recorded",
+                   in: body)
+        assertOnce("for a stay, a cancellation record, so a later archive of the same confirmation could create the cancelled stay again",
+                   in: body)
+    }
+
+    // Not tied to a spec Example (#640 item 6): the routing rule spells the finder as the grant matches it, the quote
+    // closing after the plugin root.
+    func testTheRoutingRuleSpellsTheFinderAsTheGrantDoes() throws {
+        let rule = try read("plugin/rules/calendar-routing.md")
+        let command = String(Self.finderEntry.dropFirst("Bash(".count).dropLast(" *)".count))
+        XCTAssertTrue(rule.contains(command), "rules/calendar-routing.md spells the finder `\(command)`")
+        XCTAssertFalse(rule.contains("find-ical-config.sh\""),
+                       "a spelling with the closing quote after the script name is not matched by the grant")
+    }
+
+    // Not tied to a spec Example (#640 item 5): the archived proposal carries a dated note that its round-1 premises
+    // (the protected path, a notes-only data rule) were replaced, and keeps the archived text below it.
+    func testTheArchivedProposalMarksItsReplacedPremises() throws {
+        let change = try ArchivedChangesDocsTests.archived("idd-597-archive-event-grants")
+        let proposal = try read(change + "/proposal.md")
+        XCTAssertTrue(proposal.hasPrefix("> Note (2026-12-24, #640):"), "the proposal opens with the #640 note")
+        let note = try XCTUnwrap(proposal.components(separatedBy: "\n\n").first)
+        for needle in ["protected path", "the notes of existing events", "rules/calendar-routing.md",
+                       "The text below is as archived."] {
+            XCTAssertTrue(note.contains(needle), "the note must name `\(needle)`")
         }
     }
 }
