@@ -54,12 +54,19 @@ final class CreateRetryMovedFirstOccurrenceDocsTests: XCTestCase {
         let proposal = try repoFile("openspec/changes/archive/2026-12-02-idd-585-moved-first-occurrence-retry/proposal.md")
         XCTAssertTrue(proposal.hasPrefix("> Note (2026-12-24, #626):"), "the archived #585 proposal opens with the #626 note")
         let note = try XCTUnwrap(proposal.components(separatedBy: "\n\n").first)
-        for needle in ["does not hold for an all-day first occurrence that still overlaps the window (one moved earlier by no more days than it lasts)",
-                       "The text below is as archived."] {
+        // PR #721 verify: the note covers the Root Cause's sentence too, and says the text below was changed after it
+        // was archived (PR #611's review rounds and PR #623 for #618), not that it is as archived.
+        for needle in ["the explanation of the miss in the Problem (the window then holds no event of the series) and in the Root Cause (once the first occurrence moves, the series has no event there) does not hold for an all-day first occurrence that still overlaps the window (one moved earlier by no more days than it lasts)",
+                       "The text below was changed after it was archived (in the review rounds of PR #611 and in PR #623 for #618); this note leaves it as it stands."] {
             XCTAssertTrue(note.contains(needle), "the #626 note must say `\(needle)`")
         }
+        XCTAssertNil(note.range(of: "as archived."), "the text was changed after it was archived")
         // PR #721 verify: an all-day first occurrence moved out of the window leaves it empty too.
         XCTAssertNil(note.range(of: "timed series only"))
+        // PR #721 verify: an all-day first occurrence that still overlaps the start window is seen there and not taken.
+        let manager = SourceScan.collapsingWhitespace(try repoFile("Sources/CheICalMCP/EventKit/EventKitManager.swift").replacingOccurrences(of: "//", with: ""))
+        XCTAssertNil(manager.range(of: "so neither read above saw the series"))
+        once("so neither read above took the series (a timed one has left the start window; an all-day one that still overlaps it is seen there and not taken).", in: manager, "EventKitManager.swift")
     }
 
     func testThePureTestFilesAnotherCalendarUnderItsOwnCase() throws {
