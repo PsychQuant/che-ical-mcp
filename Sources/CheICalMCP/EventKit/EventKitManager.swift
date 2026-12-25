@@ -807,9 +807,11 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
             throw EventKitError.createRetryRetitledFirstOccurrence(seriesId: retitled.seriesID, occurrenceId: retitled.occurrenceID)
         }
         // #585: the series' first occurrence was moved on its own off the requested start, so neither
-        // read above saw the series. Its occurrence at the second slot of the request's rule names it;
-        // refused only when the series has the requested title and kind and its first slot is proven at
-        // the requested start (`CreateRetryIdentity.movedFirstOccurrence`). Otherwise created, as on `main`.
+        // read above took the series (a timed one has left the start window; an all-day one that still
+        // overlaps it is seen there and not taken). Its occurrence at the second slot of the request's
+        // rule names it; refused only when the series has the requested title and kind and its first
+        // slot is proven at the requested start (`CreateRetryIdentity.movedFirstOccurrence`). Otherwise
+        // created, as on `main`.
         if duplicate == nil, let rule = recurrenceRule,
            let second = CreateRetryIdentity.secondSlot(of: rule, start: startDate, zone: isAllDay ? .current : (timezone ?? .current)),
            let moved = CreateRetryIdentity.movedFirstOccurrence(
