@@ -112,8 +112,8 @@ wcheck "a config.yaml that is a directory is skipped with a warning" "$USER_CFG"
   "ignoring $HOME_DIR/cfgdir/.claude/.ical/config.yaml (not a regular file)"
 mkdir -p "$HOME_DIR/dangle/x" "$HOME_DIR/dangle/.claude/.ical"
 ln -s "$ROOT/nowhere.yaml" "$HOME_DIR/dangle/.claude/.ical/config.yaml"
-wcheck "a config.yaml symlink that leads nowhere is skipped with a warning" "$USER_CFG" 0 "$HOME_DIR/dangle/x" \
-  "ignoring $HOME_DIR/dangle/.claude/.ical/config.yaml (a symlink that leads nowhere)"
+wcheck "a config.yaml symlink whose target is missing is skipped with a warning" "$USER_CFG" 0 "$HOME_DIR/dangle/x" \
+  "ignoring $HOME_DIR/dangle/.claude/.ical/config.yaml (a symlink whose target is missing or cannot be reached)"
 mkdir -p "$HOME_DIR/icalfile/x" "$HOME_DIR/icalfile/.claude"
 : > "$HOME_DIR/icalfile/.claude/.ical"
 wcheck "a .ical that cannot be entered (a regular file) is skipped with a warning" "$USER_CFG" 0 "$HOME_DIR/icalfile/x" \
@@ -133,9 +133,19 @@ if [ "$(id -u)" != 0 ]; then
   wcheck "a .claude without search permission is skipped with a warning" "$USER_CFG" 0 "$HOME_DIR/claudelocked/x" \
     "ignoring $HOME_DIR/claudelocked/.claude/.ical/config.yaml ($HOME_DIR/claudelocked/.claude cannot be entered)"
   chmod 755 "$HOME_DIR/claudelocked/.claude"
+  # The target is there, but a directory on the way to it cannot be searched, so the finder cannot tell it from a
+  # missing one: the reason must not say that the link leads nowhere.
+  mkdir -p "$HOME_DIR/linklocked/x" "$HOME_DIR/linklocked/.claude/.ical" "$HOME_DIR/linklocked/target"
+  : > "$HOME_DIR/linklocked/target/config.yaml"
+  ln -s "$HOME_DIR/linklocked/target/config.yaml" "$HOME_DIR/linklocked/.claude/.ical/config.yaml"
+  chmod 000 "$HOME_DIR/linklocked/target"
+  wcheck "a config.yaml symlink whose target cannot be reached is skipped with a warning" "$USER_CFG" 0 "$HOME_DIR/linklocked/x" \
+    "ignoring $HOME_DIR/linklocked/.claude/.ical/config.yaml (a symlink whose target is missing or cannot be reached)"
+  chmod 755 "$HOME_DIR/linklocked/target"
 else
   echo "skip a .ical without search permission (running as root, which can enter it)"
   echo "skip a .claude without search permission (running as root, which can enter it)"
+  echo "skip a config.yaml symlink whose target cannot be reached (running as root, which can reach it)"
 fi
 mkdir -p "$HOME_DIR/claudefile/x"
 : > "$HOME_DIR/claudefile/.claude"

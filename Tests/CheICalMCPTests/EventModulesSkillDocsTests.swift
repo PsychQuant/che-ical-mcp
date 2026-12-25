@@ -226,8 +226,9 @@ final class EventModulesSkillDocsTests: XCTestCase {
     // spec-example: event-modules-skill / the body counts a candidate the finder could not use as a skip
     func testTheBodyCountsACandidateTheFinderCouldNotUseAsASkip() throws {
         let body = try parts().body
-        assertOnce("is not a regular file, is a symlink that leads nowhere, or sits in a `.ical` or `.claude` it cannot enter", in: body)
-        assertOnce("what the warning names needs fixing first", in: body)
+        assertOnce("is not a regular file, is a symlink whose target is missing or cannot be reached, or sits in a `.ical` or "
+                   + "`.claude` it cannot enter", in: body)
+        assertOnce("something is already at that path or above it, and what the warning names needs fixing first", in: body)
         XCTAssertFalse(body.contains("skipped a config for unsafe ownership or permissions"),
                        "the finder also skips a candidate it cannot use, with a warning (#631 item 7)")
     }
@@ -237,7 +238,7 @@ final class EventModulesSkillDocsTests: XCTestCase {
     func testTheFinderPrintsEveryReasonTheBodyCountsAsASkip() throws {
         let finder = try read("plugin/bin/find-ical-config.sh")
         for message in ["is not owned by the current user)", "is writable by group or others)", "(not a regular file)",
-                        "(a symlink that leads nowhere)", "cannot be entered)"] {
+                        "(a symlink whose target is missing or cannot be reached)", "cannot be entered)"] {
             XCTAssertTrue(finder.contains(message), "the finder prints `\(message)`")
         }
     }

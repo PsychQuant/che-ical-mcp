@@ -95,7 +95,7 @@ The skill body SHALL link to `rules/event-modules.md`, `rules/modules/conference
 ---
 ### Requirement: The skill checks for a routing config before events are built
 
-Before it points the model at an entry point, the skill SHALL run `bash "${CLAUDE_PLUGIN_ROOT}"/bin/find-ical-config.sh` and SHALL handle every outcome of it before any event is created. An outcome is the finder's exit status together with whether it printed a warning on stderr that it skipped a config it saw, for its ownership or permissions or because it could not use it (a `config.yaml` that is not a regular file or is a symlink that leads nowhere, or a `.ical` or `.claude` it cannot enter). The skill SHALL NOT fall back to a default calendar without saying so.
+Before it points the model at an entry point, the skill SHALL run `bash "${CLAUDE_PLUGIN_ROOT}"/bin/find-ical-config.sh` and SHALL handle every outcome of it before any event is created. An outcome is the finder's exit status together with whether it printed a warning on stderr that it skipped a config it saw, for its ownership or permissions or because it could not use it (a `config.yaml` that is not a regular file or is a symlink whose target is missing or cannot be reached, or a `.ical` or `.claude` it cannot enter). The skill SHALL NOT fall back to a default calendar without saying so.
 
 - When the finder exits 0 and printed no skip warning, the skill SHALL use the file it printed as a found config.
 - When the finder exits 0 after a skip warning, the skill SHALL report the skipped file and the reason, and SHALL stop and ask the user whether to go on with the farther file it printed, before it hands the input to an entry point. On no, the skill SHALL hand nothing to an entry point. On yes, the skill SHALL use the farther file as a found config.
@@ -121,7 +121,7 @@ Before it points the model at an entry point, the skill SHALL run `bash "${CLAUD
 
 - **GIVEN** the config file the skill uses parses as YAML and has no `calendar_routing` block, or one that is invalid
 - **WHEN** the skill reads it
-- **THEN** the skill tells the user before any event is created that nothing is routed, and offers to add a block to that file while keeping its other keys; if the user declines, it goes on and names the calendar used
+- **THEN** the skill tells the user before any event is created that nothing is routed, and offers to add a block to that file, or to fix the block when it is invalid, while keeping its other keys; if the user declines, it goes on and names the calendar used
 
 ##### Example: the body reads a found config and offers a block in that file when nothing is routed
 
@@ -232,7 +232,7 @@ Before it points the model at an entry point, the skill SHALL run `bash "${CLAUD
 
 #### Scenario: The finder skips a candidate it cannot use
 
-- **GIVEN** the nearest `.claude/.ical/config.yaml` is a directory, or a symlink that leads nowhere, or sits in a `.ical` or `.claude` the finder cannot enter
+- **GIVEN** the nearest `.claude/.ical/config.yaml` is a directory, or a symlink whose target is missing or cannot be reached, or sits in a `.ical` or `.claude` the finder cannot enter
 - **WHEN** the finder skips it
 - **THEN** it prints a warning naming it, and the skill handles the outcome as after any skip warning
 
@@ -240,7 +240,7 @@ Before it points the model at an entry point, the skill SHALL run `bash "${CLAUD
 
 - **GIVEN** the file `plugin/skills/event-modules/SKILL.md`
 - **WHEN** its body is read
-- **THEN** it contains `is not a regular file, is a symlink that leads nowhere, or sits in a `.ical` or `.claude` it cannot enter` and `what the warning names needs fixing first`
+- **THEN** it contains `is not a regular file, is a symlink whose target is missing or cannot be reached, or sits in a `.ical` or `.claude` it cannot enter` and `something is already at that path or above it, and what the warning names needs fixing first`
 
 
 <!-- @trace

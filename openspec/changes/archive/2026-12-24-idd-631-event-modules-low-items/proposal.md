@@ -5,7 +5,7 @@ PR #627 第 4 輪 verify 在 `event-modules` skill 與其 spec 留下七個 LOW�
 ## What Changes
 
 - 修改 requirement「The skill checks for a routing config before events are built」（`event-modules-skill`）：跳過警告也包含 finder 用不了的候選檔；無法解析時使用者不繼續就不交給入口，修好後重讀；區塊無效時提議修正該區塊；資料規則加上 `conference_module`、`lodging_module`、finder 的 stderr，且不開啟被跳過的檔案；找到的設定檔關掉適用的模組時，交給入口前先說。新增四個 Example 與一個 Scenario。
-- 修改 requirement「Config lookup walks up and the closest file wins」（`calendar-routing`）：finder 看到但用不了的候選檔（不是一般檔案的 `config.yaml`、指向不存在處的 symlink、進不去的 `.ical` 或 `.claude`）也以警告略過；沒有候選檔時不出聲。
+- 修改 requirement「Config lookup walks up and the closest file wins」（`calendar-routing`）：finder 看到但用不了的候選檔（不是一般檔案的 `config.yaml`、目標不存在或到不了的 symlink、進不去的 `.ical` 或 `.claude`）也以警告略過；沒有候選檔時不出聲。
 - `plugin/bin/find-ical-config.sh` 對這些候選檔印出警告；`plugin/rules/calendar-routing.md` 第 1 節補一句。
 
 ## Non-Goals
