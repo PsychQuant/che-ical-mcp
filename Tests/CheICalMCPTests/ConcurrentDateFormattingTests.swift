@@ -1,7 +1,8 @@
 import Foundation
 import XCTest
 
-/// `CheICalMCPServer` shares one `ISO8601DateFormatter` between requests that run at the same time.
+/// The claim behind `CheICalMCPServer.dateFormatter`, not the server itself: one `ISO8601DateFormatter` can be used from
+/// many tasks at the same time.
 final class ConcurrentDateFormattingTests: XCTestCase {
     func testOneFormatterGivesTheSameAnswersFromManyTasks() async {
         nonisolated(unsafe) let shared = ISO8601DateFormatter()

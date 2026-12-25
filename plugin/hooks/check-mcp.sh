@@ -6,6 +6,15 @@ INSTALL_PATH="$HOME/bin/$BINARY_NAME"
 GITHUB_REPO="PsychQuant/che-ical-mcp"
 RELEASE_URL="https://github.com/$GITHUB_REPO/releases/latest/download/$BINARY_NAME"
 
+# #727: later versions need macOS 15. The same rule as bin/che-ical-mcp-wrapper.sh.
+LAST_FOR_MACOS_14="1.25.0"
+MACOS_MAJOR=$(sw_vers -productVersion 2>/dev/null | cut -d. -f1)
+OLD_MACOS=false
+if [[ "$MACOS_MAJOR" =~ ^[0-9]+$ ]] && (( MACOS_MAJOR < 15 )); then
+    OLD_MACOS=true
+    RELEASE_URL="https://github.com/$GITHUB_REPO/releases/download/v$LAST_FOR_MACOS_14/$BINARY_NAME"
+fi
+
 # Possible installation locations
 LOCATIONS=(
     "$HOME/bin/$BINARY_NAME"
@@ -28,6 +37,7 @@ done
 
 # Function to get latest version from GitHub
 get_latest_version() {
+    if $OLD_MACOS; then printf '%s' "$LAST_FOR_MACOS_14"; return; fi
     curl -sI "https://github.com/$GITHUB_REPO/releases/latest" 2>/dev/null | \
         grep -i "^location:" | \
         sed -E 's|.*/v?([0-9]+\.[0-9]+\.[0-9]+).*|\1|' | \

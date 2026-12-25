@@ -72,7 +72,7 @@ enum UndoRestoreDestination {
     /// #476: runs on the caller's actor (`isolation`, SE-0420), so `identifier`,
     /// `allowsModifications` (which read its `EKCalendar`s) and `invalidate` (which writes its
     /// refresh state) run there after each read; as a nonisolated async function it resumed off
-    /// the actor (Swift 5 mode, SE-0338).
+    /// the actor (SE-0338).
     static func verify<C>(_ destinations: [UndoRestoreDestination], identifier: (C) -> String,
                           allowsModifications: (C) -> Bool,
                           read: () async throws -> (eventCalendars: [C], reminderLists: [C]),

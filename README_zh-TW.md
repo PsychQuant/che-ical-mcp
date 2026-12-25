@@ -1,8 +1,8 @@
 # che-ical-mcp
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![macOS](https://img.shields.io/badge/macOS-14.0%2B-blue)](https://www.apple.com/macos/)
-[![Swift](https://img.shields.io/badge/Swift-5.9-orange.svg)](https://swift.org/)
+[![macOS](https://img.shields.io/badge/macOS-15.0%2B-blue)](https://www.apple.com/macos/)
+[![Swift](https://img.shields.io/badge/Swift-6-orange.svg)](https://swift.org/)
 [![MCP](https://img.shields.io/badge/MCP-Compatible-green.svg)](https://modelcontextprotocol.io/)
 
 **讓 Claude 直接操控 macOS 行事曆與提醒事項。** 一個建構在 EventKit 之上的原生 Swift MCP 伺服器 — 29 個工具涵蓋事件、提醒、標籤、批次操作、衝突偵測與復原／重做。不只是行事曆事件，連提醒事項和任務也一起管。
@@ -12,6 +12,8 @@
 ---
 
 ## 安裝
+
+需要 macOS 15。在 macOS 14 上，plugin 會自動安裝 v1.25.0；另外兩種方式請改用 [v1.25.0](https://github.com/PsychQuant/che-ical-mcp/releases/tag/v1.25.0) 的檔案，不要用最新版。
 
 **Claude Code** — 先把這個 repo 註冊成 marketplace，再安裝 plugin。Plugin 內含 `/today`、`/week`、`/quick-event`、`/remind` slash 指令，以及一個在每次寫入事件時自動核對星期幾的 PreToolUse hook：
 

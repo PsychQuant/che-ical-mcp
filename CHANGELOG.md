@@ -13,9 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **BREAKING — macOS 15 is required** (#727), because swift-sdk 1.0 needs it. v1.25.0 is the last version for macOS 14. The plugin wrapper keeps macOS 14 at v1.25.0. `--self-update` in v1.25.0 does not look at the system version: on macOS 14 it installs a binary that cannot run, which the wrapper replaces at the next start.
+- **BREAKING — macOS 15 is required** (#727), because swift-sdk 1.0 needs it. v1.25.0 is the last version for macOS 14. The plugin (its wrapper and its session-start check) keeps macOS 14 at v1.25.0. For the `.mcpb` bundle and a manual download, take the files of v1.25.0 there. `--self-update` in v1.25.0 does not look at the system version: on macOS 14 it installs a binary that cannot run, which the wrapper replaces at the next start.
 - **An idle server no longer wakes up** (#727). It used to look for input every 10 ms, once for each open client session. Measured on one Mac over 60 idle seconds: 249 ms of processor time and 4,620 wake-ups with v1.25.0, 0.10 ms and one with this version.
-- swift-sdk 1.x and Swift 6 language mode; building needs Swift 6.2.3 (#727). The server's own transport is replaced by the one of [che-mcp-kit-swift](https://github.com/PsychQuant/che-mcp-kit-swift). SIGTERM, SIGINT and SIGHUP now end the server with status 0 and clean-up.
+- swift-sdk 1.x and Swift 6 language mode; building needs Swift 6.2.3 (#727). The server's own transport is replaced by the one of [che-mcp-kit-swift](https://github.com/PsychQuant/che-mcp-kit-swift). SIGTERM, SIGINT and SIGHUP now end the server with status 0 and clean-up. The status is 1, with the reason on stderr, when a request still has no answer 30 seconds after the end of the input, or when the input cannot be read; it was 0.
+- Errors for messages that break the protocol (#727): `tools/call` without a name gets -32602 (was -32603), a null or fractional `id` gets -32600 (was a result, or no answer), and a message whose `id` cannot be read is answered with `id: null` (was a made-up one).
 
 ### Fixed
 

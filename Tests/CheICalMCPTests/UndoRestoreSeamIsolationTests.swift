@@ -2,7 +2,7 @@ import XCTest
 @testable import CheICalMCP
 
 /// #476: `EventRestoreCalendar.resolve` and `UndoRestoreDestination.verify` are nonisolated async
-/// functions (Swift 5 mode, SE-0338), so after their first `await` the synchronous closures the
+/// functions (SE-0338), so after their first `await` the synchronous closures the
 /// caller formed on its actor ran off it: `invalidate` (in production `markNeedsRefresh`, which
 /// writes the actor's refresh state) and the closures that read the calendars. The seams now run on
 /// the caller's actor (`#isolation`), and the probe traps (`preconditionIsolated`, which also checks in -O builds) if any of them runs

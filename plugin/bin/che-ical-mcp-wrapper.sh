@@ -6,8 +6,8 @@
 # - Decides from what the installed binary reports (`CheICalMCP --version`), not from the
 #   sidecar: downloads when the binary is missing, cannot report a version, or reports one
 #   older than the pin; never replaces a binary newer than the pin (--self-update, make install)
-# - On macOS 14 and earlier the pin is at most v1.25.0, the last version that runs there (#727); a
-#   newer binary cannot report a version there, so it is replaced
+# - On macOS 14 the pin is at most v1.25.0, the last version that runs there (#727). A newer binary
+#   cannot report a version there, so it is replaced, and it is not started when that fails
 # - Downloads the pinned release from its fixed address (releases/download/v<pin>/CheICalMCP).
 #   HTTP 404 from that address itself means the pinned tag has no release or no asset yet: with
 #   a pin, only then the newest release is looked up, from the redirect of releases/latest
@@ -182,7 +182,13 @@ fi
 # #727: later versions need macOS 15. An unreadable system version changes nothing.
 LAST_FOR_MACOS_14="1.25.0"
 MACOS_MAJOR=$(sw_vers -productVersion 2>/dev/null </dev/null | cut -d. -f1)
-if [[ "$MACOS_MAJOR" =~ ^[0-9]+$ ]] && (( MACOS_MAJOR < 15 )) && ! not_newer "$DESIRED_VERSION" "$LAST_FOR_MACOS_14"; then
+OLD_MACOS=false
+if [[ "$MACOS_MAJOR" =~ ^[0-9]+$ ]] && (( MACOS_MAJOR < 14 )); then
+    echo "$BINARY_NAME: ERROR — this Mac runs macOS $MACOS_MAJOR, and che-ical-mcp needs macOS 14 or later" >&2
+    exit 1
+fi
+[[ "$MACOS_MAJOR" == 14 ]] && OLD_MACOS=true
+if $OLD_MACOS && ! not_newer "$DESIRED_VERSION" "$LAST_FOR_MACOS_14"; then
     echo "$BINARY_NAME: this Mac runs macOS $MACOS_MAJOR; v$LAST_FOR_MACOS_14 is the last version for it${DESIRED_VERSION:+, the plugin wants v$DESIRED_VERSION}" >&2
     DESIRED_VERSION="$LAST_FOR_MACOS_14"
 fi
@@ -636,6 +642,11 @@ if [[ -n "$DESIRED_VERSION" ]] && [[ "$ACTUAL_VERSION" =~ $VERSION_RE ]] \
     && [[ "$(compare_versions "$ACTUAL_VERSION" "$DESIRED_VERSION")" == -1 ]] \
     && ! $PIN_UNRELEASED && ! pinned_release_ships_older; then
     echo "$BINARY_NAME: ERROR — the plugin wants v${DESIRED_VERSION} and the installed binary reports v${ACTUAL_VERSION}: ${FAILURE:-release v${DESIRED_VERSION} was not installed}. The older binary is not started. Start the server again in a minute, or install v${DESIRED_VERSION} by hand: https://github.com/$REPO/releases/tag/v${DESIRED_VERSION}" >&2
+    exit 1
+fi
+# #727: on macOS 14 a binary that reports no version is one that needs macOS 15.
+if $OLD_MACOS && [[ -z "$ACTUAL_VERSION" ]]; then
+    echo "$BINARY_NAME: ERROR — the installed binary cannot run on macOS 14, and v${DESIRED_VERSION} was not installed${FAILURE:+: $FAILURE}. Start the server again in a minute, or install it by hand: https://github.com/$REPO/releases/tag/v${DESIRED_VERSION}" >&2
     exit 1
 fi
 [[ -n "$NOTE" ]] && echo "$BINARY_NAME: $NOTE" >&2

@@ -155,7 +155,7 @@ Tools included:
 - Reminders: list, create, update, complete, delete
 
 Technical stack:
-- Swift with MCP Swift SDK v0.10.0
+- Swift with MCP Swift SDK 1.x
 - EventKit (native macOS framework)
 - stdio transport
 - macOS 15.0+

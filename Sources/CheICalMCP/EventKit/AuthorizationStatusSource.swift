@@ -23,7 +23,7 @@ import Foundation
 /// the safety guarantee instead: the gate runs on the caller's actor (#482), so the source, and the
 /// store it holds, is used on the `EventKitManager` actor. Before #482 this comment said the source
 /// never crossed an actor boundary, which did not hold: `AuthorizationGate.ensureAccess` was a
-/// nonisolated async function, and in Swift 5 mode (SE-0338) it ran on the generic executor, so the
+/// nonisolated async function, and (SE-0338) it ran on the generic executor, so the
 /// status read and the request on the actor's own store ran off the actor. The one other caller,
 /// `SetupModel.grant` (the `--setup` window, which owns its own store), asks from the main actor.
 protocol AuthorizationStatusSource {
@@ -81,7 +81,7 @@ enum AuthorizationGate {
     ///   - typeName: human-readable name for error messages ("Calendar" / "Reminders")
     ///   - probe: source of authorization-status reads + access requests
     ///   - isolation: #482: the gate runs on the caller's actor (SE-0420), as #476's undo restore
-    ///     seams do. In Swift 5 mode (SE-0338) a nonisolated async function runs on the generic
+    ///     seams do. A nonisolated async function (SE-0338) runs on the generic
     ///     executor, so the status read and the request on `EventKitManager`'s own store ran off
     ///     that actor while it could re-enter and do EventKit work. The callers in
     ///     `EventKitManager` pass nothing, so `#isolation` gives them the actor; `nil` passed by

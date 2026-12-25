@@ -17,7 +17,7 @@ This directory ships the Claude Desktop `.mcpb` bundle for che-ical-mcp (macOS C
 
 ## Install
 
-1. Download the latest `che-ical-mcp-<VERSION>.mcpb` from the [GitHub release page](https://github.com/PsychQuant/che-ical-mcp/releases/latest).
+1. Download the latest `che-ical-mcp-<VERSION>.mcpb` from the [GitHub release page](https://github.com/PsychQuant/che-ical-mcp/releases/latest). On macOS 14, take the one of [v1.25.0](https://github.com/PsychQuant/che-ical-mcp/releases/tag/v1.25.0): later versions need macOS 15.
 2. Open the `.mcpb` file. Claude Desktop will recognize it and prompt to install.
 3. Restart Claude Desktop after installation.
 

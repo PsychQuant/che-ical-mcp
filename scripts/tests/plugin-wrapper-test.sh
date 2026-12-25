@@ -961,18 +961,21 @@ check "shipped older, swapped: runs the installed binary" "$(cat "$C/out")" "RAN
 hasnt "shipped older, swapped: no refusal" "$C/err" "is not started"
 
 # 49. #727: v1.25.0 is the last version for macOS 14.
-for macos in 14.8.1 13.7; do
-    setup "macos-$macos" 1.26.0
-    release_json "$C/releases/tag-v1.25.0.json" 1.25.0
-    release_json "$C/releases/tag-v1.26.0.json" 1.26.0
-    run_wrapper MACOS="$macos"
-    check "macOS $macos: installs the last version for it" "$(cat "$C/out")" "RAN CheICalMCP 1.25.0 req"
-    has "macOS $macos: says why" "$C/err" "v1.25.0 is the last version for it, the plugin wants v1.26.0"
-    run_wrapper MACOS="$macos"
-    check "macOS $macos: downloads once" "$(downloads)" "1"
-done
+setup macos-14 1.26.0
+release_json "$C/releases/tag-v1.25.0.json" 1.25.0
+release_json "$C/releases/tag-v1.26.0.json" 1.26.0
+run_wrapper MACOS=14.8.1
+check "macOS 14: installs the last version for it" "$(cat "$C/out")" "RAN CheICalMCP 1.25.0 req"
+has "macOS 14: says why" "$C/err" "v1.25.0 is the last version for it, the plugin wants v1.26.0"
+run_wrapper MACOS=14.8.1
+check "macOS 14: downloads once" "$(downloads)" "1"
+setup macos-13 1.26.0
+run_wrapper MACOS=13.7
+check "macOS 13: refused" "$RC" "1"
+has "macOS 13: says why" "$C/err" "needs macOS 14 or later"
+check "macOS 13: downloads nothing" "$(calls)" "0"
 setup macos-14-unusable 1.26.0
-mkfake "$C/home/bin/CheICalMCP" "dyld: cannot run"
+mkdir -p "$C/home/bin"; "$TMP/stub/mkfake" "$BIN" "dyld: cannot run"
 release_json "$C/releases/tag-v1.25.0.json" 1.25.0
 run_wrapper MACOS=14.8.1
 check "macOS 14, a binary that cannot run: replaced" "$(cat "$C/out")" "RAN CheICalMCP 1.25.0 req"
@@ -980,12 +983,50 @@ setup macos-14-older-pin 1.24.0
 release_json "$C/releases/tag-v1.24.0.json" 1.24.0
 run_wrapper MACOS=14.8.1
 check "macOS 14, an older pin: the pin" "$(cat "$C/out")" "RAN CheICalMCP 1.24.0 req"
+setup macos-14-unusable-offline 1.26.0
+mkdir -p "$C/home/bin"; "$TMP/stub/mkfake" "$BIN" "dyld: cannot run"
+release_json "$C/releases/tag-v1.25.0.json" 1.25.0
+run_wrapper MACOS=14.8.1 DOWNLOAD_FAIL=1
+check "macOS 14, a binary that cannot run and no network: not started" "$(cat "$C/out")" ""
+check "macOS 14, a binary that cannot run and no network: exit 1" "$RC" "1"
+has "macOS 14, a binary that cannot run and no network: says why" "$C/err" "cannot run on macOS 14"
 for macos in 15.0 27.4 ""; do
     setup "macos-new-$macos" 1.26.0
     release_json "$C/releases/tag-v1.26.0.json" 1.26.0
     run_wrapper MACOS="$macos"
     check "macOS '$macos': the pin" "$(cat "$C/out")" "RAN CheICalMCP 1.26.0 req"
 done
+
+# 50. #727: the SessionStart hook installs and suggests the same version as the wrapper.
+mkdir -p "$TMP/hookstub"
+cat > "$TMP/hookstub/curl" <<'STUB'
+#!/bin/sh
+echo "$*" >> "$HOOK_LOG"
+case "$*" in
+    -sI*) printf 'location: https://github.com/o/r/releases/tag/v1.26.0\r\n' ;;
+    *) while [ "$1" != -o ]; do shift; done; echo binary > "$2" ;;
+esac
+STUB
+printf '#!/bin/sh\nexit 0\n' > "$TMP/hookstub/claude"
+chmod +x "$TMP/hookstub/curl"
+chmod +x "$TMP/hookstub/claude"
+# run_hook <case> <macOS> [installed version]
+run_hook() {
+    C="$TMP/hook-$1"; mkdir -p "$C/home/bin"
+    [ -n "${3:-}" ] && fake_binary "$C/home/bin/CheICalMCP" "$3"
+    env HOME="$C/home" HOOK_LOG="$C/curl.log" MACOS="$2" PATH="$TMP/hookstub:$TMP/stub:$PATH" /bin/bash "$PROJECT_DIR/plugin/hooks/check-mcp.sh" > "$C/out" 2>&1
+    touch "$C/curl.log"
+}
+run_hook old-current 14.8.1 1.25.0
+has "hook, macOS 14: v1.25.0 is the latest" "$C/out" "v1.25.0 (latest)"
+hasnt "hook, macOS 14: suggests nothing newer" "$C/out" "1.26.0"
+run_hook old-missing 14.8.1
+has "hook, macOS 14: installs v1.25.0" "$C/curl.log" "/releases/download/v1.25.0/CheICalMCP"
+hasnt "hook, macOS 14: does not ask for the newest" "$C/curl.log" "releases/latest"
+run_hook new-outdated 15.1 1.25.0
+has "hook, macOS 15: suggests the newest" "$C/out" "v1.25.0 → v1.26.0"
+run_hook new-missing 15.1
+has "hook, macOS 15: installs the newest" "$C/curl.log" "/releases/latest/download/CheICalMCP"
 
 hasnt "no case reached an unexpected URL" <(cat "$TMP"/*/curl.log) "UNEXPECTED"
 

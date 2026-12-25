@@ -14,7 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-- **BREAKING — macOS 15 is required; macOS 14 stays at v1.25.0** (#727): the wrapper reads the system version and, on macOS 14 and earlier, installs v1.25.0, the last version that runs there, whatever the plugin's version.
+- **BREAKING — macOS 15 is required; macOS 14 stays at v1.25.0** (#727): the wrapper and the session-start check read the system version and, on macOS 14, install v1.25.0, the last version that runs there, whatever the plugin's version.
 - **An idle server no longer wakes up, and MCP 2026-07-28 is served** (#727): each open session started a server that looked for input every 10 ms.
 
 ## [1.25.0] - 2026-12-12
