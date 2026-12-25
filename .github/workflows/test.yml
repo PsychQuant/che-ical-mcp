@@ -101,6 +101,14 @@ jobs:
         # tags and creation dates must not decide it. Throwaway git repositories, no build.
         run: bash scripts/tests/verify-release-ready-test.sh
 
+      - name: release script tests
+        timeout-minutes: 5
+        # #629: scripts/release.sh checks its arguments and the five version files, then tags,
+        # builds, checks the upload files, pushes without forcing, reads the tag, publishes with
+        # --repo and --verify-tag and reads the tag again; --resume finishes after the push. A local
+        # bare repository stands in for GitHub (insteadOf); make and gh are stubs. Seconds.
+        run: bash scripts/tests/release-test.sh
+
       - name: plugin wrapper sidecar tests
         timeout-minutes: 5
         # #483: the wrapper decides from the binary's --version (older than the pin →
