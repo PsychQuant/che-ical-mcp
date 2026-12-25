@@ -89,7 +89,11 @@ BAD_MARKET=$(commit bad-market "marketplace" 1.2.0 1.2.0 1.2.0 1.2.0 1.1.0)
 #    --verify-tag is given and the remote has the tag (as GitHub does); it records the release in
 #    $STATE and logs its arguments. STUB_GH=fail refuses it; STUB_GH=move publishes, then moves the
 #    remote tag to $OTHER; with STUB_GH=interrupt it is interrupted before it publishes.
-#    `release view <tag> --repo R` succeeds when the release is recorded.
+#    STUB_GH=draft records the release as a draft and fails (gh creates a release with files as a
+#    draft, uploads them, then publishes it; an upload cut off, with the cleanup also lost, leaves
+#    the draft); STUB_GH=lost publishes and then fails (the answer lost on the way back).
+#    `release view <tag> --repo R` succeeds when the release is recorded; with `--json isDraft
+#    --jq .isDraft` it prints true or false.
 #  git: the real git, except that STUB_GIT=push-lost lets a push reach the remote and then exits 128
 #    (a connection that drops before the answer), and STUB_GIT=read-lost fails `git ls-remote` once
 #    a release is recorded (a network error at the read after publishing).
@@ -124,19 +128,26 @@ cat > "$TMP/stub/gh" <<'EOF'
 echo "gh $*" >> "$CALLS"
 [ "${1:-}" = release ] || { echo "gh stub: unexpected: $*" >&2; exit 2; }
 sub="$2" tag="$3"; shift 3
-repo="" verify="" notes=""
+repo="" verify="" notes="" json="" jq=""
 while [ $# -gt 0 ]; do
     case "$1" in
         --repo) repo="$2"; shift ;;
         --verify-tag) verify=1 ;;
         --notes-file) notes="$2"; shift ;;
+        --json) json="$2"; shift ;;
+        --jq) jq="$2"; shift ;;
         --notes|-n|--target|-F) echo "gh stub: $1 not expected" >&2; exit 2 ;;
     esac
     shift
 done
 [ "$repo" = PsychQuant/che-ical-mcp ] || { echo "gh stub: --repo is '$repo'" >&2; exit 2; }
 case "$sub" in
-    view) [ -f "$STUB_STATE/release-$tag" ] ;;
+    view)
+        [ -f "$STUB_STATE/release-$tag" ] || { echo "release not found" >&2; exit 1; }
+        if [ -n "$json" ]; then
+            [ "$json:$jq" = isDraft:.isDraft ] || { echo "gh stub: --json $json --jq $jq not expected" >&2; exit 2; }
+            if [ -f "$STUB_STATE/draft-$tag" ]; then echo true; else echo false; fi
+        fi ;;
     create)
         [ "${STUB_GH:-ok}" = fail ] && { echo "gh stub: HTTP 502" >&2; exit 1; }
         [ "${STUB_GH:-ok}" = interrupt ] && { kill -"$STUB_SIG" "$PPID"; kill -"$STUB_SIG" $$; }
@@ -145,6 +156,8 @@ case "$sub" in
             || { echo "tag $tag doesn't exist in the repo, aborting due to --verify-tag" >&2; exit 1; }
         [ -f "$notes" ] || { echo "gh stub: no notes file" >&2; exit 2; }
         cp "$notes" "$STUB_STATE/release-$tag"
+        [ "${STUB_GH:-ok}" = draft ] && { : > "$STUB_STATE/draft-$tag"; echo "gh stub: upload failed: connection reset by peer" >&2; exit 1; }
+        [ "${STUB_GH:-ok}" = lost ] && { echo "gh stub: HTTP 502 after publishing" >&2; exit 1; }
         [ "${STUB_GH:-ok}" = move ] && git --git-dir="$STUB_REMOTE" update-ref "refs/tags/$tag" "$STUB_OTHER"
         exit 0 ;;
     *) exit 2 ;;
@@ -163,6 +176,7 @@ REAL_GIT=$(command -v git)
 /bin/chmod u+x "$TMP/stub/make" "$TMP/stub/gh" "$TMP/stub/git"
 printf 'Fixes: the calendar\x27s apostrophes.\n' > "$TMP/notes.md"
 printf '<release notes>\n' > "$TMP/placeholder.md"
+printf 'v1.2.0\n\n<發布說明>\n' > "$TMP/placeholder-zh.md"
 printf '  \n\n' > "$TMP/blank.md"
 printf 'Notes in a file whose name has an apostrophe and a space.\n' > "$TMP/it's notes.md"
 
@@ -200,14 +214,23 @@ create=$(grep '^gh release create' <<<"$CALLED")
     && ok "it publishes the four files with --repo and --verify-tag (a GH_REPO does not move it)" || bad "it publishes the four files with --repo and --verify-tag — $create"
 cmp -s "$TMP/state/release-v1.2.0" "$TMP/notes.md" && ok "the notes are published as written" || bad "the notes are published as written"
 [ "$(git -C "$W/che-ical-mcp-release-1.2.0" rev-parse HEAD)" = "$GOOD" ] && ok "the clone is detached at the SHA" || bad "the clone is detached at the SHA"
+# Once the tag has read back after publishing, no hint follows the success line (STAGE=finished).
+[ "$(printf '%s\n' "$OUT" | tail -n 1)" = "released v1.2.0 at $GOOD" ] && ok "a clean run ends with the success line, no hint after it" \
+    || bad "a clean run ends with the success line, no hint after it — $OUT"
 
-# 2. Bad arguments stop before anything is cloned, read or built.
-for args in "1.2.0 ${GOOD:0:12} $TMP/notes.md" "v1.2.0 $GOOD $TMP/notes.md" "1.2 $GOOD $TMP/notes.md" \
-            "1.2.0 $GOOD" "1.2.0 $GOOD $TMP/missing.md" "1.2.0 $GOOD $TMP/blank.md" "1.2.0 $GOOD $TMP/placeholder.md"; do
+# 2. Bad arguments stop before anything is cloned, read or built, each with its own message, and the
+#    work directory stays empty: no clone under any name (a version v1.2.0 or 1.2 would make
+#    che-ical-mcp-release-v1.2.0 or che-ical-mcp-release-1.2 if the check were gone).
+for entry in "the SHA must be the full 40-character commit SHA|1.2.0 ${GOOD:0:12} $TMP/notes.md" \
+            "the version must be X.Y.Z (no leading v), not 'v1.2.0'|v1.2.0 $GOOD $TMP/notes.md" \
+            "the version must be X.Y.Z (no leading v), not '1.2'|1.2 $GOOD $TMP/notes.md" \
+            "usage: |1.2.0 $GOOD" "no notes file|1.2.0 $GOOD $TMP/missing.md" "is blank|1.2.0 $GOOD $TMP/blank.md" \
+            "still holds the placeholder|1.2.0 $GOOD $TMP/placeholder.md" "still holds the placeholder|1.2.0 $GOOD $TMP/placeholder-zh.md"; do
+    want="${entry%%|*}" args="${entry#*|}"
     fresh
     # shellcheck disable=SC2086
     run "$W" -- $args
-    if [ $RC -ne 0 ] && [ ! -e "$W/che-ical-mcp-release-1.2.0" ] && [ -z "$CALLED" ] && [ -z "$(remote_tag 1.2.0)" ]; then
+    if [ $RC -ne 0 ] && [[ "$OUT" == *"$want"* ]] && [ -z "$(ls -A "$W")" ] && [ -z "$CALLED" ] && [ -z "$(remote_tag 1.2.0)" ]; then
         ok "refused before anything: ${args//$TMP\//}"
     else bad "refused before anything: ${args//$TMP\//} — rc=$RC calls=$CALLED: $OUT"; fi
 done
@@ -272,11 +295,25 @@ run "$W" -- 1.2.0 "$GOOD" "$TMP/notes.md"
 if [ $RC -ne 0 ] && [[ "$OUT" == *"stop: "*"v1.2.0"*"$OTHER"* ]] && [ ! -e "$W/che-ical-mcp-release-1.2.0" ] && [ -z "$CALLED" ] \
     && [ "$(remote_tag 1.2.0)" = "$OTHER" ]; then ok "a tag already on the remote stops before the clone"
 else bad "a tag already on the remote stops before the clone — rc=$RC: $OUT"; fi
+# A stop in the checking stage also says whether the run pushed the tag.
+[[ "$OUT" == *"This run pushed nothing and made no clone."* ]] && ok "a stop before the clone says that the run pushed nothing" \
+    || bad "a stop before the clone says that the run pushed nothing — $OUT"
 fresh
 mkdir -p "$W/che-ical-mcp-release-1.2.0"
 run "$W" -- 1.2.0 "$GOOD" "$TMP/notes.md"
 [ $RC -ne 0 ] && [[ "$OUT" == *"stop: "*"che-ical-mcp-release-1.2.0"* ]] && [ -z "$CALLED" ] && [ -z "$(remote_tag 1.2.0)" ] \
     && ok "an existing clone directory stops the run" || bad "an existing clone directory stops the run — rc=$RC: $OUT"
+[[ "$OUT" == *"already exists, and the remote has no tag v1.2.0"* ]] && [ -d "$W/che-ical-mcp-release-1.2.0" ] \
+    && ok "with no remote tag, the stop at an existing directory says so and leaves it" || bad "with no remote tag, the stop at an existing directory says so — $OUT"
+# A directory left by a run that pushed the tag is what --resume needs: the stop says to run
+# --resume and not to remove it.
+fresh
+run "$W" STUB_GH=fail -- 1.2.0 "$GOOD" "$TMP/notes.md"
+run "$W" -- 1.2.0 "$GOOD" "$TMP/notes.md"
+[ $RC -ne 0 ] && [[ "$OUT" == *"already exists, and the remote tag v1.2.0 names $GOOD: an earlier run pushed it. Do not remove the directory, which --resume needs"* ]] \
+    && [[ "$OUT" == *"--resume 1.2.0 $GOOD $TMP/notes.md"* ]] && [ -d "$W/che-ical-mcp-release-1.2.0/.git" ] && [ -z "$CALLED" ] \
+    && ok "a rerun at the directory of a run that pushed the tag says to use --resume, not to remove it" \
+    || bad "a rerun at the directory of a run that pushed the tag says to use --resume, not to remove it — rc=$RC: $OUT"
 
 # 7. A tag that reaches the remote during the build makes the plain push fail: no release, and the
 #    other tag is left where it was (no force).
@@ -316,8 +353,9 @@ if [ $RC -ne 0 ] && [ "$(remote_tag 1.2.0)" = "$GOOD" ] && [ ! -f "$TMP/state/re
 else bad "a failed publication leaves the tag and names --resume, the notes path quoted — rc=$RC: $OUT"; fi
 run "$W" -- --resume 1.2.0 "$GOOD" "$TMP/it's notes.md"
 if [ $RC -eq 0 ] && [[ "$OUT" == *"released v1.2.0 at $GOOD"* ]] && [ -f "$TMP/state/release-v1.2.0" ] \
-    && ! grep -q '^make' <<<"$CALLED"; then ok "--resume publishes without building again"
-else bad "--resume publishes without building again — rc=$RC calls=$CALLED: $OUT"; fi
+    && ! grep -q '^make' <<<"$CALLED" && [ "$(printf '%s\n' "$OUT" | tail -n 1)" = "released v1.2.0 at $GOOD" ]; then
+    ok "--resume publishes without building again, and nothing follows the success line"
+else bad "--resume publishes without building again, and nothing follows the success line — rc=$RC calls=$CALLED: $OUT"; fi
 grep -q '^gh release view v1.2.0 --repo PsychQuant/che-ical-mcp' <<<"$CALLED" && [[ "$CALLED" == *"--verify-tag"* ]] \
     && ok "--resume looks for a release first and publishes with --verify-tag" || bad "--resume looks for a release first — $CALLED"
 
@@ -346,6 +384,8 @@ git -C "$W/che-ical-mcp-release-1.2.0" checkout -q --detach "$OTHER"
 run "$W" -- --resume 1.2.0 "$GOOD" "$TMP/notes.md"
 [ $RC -ne 0 ] && [[ "$OUT" == *"stop: HEAD is not $GOOD"* ]] && ! grep -q '^gh release create' <<<"$CALLED" \
     && ok "--resume stops when the clone is not at the SHA" || bad "--resume stops when the clone is not at the SHA — rc=$RC: $OUT"
+[[ "$OUT" == *"This --resume run pushed nothing and published nothing."* ]] && ok "a --resume check that stops says that the run pushed nothing" \
+    || bad "a --resume check that stops says that the run pushed nothing — $OUT"
 git -C "$W/che-ical-mcp-release-1.2.0" checkout -q --detach "$GOOD"
 git --git-dir="$REMOTE" update-ref -d refs/tags/v1.2.0
 run "$W" -- --resume 1.2.0 "$GOOD" "$TMP/notes.md"
@@ -403,6 +443,79 @@ run "$W" STUB_GIT=read-lost -- 1.2.0 "$GOOD" "$TMP/notes.md"
     && [[ "$OUT" == *"The release v1.2.0 is published on PsychQuant/che-ical-mcp, but its tag was not read back"* ]] \
     && [[ "$OUT" != *"no longer names"* ]] && [[ "$OUT" != *"--resume"* ]] \
     && ok "a failed read after publishing is not reported as a moved tag" || bad "a failed read after publishing is not reported as a moved tag — rc=$RC: $OUT"
+
+# 15a. --resume checks the version files too: a clone left for 1.1.0 at a commit whose files say
+#      1.2.0, with upload files for 1.1.0 and a remote tag v1.1.0, stops before publishing.
+fresh
+git clone -q "$REMOTE" "$W/che-ical-mcp-release-1.1.0" && git -C "$W/che-ical-mcp-release-1.1.0" checkout -q --detach "$GOOD"
+( cd "$W/che-ical-mcp-release-1.1.0" && mkdir -p mcpb/server && echo bin > mcpb/server/CheICalMCP && echo pkg > mcpb/che-ical-mcp-1.1.0.mcpb \
+    && for f in mcpb/server/CheICalMCP mcpb/che-ical-mcp-1.1.0.mcpb; do shasum -a 256 "$f" | awk '{print $1}' > "$f.sha256"; done )
+git --git-dir="$REMOTE" update-ref refs/tags/v1.1.0 "$GOOD"
+run "$W" -- --resume 1.1.0 "$GOOD" "$TMP/notes.md"
+[ $RC -ne 0 ] && [[ "$OUT" == *"stop: Sources/CheICalMCP/Version.swift says '1.2.0', not 1.1.0"* ]] && ! grep -q '^gh release create' <<<"$CALLED" \
+    && [ ! -f "$TMP/state/release-v1.1.0" ] && ok "--resume stops when the version files do not say V" \
+    || bad "--resume stops when the version files do not say V — rc=$RC calls=$CALLED: $OUT"
+
+# 15b. A publication that fails again under --resume names --resume again (STAGE=pushed in publish).
+fresh
+run "$W" STUB_GH=fail -- 1.2.0 "$GOOD" "$TMP/notes.md"
+run "$W" STUB_GH=fail -- --resume 1.2.0 "$GOOD" "$TMP/notes.md"
+[ $RC -ne 0 ] && [[ "$OUT" == *"The tag v1.2.0 is on $URL and names $GOOD."*"--resume 1.2.0 $GOOD $TMP/notes.md"* ]] && [[ "$OUT" != *"pushed nothing"* ]] \
+    && ok "a failed publication under --resume names --resume again" || bad "a failed publication under --resume names --resume again — rc=$RC: $OUT"
+
+# 15c. An upload cut off can leave a draft release. The hint says so; --resume finds the draft and
+#      stops with the command that deletes it and keeps the tag; once it is gone, --resume publishes.
+fresh
+run "$W" STUB_GH=draft -- 1.2.0 "$GOOD" "$TMP/notes.md"
+[ $RC -ne 0 ] && [ -f "$TMP/state/draft-v1.2.0" ] && [[ "$OUT" == *"--resume 1.2.0 $GOOD $TMP/notes.md"* ]] && [[ "$OUT" == *"draft release"* ]] \
+    && ok "a publication that leaves a draft names --resume and the draft" || bad "a publication that leaves a draft names --resume and the draft — rc=$RC: $OUT"
+run "$W" -- --resume 1.2.0 "$GOOD" "$TMP/notes.md"
+if [ $RC -ne 0 ] && [[ "$OUT" == *"stop: a draft release v1.2.0 exists on PsychQuant/che-ical-mcp"* ]] \
+    && [[ "$OUT" == *"gh release delete v1.2.0 --repo PsychQuant/che-ical-mcp --yes"* ]] && [[ "$OUT" == *"without --cleanup-tag"* ]] \
+    && grep -q '^gh release view v1.2.0 --repo PsychQuant/che-ical-mcp --json isDraft --jq .isDraft$' <<<"$CALLED" \
+    && ! grep -q '^gh release create' <<<"$CALLED" && [ -f "$TMP/state/draft-v1.2.0" ] && [ "$(remote_tag 1.2.0)" = "$GOOD" ]; then
+    ok "--resume at a draft release stops and says how to clear it"
+else bad "--resume at a draft release stops and says how to clear it — rc=$RC calls=$CALLED: $OUT"; fi
+rm -f "$TMP/state/release-v1.2.0" "$TMP/state/draft-v1.2.0"
+run "$W" -- --resume 1.2.0 "$GOOD" "$TMP/notes.md"
+[ $RC -eq 0 ] && [ -f "$TMP/state/release-v1.2.0" ] && [ ! -f "$TMP/state/draft-v1.2.0" ] && [[ "$OUT" == *"released v1.2.0 at $GOOD"* ]] \
+    && ok "--resume publishes once the draft is gone" || bad "--resume publishes once the draft is gone — rc=$RC: $OUT"
+
+# 15d. gh publishes and its answer is lost: --resume finds the published release, and its stop says
+#      that the remote tag, read in the same run, names the SHA.
+fresh
+run "$W" STUB_GH=lost -- 1.2.0 "$GOOD" "$TMP/notes.md"
+[ $RC -ne 0 ] && [ -f "$TMP/state/release-v1.2.0" ] && [[ "$OUT" == *"--resume"* ]] \
+    && ok "a publication whose answer is lost names --resume" || bad "a publication whose answer is lost names --resume — rc=$RC: $OUT"
+run "$W" -- --resume 1.2.0 "$GOOD" "$TMP/notes.md"
+[ $RC -ne 0 ] && [[ "$OUT" == *"stop: a published release v1.2.0 already exists on PsychQuant/che-ical-mcp, and the remote tag v1.2.0 names $GOOD (read by this run)"* ]] \
+    && ! grep -q '^gh release create' <<<"$CALLED" \
+    && ok "--resume at a published release reports the tag it read" || bad "--resume at a published release reports the tag it read — rc=$RC: $OUT"
+
+# 15e. A CDPATH or a GIT_DIR in the environment does not move the work: the script makes its clone
+#      in the directory it was started from and works there, not in a directory named in CDPATH
+#      or in the repository GIT_DIR names.
+fresh
+mkdir -p "$TMP/decoy$N"
+git clone -q "$REMOTE" "$TMP/decoy$N/che-ical-mcp-release-1.2.0" && git -C "$TMP/decoy$N/che-ical-mcp-release-1.2.0" checkout -q --detach "$GOOD"
+run "$W" CDPATH="$TMP/decoy$N" -- 1.2.0 "$GOOD" "$TMP/notes.md"
+[ $RC -eq 0 ] && [ -f "$W/che-ical-mcp-release-1.2.0/mcpb/che-ical-mcp-1.2.0.mcpb" ] && [ ! -e "$TMP/decoy$N/che-ical-mcp-release-1.2.0/mcpb/che-ical-mcp-1.2.0.mcpb" ] \
+    && [ -z "$(git -C "$TMP/decoy$N/che-ical-mcp-release-1.2.0" tag)" ] \
+    && ok "a CDPATH does not move the work to another directory" || bad "a CDPATH does not move the work to another directory — rc=$RC: $OUT"
+fresh
+git init -q --bare "$TMP/other$N.git"
+run "$W" GIT_DIR="$TMP/other$N.git" -- 1.2.0 "$GOOD" "$TMP/notes.md"
+[ $RC -eq 0 ] && [ "$(git -C "$W/che-ical-mcp-release-1.2.0" rev-parse HEAD 2>/dev/null)" = "$GOOD" ] \
+    && [ -z "$(git --git-dir="$TMP/other$N.git" for-each-ref)" ] && [ "$(remote_tag 1.2.0)" = "$GOOD" ] \
+    && ok "a GIT_DIR does not move the work to another repository" || bad "a GIT_DIR does not move the work to another repository — rc=$RC: $OUT"
+
+# 15f. With tag.gpgSign set (here for this run only, with a gpg that fails and an editor that
+#      fails), the tag is still made lightweight, without signing or an editor.
+fresh
+run "$W" GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=tag.gpgSign GIT_CONFIG_VALUE_0=true GIT_CONFIG_KEY_1=gpg.program GIT_CONFIG_VALUE_1=false \
+    GIT_EDITOR=false -- 1.2.0 "$GOOD" "$TMP/notes.md"
+[ $RC -eq 0 ] && [ "$(git --git-dir="$REMOTE" cat-file -t refs/tags/v1.2.0 2>/dev/null)" = commit ] && [ "$(remote_tag 1.2.0)" = "$GOOD" ] \
+    && ok "with tag.gpgSign the tag is still lightweight" || bad "with tag.gpgSign the tag is still lightweight — rc=$RC: $OUT"
 
 # 15. The script's text: no forced push, and the release is made by gh only after the push.
 text=$(cat "$RELEASE")

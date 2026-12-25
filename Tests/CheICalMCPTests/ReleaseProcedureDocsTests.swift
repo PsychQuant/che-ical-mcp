@@ -40,7 +40,8 @@ final class ReleaseProcedureDocsTests: XCTestCase {
                          "awk -v t=\"refs/tags/$TAG\" '$2 == t { c = $1 } $2 == t \"^{}\" { p = $1 } END { print (p != \"\" ? p : c) }'",
                          "\n    gh release create \"$TAG\" \"${FILES[@]}\" --repo \"$REPO\" --verify-tag --notes-file \"$NOTES\"\n",
                          "\n    got=$(tag_commit) || stop \"after publishing, the remote tag $TAG could not be read\"\n    [[ \"$got\" == \"$SHA\" ]] || { STAGE=moved; stop \"after publishing, the remote tag $TAG does not name $SHA (read: '$got')\"; }\n",
-                         "\n    if gh release view \"$TAG\" --repo \"$REPO\" >/dev/null 2>&1; then\n",
+                         "\n    draft=$(gh release view \"$TAG\" --repo \"$REPO\" --json isDraft --jq .isDraft 2>/dev/null) || draft=\"\"\n",
+                         "\nunset CDPATH GIT_DIR GIT_WORK_TREE ",
                          "\ngit push --quiet \"$URL\" \"refs/tags/$TAG\"\n",
                          "sum=$(shasum -a 256 \"${f%.sha256}\" | awk '{ print $1 }')\n",
                          "but the tag did not read back as $SHA. Find out where it points"] {
@@ -51,7 +52,7 @@ final class ReleaseProcedureDocsTests: XCTestCase {
         }
         // The first run: arguments, no tag yet, clone, HEAD and versions, tag, build, files, push, read, publish.
         let order = ["\n[[ \"$SHA\" =~ ^[0-9a-f]{40}$ ]]", "\nremote=$(tag_commit)\n[[ -z \"$remote\" ]]", "\ngit clone --quiet \"$URL\" \"$DIR\"\n",
-                     "\ngit checkout --quiet --detach \"$SHA\"\ncheck_head\ncheck_versions\ngit tag \"$TAG\" \"$SHA\"\nmake release-signed\ncheck_head\ncheck_files\nSTAGE=pushing\ngit push",
+                     "\ngit checkout --quiet --detach \"$SHA\"\ncheck_head\ncheck_versions\ngit -c tag.gpgSign=false tag \"$TAG\" \"$SHA\"\nmake release-signed\ncheck_head\ncheck_files\nSTAGE=pushing\ngit push",
                      "\nSTAGE=pushed-unread\ngot=$(tag_commit) || got=\"\"\n[[ \"$got\" == \"$SHA\" ]] || stop \"the remote tag $TAG does not name $SHA (read: '$got')\"\nSTAGE=pushed\npublish\n"]
         let positions = order.map { script.range(of: $0)?.lowerBound }
         XCTAssertFalse(positions.contains(nil), "scripts/release.sh: \(order)")
@@ -74,7 +75,10 @@ final class ReleaseProcedureDocsTests: XCTestCase {
         once("Before it tags anything, it checks that the five version files at that commit say `X.Y.Z`:", in: english, "README.md")
         once("before it pushes the tag, it checks that the build left every file it uploads, since `make release-signed` ends with exit 0 and no `.mcpb` when the `mcpb` CLI is not installed.", in: english, "README.md")
         once("the notes are published as written, from the file (`--notes-file`)", in: english, "README.md")
-        once("When a step before the push fails, the run pushed nothing: remove `che-ical-mcp-release-X.Y.Z` and run it again.", in: english, "README.md")
+        once("When a step after the clone and before the push fails, the run pushed nothing and says so: remove the `che-ical-mcp-release-X.Y.Z` it made and run it again.", in: english, "README.md")
+        once("do not remove a `che-ical-mcp-release-X.Y.Z` it found there, which may be the clone an earlier run left for `--resume`", in: english, "README.md")
+        once("so an upload that is cut off can leave a draft release: `--resume` stops at a draft with the command that deletes it and keeps the tag", in: english, "README.md")
+        once("It makes a lightweight tag with `git -c tag.gpgSign=false tag`", in: english, "README.md")
         once("When a step after the push fails, the tag is on the remote: run the same command with `--resume`, from the same directory.", in: english, "README.md")
         once("stops when a release `vX.Y.Z` already exists (`gh release view`)", in: english, "README.md")
         once("When the push went through but the read right after it did not give the SHA, the script says so: find out where the tag points before you run `--resume`.", in: english, "README.md")
@@ -97,7 +101,10 @@ final class ReleaseProcedureDocsTests: XCTestCase {
         once("打 tag 之前，它檢查那個 commit 的五個版本檔都寫 `X.Y.Z`：", in: chinese, "README_zh-TW.md")
         once("push tag 之前，它檢查 build 留下了每一個要上傳的檔案", in: chinese, "README_zh-TW.md")
         once("發布說明從檔案照寫的內容發出去（`--notes-file`）", in: chinese, "README_zh-TW.md")
-        once("push 之前的某一步失敗時，這次沒有 push 任何東西：刪掉 `che-ical-mcp-release-X.Y.Z` 再跑一次。", in: chinese, "README_zh-TW.md")
+        once("clone 之後、push 之前的某一步失敗時，這次沒有 push 任何東西，script 也會這樣說：刪掉它建的 `che-ical-mcp-release-X.Y.Z` 再跑一次。", in: chinese, "README_zh-TW.md")
+        once("不要刪掉它在那裡找到的 `che-ical-mcp-release-X.Y.Z`，那可能是先前某次執行留給 `--resume` 的 clone", in: chinese, "README_zh-TW.md")
+        once("所以上傳中斷時可能留下一個草稿 release：`--resume` 遇到草稿會停下，並給出刪掉草稿、保留 tag 的指令", in: chinese, "README_zh-TW.md")
+        once("它用 `git -c tag.gpgSign=false tag` 打輕量 tag", in: chinese, "README_zh-TW.md")
         once("push 之後的某一步失敗時，tag 已經在 remote 上：在同一個目錄用 `--resume` 跑同一行指令。", in: chinese, "README_zh-TW.md")
         once("`vX.Y.Z` 的 release 已經存在時停下（`gh release view`）", in: chinese, "README_zh-TW.md")
         once("push 成功、但緊接著的那次讀取沒有讀到那個 SHA 時，script 會這樣說：先查清楚 tag 指著哪裡，再用 `--resume`。", in: chinese, "README_zh-TW.md")
@@ -116,7 +123,8 @@ final class ReleaseProcedureDocsTests: XCTestCase {
         for (name, text) in [("README.md", english), ("README_zh-TW.md", chinese)] {
             for gone in ["git ls-remote origin", "--target <", "git status --porcelain     #", "the version rows of", "Bringing such a fold back needs a merge commit",
                          "the tag is on the remote and no release exists", "paste the block without", "Replace the values of `SHA`",
-                         "卻沒有 release。不要從頭再跑一次區塊", "換掉 `SHA`、`V` 與 `NOTES`"] {
+                         "卻沒有 release。不要從頭再跑一次區塊", "換掉 `SHA`、`V` 與 `NOTES`",
+                         "When a step before the push fails", "is not blank and is not the placeholder", "也不是範例文字", "\npush 之前的某一步失敗時"] {
                 XCTAssertFalse(text.contains(gone), "\(name): \(gone)")
             }
         }

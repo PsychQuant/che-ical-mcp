@@ -8,14 +8,18 @@
 #
 # A run stops at the first command or check that fails (a check prints a line starting `stop:`):
 #   1. the arguments: X.Y.Z (with an optional -suffix), a full 40-character SHA, and a notes file
-#      that exists, is not blank and is not the README's placeholder; nothing is read before this;
-#   2. no directory che-ical-mcp-release-X.Y.Z here, and no tag vX.Y.Z on the remote yet;
+#      that exists, is not blank and does not hold `<release notes>` or `<發布說明>` (the
+#      placeholders of the block the READMEs used to carry); nothing is read before this;
+#   2. no directory che-ical-mcp-release-X.Y.Z here (when there is one, it reads the remote tag
+#      and says whether to use --resume or remove it), and no tag vX.Y.Z on the remote yet;
 #   3. a fresh clone of the named repository, detached at the SHA; HEAD is the SHA and
 #      `git status --porcelain` prints nothing;
 #   4. the five version files at the SHA say X.Y.Z: Sources/CheICalMCP/Version.swift,
 #      Sources/CheICalMCP/Info.plist (CFBundleVersion), mcpb/manifest.json,
 #      plugin/.claude-plugin/plugin.json and the che-ical-mcp entry of .claude-plugin/marketplace.json;
-#   5. `git tag vX.Y.Z <SHA>` (a lightweight tag; it stops when the clone already has the tag);
+#   5. `git -c tag.gpgSign=false tag vX.Y.Z <SHA>` (a lightweight tag, also when tag.gpgSign is
+#      set, which would make it a signed annotated tag and open an editor; it stops when the
+#      clone already has the tag);
 #   6. `make release-signed`, then HEAD is still the SHA and the tree still clean, every file it
 #      uploads exists (the build ends with exit 0 and no .mcpb when the mcpb CLI is not installed),
 #      and each .sha256 file holds the `shasum -a 256` of its file;
@@ -23,18 +27,26 @@
 #      meanwhile);
 #   8. the remote tag, read with `git ls-remote` by its exact ref names, names the SHA (for an
 #      annotated tag the `^{}` line holds the commit);
-#   9. `gh release create` with `--repo`, `--verify-tag` and `--notes-file`;
+#   9. `gh release create` with `--repo`, `--verify-tag` and `--notes-file` (gh creates a release
+#      that has files as a draft, uploads the files, then publishes it, so an upload that is cut
+#      off can leave a draft release);
 #  10. the remote tag is read again and still names the SHA.
 # The repository is named in the URL and in `--repo`, so a fork set as `origin` or a GH_REPO in
-# the environment does not change where it reads or publishes. To push over SSH, use git's own
+# the environment does not change where it reads or publishes. It unsets CDPATH and the GIT_*
+# variables that name another repository, work tree, index or object store, so neither `cd` nor
+# git works anywhere but in the clone. To push over SSH, use git's own
 # `url.git@github.com:.pushInsteadOf https://github.com/`; the script has no URL option.
 #
 # When a step after the push fails, the tag is on the remote. Run the same command again with
 # --resume, from the same directory: in the existing clone it checks HEAD, the clean tree, the
 # version files and the upload files (with their .sha256 files) again, reads the remote tag,
-# stops when a release vX.Y.Z already exists (`gh release view`), publishes, and reads the tag
-# again. It clones, tags, builds and pushes nothing. When a step before the push fails, this run pushed nothing: remove the
-# clone and run again. When the push itself fails, it may still have reached the remote: read the tag
+# stops when a release vX.Y.Z already exists (`gh release view`): at a draft, with the command
+# that deletes the draft and keeps the tag; at a published release, saying what the tag read.
+# Otherwise it publishes and reads the tag again. It clones, tags, builds and pushes nothing.
+# When a step after the clone and before the push fails, this run pushed nothing and says so:
+# remove the clone it made and run again. When it stops before the clone, it made nothing:
+# do not remove a directory it found there, which may be the clone an earlier run left for
+# --resume. When the push itself fails, it may still have reached the remote: read the tag
 # before you remove the clone, which --resume needs. When the push went through but the read in step 8
 # did not give the SHA, find out where the tag points before --resume. When it stops, on a failure or
 # on an interrupt (Ctrl-C), the script says which case it is.
@@ -46,6 +58,13 @@
 # Tested by scripts/tests/release-test.sh against a local bare repository with make and gh
 # replaced; it has not run against GitHub.
 set -euo pipefail
+# An exported CDPATH makes `cd "$DIR"` go elsewhere; these GIT_* variables point git at another
+# repository, work tree, index or object store (the repository-local ones of `git rev-parse
+# --local-env-vars`, except the config ones, plus GIT_NAMESPACE). The user's git configuration
+# (GIT_CONFIG_GLOBAL, GIT_CONFIG_COUNT and the like) is kept.
+unset CDPATH GIT_DIR GIT_WORK_TREE GIT_IMPLICIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE GIT_OBJECT_DIRECTORY \
+    GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_GRAFT_FILE GIT_SHALLOW_FILE GIT_NO_REPLACE_OBJECTS GIT_REPLACE_REF_BASE \
+    GIT_PREFIX GIT_INTERNAL_SUPER_PREFIX GIT_NAMESPACE
 
 URL=https://github.com/PsychQuant/che-ical-mcp.git
 REPO=PsychQuant/che-ical-mcp
@@ -61,6 +80,35 @@ RESUME=""
 if [[ "${1:-}" == --resume ]]; then RESUME=1; shift; fi
 [[ $# -eq 3 ]] || usage
 V="$1" SHA="$2" NOTES="$3"
+STAGE=checking
+
+# Says what an unfinished run left behind and what to do next. It goes by the stage, not by $?,
+# which is 0 here when a signal ended the script.
+on_exit() {
+    case "$STAGE" in
+        checking)
+            if [[ -n "$RESUME" ]]; then echo "This --resume run pushed nothing and published nothing." >&2
+            else echo "This run pushed nothing and made no clone." >&2; fi ;;
+        cloned)
+            echo "This run pushed nothing. Remove $START/$DIR before running the script again; if the remote now has a tag $TAG, find out where it points first." >&2 ;;
+        pushing)
+            printf 'The push of %s to %s did not report success, but it may have gone through. Read the tag before you remove anything: %s\n' "$TAG" "$URL" "$(look)" >&2
+            printf 'If it names %s, from %q, run: %q --resume %s %s %q\n' "$SHA" "$START" "$SELF" "$V" "$SHA" "$NOTES" >&2
+            echo "If there is no such tag, remove $START/$DIR and run the script again. If it names another commit, find out where it came from first." >&2 ;;
+        pushed-unread)
+            echo "The push of $TAG to $URL went through, but the tag did not read back as $SHA. Find out where it points (git ls-remote $URL refs/tags/$TAG) before you run $SELF --resume." >&2 ;;
+        pushed)
+            printf 'The tag %s is on %s and names %s. From %q, run: %q --resume %s %s %q\n' "$TAG" "$URL" "$SHA" "$START" "$SELF" "$V" "$SHA" "$NOTES" >&2
+            echo "If gh left a draft release $TAG (an upload cut off leaves one), --resume stops at it and says how to remove it." >&2 ;;
+        published)
+            echo "The release $TAG is published on $REPO, but its tag was not read back after that. Do not run the script again: read the tag, which should name $SHA: $(look)" >&2 ;;
+        moved)
+            echo "The release $TAG is published on $REPO, but its tag no longer names $SHA. Do not run the script again: find out who moved or removed the tag." >&2 ;;
+    esac
+}
+trap on_exit EXIT
+look() { echo "git ls-remote $URL refs/tags/$TAG 'refs/tags/$TAG^{}'"; }
+
 [[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || stop "the version must be X.Y.Z (no leading v), not '$V'"
 [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || stop "the SHA must be the full 40-character commit SHA, not '$SHA'"
 # Made absolute first, so a name starting with '-' is not read as an option.
@@ -73,30 +121,6 @@ TAG="v$V"
 START="$PWD"
 DIR="che-ical-mcp-release-$V"
 FILES=(mcpb/server/CheICalMCP mcpb/server/CheICalMCP.sha256 "mcpb/che-ical-mcp-$V.mcpb" "mcpb/che-ical-mcp-$V.mcpb.sha256")
-STAGE=checking
-
-# Says what an unfinished run left behind and what to do next. It goes by the stage, not by $?,
-# which is 0 here when a signal ended the script.
-on_exit() {
-    local look="git ls-remote $URL refs/tags/$TAG 'refs/tags/$TAG^{}'"
-    case "$STAGE" in
-        cloned)
-            echo "This run pushed nothing. Remove $START/$DIR before running the script again; if the remote now has a tag $TAG, find out where it points first." >&2 ;;
-        pushing)
-            printf 'The push of %s to %s did not report success, but it may have gone through. Read the tag before you remove anything: %s\n' "$TAG" "$URL" "$look" >&2
-            printf 'If it names %s, from %q, run: %q --resume %s %s %q\n' "$SHA" "$START" "$SELF" "$V" "$SHA" "$NOTES" >&2
-            echo "If there is no such tag, remove $START/$DIR and run the script again. If it names another commit, find out where it came from first." >&2 ;;
-        pushed-unread)
-            echo "The push of $TAG to $URL went through, but the tag did not read back as $SHA. Find out where it points (git ls-remote $URL refs/tags/$TAG) before you run $SELF --resume." >&2 ;;
-        pushed)
-            printf 'The tag %s is on %s and names %s. From %q, run: %q --resume %s %s %q\n' "$TAG" "$URL" "$SHA" "$START" "$SELF" "$V" "$SHA" "$NOTES" >&2 ;;
-        published)
-            echo "The release $TAG is published on $REPO, but its tag was not read back after that. Do not run the script again: read the tag, which should name $SHA: $look" >&2 ;;
-        moved)
-            echo "The release $TAG is published on $REPO, but its tag no longer names $SHA. Do not run the script again: find out who moved or removed the tag." >&2 ;;
-    esac
-}
-trap on_exit EXIT
 
 # The commit the remote tag names: the ^{} line for an annotated tag, else the tag's own line;
 # only lines whose names are exactly the tag's count (ls-remote matches the end of every ref name).
@@ -156,14 +180,29 @@ if [[ -n "$RESUME" ]]; then
     remote=$(tag_commit)
     [[ -n "$remote" ]] || stop "the remote has no tag $TAG: the first run did not push it; remove $START/$DIR and run without --resume"
     [[ "$remote" == "$SHA" ]] || stop "the remote tag $TAG names $remote, not $SHA"
-    if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
-        stop "a release $TAG already exists on $REPO; look at it with gh release view $TAG --repo $REPO"
+    # gh finds a draft by its tag as well (it looks among the drafts when no published release has
+    # the tag). A view that fails, for no release or for an error, goes on to publish, where
+    # --verify-tag still needs the tag on the remote.
+    draft=$(gh release view "$TAG" --repo "$REPO" --json isDraft --jq .isDraft 2>/dev/null) || draft=""
+    if [[ "$draft" == true ]]; then
+        stop "a draft release $TAG exists on $REPO, which an upload that was cut off leaves behind. Look at it (gh release view $TAG --repo $REPO); when it is not a draft someone prepared by hand, delete it with gh release delete $TAG --repo $REPO --yes (without --cleanup-tag, which would delete the tag too) and run --resume again"
+    elif [[ -n "$draft" ]]; then
+        stop "a published release $TAG already exists on $REPO, and the remote tag $TAG names $SHA (read by this run). If an earlier run published it (gh can lose its answer after publishing), nothing is left to do: check its files and notes with gh release view $TAG --repo $REPO"
     fi
     publish
     exit 0
 fi
 
-[[ ! -e "$DIR" ]] || stop "$START/$DIR already exists: remove it if its run pushed nothing, or run with --resume if it pushed the tag"
+if [[ -e "$DIR" ]]; then
+    remote=$(tag_commit)
+    if [[ "$remote" == "$SHA" ]]; then
+        stop "$(printf '%s already exists, and the remote tag %s names %s: an earlier run pushed it. Do not remove the directory, which --resume needs; from %q, run: %q --resume %s %s %q' \
+            "$START/$DIR" "$TAG" "$SHA" "$START" "$SELF" "$V" "$SHA" "$NOTES")"
+    elif [[ -n "$remote" ]]; then
+        stop "$START/$DIR already exists, and the remote tag $TAG names $remote, not $SHA; find out where it came from before you remove anything"
+    fi
+    stop "$START/$DIR already exists, and the remote has no tag $TAG: unless a run of the script is still going in it, remove it and run again"
+fi
 remote=$(tag_commit)
 [[ -z "$remote" ]] || stop "the remote already has a tag $TAG, naming $remote; find out where it came from (run with --resume only if an earlier run of this script pushed it)"
 
@@ -173,7 +212,7 @@ cd "$DIR"
 git checkout --quiet --detach "$SHA"
 check_head
 check_versions
-git tag "$TAG" "$SHA"
+git -c tag.gpgSign=false tag "$TAG" "$SHA"
 make release-signed
 check_head
 check_files
