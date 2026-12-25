@@ -29,6 +29,11 @@ on:
   pull_request:
     branches: [main]
 
+# The token only reads (#709): checkout needs `contents: read`; actions/cache uses
+# the runner's cache service, not this token; nothing else here calls the API.
+permissions:
+  contents: read
+
 # Cancel in-progress runs on the same ref when a new commit lands. Saves
 # CI minutes on rapid push sequences (typical in IDD verify-fix loops).
 concurrency:

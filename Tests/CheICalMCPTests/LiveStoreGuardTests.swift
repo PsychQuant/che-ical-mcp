@@ -295,6 +295,11 @@ final class LiveStoreGuardTests: XCTestCase {
         // passes it as `running:`.
         XCTAssertEqual(claude.components(separatedBy: "so a launch through a system program (`/usr/bin/env`, `/bin/sh`) must pass the server image as `running:`").count - 1, 1)
         XCTAssertNil(claude.range(of: "the server image they are given is read first"))
+        // #626 item 1: only `process` leaves a program under `/bin` or `/usr/bin` unread; `spawn` reads whatever it
+        // launches and refuses such a program (`testNoTestLaunchesAReleaseBinary` refuses a `spawn` of `/bin/sh`).
+        XCTAssertEqual(claude.components(separatedBy: "For `process`, a program under `/bin` or `/usr/bin` is not read, nor any image it finds in its arguments").count - 1, 1)
+        XCTAssertEqual(claude.components(separatedBy: "`spawn` reads whatever it launches, so it refuses such a program.").count - 1, 1)
+        XCTAssertNil(claude.range(of: "`running:`; an image without that variable's name, such as a release build, is refused. A program under"))
     }
 
     /// What `testEveryLaunchOfTheBinarySetsTheDenyVariable` counts as launching, or as setting a launch's
