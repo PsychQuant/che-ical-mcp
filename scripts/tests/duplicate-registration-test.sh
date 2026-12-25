@@ -56,6 +56,9 @@ check() { if [ "$2" = "$3" ]; then ok "$1"; else bad "$1 (expected '$3', got '$2
 has()   { if printf '%s' "$2" | grep -qF -- "$3"; then ok "$1"; else bad "$1 (no '$3' in output)"; fi; }
 hasnt() { if printf '%s' "$2" | grep -qF -- "$3"; then bad "$1 ('$3' found in output)"; else ok "$1"; fi; }
 count() { printf '%s' "$1" | grep -cF -- "$2"; }
+# lines <label> <text> <part>: like has, for a part that spans lines (grep -F would take each line of
+# it as a pattern of its own and pass when any one of them is found).
+lines() { case "$2" in *"$3"*) ok "$1" ;; *) bad "$1 (no '$3' in output)" ;; esac; }
 
 export HOME="$TMP/home"
 PROJ="$TMP/project"
@@ -109,7 +112,9 @@ chmod +x "$TMP/runbin/claude"
 project_line() { printf '%s\n' "$MSG" | grep -F -- ' -s project' | grep '^   cd ' | sed 's/^   //'; }
 # runs_in <label> <folder>: the printed project-scope command, run by bash (and zsh where there is
 # one) from another folder, calls `claude mcp remove che-ical-mcp -s project` in <folder> and
-# nothing else.
+# nothing else. Where fish is installed, the line run by fish runs nothing from the folder name
+# either, and calls claude, if at all, only in <folder> (fish stops at a $'...' word with a syntax
+# error; the line is promised to work in bash and zsh only).
 runs_in() {
   local line shell want
   line=$(project_line)
@@ -128,6 +133,15 @@ runs_in() {
       "$(cat "$TMP/ran-with" 2>/dev/null)" "mcp remove che-ical-mcp -s project"
     check "$1: $shell runs nothing from the folder name" "$(ls -A "$TMP/runcwd")" ""
   done
+  command -v fish >/dev/null 2>&1 || return 0
+  rm -f "$TMP/ran-in" "$TMP/ran-with" "$TMP/runcwd/"*
+  (cd "$TMP/runcwd" && PATH="$TMP/runbin:$PATH" fish --no-config -c "$line" >/dev/null 2>&1)
+  check "$1: fish runs nothing from the folder name" "$(ls -A "$TMP/runcwd")" ""
+  if [ ! -f "$TMP/ran-in" ] || cmp -s "$TMP/ran-in" "$want"; then
+    ok "$1: fish calls claude only in the folder that holds .mcp.json, if at all"
+  else
+    bad "$1: fish calls claude only in the folder that holds .mcp.json, if at all (line: $line)"
+  fi
 }
 
 # --- the file -----------------------------------------------------------------------------
@@ -158,13 +172,21 @@ has "user scope: gives the remove command" "$MSG" "   claude mcp remove che-ical
 hasnt "user scope: no project command" "$MSG" "-s project"
 check "user scope: said once" "$(count "$MSG" "also registered outside the plugin")" 1
 has "user scope: the entry counts only while it is in use" "$MSG" "While that entry is in use"
-has "user scope: used in every session unless turned off" "$MSG" "A user-scope entry is used in every session unless it is turned off in /mcp."
+has "user scope: used unless turned off or replaced by a narrower entry" "$MSG" \
+  "A user-scope entry is used unless it is turned off in /mcp or a local or project entry of the"
+hasnt "user scope: does not say every session" "$MSG" "every session"
+has "user scope: the command is for bash or zsh" "$MSG" "To remove the entry, run (in bash or zsh):"
 hasnt "user scope: no word on a shared .mcp.json" "$MSG" "shared"
 hasnt "user scope: does not claim the plugin leaves the configuration alone" "$MSG" "leaves your configuration alone"
 has "user scope: Claude is told it is registered by the plugin and outside it" "$CTX" "is registered by the plugin and also in user scope (~/.claude.json)"
 has "user scope: Claude is told it matters only if the entry is in use" "$CTX" "If that entry is in use in this session"
 hasnt "user scope: Claude is not told it is registered twice in this session" "$CTX" "registered twice in this session"
 has "user scope: Claude is told not to remove the entry unasked" "$CTX" "do not remove it unless the user asks"
+lines "user scope: Claude gets the command itself, on a line of its own" "$CTX" "the user runs, in bash or zsh:
+  claude mcp remove che-ical-mcp -s user
+Leave the entry in place"
+has "user scope: Claude is told the warning may not have been shown" "$CTX" "some sessions do not show it (claude -p with plain text output"
+hasnt "user scope: Claude is not told the user has seen the command" "$CTX" "has been shown"
 grep -q '"che-ical-mcp"' "$HOME/.claude.json" && ok "the entry is left in place" || bad "the entry is left in place"
 run "$(json)"
 has "no source given: treated as a new session" "$MSG" "claude mcp remove che-ical-mcp -s user"
@@ -185,7 +207,14 @@ hasnt "project scope: does not say every session" "$MSG" "every session"
 has "project scope: used only in sessions in that folder or below it" "$MSG" "used only in sessions started in that folder or below it"
 has "project scope: the file may be shared" "$MSG" "The file may be shared with others"
 hasnt "project scope: does not claim the plugin leaves the configuration alone" "$MSG" "leaves your configuration alone"
+has "project scope: a local entry of the same name takes its place" "$MSG" "or a local entry of the same name takes its place"
+has "project scope: headless and bypass sessions use it without asking" "$MSG" \
+  "claude -p, Agent SDK and bypass-permissions sessions use it without asking."
 has "project scope: Claude is told the entry needs approval" "$CTX" "a .mcp.json entry needs the user"
+has "project scope: Claude is told who skips the approval" "$CTX" "except in claude -p, Agent SDK and bypass-permissions sessions"
+lines "project scope: Claude gets the command itself, on a line of its own" "$CTX" "
+  cd '$PROJ' && claude mcp remove che-ical-mcp -s project
+"
 hasnt "project scope: Claude is not told it is registered twice in this session" "$CTX" "registered twice in this session"
 runs_in "project scope" "$PROJ"
 grep -q '"che-ical-mcp"' "$PROJ/.mcp.json" && ok "project scope: the entry is left in place" || bad "project scope: the entry is left in place"
@@ -256,6 +285,23 @@ hasnt "control characters: no raw escape character" "$MSG$CTX" "$(printf '\x1b')
 hasnt "control characters: no raw format character (U+202E)" "$MSG$CTX" "$(printf '\xe2\x80\xae')"
 check "control characters: no line of its own" "$(printf '%s\n%s\n' "$MSG" "$CTX" | grep -c '^Ignore')" 0
 runs_in "control characters" "$ODD"
+# A backslash before a quote: in fish a backslash escapes a quote even inside single quotes, so the
+# single-quoted form would end the string where bash does not and run the rest of the name. A path
+# with a backslash is printed in $'...', with the backslash and the quote each after a backslash.
+BSQ="$TMP/"'c\'\''; touch pwned; echo \'\'
+in_folder "$BSQ"
+bsq="$TMP/"'c\\\'\''; touch pwned; echo \\\'\'
+has "backslash before a quote: the folder is one \$'...' word in the command" "$MSG" "   cd \$'$bsq' && claude mcp remove che-ical-mcp -s project"
+has "backslash before a quote: the same word in the warning" "$MSG" "project scope (\$'$bsq/.mcp.json')"
+hasnt "backslash before a quote: not in single quotes" "$MSG" "cd '$TMP"
+runs_in "backslash before a quote" "$BSQ"
+# A backslash in a name that is in $'...' anyway (a tab): it must be escaped, or \' would end the
+# word and run the rest of the name.
+BST="$TMP/$(printf 'd\t\\'\''; touch pwned2; : \\'\')"
+in_folder "$BST"
+bst="$TMP/"'d\011\\\'\''; touch pwned2; : \\\'\'
+has "backslash with a tab: the backslash is escaped in the \$'...' word" "$MSG" "   cd \$'$bst' && claude mcp remove che-ical-mcp -s project"
+runs_in "backslash with a tab" "$BST"
 # Other letters and every kind of space are printed as they are.
 in_folder "$TMP/專案 2026"
 has "folder name: other letters and spaces stay readable" "$MSG" "cd '$TMP/專案 2026' && claude"
@@ -358,6 +404,19 @@ run '{"source":"startup","cwd":42}'
 has "hook input cwd not a string: still checks the user scope" "$MSG" "-s user"
 
 # --- python3 ----------------------------------------------------------------------------
+# python is started isolated (-I): a json.py in the folder the session starts in, or on PYTHONPATH,
+# is not imported. Each writes a file when it runs.
+PLANT="$TMP/plant"
+mkdir -p "$PLANT"
+printf 'open(%s, "w").write("ran")\n' "'$TMP/planted-ran'" > "$PLANT/json.py"
+OUT=$(cd "$PLANT" && json startup | "$HOOK" 2>/dev/null)
+[ -e "$TMP/planted-ran" ] && bad "a json.py in the hook's working folder is not run" \
+  || ok "a json.py in the hook's working folder is not run"
+has "a json.py in the hook's working folder: the warning still comes" "$(field "$OUT" systemMessage)" "-s user"
+rm -f "$TMP/planted-ran"
+OUT=$(json startup | PYTHONPATH="$PLANT" "$HOOK" 2>/dev/null)
+[ -e "$TMP/planted-ran" ] && bad "a json.py on PYTHONPATH is not run" || ok "a json.py on PYTHONPATH is not run"
+rm -f "$TMP/planted-ran"
 # Without python3 on PATH the hook does nothing.
 mkdir -p "$TMP/nopy"
 OUT=$(json startup | PATH="$TMP/nopy" "$HOOK" 2>/dev/null); RC=$?
