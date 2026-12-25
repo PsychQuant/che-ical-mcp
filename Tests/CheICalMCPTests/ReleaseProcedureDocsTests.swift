@@ -39,7 +39,7 @@ final class ReleaseProcedureDocsTests: XCTestCase {
                          "FILES=(mcpb/server/CheICalMCP mcpb/server/CheICalMCP.sha256 \"mcpb/che-ical-mcp-$V.mcpb\" \"mcpb/che-ical-mcp-$V.mcpb.sha256\")\n",
                          "awk -v t=\"refs/tags/$TAG\" '$2 == t { c = $1 } $2 == t \"^{}\" { p = $1 } END { print (p != \"\" ? p : c) }'",
                          "\n    gh release create \"$TAG\" \"${FILES[@]}\" --repo \"$REPO\" --verify-tag --notes-file \"$NOTES\"\n",
-                         "\n    [[ \"$(tag_commit)\" == \"$SHA\" ]] || stop \"after publishing, the remote tag $TAG does not name $SHA\"\n",
+                         "\n    got=$(tag_commit) || stop \"after publishing, the remote tag $TAG could not be read\"\n    [[ \"$got\" == \"$SHA\" ]] || { STAGE=moved; stop \"after publishing, the remote tag $TAG does not name $SHA (read: '$got')\"; }\n",
                          "\n    if gh release view \"$TAG\" --repo \"$REPO\" >/dev/null 2>&1; then\n",
                          "\ngit push --quiet \"$URL\" \"refs/tags/$TAG\"\n",
                          "sum=$(shasum -a 256 \"${f%.sha256}\" | awk '{ print $1 }')\n",
@@ -51,7 +51,7 @@ final class ReleaseProcedureDocsTests: XCTestCase {
         }
         // The first run: arguments, no tag yet, clone, HEAD and versions, tag, build, files, push, read, publish.
         let order = ["\n[[ \"$SHA\" =~ ^[0-9a-f]{40}$ ]]", "\nremote=$(tag_commit)\n[[ -z \"$remote\" ]]", "\ngit clone --quiet \"$URL\" \"$DIR\"\n",
-                     "\ngit checkout --quiet --detach \"$SHA\"\ncheck_head\ncheck_versions\ngit tag \"$TAG\" \"$SHA\"\nmake release-signed\ncheck_head\ncheck_files\ngit push",
+                     "\ngit checkout --quiet --detach \"$SHA\"\ncheck_head\ncheck_versions\ngit tag \"$TAG\" \"$SHA\"\nmake release-signed\ncheck_head\ncheck_files\nSTAGE=pushing\ngit push",
                      "\nSTAGE=pushed-unread\ngot=$(tag_commit) || got=\"\"\n[[ \"$got\" == \"$SHA\" ]] || stop \"the remote tag $TAG does not name $SHA (read: '$got')\"\nSTAGE=pushed\npublish\n"]
         let positions = order.map { script.range(of: $0)?.lowerBound }
         XCTAssertFalse(positions.contains(nil), "scripts/release.sh: \(order)")
@@ -78,6 +78,9 @@ final class ReleaseProcedureDocsTests: XCTestCase {
         once("When a step after the push fails, the tag is on the remote: run the same command with `--resume`, from the same directory.", in: english, "README.md")
         once("stops when a release `vX.Y.Z` already exists (`gh release view`)", in: english, "README.md")
         once("When the push went through but the read right after it did not give the SHA, the script says so: find out where the tag points before you run `--resume`.", in: english, "README.md")
+        once("and on the way out, also when it is interrupted (Ctrl-C), it says whether its run pushed the tag.", in: english, "README.md")
+        once("When the push itself reports an error, the tag may have reached the remote all the same: read it before you remove anything, and use `--resume` when it names the SHA.", in: english, "README.md")
+        once("When that read itself fails, for example on a network error, the release is out and the script says only that the tag was not read back:", in: english, "README.md")
         once("and that each `.sha256` file holds the `shasum -a 256` of the file it names.", in: english, "README.md")
         once("2. Build in a fresh clone, detached at the commit the release pull request landed as:", in: english, "README.md")
         once("the version lines and the version-history and changelog entries of `README.md`, `README_zh-TW.md` and `plugin/README.md`", in: english, "README.md")
@@ -98,6 +101,9 @@ final class ReleaseProcedureDocsTests: XCTestCase {
         once("push 之後的某一步失敗時，tag 已經在 remote 上：在同一個目錄用 `--resume` 跑同一行指令。", in: chinese, "README_zh-TW.md")
         once("`vX.Y.Z` 的 release 已經存在時停下（`gh release view`）", in: chinese, "README_zh-TW.md")
         once("push 成功、但緊接著的那次讀取沒有讀到那個 SHA 時，script 會這樣說：先查清楚 tag 指著哪裡，再用 `--resume`。", in: chinese, "README_zh-TW.md")
+        once("結束時它會說明這次有沒有 push tag，被中斷（Ctrl-C）時也一樣。", in: chinese, "README_zh-TW.md")
+        once("push 這一步本身回報錯誤時，tag 仍可能已經到了 remote：刪掉任何東西之前先讀 tag，它指著那個 SHA 時用 `--resume`。", in: chinese, "README_zh-TW.md")
+        once("那次讀取本身失敗時（例如網路錯誤），release 已經發出去，script 只會說沒有讀回 tag：", in: chinese, "README_zh-TW.md")
         once("而且每個 `.sha256` 檔寫的是它所對應檔案的 `shasum -a 256`。", in: chinese, "README_zh-TW.md")
         once("2. 在新的 clone 裡、detach 到發布 PR 落地的那個 commit 上 build：", in: chinese, "README_zh-TW.md")
         once("的版本號、版本歷史與變更紀錄條目", in: chinese, "README_zh-TW.md")

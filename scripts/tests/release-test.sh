@@ -7,8 +7,8 @@
 # repository, publishes with --repo and --verify-tag, and reads the tag again. --resume finishes a
 # run whose push went through. Each case runs the real script against a local bare repository:
 # a throwaway GIT_CONFIG_GLOBAL maps the script's fixed GitHub URL to it (url.<path>.insteadOf),
-# so the script has no test hook. `make` and `gh` are stubs found first on PATH; nothing reaches
-# GitHub and nothing is built.
+# so the script has no test hook. `make` and `gh` are stubs found first on PATH, and `git` is a
+# wrapper around the real one; nothing reaches GitHub and nothing is built.
 # Run: bash scripts/tests/release-test.sh
 set -u
 
@@ -83,11 +83,18 @@ BAD_MARKET=$(commit bad-market "marketplace" 1.2.0 1.2.0 1.2.0 1.2.0 1.1.0)
 #    STUB_MAKE=no-mcpb; fails with STUB_MAKE=fail; with STUB_MAKE=race pushes a tag v<version>
 #    naming $OTHER to the remote first (someone else's tag reaching the remote during the build);
 #    with STUB_MAKE=dirty changes a tracked file; with STUB_MAKE=badsum writes a .sha256 file that
-#    does not match. It logs whether the remote held the tag when the build ran.
+#    does not match; with STUB_MAKE=interrupt it is interrupted. It logs whether the remote held the
+#    tag when the build ran.
 #  gh: `release create <tag> <files...> --repo R --verify-tag --notes-file F` is refused unless
 #    --verify-tag is given and the remote has the tag (as GitHub does); it records the release in
 #    $STATE and logs its arguments. STUB_GH=fail refuses it; STUB_GH=move publishes, then moves the
-#    remote tag to $OTHER. `release view <tag> --repo R` succeeds when the release is recorded.
+#    remote tag to $OTHER; with STUB_GH=interrupt it is interrupted before it publishes.
+#    `release view <tag> --repo R` succeeds when the release is recorded.
+#  git: the real git, except that STUB_GIT=push-lost lets a push reach the remote and then exits 128
+#    (a connection that drops before the answer), and STUB_GIT=read-lost fails `git ls-remote` once
+#    a release is recorded (a network error at the read after publishing).
+#  Interrupted: the stub sends $STUB_SIG to the script and to itself, as Ctrl-C sends SIGINT to every
+#    process in the foreground. Run this test in the foreground: a script started with `&` ignores SIGINT.
 mkdir -p "$TMP/stub" "$TMP/state"
 cat > "$TMP/stub/make" <<'EOF'
 #!/bin/bash
@@ -98,6 +105,7 @@ echo "make release-signed remote-tag-before-build=$had head=$(git rev-parse HEAD
 case "${STUB_MAKE:-ok}" in
     fail) echo "make stub: build failed" >&2; exit 1 ;;
     race) git --git-dir="$STUB_REMOTE" update-ref "refs/tags/v$v" "$STUB_OTHER" ;;
+    interrupt) kill -"$STUB_SIG" "$PPID"; kill -"$STUB_SIG" $$ ;;
 esac
 mkdir -p mcpb/server
 echo bin > mcpb/server/CheICalMCP
@@ -131,6 +139,7 @@ case "$sub" in
     view) [ -f "$STUB_STATE/release-$tag" ] ;;
     create)
         [ "${STUB_GH:-ok}" = fail ] && { echo "gh stub: HTTP 502" >&2; exit 1; }
+        [ "${STUB_GH:-ok}" = interrupt ] && { kill -"$STUB_SIG" "$PPID"; kill -"$STUB_SIG" $$; }
         [ -n "$verify" ] || { echo "gh stub: no --verify-tag" >&2; exit 2; }
         git --git-dir="$STUB_REMOTE" rev-parse -q --verify "refs/tags/$tag" >/dev/null \
             || { echo "tag $tag doesn't exist in the repo, aborting due to --verify-tag" >&2; exit 1; }
@@ -141,7 +150,17 @@ case "$sub" in
     *) exit 2 ;;
 esac
 EOF
-/bin/chmod u+x "$TMP/stub/make" "$TMP/stub/gh"
+cat > "$TMP/stub/git" <<'EOF'
+#!/bin/bash
+case "${STUB_GIT:-ok}:$1" in
+    push-lost:push) "$STUB_REAL_GIT" "$@"; echo "fatal: the remote end hung up unexpectedly" >&2; exit 128 ;;
+    read-lost:ls-remote)
+        for f in "$STUB_STATE"/release-*; do [ -f "$f" ] && { echo "fatal: unable to access: Could not resolve host" >&2; exit 128; }; done ;;
+esac
+exec "$STUB_REAL_GIT" "$@"
+EOF
+REAL_GIT=$(command -v git)
+/bin/chmod u+x "$TMP/stub/make" "$TMP/stub/gh" "$TMP/stub/git"
 printf 'Fixes: the calendar\x27s apostrophes.\n' > "$TMP/notes.md"
 printf '<release notes>\n' > "$TMP/placeholder.md"
 printf '  \n\n' > "$TMP/blank.md"
@@ -159,7 +178,7 @@ run() {
     mkdir -p "$dir"
     : > "$TMP/calls"
     OUT=$(cd "$dir" && env PATH="$TMP/stub:$PATH" CALLS="$TMP/calls" STUB_REMOTE="$REMOTE" STUB_STATE="$TMP/state" \
-        STUB_OTHER="$OTHER" ${envs[@]+"${envs[@]}"} bash "$RELEASE" "$@" 2>&1) && RC=0 || RC=$?
+        STUB_OTHER="$OTHER" STUB_REAL_GIT="$REAL_GIT" ${envs[@]+"${envs[@]}"} bash "$RELEASE" "$@" 2>&1) && RC=0 || RC=$?
     CALLED=$(cat "$TMP/calls")
 }
 fresh() { N=$((N+1)); reset_remote; W="$TMP/w$N"; }
@@ -284,7 +303,8 @@ fresh
 run "$W" STUB_GH=move -- 1.2.0 "$GOOD" "$TMP/notes.md"
 [ $RC -ne 0 ] && [[ "$OUT" == *"stop: after publishing, the remote tag v1.2.0 does not name $GOOD"* ]] \
     && ok "a tag moved after publishing is caught" || bad "a tag moved after publishing is caught — rc=$RC: $OUT"
-[[ "$OUT" != *"--resume"* ]] && ok "after publishing, the hint does not offer --resume" || bad "after publishing, the hint does not offer --resume — $OUT"
+[[ "$OUT" == *"its tag no longer names $GOOD"* ]] && [[ "$OUT" != *"--resume"* ]] && ok "after publishing, the hint says the tag moved and does not offer --resume" \
+    || bad "after publishing, the hint says the tag moved and does not offer --resume — $OUT"
 
 # 9. A failed publication after the push: the hint names --resume, and --resume publishes from the
 #    clone without cloning, tagging, building or pushing again.
@@ -349,7 +369,42 @@ run "$W" -- --resume 1.2.0 "$GOOD" "$TMP/notes.md"
 [ $RC -eq 0 ] && [[ "$OUT" == *"released v1.2.0 at $GOOD"* ]] && [ -f "$TMP/state/release-v1.2.0" ] \
     && ok "--resume reads an annotated remote tag by its ^{} line" || bad "--resume reads an annotated remote tag by its ^{} line — rc=$RC: $OUT"
 
-# 12. The script's text: no forced push, and the release is made by gh only after the push.
+# 12. An interrupt ends the script with no failed command, so the exit code the EXIT trap sees is 0;
+#     the hint is printed all the same: nothing pushed during the build, --resume during the
+#     publication. The signal, not a failed command, ends the run (128 + 2 for INT, + 15 for TERM).
+for sig in INT:130 TERM:143; do
+    fresh
+    run "$W" STUB_MAKE=interrupt STUB_SIG="${sig%:*}" -- 1.2.0 "$GOOD" "$TMP/notes.md"
+    [ $RC -eq "${sig#*:}" ] && [[ "$OUT" == *"This run pushed nothing. Remove $W/che-ical-mcp-release-1.2.0"* ]] && [ -z "$(remote_tag 1.2.0)" ] \
+        && ok "SIG${sig%:*} during the build says that nothing was pushed" || bad "SIG${sig%:*} during the build says that nothing was pushed — rc=$RC: $OUT"
+    fresh
+    run "$W" STUB_GH=interrupt STUB_SIG="${sig%:*}" -- 1.2.0 "$GOOD" "$TMP/notes.md"
+    [ $RC -eq "${sig#*:}" ] && [[ "$OUT" == *"The tag v1.2.0 is on $URL and names $GOOD."*"--resume 1.2.0 $GOOD $TMP/notes.md"* ]] \
+        && [ "$(remote_tag 1.2.0)" = "$GOOD" ] && [ ! -f "$TMP/state/release-v1.2.0" ] \
+        && ok "SIG${sig%:*} during the publication names --resume" || bad "SIG${sig%:*} during the publication names --resume — rc=$RC: $OUT"
+done
+
+# 13. A push that reaches the remote but reports an error: the hint does not say that nothing was
+#     pushed, but to read the tag first, and --resume publishes from the clone.
+fresh
+run "$W" STUB_GIT=push-lost -- 1.2.0 "$GOOD" "$TMP/notes.md"
+if [ $RC -ne 0 ] && [ "$(remote_tag 1.2.0)" = "$GOOD" ] && ! grep -q '^gh' <<<"$CALLED" && [[ "$OUT" != *"This run pushed nothing"* ]] \
+    && [[ "$OUT" == *"The push of v1.2.0 to $URL did not report success"*"git ls-remote $URL refs/tags/v1.2.0 'refs/tags/v1.2.0^{}'"*"--resume 1.2.0 $GOOD $TMP/notes.md"*"remove $W/che-ical-mcp-release-1.2.0"* ]]; then
+    ok "a push that landed but reported an error says to read the tag first"
+else bad "a push that landed but reported an error says to read the tag first — rc=$RC: $OUT"; fi
+run "$W" -- --resume 1.2.0 "$GOOD" "$TMP/notes.md"
+[ $RC -eq 0 ] && [ -f "$TMP/state/release-v1.2.0" ] && ok "--resume publishes after such a push" || bad "--resume publishes after such a push — rc=$RC: $OUT"
+
+# 14. A read after publishing that fails is not reported as a moved tag.
+fresh
+run "$W" STUB_GIT=read-lost -- 1.2.0 "$GOOD" "$TMP/notes.md"
+[ $RC -ne 0 ] && [ -f "$TMP/state/release-v1.2.0" ] && [ "$(remote_tag 1.2.0)" = "$GOOD" ] \
+    && [[ "$OUT" == *"stop: after publishing, the remote tag v1.2.0 could not be read"* ]] \
+    && [[ "$OUT" == *"The release v1.2.0 is published on PsychQuant/che-ical-mcp, but its tag was not read back"* ]] \
+    && [[ "$OUT" != *"no longer names"* ]] && [[ "$OUT" != *"--resume"* ]] \
+    && ok "a failed read after publishing is not reported as a moved tag" || bad "a failed read after publishing is not reported as a moved tag — rc=$RC: $OUT"
+
+# 15. The script's text: no forced push, and the release is made by gh only after the push.
 text=$(cat "$RELEASE")
 if grep -Eq -- 'push[^|;&]*(--force|-f( |$)|\+refs)' <<<"$text"; then bad "the script never forces a push"; else ok "the script never forces a push"; fi
 [[ "$text" != *"--target"* ]] && ok "the script never lets gh create the tag (--target)" || bad "the script never lets gh create the tag (--target)"

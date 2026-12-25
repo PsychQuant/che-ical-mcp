@@ -34,8 +34,10 @@
 # version files and the upload files (with their .sha256 files) again, reads the remote tag,
 # stops when a release vX.Y.Z already exists (`gh release view`), publishes, and reads the tag
 # again. It clones, tags, builds and pushes nothing. When a step before the push fails, this run pushed nothing: remove the
-# clone and run again. When the push went through but the read in step 8 did not give the SHA,
-# find out where the tag points before --resume. The script says which case it is when it stops.
+# clone and run again. When the push itself fails, it may still have reached the remote: read the tag
+# before you remove the clone, which --resume needs. When the push went through but the read in step 8
+# did not give the SHA, find out where the tag points before --resume. When it stops, on a failure or
+# on an interrupt (Ctrl-C), the script says which case it is.
 #
 # Nothing stops someone with write access from moving the tag between the read in step 8 and the
 # publication; step 10 shows it. Tag protection for v* tags would close that gap; it is a
@@ -73,19 +75,25 @@ DIR="che-ical-mcp-release-$V"
 FILES=(mcpb/server/CheICalMCP mcpb/server/CheICalMCP.sha256 "mcpb/che-ical-mcp-$V.mcpb" "mcpb/che-ical-mcp-$V.mcpb.sha256")
 STAGE=checking
 
-# Says, on a failed exit, what the run left behind and what to do next.
+# Says what an unfinished run left behind and what to do next. It goes by the stage, not by $?,
+# which is 0 here when a signal ended the script.
 on_exit() {
-    local rc=$?
-    [[ $rc -eq 0 ]] && return
+    local look="git ls-remote $URL refs/tags/$TAG 'refs/tags/$TAG^{}'"
     case "$STAGE" in
         cloned)
             echo "This run pushed nothing. Remove $START/$DIR before running the script again; if the remote now has a tag $TAG, find out where it points first." >&2 ;;
+        pushing)
+            printf 'The push of %s to %s did not report success, but it may have gone through. Read the tag before you remove anything: %s\n' "$TAG" "$URL" "$look" >&2
+            printf 'If it names %s, from %q, run: %q --resume %s %s %q\n' "$SHA" "$START" "$SELF" "$V" "$SHA" "$NOTES" >&2
+            echo "If there is no such tag, remove $START/$DIR and run the script again. If it names another commit, find out where it came from first." >&2 ;;
         pushed-unread)
             echo "The push of $TAG to $URL went through, but the tag did not read back as $SHA. Find out where it points (git ls-remote $URL refs/tags/$TAG) before you run $SELF --resume." >&2 ;;
         pushed)
             printf 'The tag %s is on %s and names %s. From %q, run: %q --resume %s %s %q\n' "$TAG" "$URL" "$SHA" "$START" "$SELF" "$V" "$SHA" "$NOTES" >&2 ;;
         published)
-            echo "The release $TAG is published on $REPO, but its tag no longer names $SHA. Do not run the script again: find out who moved the tag." >&2 ;;
+            echo "The release $TAG is published on $REPO, but its tag was not read back after that. Do not run the script again: read the tag, which should name $SHA: $look" >&2 ;;
+        moved)
+            echo "The release $TAG is published on $REPO, but its tag no longer names $SHA. Do not run the script again: find out who moved or removed the tag." >&2 ;;
     esac
 }
 trap on_exit EXIT
@@ -129,10 +137,12 @@ check_files() {
     done
 }
 publish() {
+    local got
     STAGE=pushed
     gh release create "$TAG" "${FILES[@]}" --repo "$REPO" --verify-tag --notes-file "$NOTES"
     STAGE=published
-    [[ "$(tag_commit)" == "$SHA" ]] || stop "after publishing, the remote tag $TAG does not name $SHA"
+    got=$(tag_commit) || stop "after publishing, the remote tag $TAG could not be read"
+    [[ "$got" == "$SHA" ]] || { STAGE=moved; stop "after publishing, the remote tag $TAG does not name $SHA (read: '$got')"; }
     STAGE=finished
     echo "released $TAG at $SHA"
 }
@@ -167,6 +177,7 @@ git tag "$TAG" "$SHA"
 make release-signed
 check_head
 check_files
+STAGE=pushing
 git push --quiet "$URL" "refs/tags/$TAG"
 STAGE=pushed-unread
 got=$(tag_commit) || got=""
