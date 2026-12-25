@@ -121,6 +121,13 @@ jobs:
         # HOME, CLAUDE_PLUGIN_DATA and the trip folders are temp dirs; no calendar is read.
         run: bash scripts/tests/itinerary-reminder-test.sh
 
+      - name: duplicate registration hook tests
+        timeout-minutes: 5
+        # #717: the SessionStart hook warns once per new session when che-ical-mcp is also registered
+        # at user scope (~/.claude.json) or project scope (.mcp.json), with the remove command, and
+        # never runs claude or changes a file. HOME and the project folder are temp dirs.
+        run: bash scripts/tests/duplicate-registration-test.sh
+
       - name: swift build
         timeout-minutes: 10
         run: swift build
