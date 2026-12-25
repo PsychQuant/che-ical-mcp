@@ -272,8 +272,18 @@ final class EventModulesSkillDocsTests: XCTestCase {
         assertOnce("nothing more needs saying about routing (a module the config switches off is still named", in: body)
     }
 
+    // Not tied to a spec Example: verify round 2 of PR #723, row 2. With `lodging_module: off` an entry point does not
+    // carry on as if the module did not exist when a stay is already on the calendar: `archive-event` never updates a
+    // stay as a single event, whatever the switch says.
+    func testASwitchedOffLodgingModuleStillLeavesAStayAlone() throws {
+        let body = try parts().body
+        XCTAssertFalse(body.contains("the entry point then carries on as if the module did not exist"),
+                       "a switched-off lodging module does not make a stay a single event")
+        assertOnce("`archive-event` never updates a stay as a single event, whatever the switch says", in: body)
+    }
+
     // Not tied to a spec Example: verify round 1 of PR #723, row 1. The README's released #593 entry stays the one
-    // `plugin/CHANGELOG.md` has for 1.24.0, and the #631 entry stands, the same in both lists, under Unreleased.
+    // `plugin/CHANGELOG.md` has for 1.24.0, and the #631 entry stands, the same in both lists, above the 1.25.0 heading.
     func testTheReleasedEntryIsUnchangedAndTheNewEntryIsUnreleased() throws {
         let readme = try read("plugin/README.md"), changelog = try read("plugin/CHANGELOG.md")
         func line(_ prefix: String, in text: String, _ path: String) throws -> String {
@@ -287,11 +297,13 @@ final class EventModulesSkillDocsTests: XCTestCase {
         let entry = "- **`event-modules` skill: the decided LOW items of #631**"
         XCTAssertEqual(try line(entry, in: readme, "plugin/README.md"), try line(entry, in: changelog, "plugin/CHANGELOG.md"),
                        "the #631 entry is the same in both lists")
-        for (path, text, open, next) in [("plugin/README.md", readme, "\n**Unreleased**\n", "\n**1.25.0** (2026-12-12)\n"),
-                                         ("plugin/CHANGELOG.md", changelog, "\n## [Unreleased]\n", "\n## [1.25.0] - 2026-12-12\n")] {
-            let from = try XCTUnwrap(text.range(of: open), "\(path) has an Unreleased block")
-            let to = try XCTUnwrap(text.range(of: next, range: from.upperBound..<text.endIndex), "\(path): 1.25.0 follows Unreleased")
-            XCTAssertTrue(text[from.upperBound..<to.lowerBound].contains(entry), "\(path): the #631 entry is under Unreleased")
+        // Only the order against the 1.25.0 heading is checked: a release renames the Unreleased heading (verify
+        // round 2 of PR #723, row 1), and the #631 entry stays above 1.25.0 whatever its block is called.
+        for (path, text, released) in [("plugin/README.md", readme, "\n**1.25.0** (2026-12-12)\n"),
+                                       ("plugin/CHANGELOG.md", changelog, "\n## [1.25.0] - 2026-12-12\n")] {
+            let heading = try XCTUnwrap(text.range(of: released), "\(path) has the 1.25.0 heading")
+            let at = try XCTUnwrap(text.range(of: entry), "\(path) has the #631 entry")
+            XCTAssertTrue(at.lowerBound < heading.lowerBound, "\(path): the #631 entry stands above the 1.25.0 heading")
         }
     }
 
