@@ -1,3 +1,5 @@
+> Note (2026-12-24, #680): task 2.4 says that `ArchivedChangesDocsTests` compares the two requirements of the first change word for word. It checks that the heading of each of the two requirements of `idd-667-floating-refusal-texts-low-findings` occurs once in the canonical spec, skips the comparison of their bodies as superseded, and compares the canonical spec, word for word, with the delta of `idd-667-fix1` (task 1.3). The entries below are as archived.
+
 ## 1. 測試先行（紅）
 
 - [x] 1.1 `FloatingFollowingUpdateTests.testTheSecondPathReadsTheCallersIdentifier` 改名為 `testTheConditionReadsTheCallersIdentifierNotTheExternalIdentifierAlone`，帶標記 spec-example: edited-occurrence-addressing / The condition reads the caller's identifier, not the occurrence's external identifier alone（requirement「A span future update through an occurrence whose recurrence ID reads two ways is refused」）：呼叫者 `S`、場次識別碼 `S`、外部識別碼帶 `/RID=819223200`，回報為單獨修改過時拒絕，沒有回報時不拒絕；註解點名 `FloatingFollowingUpdateWiringTests` 與 `FloatingFollowingDeleteWiringTests` 的 pin。驗證：手動讓 `readsTwoWays` 用外部識別碼代替呼叫者的 id，第二個斷言變紅，還原。

@@ -1755,7 +1755,7 @@ create-undo 有狀態（undo stack 在長駐 process 裡），`--cli` 走不到�
 
 #549 的拒絕（`DetachedOccurrenceSpan.floatingFollowingDeleteRefusal`）只有純函式測試，接到 `delete_event`、#428 與 #436 那三處只用
 原始碼釘住，沒有在 `EKEvent` 上跑過。拒絕在讀紀錄與刪除之前，不寫入、也不進 undo，是 stateless 的：用剛 build、Developer ID 簽章的
-release binary 的 `--cli`，只在名稱含 `#549` 的拋棄式日曆上做，在時差不是 0 的 Mac 上（例如 `+08:00`）。`update_event`、`delete_event`
+release binary 的 `--cli`，只在名稱含 `#549` 的拋棄式日曆上做，在被修改的場次 `/RID=` 數字給的時刻與 UTC 的時差不是 0（不在夏令時間切換時）的 Mac 上（例如 `+08:00`；第 1 到 3 步與第 6 步是第 3 場，第 4 步的第一個系列是第 1 場，第二個系列是第 2 場，也就是第 1 場刪掉後留下的最早一場）。`update_event`、`delete_event`
 帶 `occurrence_date` 只讀系列所在的日曆（37f94bd6 之後）；`list_events` 一律只列這個日曆。**這一節還沒有在裝置上跑過，不擋 tag**。
 
 1. 照第 8 格（F）的做法建沒有時區的每週系列（6 場、還沒開始、有 `end_date`），讀回 `item_timezone` 是 null；span `this` 原地改第 3 場的
@@ -1782,7 +1782,7 @@ release binary 的 `--cli`，只在名稱含 `#549` 的拋棄式日曆上做，�
 
 #553 只改拒絕訊息的原因，哪些呼叫被拒絕沒有改變（`DeletedOccurrenceVerdictEquivalenceTests` 的 4,000 組產生輸入）。純判定有單元測試，
 哪些場次算「兩種讀法」（`deletedOccurrenceVerdict` 裡的條件）只用原始碼釘住，沒有在 `EKEvent` 上跑過。這一格**沒有跑過，不擋 tag**；
-拒絕不寫入，是 stateless 的，用剛 build 的 binary 的 `--cli`，只在名稱含 `#553` 的拋棄式日曆上做，在時差不是 0 的 Mac 上（例如 `+08:00`）：
+拒絕不寫入，是 stateless 的，用剛 build 的 binary 的 `--cli`，只在名稱含 `#553` 的拋棄式日曆上做，在第 3 場 `/RID=` 數字給的時刻與 UTC 的時差不是 0（不在夏令時間切換時）的 Mac 上（例如 `+08:00`）：
 
 1. 照 #532 那一節第 13 格（G）的做法建沒有時區、晚上 20:00、每週、還沒開始的系列（它引用第 8 格的做法），讀回 `item_timezone` 是 null；
 2. span `this` 原地改第 3 場的標題，讀回它的 id（`/RID=` 是牆上時間讀成 UTC）；
@@ -1803,7 +1803,7 @@ iCloud 上被單獨修改過的場次不回報自己的重複規則，所以經�
 選到 store 回報為單獨修改過的場次，或呼叫者傳入的 id 本身帶 `/RID=`（場次自己的 id 解析成帶規則的物件）；兩種情形都還要那個場次是計時、本身沒有時區，而且它的識別碼或外部識別碼帶的 `/RID=` 數字讀成兩種時刻（經系列 id 時只有外部識別碼帶得到，因為查找選的是識別碼就是系列 id 的事件）。
 經系列 id 加 `occurrence_date` 在 iCloud 上每次都走第二條路，系列 id 不帶 `/RID=`，查找也只選系列 id 底下的場次，不會選到單獨修改過的場次（#532），
 所以不會拒絕；場次自己的 id 解析成帶規則的物件，在 iCloud 上沒有見過，Google 與 Exchange 沒有量過；沒有步驟涵蓋第二條路上的拒絕。這個拒絕是 stateless 的：用剛 build、
-Developer ID 簽章的 release binary 的 `--cli`，只在名稱含 `#550` 的拋棄式日曆上做，在第 3 場 `/RID=` 數字給的時刻與 UTC 的時差不是 0（不在夏令時間切換時）的 Mac 上。`list_events` 一律只列這個日曆。
+Developer ID 簽章的 release binary 的 `--cli`，只在名稱含 `#550` 的拋棄式日曆上做，在被修改的場次 `/RID=` 數字給的時刻與 UTC 的時差不是 0（不在夏令時間切換時）的 Mac 上（第 1 到 3 步與第 7 步是第 3 場，第 4 步是第 13 格（G）原地修改的那一場）。`list_events` 一律只列這個日曆。
 **這一節還沒有在裝置上跑過，不擋 tag**。
 
 1. 照 #549 那一節第 1 步建沒有時區的系列並原地改第 3 場的標題，讀回它的 id。
