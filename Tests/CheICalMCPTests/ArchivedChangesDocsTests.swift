@@ -132,11 +132,18 @@ final class ArchivedChangesDocsTests: XCTestCase {
         ("idd-628-event-travel-time", ["event-travel-time"], nil),
         // #703: the plugin wrapper installs the pin without the API and does not start an older binary.
         ("idd-703-wrapper-installs-the-pin", ["self-hosted-plugin-marketplace"], nil),
+        // #631: modifies the config-lookup requirement of `add-calendar-routing` (a candidate the finder cannot use is
+        // ignored with a warning) and the routing-config requirement of `event-modules-skill` (whose earlier deltas
+        // `EventModulesSkillDocsTests` compares). Its task 2.1 (the full suites) was open at the archive.
+        ("idd-631-event-modules-low-items", ["event-modules-skill", "calendar-routing"], "- [ ] 2.1 "),
     ]
 
     /// The requirements of an archived change that a later change in `changes` modifies. The archive
     /// keeps the text that was decided then; the canonical spec is compared with the later delta.
     static let supersededLater: [String: Set<String>] = [
+        "add-calendar-routing": [
+            "### Requirement: Config lookup walks up and the closest file wins",
+        ],
         "idd-695-undo-review-rows": [
             "### Requirement: An edited occurrence's recorded slot is read as an instant, and a whole-series delete forecasts its undo",
         ],

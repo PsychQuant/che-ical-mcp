@@ -16,6 +16,10 @@
 # Only paths are looked up; the file's content is never read. A config not owned by the current
 # user, or whose file, .ical directory or .claude directory is writable by group or others, is ignored
 # (stderr warning) so a file planted in or swapped within a shared directory cannot redirect events.
+# A config.yaml that is not a regular file or is a symlink whose target is missing or cannot be reached,
+# and a .ical or a .claude that cannot be entered, are ignored with a warning too (#631): every candidate
+# seen and not used is reported. A .claude that cannot be entered is reported though nothing inside it
+# can be seen.
 #
 # --quotas looks only at ~/.claude/.ical/quotas.yaml (a quota belongs to an account, not to a folder, so there is
 # no walk), with the same trust check. Exit codes: 0 found and trusted (path on stdout; for a symlink, the
@@ -63,6 +67,29 @@ accept() {
     fi
   done
   accepted="$file"
+}
+
+# A walk candidate: accept() it, or say why it was not used whenever there was something to see (#631
+# item 7). accept() already warns for ownership and permissions; this adds a config.yaml that is not a
+# regular file or is a symlink whose target is missing or cannot be reached (-e is false for both, so the
+# message names both), and a .ical or a .claude that exists (or is a link) but cannot be entered. A
+# directory with no .claude, a .claude with no .ical, or an .ical with no config.yaml, has no candidate
+# and stays silent.
+consider() {
+  accept "$1" && return 0
+  local ical claude
+  ical="$(dirname "$1")"
+  claude="$(dirname "$ical")"
+  if [ -L "$1" ] && [ ! -e "$1" ]; then
+    echo "find-ical-config.sh: ignoring $1 (a symlink whose target is missing or cannot be reached)" >&2
+  elif [ -e "$1" ] && [ ! -f "$1" ]; then
+    echo "find-ical-config.sh: ignoring $1 (not a regular file)" >&2
+  elif { [ -e "$ical" ] || [ -L "$ical" ]; } && ! (cd "$ical") 2>/dev/null; then
+    echo "find-ical-config.sh: ignoring $1 ($ical cannot be entered)" >&2
+  elif { [ -e "$claude" ] || [ -L "$claude" ]; } && ! (cd "$claude") 2>/dev/null; then
+    echo "find-ical-config.sh: ignoring $1 ($claude cannot be entered)" >&2
+  fi
+  return 1
 }
 
 # A directory the user owns that group and others cannot write to (judged at its physical path).
@@ -118,7 +145,7 @@ fi
 
 while [ "$dir" != "$home" ]; do
   candidate="$dir/.claude/.ical/config.yaml"
-  if accept "$candidate"; then
+  if consider "$candidate"; then
     printf '%s\n' "$accepted"
     exit 0
   fi
@@ -128,7 +155,7 @@ while [ "$dir" != "$home" ]; do
   dir="$(dirname "$dir")"
 done
 
-if [ -n "$home" ] && accept "$home/.claude/.ical/config.yaml"; then
+if [ -n "$home" ] && consider "$home/.claude/.ical/config.yaml"; then
   printf '%s\n' "$accepted"
   exit 0
 fi
