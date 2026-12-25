@@ -1,4 +1,4 @@
-> Note (2026-12-24, #626): the Problem's explanation of the miss (the window then holds no event of the series) holds for a timed series only. An all-day first occurrence moved to the day before still overlaps the window, but the title lookup takes only an all-day event that starts on the requested day (#364), and #578's check that the first occurrence was edited in place needs its start to be the requested start, so neither read takes the series. The CHANGELOG entry of #585 and the doc comment of `CreateRetryMovedFirst.swift` say so. The text below is as archived.
+> Note (2026-12-24, #626): the Problem's explanation of the miss (the window then holds no event of the series) does not hold for an all-day first occurrence that still overlaps the window (one moved earlier by no more days than it lasts). There the title lookup takes only an all-day event that starts on the requested day (#364), and #578's check that the first occurrence was edited in place needs its start to be the requested start, so neither read takes the series. The CHANGELOG entry of #585 and the doc comment of `CreateRetryMovedFirst.swift` say so. The text below is as archived.
 
 ## Problem
 
