@@ -140,7 +140,7 @@ final class ArchiveEventSkillDocsTests: XCTestCase {
                        "a keyword search cannot return a mapped event that has no lodging marker")
         XCTAssertFalse(step.contains("`search_events`"), "`search_events` needs a keyword; the step reads by id")
         // #715 verify: four years of all calendars with notes can exceed the client's output limit, and a cut
-        // answer reads as "id not found"; the id is located with minimal fields, the notes read over one day.
+        // answer reads as "id not found"; the id is located with minimal fields, the notes read around its start.
         XCTAssertFalse(step.contains("no `limit`"), "the step must not rule out a `limit` for a longer range")
         XCTAssertFalse(step.contains("with the default detail level or `notes` among the `fields`, and take the event"),
                        "the four-year read must not ask for notes")
@@ -149,7 +149,14 @@ final class ArchiveEventSkillDocsTests: XCTestCase {
                        "Four years are at most 1462 days, so no default limit cuts that answer",
                        "a longer range needs `limit: 10000`",
                        "a cut answer would read as \"id not found\"",
-                       "over one day around its start (from the day before its `start_date` to the day after), with `notes` among the `fields`",
+                       // `start_date` is UTC, a bare date a day in the host's zone: east of UTC, bare dates around it
+                       // leave out an all-day event and an early one (07:30 in Taipei).
+                       "from 24 hours before its `start_date` to 24 hours after, with `notes` among the `fields`",
+                       "Send both bounds as full timestamps in the form of `start_date` (UTC, ending in `Z`), never as bare dates",
+                       // The locating read can itself be too long for the client; that is not an absent id.
+                       "The id is not found only when complete answers for the whole range lack it",
+                       "When the client saves the answer to a file, read the whole file; when it cuts the answer or refuses "
+                       + "it as too long, repeat the call over shorter consecutive ranges that together cover the same range",
                        "read without a keyword, so an event whose notes hold no marker is found too",
                        "then check its notes for a `lodging-module:` marker line",
                        "**The id found without it** → `update_event` on the mapped event directly.",
