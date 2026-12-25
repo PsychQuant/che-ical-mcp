@@ -1,0 +1,19 @@
+# Checks that every plugin listed here can be installed.
+# What it checks: https://github.com/PsychQuant/psychquant-claude-plugins/tree/main/.github/actions/check-marketplace
+name: marketplace
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: PsychQuant/psychquant-claude-plugins/.github/actions/check-marketplace@main
