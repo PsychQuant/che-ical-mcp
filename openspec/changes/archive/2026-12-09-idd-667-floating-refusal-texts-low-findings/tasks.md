@@ -1,3 +1,5 @@
+> Note (2026-12-24, #680): the note below says that `ArchivedChangesDocsTests` compares this change's two requirements with the canonical spec word for word. It does not: it checks that the heading of each of the two requirements of `idd-667-floating-refusal-texts-low-findings` occurs once in the canonical spec, skips the comparison of their bodies as superseded, and compares the canonical spec, word for word, with the delta of `idd-667-fix1`, which modifies both. The note's conclusion stands: the "No executable check" line of 2.4 does not hold. The entries below are as archived.
+
 > Note (2026-12-09, #667 verify round 1): the entries describe the change as archived and are not rewritten. The "No executable check" line of 2.4 does not hold: `ArchivedChangesDocsTests` lists this change (and `idd-667-fix1`, which supersedes both of its requirements) and compares the archived requirements with the canonical spec word for word.
 
 ## 1. 測試先行（紅）
