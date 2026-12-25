@@ -235,11 +235,63 @@ final class EventModulesSkillDocsTests: XCTestCase {
 
     // Not tied to a spec Example: #631 item 7. The reasons section 2 counts as a skip are the ones the finder prints,
     // so the body's split on "a skip warning or not" matches what the finder can write.
+    // The three reasons only the walk gives are looked for in `consider()`, the function the walk calls, and not in the
+    // whole script: `--quotas` prints `(not a regular file)` too, so a pin on the whole file would not see the walk's
+    // warning removed (verify round 1 of PR #723, row 6).
     func testTheFinderPrintsEveryReasonTheBodyCountsAsASkip() throws {
         let finder = try read("plugin/bin/find-ical-config.sh")
-        for message in ["is not owned by the current user)", "is writable by group or others)", "(not a regular file)",
-                        "(a symlink whose target is missing or cannot be reached)", "cannot be entered)"] {
+        for message in ["is not owned by the current user)", "is writable by group or others)"] {
             XCTAssertTrue(finder.contains(message), "the finder prints `\(message)`")
+        }
+        let start = try XCTUnwrap(finder.range(of: "\nconsider() {\n"), "the finder defines consider()")
+        let end = try XCTUnwrap(finder.range(of: "\n}\n", range: start.upperBound..<finder.endIndex), "consider() ends")
+        let consider = String(finder[start.upperBound..<end.lowerBound])
+        for message in ["echo \"find-ical-config.sh: ignoring $1 (not a regular file)\" >&2",
+                        "echo \"find-ical-config.sh: ignoring $1 (a symlink whose target is missing or cannot be reached)\" >&2",
+                        "echo \"find-ical-config.sh: ignoring $1 ($ical cannot be entered)\" >&2",
+                        "echo \"find-ical-config.sh: ignoring $1 ($claude cannot be entered)\" >&2"] {
+            XCTAssertEqual(consider.components(separatedBy: message).count - 1, 1, "consider() prints `\(message)` once")
+        }
+        XCTAssertTrue(consider.contains("accept \"$1\""), "consider() applies the ownership and permission check first")
+        for call in ["  if consider \"$candidate\"; then", "consider \"$home/.claude/.ical/config.yaml\"; then"] {
+            XCTAssertTrue(finder.contains(call), "the walk and the user-level lookup call consider(): `\(call)`")
+        }
+    }
+
+    // Not tied to a spec Example: verify round 1 of PR #723, rows 2 and 4. A skip warning names a path, which need not
+    // hold a config file, and there may be more than one; a valid block leaves nothing more to say about routing, while
+    // a module the config switches off is still named.
+    func testTheBodyDoesNotReadASkipWarningAsOneConfigFile() throws {
+        let body = try parts().body
+        XCTAssertFalse(body.contains("the only config was skipped"), "a skip warning need not name a config file, nor only one")
+        XCTAssertFalse(body.contains("a nearer config was skipped"), "a skip warning need not name a config file, nor only one")
+        assertOnce("the walk skipped one or more candidates it saw", in: body)
+        assertOnce("A warning names a path, not always a config file", in: body)
+        XCTAssertEqual(body.components(separatedBy: "Report each skipped path and the reason its warning gives").count - 1, 2,
+                       "both skip outcomes report every skipped path")
+        assertOnce("nothing more needs saying about routing (a module the config switches off is still named", in: body)
+    }
+
+    // Not tied to a spec Example: verify round 1 of PR #723, row 1. The README's released #593 entry stays the one
+    // `plugin/CHANGELOG.md` has for 1.24.0, and the #631 entry stands, the same in both lists, under Unreleased.
+    func testTheReleasedEntryIsUnchangedAndTheNewEntryIsUnreleased() throws {
+        let readme = try read("plugin/README.md"), changelog = try read("plugin/CHANGELOG.md")
+        func line(_ prefix: String, in text: String, _ path: String) throws -> String {
+            let lines = text.components(separatedBy: "\n").filter { $0.hasPrefix(prefix) }
+            XCTAssertEqual(lines.count, 1, "\(path) has `\(prefix)` once")
+            return try XCTUnwrap(lines.first)
+        }
+        let released = "- **The `event-modules` skill** (#593)"
+        XCTAssertEqual(try line(released, in: readme, "plugin/README.md"), try line(released, in: changelog, "plugin/CHANGELOG.md"),
+                       "the README's released #593 entry matches plugin/CHANGELOG.md")
+        let entry = "- **`event-modules` skill: the decided LOW items of #631**"
+        XCTAssertEqual(try line(entry, in: readme, "plugin/README.md"), try line(entry, in: changelog, "plugin/CHANGELOG.md"),
+                       "the #631 entry is the same in both lists")
+        for (path, text, open, next) in [("plugin/README.md", readme, "\n**Unreleased**\n", "\n**1.25.0** (2026-12-12)\n"),
+                                         ("plugin/CHANGELOG.md", changelog, "\n## [Unreleased]\n", "\n## [1.25.0] - 2026-12-12\n")] {
+            let from = try XCTUnwrap(text.range(of: open), "\(path) has an Unreleased block")
+            let to = try XCTUnwrap(text.range(of: next, range: from.upperBound..<text.endIndex), "\(path): 1.25.0 follows Unreleased")
+            XCTAssertTrue(text[from.upperBound..<to.lowerBound].contains(entry), "\(path): the #631 entry is under Unreleased")
         }
     }
 
@@ -273,7 +325,7 @@ final class EventModulesSkillDocsTests: XCTestCase {
 
     // Not tied to a spec Example: the archives of this capability's changes since #593. Every requirement of their deltas
     // stands in the canonical spec with the text of the newest delta that carries it, the trigger terms read "at least each of" (#598, not a closed
-    // list), and none of the three archived changes of this capability carries an e-mail in its metadata.
+    // list), and none of the five archived changes of this capability listed below carries an e-mail in its metadata.
     func testTheLatestDeltaStandsInTheCanonicalSpecAndTheMetadataCarriesNoEmail() throws {
         let archive = "openspec/changes/archive/"
         let delta = { (change: String) in
