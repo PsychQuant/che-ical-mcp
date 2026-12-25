@@ -6,6 +6,8 @@
 # - Decides from what the installed binary reports (`CheICalMCP --version`), not from the
 #   sidecar: downloads when the binary is missing, cannot report a version, or reports one
 #   older than the pin; never replaces a binary newer than the pin (--self-update, make install)
+# - On macOS 14 and earlier the pin is at most v1.25.0, the last version that runs there (#727); a
+#   newer binary cannot report a version there, so it is replaced
 # - Downloads the pinned release from its fixed address (releases/download/v<pin>/CheICalMCP).
 #   HTTP 404 from that address itself means the pinned tag has no release or no asset yet: with
 #   a pin, only then the newest release is looked up, from the redirect of releases/latest
@@ -175,6 +177,14 @@ fi
 if [[ -n "$DESIRED_VERSION" ]] && ! [[ "$DESIRED_VERSION" =~ $VERSION_RE ]]; then
     echo "$BINARY_NAME: WARNING — plugin.json version '$DESIRED_VERSION' is not x.y.z; not pinning" >&2
     DESIRED_VERSION=""
+fi
+
+# #727: later versions need macOS 15. An unreadable system version changes nothing.
+LAST_FOR_MACOS_14="1.25.0"
+MACOS_MAJOR=$(sw_vers -productVersion 2>/dev/null </dev/null | cut -d. -f1)
+if [[ "$MACOS_MAJOR" =~ ^[0-9]+$ ]] && (( MACOS_MAJOR < 15 )) && ! not_newer "$DESIRED_VERSION" "$LAST_FOR_MACOS_14"; then
+    echo "$BINARY_NAME: this Mac runs macOS $MACOS_MAJOR; v$LAST_FOR_MACOS_14 is the last version for it${DESIRED_VERSION:+, the plugin wants v$DESIRED_VERSION}" >&2
+    DESIRED_VERSION="$LAST_FOR_MACOS_14"
 fi
 
 # load_state: the last release downloaded and what the installed binary reports; keeps the

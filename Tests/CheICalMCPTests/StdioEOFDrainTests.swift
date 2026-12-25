@@ -1,6 +1,7 @@
 import Darwin
 import Foundation
 import XCTest
+@testable import CheICalMCP
 
 /// #345: the stdio server exited on stdin EOF before replying to a request it had already read
 /// (the SDK's per-request task was not awaited, and the process ended when `server.run()`
@@ -142,5 +143,52 @@ final class StdioEOFDrainTests: XCTestCase {
         XCTAssertEqual(run.terminationStatus, 0)
         XCTAssertTrue(run.stdoutLines.isEmpty, "stdout: \(run.stdoutLines)")
         try HostLoad.live.checkWithinBound(run.seconds, bound: 10, "EOF with no request (it must not wait for the drain timeout)")
+    }
+
+    /// MCP 2026-07-28 has no handshake: every request names the version. The tests above use an older revision.
+    func testTheRevisionWithoutAHandshakeIsServed() throws {
+        let meta = #""params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}"#
+        let run = try run(["server/discover", "tools/list"].enumerated().map { index, method in
+            #"{"jsonrpc":"2.0","id":\#(index + 1),"method":"\#(method)",\#(meta)}"# + "\n"
+        }.joined())
+        try checkRunBounds(run, "two requests of 2026-07-28 then EOF")
+        XCTAssertEqual(run.terminationStatus, 0)
+        let answers = try run.stdoutLines.compactMap { try JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
+        func result(_ id: Int) -> [String: Any]? { answers.first { $0["id"] as? Int == id }?["result"] as? [String: Any] }
+        XCTAssertTrue((result(1)?["supportedVersions"] as? [String])?.contains("2026-07-28") == true, "\(answers)".prefix(400).description)
+        XCTAssertEqual((result(2)?["tools"] as? [Any])?.count, CheICalMCPServer.defineTools().count)
+    }
+
+    /// swift-sdk before 1.0 woke every idle server up every 10 ms. Not a timing test: a server that is blocked until
+    /// input arrives has an interval in which it was not scheduled, however busy the Mac is.
+    func testAnIdleServerIsNotScheduled() throws {
+        var env = ProcessInfo.processInfo.environment
+        env["CHE_ICAL_MCP_NO_BANNER"] = "1"
+        env["CHE_ICAL_MCP_NO_DISCLAIM"] = "1"
+        let process = try LaunchedBinary.process(try LaunchedBinary.debugBuild(), environment: env)
+        let stdin = Pipe(), stdout = Pipe()
+        process.standardInput = stdin
+        process.standardOutput = stdout
+        process.standardError = FileHandle.nullDevice
+        try process.run()
+        addTeardownBlock { kill(process.processIdentifier, SIGKILL); process.waitUntilExit() }
+        try stdin.fileHandleForWriting.write(contentsOf: Data((initialize + "\n").utf8))
+        XCTAssertFalse(stdout.fileHandleForReading.availableData.isEmpty, "the answer to initialize: the server is running")
+
+        func switches() throws -> Int32 {
+            var info = proc_taskinfo()
+            let size = Int32(MemoryLayout<proc_taskinfo>.size)
+            XCTAssertEqual(proc_pidinfo(process.processIdentifier, PROC_PIDTASKINFO, 0, &info, size), size)
+            return info.pti_csw
+        }
+        var counts: [Int32] = []
+        for _ in 0..<20 where counts.last != 0 {
+            let before = try switches()
+            Thread.sleep(forTimeInterval: 0.5)
+            counts.append(try switches() - before)
+        }
+        XCTAssertEqual(counts.last, 0, "context switches in each interval: \(counts)")
+        try stdin.fileHandleForWriting.close()
+        withExtendedLifetime(stdout) {}
     }
 }

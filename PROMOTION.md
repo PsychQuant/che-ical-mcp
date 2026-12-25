@@ -59,7 +59,7 @@ Built with Swift using native EventKit framework
 git clone + make release && make install
 Then add to Claude Desktop or Claude Code
 
-macOS 13.0+ required
+macOS 15.0+ required
 
 #Claude #MCP #macOS #Swift #Calendar @AnthropicAI
 ```
@@ -96,7 +96,7 @@ Most calendar MCPs only handle events. This one also provides complete Reminders
 - Built natively in Swift
 - Uses EventKit (macOS native framework)
 - Works with Claude Desktop and Claude Code
-- macOS 13.0+ required
+- macOS 15.0+ required
 
 ### Links
 
@@ -158,7 +158,7 @@ Technical stack:
 - Swift with MCP Swift SDK v0.10.0
 - EventKit (native macOS framework)
 - stdio transport
-- macOS 13.0+
+- macOS 15.0+
 
 Works with iCloud, Google Calendar, Microsoft Outlook/Exchange, and CalDAV.
 

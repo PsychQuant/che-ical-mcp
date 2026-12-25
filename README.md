@@ -112,7 +112,7 @@ On first use, macOS prompts for **Calendar** and **Reminders** access — click 
 
 **Travel time (#628):** `create_event`, each `create_events_batch` item and `update_event` take `travel_time_minutes` (0 to 1440, 0 clearing it), Calendar's Travel Time field. EventKit has no public API for it, so the server uses an undocumented key; where that key is missing the call is refused with `TRAVEL_TIME_UNSUPPORTED` and nothing is written. The response gives the value read back after the save, and event reads return it. Undo of a one-off event's delete or update tries to write it back, and does not say when that failed; copies and moves keep it (a copy lists `travel_time` in `not_carried_over` when it could not). An update that writes it on a recurring event has no undo. Measured on iCloud only. Alarms relative to the start of travel are not set.
 
-**Coordinates, radius, proximity and priority are checked (#473):** `structured_location` (`create_event`, `update_event`, each `create_events_batch` row) and `location_trigger` (`create_reminder`, `update_reminder`) refuse a `latitude` outside -90 to 90, a `longitude` outside -180 to 180, and a `radius` of 0 or less; `structured_location` also refuses one coordinate without the other (give both or neither). `location_trigger.proximity` is required and must be exactly `enter` or `leave`. `priority` on `create_reminder`, `update_reminder` and each `create_reminders_batch` row must be an integer from 0 to 9; EventKit refused 10, -1 and 100 (measured on iCloud; Apple documents 0 to 9), so it is refused here before anything is written, not clamped, and JSON null counts as omitted on all three. Before, a radius of 0 or less became 100 or was dropped, half a coordinate pair was dropped, and any proximity other than `leave` (`Leave`, `exit`, none) was written as enter, all with no message. A batch row fails alone. A string array element that reads as a data URL (text starting `data:` with a comma) is refused with the same explanation a string argument gets.
+**Coordinates, radius, proximity and priority are checked (#473):** `structured_location` (`create_event`, `update_event`, each `create_events_batch` row) and `location_trigger` (`create_reminder`, `update_reminder`) refuse a `latitude` outside -90 to 90, a `longitude` outside -180 to 180, and a `radius` of 0 or less; `structured_location` also refuses one coordinate without the other (give both or neither). `location_trigger.proximity` is required and must be exactly `enter` or `leave`. `priority` on `create_reminder`, `update_reminder` and each `create_reminders_batch` row must be an integer from 0 to 9; EventKit refused 10, -1 and 100 (measured on iCloud; Apple documents 0 to 9), so it is refused here before anything is written, not clamped, and JSON null counts as omitted on all three. Before, a radius of 0 or less became 100 or was dropped, half a coordinate pair was dropped, and any proximity other than `leave` (`Leave`, `exit`, none) was written as enter, all with no message. A batch row fails alone.
 
 **`similar_events` of `create_events_batch` reads only the rows' calendars (#590):** after the rows are written, the batch searches for existing events whose title contains a word of two or more characters from the row's title (within about two years either side of today) in the calendar each created or skipped row went to, once per title and calendar, and lists up to three per search, the most recent of each title. The events the batch's rows created or matched are left out by identifier (the row's own event's identifier and the one the row answered) before that choice, so those are not listed and take no place from an existing event; other occurrences of a matched series that were edited on their own keep identifiers of their own and may be listed, as before. It reads no other calendar; it used to read every calendar, so a hint could name an event or a calendar the call never named. A row that failed gets no hint. A similar event in another calendar is no longer shown. Checked with a counting fake and source pins, not on a device. A search that fails leaves every row's result as it is and is listed in `similar_events_errors`, one `{title, calendar, calendar_id, error}` entry per failed title and calendar, where `calendar` is the calendar's name and `calendar_id` its identifier (#591, a breaking change: the field used to be an object keyed by title, so a client that read it as an object must read it as a list).
 
@@ -261,8 +261,8 @@ The quick paths live at the [top of this README](#install). This is the full ref
 
 ### Requirements
 
-- macOS 14.0+ (Sonoma or later — required since v1.11.0 for the full TCC permission API)
-- Xcode Command Line Tools (only if building from source)
+- macOS 15.0+ (Sequoia or later — the MCP Swift SDK needs it since its 1.0). v1.25.0 is the last version for macOS 14.
+- Swift 6.2.3 or later (only if building from source)
 
 ### Claude Desktop
 
@@ -326,8 +326,6 @@ cd che-ical-mcp
 make release && make install
 claude mcp add --scope user --transport stdio che-ical-mcp -- ~/bin/CheICalMCP
 ```
-
-> **⚠️ Swift 6 / Xcode 18 users:** Don't run `swift build` directly — the upstream MCP SDK has a concurrency error ([swift-sdk#214](https://github.com/modelcontextprotocol/swift-sdk/issues/214)). The Makefile auto-detects this and falls back to Swift 5 language mode.
 
 ### Grant Permissions
 
@@ -633,10 +631,11 @@ What to read in that run before pressing anything, and what to do in the window:
 ## Technical Details
 
 - **Current Version**: v1.25.0
-- **Framework**: [MCP Swift SDK](https://github.com/modelcontextprotocol/swift-sdk) v0.12.0
+- **Framework**: [MCP Swift SDK](https://github.com/modelcontextprotocol/swift-sdk) 1.x, through [che-mcp-kit-swift](https://github.com/PsychQuant/che-mcp-kit-swift)
+- **MCP versions**: 2026-07-28, and 2024-11-05 to 2025-11-25
 - **Calendar API**: EventKit (native macOS framework)
 - **Transport**: stdio
-- **Platform**: macOS 14.0+ (Sonoma and later — bumped from 13.0 in the post-1.10 cluster per [#119](https://github.com/PsychQuant/che-ical-mcp/issues/119))
+- **Platform**: macOS 15.0+ (v1.25.0 is the last version for macOS 14)
 - **Tools**: 29 tools for calendars, events, reminders, tags, undo/redo, cleanup, and advanced operations
 
 ---

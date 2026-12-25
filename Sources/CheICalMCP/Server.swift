@@ -34,10 +34,9 @@ func safeDateFromComponents(_ components: DateComponents?) -> Date? {
     return dc.date
 }
 
-/// MCP Server for EventKit integration
-class CheICalMCPServer {
+/// MCP Server for EventKit integration. Requests can run at the same time, so it holds nothing that changes.
+final class CheICalMCPServer: Sendable {
     private let server: Server
-    private let transport: DrainingStdioTransport
     /// #600: read on use (only `delete_reminder` with a `reminder_id` uses it), so building a server
     /// does not reach the live manager; under XCTest that stops the process (`LiveStoreGuard`).
     private var eventKitManager: EventKitManager { EventKitManager.shared }
@@ -63,7 +62,9 @@ class CheICalMCPServer {
     private let undoManager: CalendarUndoManager
     private let undoExecutionSource: any UndoExecutionSource
     private let reminderCompletionSource: any ReminderCompletionSource
-    private let dateFormatter: ISO8601DateFormatter
+    /// `nonisolated(unsafe)`: Foundation does not mark the class `Sendable`. It is set up in `init` and only read after
+    /// that; `ConcurrentDateFormattingTests` uses it from many tasks.
+    nonisolated(unsafe) private let dateFormatter: ISO8601DateFormatter
 
     /// Local time formatter for user-friendly display. Gregorian with ASCII digits whatever the
     /// host locale (#304).
@@ -129,16 +130,14 @@ class CheICalMCPServer {
             capabilities: .init(tools: .init())
         )
 
-        // #345: answer requests already read before exiting on stdin EOF.
-        transport = DrainingStdioTransport()
-
         // Register handlers
         await registerHandlers()
     }
 
-    func run() async throws {
-        try await server.start(transport: transport)
-        await server.waitUntilCompleted()
+    /// Serves standard input and output until the input ends, and then ends the process. Requests that were read
+    /// before that are answered first (#345).
+    func run() async -> Never {
+        await StdioServer.run(server)
     }
 
     // MARK: - Tool Definitions
@@ -1184,12 +1183,12 @@ class CheICalMCPServer {
 
     private func registerHandlers() async {
         // List Tools handler
-        await server.withMethodHandler(ListTools.self) { [tools] _ in
+        await server.setHandler(for: ListTools.self) { [tools] _, _ in
             ListTools.Result(tools: tools)
         }
 
         // Call Tool handler
-        await server.withMethodHandler(CallTool.self) { [weak self] params in
+        await server.setHandler(for: CallTool.self) { [weak self] params, _ in
             guard let self = self else {
                 return CallTool.Result(content: [.text("Server unavailable")], isError: true)
             }

@@ -436,8 +436,9 @@ enum SeriesExceptionsRestoreError: Error, Equatable {
 
 /// A one-off save that threw after the store may have taken the write: the closure hands the
 /// event back so the restore can clean it up (PR #318 verify B3), with the save's error so the
-/// restore can name its code (#398).
-struct SeriesExceptionsOneOffWriteFailed<OneOff>: Error {
+/// restore can name its code (#398). `@unchecked`: `OneOff` can be an `EKEvent`, and the error is thrown and caught
+/// inside one restore, on the actor that owns the event.
+struct SeriesExceptionsOneOffWriteFailed<OneOff>: Error, @unchecked Sendable {
     let possiblyWritten: OneOff
     let underlying: Error
 }

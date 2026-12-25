@@ -55,6 +55,8 @@ count() { grep -cF -- "$2" "$1" 2>/dev/null | tr -d ' '; }
 
 REPO_PATH="PsychQuant/che-ical-mcp"
 mkdir -p "$TMP/stub"
+printf '#!/bin/sh\necho "${MACOS-27.4}"\n' > "$TMP/stub/sw_vers"
+chmod +x "$TMP/stub/sw_vers"
 
 # mkfake <path> <--version output> — a CheICalMCP stand-in. `--version` prints the given line
 # and swallows a line of stdin if one is there (a probe that does not read /dev/null eats the
@@ -957,6 +959,33 @@ run_wrapper DOWNLOAD_FAIL=1
 check "shipped older, swapped: the download was tried" "$(count "$C/curl.log" "/releases/download/v1.23.0/")" "1"
 check "shipped older, swapped: runs the installed binary" "$(cat "$C/out")" "RAN CheICalMCP 1.21.0 req"
 hasnt "shipped older, swapped: no refusal" "$C/err" "is not started"
+
+# 49. #727: v1.25.0 is the last version for macOS 14.
+for macos in 14.8.1 13.7; do
+    setup "macos-$macos" 1.26.0
+    release_json "$C/releases/tag-v1.25.0.json" 1.25.0
+    release_json "$C/releases/tag-v1.26.0.json" 1.26.0
+    run_wrapper MACOS="$macos"
+    check "macOS $macos: installs the last version for it" "$(cat "$C/out")" "RAN CheICalMCP 1.25.0 req"
+    has "macOS $macos: says why" "$C/err" "v1.25.0 is the last version for it, the plugin wants v1.26.0"
+    run_wrapper MACOS="$macos"
+    check "macOS $macos: downloads once" "$(downloads)" "1"
+done
+setup macos-14-unusable 1.26.0
+mkfake "$C/home/bin/CheICalMCP" "dyld: cannot run"
+release_json "$C/releases/tag-v1.25.0.json" 1.25.0
+run_wrapper MACOS=14.8.1
+check "macOS 14, a binary that cannot run: replaced" "$(cat "$C/out")" "RAN CheICalMCP 1.25.0 req"
+setup macos-14-older-pin 1.24.0
+release_json "$C/releases/tag-v1.24.0.json" 1.24.0
+run_wrapper MACOS=14.8.1
+check "macOS 14, an older pin: the pin" "$(cat "$C/out")" "RAN CheICalMCP 1.24.0 req"
+for macos in 15.0 27.4 ""; do
+    setup "macos-new-$macos" 1.26.0
+    release_json "$C/releases/tag-v1.26.0.json" 1.26.0
+    run_wrapper MACOS="$macos"
+    check "macOS '$macos': the pin" "$(cat "$C/out")" "RAN CheICalMCP 1.26.0 req"
+done
 
 hasnt "no case reached an unexpected URL" <(cat "$TMP"/*/curl.log) "UNEXPECTED"
 

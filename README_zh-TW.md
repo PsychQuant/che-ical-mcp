@@ -108,7 +108,7 @@ claude mcp add --scope user --transport stdio che-ical-mcp -- ~/bin/CheICalMCP
 
 **引數會依 schema 檢查（#448）：** 每個工具都會拒絕它不讀的鍵，以及不是宣告型別（字串、整數、數字、陣列、物件）的值，什麼都不做；字串陣列與整數陣列的元素也會檢查。訊息會列出可接受的鍵。批次的某一列出錯時只有該列失敗。已宣告的鍵帶 JSON null 時，這個檢查視同沒給，但 handler 仍可能拒絕（例如 `limit`）；沒宣告的鍵帶 null 一樣會被拒絕。
 
-**座標、半徑、proximity 與 priority 會檢查（#473）：** `structured_location`（`create_event`、`update_event`、`create_events_batch` 的每一列）與 `location_trigger`（`create_reminder`、`update_reminder`）會拒絕 -90 到 90 以外的 `latitude`、-180 到 180 以外的 `longitude`，以及 0 或更小的 `radius`；`structured_location` 只給一個座標也會拒絕（兩個都給或都不給）。`location_trigger.proximity` 必填，而且只能是 `enter` 或 `leave`。`create_reminder`、`update_reminder` 與 `create_reminders_batch` 每一列的 `priority` 必須是 0 到 9 的整數；EventKit 拒絕了 10、-1 與 100（在 iCloud 上量過；Apple 文件寫的範圍是 0 到 9），所以在寫入任何東西之前就拒絕，不會改成邊界值；三個工具都把 JSON null 視同沒給。以前 0 或更小的半徑會變成 100 或被丟掉，只給一半的座標會被丟掉，`leave` 以外的 proximity（`Leave`、`exit`、沒給）都寫成 enter，而且都沒有訊息。批次的某一列出錯時只有該列失敗。字串陣列裡被讀成 data URL 的元素（以 `data:` 開頭、含逗號的文字）會被拒絕，訊息與字串引數的說明相同。
+**座標、半徑、proximity 與 priority 會檢查（#473）：** `structured_location`（`create_event`、`update_event`、`create_events_batch` 的每一列）與 `location_trigger`（`create_reminder`、`update_reminder`）會拒絕 -90 到 90 以外的 `latitude`、-180 到 180 以外的 `longitude`，以及 0 或更小的 `radius`；`structured_location` 只給一個座標也會拒絕（兩個都給或都不給）。`location_trigger.proximity` 必填，而且只能是 `enter` 或 `leave`。`create_reminder`、`update_reminder` 與 `create_reminders_batch` 每一列的 `priority` 必須是 0 到 9 的整數；EventKit 拒絕了 10、-1 與 100（在 iCloud 上量過；Apple 文件寫的範圍是 0 到 9），所以在寫入任何東西之前就拒絕，不會改成邊界值；三個工具都把 JSON null 視同沒給。以前 0 或更小的半徑會變成 100 或被丟掉，只給一半的座標會被丟掉，`leave` 以外的 proximity（`Leave`、`exit`、沒給）都寫成 enter，而且都沒有訊息。批次的某一列出錯時只有該列失敗。
 
 **`create_events_batch` 的 `similar_events` 只讀各列的日曆（#590）：** 各列寫入之後，批次會在每個建立或略過的列所在的日曆裡，找標題含有該列標題中某個兩字元以上詞語的既有事件（範圍約為今天前後各兩年），每個標題與日曆只找一次，每次最多列三筆，同一標題只列最新的一筆。這次批次的各列建立或比對到的事件，會在挑選之前依 ID 排除（該列存檔事件的 ID 與該列回答的 ID），所以這些不會列出，也不會占掉既有事件的位置；比對到的系列中其他單獨修改過的場次有自己的 ID，仍可能被列出，與以前相同。它不讀其他日曆；以前會讀所有日曆，所以提示可能列出這次呼叫根本沒指名的事件或日曆。失敗的列沒有提示。其他日曆裡的相近事件不再列出。只用計數的假資料來源與原始碼釘選檢查過，沒有在裝置上跑。搜尋失敗不會改變任何一列的結果，會列在 `similar_events_errors`，每個失敗的標題與日曆一筆 `{title, calendar, calendar_id, error}`，`calendar` 是日曆名稱、`calendar_id` 是它的 ID（#591，不相容的改動：這個欄位以前是以標題為鍵的物件，把它當物件讀的 client 要改成當清單讀）。
 
@@ -257,8 +257,8 @@ claude mcp add --scope user --transport stdio che-ical-mcp -- ~/bin/CheICalMCP
 
 ### 系統需求
 
-- macOS 14.0+（Sonoma 或更新版本，自 v1.11.0 起為完整 TCC 權限 API 所需）
-- Xcode 命令列工具（僅從原始碼編譯時需要）
+- macOS 15.0+（Sequoia 或更新版本；MCP Swift SDK 從 1.0 起需要）。v1.25.0 是最後一個支援 macOS 14 的版本。
+- Swift 6.2.3 以上（僅從原始碼編譯時需要）
 
 ### Claude Desktop
 
@@ -324,8 +324,6 @@ cd che-ical-mcp
 make release && make install
 claude mcp add --scope user --transport stdio che-ical-mcp -- ~/bin/CheICalMCP
 ```
-
-> **⚠️ Swift 6 / Xcode 18 使用者：** 不要直接使用 `swift build` — 上游 MCP SDK 有 concurrency 錯誤（[swift-sdk#214](https://github.com/modelcontextprotocol/swift-sdk/issues/214)）。Makefile 會自動偵測並回退到 Swift 5 語言模式。
 
 ### 授予權限
 
@@ -584,10 +582,11 @@ macOS TCC（透明度、同意與控制）的隱私權限是**依應用程式**�
 ## 技術細節
 
 - **目前版本**：v1.25.0
-- **框架**：[MCP Swift SDK](https://github.com/modelcontextprotocol/swift-sdk) v0.12.0
+- **框架**：[MCP Swift SDK](https://github.com/modelcontextprotocol/swift-sdk) 1.x，經由 [che-mcp-kit-swift](https://github.com/PsychQuant/che-mcp-kit-swift)
+- **MCP 版本**：2026-07-28，以及 2024-11-05 到 2025-11-25
 - **行事曆 API**：EventKit（原生 macOS 框架）
 - **傳輸**：stdio
-- **平台**：macOS 14.0+（Sonoma 及更新版本；post-1.10 cluster 從 13.0 上修，見 [#119](https://github.com/PsychQuant/che-ical-mcp/issues/119)）
+- **平台**：macOS 15.0+（v1.25.0 是最後一個支援 macOS 14 的版本）
 - **工具數量**：29 個工具，涵蓋行事曆、事件、提醒事項、標籤、復原/重做、cleanup 和進階操作
 
 ---

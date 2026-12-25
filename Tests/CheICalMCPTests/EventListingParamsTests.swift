@@ -11,7 +11,7 @@ final class EventListingParamsTests: XCTestCase {
     private func assertInvalidParameter<T>(
         _ expression: @autoclosure () throws -> T,
         messageContains needle: String? = nil,
-        file: StaticString = #file,
+        file: StaticString = #filePath,
         line: UInt = #line
     ) {
         XCTAssertThrowsError(try expression(), file: file, line: line) { error in

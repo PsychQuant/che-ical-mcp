@@ -88,9 +88,9 @@ final class ExistingReminderSaveTests: XCTestCase {
 
     /// Each wrapper performs its own write, on the write store: swapping a save and a remove goes red.
     func testEachWrapperPerformsItsOwnWrite() throws {
-        for (declaration, write) in [("func saveExistingReminder(_ reminder: EKReminder, handler: String, requested: Set<ReminderFieldCopy.Field> = [],", "outcome = try commitReminderSave(reminder, requested: requested, dates: dates, occurrence: occurrence)"),
-                                     ("func removeExistingReminder(_ reminder: EKReminder, handler: String) throws -> ReminderSnapshot {", "removed = try commitReminderRemoval(reminder)"),
-                                     ("func saveExistingCalendar(_ calendar: EKCalendar, requested: Set<ListFieldCopy.Field> = []) throws -> Bool {", "readBack = try commitListSave(calendar, requested: requested)"),
+        for (declaration, write) in [("func saveExistingReminder(_ reminder: EKReminder, handler: String, requested: Set<ReminderFieldCopy.Field> = [],", "try commitReminderSave(reminder, requested: requested, dates: dates, occurrence: occurrence)"),
+                                     ("func removeExistingReminder(_ reminder: EKReminder, handler: String) throws -> ReminderSnapshot {", "try commitReminderRemoval(reminder)"),
+                                     ("func saveExistingCalendar(_ calendar: EKCalendar, requested: Set<ListFieldCopy.Field> = []) throws -> Bool {", "try commitListSave(calendar, requested: requested)"),
                                      ("func removeExistingCalendar(_ calendar: EKCalendar) throws {", "try commitListRemoval(calendar)")] {
             let body = SourceScan.collapsingWhitespace(try XCTUnwrap(SourcePins.body(of: declaration, in: try SourcePins.source("EventKit/ExistingReminderSave.swift")), declaration))
             XCTAssertTrue(body.contains("write: { \(write) }"), body)

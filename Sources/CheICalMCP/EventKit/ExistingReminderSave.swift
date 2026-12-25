@@ -27,9 +27,9 @@ import EventKit
 /// do creates, including the #237 second save of a create (`uncheckedKept`, #289).
 enum ExistingReminderSave {
     /// Closure seam (#182), so the order is tested without a store.
-    static func run(write: () throws -> Void, rollback: () -> Void, report: (Error) -> Error) throws {
+    static func run<Written>(write: () throws -> Written, rollback: () -> Void, report: (Error) -> Error) throws -> Written {
         do {
-            try write()
+            return try write()
         } catch {
             rollback()
             throw report(error)
@@ -121,16 +121,14 @@ extension EventKitManager {
     func saveExistingReminder(_ reminder: EKReminder, handler: String, requested: Set<ReminderFieldCopy.Field> = [],
                               dates: ReminderFieldCopy.DateOrder = .restore,
                               occurrence: ReminderCompletionSnapshot? = nil) throws -> ReminderSaveOutcome {
-        var outcome: ReminderSaveOutcome?
-        try ExistingReminderSave.run(
-            write: { outcome = try commitReminderSave(reminder, requested: requested, dates: dates, occurrence: occurrence) },
+        let outcome = try ExistingReminderSave.run(
+            write: { try commitReminderSave(reminder, requested: requested, dates: dates, occurrence: occurrence) },
             rollback: { reminder.rollback() },
             report: { failure in
                 ExistingReminderSave.failure(failure) {
                     EventKitErrorSanitizer.writeFailureLog(handler: handler, identifier: reminder.calendarItemIdentifier, error: $0)
                 }
             })
-        guard let outcome else { throw EventKitError.writeStoreLookupFailed(kind: "reminder") }
         if case .unread(let committed) = outcome {
             // Round 3 LOW: the save returned without an error, which is not proof that it wrote (#281).
             FileHandle.standardError.write(Data("\(handler): the save of \(committed.identifier) on the write store returned without an error, but it could not be read back\n".utf8))
@@ -169,9 +167,8 @@ extension EventKitManager {
     /// Returns the undo snapshot, taken off the write store's copy before the removal (round 4).
     @discardableResult
     func removeExistingReminder(_ reminder: EKReminder, handler: String) throws -> ReminderSnapshot {
-        var removed: ReminderSnapshot?
-        try ExistingReminderSave.run(
-            write: { removed = try commitReminderRemoval(reminder) },
+        let removed = try ExistingReminderSave.run(
+            write: { try commitReminderRemoval(reminder) },
             rollback: { reminder.rollback() },
             report: { failure in
                 ExistingReminderSave.failure(failure) {
@@ -190,9 +187,8 @@ extension EventKitManager {
             try eventStore.saveCalendar(calendar, commit: true)
             return true
         }
-        var readBack = true
-        try ExistingReminderSave.run(
-            write: { readBack = try commitListSave(calendar, requested: requested) },
+        let readBack = try ExistingReminderSave.run(
+            write: { try commitListSave(calendar, requested: requested) },
             rollback: { calendar.rollback() },
             report: { failure in
                 ExistingReminderSave.failure(failure) {

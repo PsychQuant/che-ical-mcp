@@ -1,14 +1,13 @@
-// swift-tools-version: 5.9
+// swift-tools-version: 6.0
 import PackageDescription
 
 let package = Package(
     name: "CheICalMCP",
     platforms: [
-        .macOS(.v14)
+        .macOS(.v15)
     ],
     dependencies: [
-        .package(url: "https://github.com/modelcontextprotocol/swift-sdk.git", .upToNextMinor(from: "0.12.0")),
-        .package(url: "https://github.com/PsychQuant/che-mcp-kit-swift.git", .upToNextMinor(from: "0.2.0"))
+        .package(name: "che-mcp-kit-swift", path: "../kit")
     ],
     targets: [
         .target(
@@ -19,7 +18,6 @@ let package = Package(
             name: "CheICalMCP",
             dependencies: [
                 "CheICalMCPObjC",
-                .product(name: "MCP", package: "swift-sdk"),
                 .product(name: "CheMCPKit", package: "che-mcp-kit-swift")
             ],
             path: "Sources/CheICalMCP",

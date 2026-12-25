@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- **BREAKING — macOS 15 is required; macOS 14 stays at v1.25.0** (#727): the wrapper reads the system version and, on macOS 14 and earlier, installs v1.25.0, the last version that runs there, whatever the plugin's version.
+- **An idle server no longer wakes up, and MCP 2026-07-28 is served** (#727): each open session started a server that looked for input every 10 ms.
+
 ## [1.25.0] - 2026-12-12
 
 - **`archive-event` keeps a snapshot of every archived source in the project folder** (#674) — *plugin shell only*: a source line could name a mail, but not a web page whose program lived in a script, a PDF, or a page revised later, and nothing kept the structured program the events were built from. Every archive (a single event, a conference program, a stay) now writes `<source_snapshots>/YYYY-MM-DD_<short name>/` with `_manifest.json`, the source under `raw/` (kept out of git by the folder's own `.gitignore`) and the structured file; `state/archives.json` points to it; the event's source line keeps its Message-ID or URL, which the folder's manifest records for each reading. `source_snapshots` is a new config key, relative to the working directory, default `sources`. Reading a source again adds a reading to the same folder, also when every change is kept or declined, and reports what changed, without changing any module's dedup. The snapshot is written after the calendar writes.

@@ -396,9 +396,9 @@ final class LiveStoreGuardTests: XCTestCase {
     /// it once, and hands it to the live authorization source only when no probe is given (`shared`).
     func testTheManagersOwnStoreIsReachedOnlyThroughTheCheckedAccessor() throws {
         let manager = SourcePins.code(try SourcePins.source("EventKit/EventKitManager.swift"))
-        XCTAssertEqual(SourcePins.ranges(ofPattern: #"\bstore\b"#, in: try XCTUnwrap(SourcePins.body(of: "fileprivate init(authorizationSource: AuthorizationStatusSource? = nil,", in: manager))).count, 4,
+        XCTAssertEqual(SourcePins.ranges(ofPattern: #"\bstore\b"#, in: try XCTUnwrap(SourcePins.body(of: "fileprivate init(fakes: Fakes = Fakes(),", in: manager))).count, 4,
                        "made, set as liveEventStore, and `store: store` to LiveAuthorizationStatusSource only when no probe is passed")
-        XCTAssertEqual(SourcePins.ranges(of: "self.authorizationSource = authorizationSource ?? LiveAuthorizationStatusSource(store: store)", in: manager).count, 1)
+        XCTAssertEqual(SourcePins.ranges(of: "self.authorizationSource = fakes.probe ?? LiveAuthorizationStatusSource(store: store)", in: manager).count, 1)
     }
 
     /// PR #603 Codex seat M3: no test opts in. The only call of `allowingLiveStore` is this file's own

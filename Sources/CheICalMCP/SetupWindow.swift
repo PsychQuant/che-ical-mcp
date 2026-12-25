@@ -161,9 +161,7 @@ final class SetupModel: ObservableObject {
     /// Framework error text is sanitized at the boundary (#146).
     func grant(_ entity: EKEntityType) async {
         do {
-            // #482: `nil` keeps where this ran before the requirement took an isolation (the
-            // generic executor); this window's source owns its own store, which no actor shares.
-            _ = try await probe.requestFullAccess(for: entity, isolation: nil)
+            _ = try await probe.requestFullAccess(for: entity, isolation: #isolation)
         } catch {
             let safe = EventKitErrorSanitizer.escapeForStderr(error.localizedDescription)
             set(entity, .error(safe))
@@ -205,7 +203,7 @@ final class SetupAppDelegate: NSObject, NSApplicationDelegate {
         super.init()
     }
 
-    func applicationDidFinishLaunching(_ notification: Notification) {
+    func applicationDidFinishLaunching(_ notification: Foundation.Notification) {
         let hosting = NSHostingController(rootView: SetupView(target: target))
         let win = NSWindow(contentViewController: hosting)
         win.title = "CheICalMCP — Calendar & Reminders Setup"

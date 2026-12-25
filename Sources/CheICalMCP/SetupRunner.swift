@@ -66,7 +66,7 @@ enum SetupRunner {
     /// (granted / denied / throwing) without an `EKEventStore` or a real TCC round-trip.
     /// Framework error text is escaped at the boundary (#146): control chars in
     /// `localizedDescription` must not pass raw to a terminal.
-    static func evaluateEntity(
+    nonisolated(nonsending) static func evaluateEntity(
         status: EKAuthorizationStatus,
         nonInteractive: Bool,
         request: () async throws -> Bool

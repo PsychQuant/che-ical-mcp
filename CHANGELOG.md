@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **MCP 2026-07-28** (#727), next to 2024-11-05, 2025-03-26, 2025-06-18 and 2025-11-25.
+
+### Changed
+
+- **BREAKING — macOS 15 is required** (#727), because swift-sdk 1.0 needs it. v1.25.0 is the last version for macOS 14. The plugin wrapper keeps macOS 14 at v1.25.0. `--self-update` in v1.25.0 does not look at the system version: on macOS 14 it installs a binary that cannot run, which the wrapper replaces at the next start.
+- **An idle server no longer wakes up** (#727). It used to look for input every 10 ms, once for each open client session. Measured on one Mac over 60 idle seconds: 249 ms of processor time and 4,620 wake-ups with v1.25.0, 0.10 ms and one with this version.
+- swift-sdk 1.x and Swift 6 language mode; building needs Swift 6.2.3 (#727). The server's own transport is replaced by the one of [che-mcp-kit-swift](https://github.com/PsychQuant/che-mcp-kit-swift). SIGTERM, SIGINT and SIGHUP now end the server with status 0 and clean-up.
+
+### Fixed
+
+- Text that starts like a data URL, such as `data: 12 subjects, 3 dropped`, is written as it is. It was refused, because the SDK read it as binary data (#727).
+- The undo of a delete, and of a batch, read calendars and ran its checks off the actor that owns the event store (#727). Found by Swift 6 mode; no failure is known.
+
 ## [1.25.0] - 2026-12-12
 
 ### Added

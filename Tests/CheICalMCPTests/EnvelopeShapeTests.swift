@@ -25,8 +25,8 @@ final class EnvelopeShapeTests: XCTestCase {
     /// Load Server.swift source for regex inspection.
     /// Falls back gracefully if path resolution differs in test environment.
     private func loadServerSource() throws -> String {
-        // Resolve repo root via #file (Tests/CheICalMCPTests/EnvelopeShapeTests.swift)
-        let testFile = URL(fileURLWithPath: #file)
+        // Resolve repo root via #filePath (Tests/CheICalMCPTests/EnvelopeShapeTests.swift)
+        let testFile = URL(fileURLWithPath: #filePath)
         let repoRoot = testFile
             .deletingLastPathComponent()  // CheICalMCPTests/
             .deletingLastPathComponent()  // Tests/

@@ -25,8 +25,7 @@ import Foundation
 /// never crossed an actor boundary, which did not hold: `AuthorizationGate.ensureAccess` was a
 /// nonisolated async function, and in Swift 5 mode (SE-0338) it ran on the generic executor, so the
 /// status read and the request on the actor's own store ran off the actor. The one other caller,
-/// `SetupModel.grant` (the `--setup` window, which owns its own store), passes `nil` and keeps its
-/// earlier behavior.
+/// `SetupModel.grant` (the `--setup` window, which owns its own store), asks from the main actor.
 protocol AuthorizationStatusSource {
     /// Read current TCC authorization status. Cheap (μs-scale, kernel-cache hit after first call).
     /// MUST NOT trigger TCC dialog — that's `requestFullAccess`'s job.
@@ -35,7 +34,7 @@ protocol AuthorizationStatusSource {
     /// Request full access (triggers TCC dialog if `.notDetermined`).
     /// Called by `AuthorizationGate.ensureAccess` when status is `.notDetermined`, with the caller's
     /// isolation (#482): a nonisolated async requirement would run on the generic executor
-    /// (SE-0338). Also called by `SetupModel.grant` (the --setup window, its own store), with `nil`.
+    /// (SE-0338). Also called by `SetupModel.grant` (the --setup window, its own store), on the main actor.
     func requestFullAccess(for entityType: EKEntityType, isolation: isolated (any Actor)?) async throws -> Bool
 }
 

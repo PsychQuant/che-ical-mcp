@@ -257,7 +257,7 @@ struct LiveResponsibleProcessSource: ResponsibleProcessSource {
     private typealias ResponsibleForPid = @convention(c) (pid_t) -> pid_t
 
     /// `RTLD_DEFAULT` is `((void *) -2)` on Darwin; the macro is not imported into Swift.
-    private static let rtldDefault = UnsafeMutableRawPointer(bitPattern: -2)
+    private static var rtldDefault: UnsafeMutableRawPointer? { UnsafeMutableRawPointer(bitPattern: -2) }
     /// `PROC_PIDPATHINFO_MAXSIZE` (4 * MAXPATHLEN); the macro is not imported into Swift.
     private static let pidPathMaxSize = 4 * 1024
 
@@ -281,9 +281,9 @@ struct LiveResponsibleProcessSource: ResponsibleProcessSource {
     }
 
     static func executablePath(of pid: pid_t) -> String? {
-        var buffer = [CChar](repeating: 0, count: pidPathMaxSize)
+        var buffer = [UInt8](repeating: 0, count: pidPathMaxSize)
         let length = proc_pidpath(pid, &buffer, UInt32(buffer.count))
         guard length > 0 else { return nil }
-        return String(cString: buffer)
+        return String(decoding: buffer.prefix { $0 != 0 }, as: UTF8.self)
     }
 }

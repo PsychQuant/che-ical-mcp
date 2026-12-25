@@ -20,7 +20,7 @@ import Foundation
 /// left them (#236's guard), and its occurrences edited or deleted on their own exactly those after
 /// the update. Then it writes the old values with span "all" in one save and reads back. Pure; the
 /// EventKit side is `EventKitManager+SeriesUpdateUndo.swift`.
-struct SeriesUpdateRecord {
+struct SeriesUpdateRecord: Sendable {
     /// The series' identifier after the save.
     let id: String
     let externalIdentifier: String?
