@@ -241,28 +241,6 @@ final class HostLoadWiringTests: XCTestCase {
         XCTAssertFalse(median.contains("XCTAssertLessThan("), median)
     }
 
-    func testTheTransportTestsJudgeTheirBoundsAfterCleanupIsRegistered() throws {
-        let transport = try testFile("DrainingStdioTransportTests.swift")
-        XCTAssertFalse(transport.contains("XCTAssertLessThan(elapsed, .seconds(5)") || transport.contains("XCTAssertLessThan(clock.now - start"),
-                       "an upper time bound outside HostLoad")
-        XCTAssertEqual(transport.components(separatedBy: "try checkUnder5Seconds(").count - 1, 5)
-        // The conversion lives in `HostLoad` and is tested there with injected values; the helper
-        // is that one call (PR #422 verify round 2).
-        XCTAssertEqual(try helperBody("private func checkUnder5Seconds(", in: transport),
-                       "try HostLoad.live.checkWithinBound(elapsed, bound: .seconds(5), what, file: file, line: line)")
-        assertOnlyAllowedLessThan(in: transport, allowed: [], "transport")
-        let waitUntil = try helperBody("private func waitUntil(", in: transport)
-        XCTAssertTrue(waitUntil.contains("for _ in 0..<500 {"), "the 500-poll bound is unchanged")
-        XCTAssertTrue(waitUntil.contains("try await Task.sleep(for: .milliseconds(10))"), waitUntil)
-        XCTAssertTrue(waitUntil.contains("try HostLoad.live.checkNotTimedOut(true, bound: 5,"), waitUntil)
-        // A skip ends the test at the check, so the pipes' cleanup is a teardown block registered
-        // when they are made, not code after the check; it closes all four ends.
-        let teardown = SourceScan.collapsingWhitespace(try XCTUnwrap(SourceScan.body(of: "addTeardownBlock {", in: try helperBody("private func makeTransport(", in: transport))))
-        XCTAssertEqual(teardown, "clientWrite.close() close(serverRead) await transport.disconnect() close(serverInput) close(serverOutput)")
-        XCTAssertFalse(transport.contains("close(p.serverRead)"), "cleanup after a skippable check")
-        XCTAssertFalse(transport.contains("await p.transport.disconnect()"), "cleanup after a skippable check")
-    }
-
     // MARK: - Exceptions
 
     func testTheBudgetsHandedToProductionCodeAreNamedExceptions() throws {

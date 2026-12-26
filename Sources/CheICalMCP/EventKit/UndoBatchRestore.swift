@@ -72,7 +72,7 @@ enum UndoRestoreDestination {
     /// #476: runs on the caller's actor (`isolation`, SE-0420), so `identifier`,
     /// `allowsModifications` (which read its `EKCalendar`s) and `invalidate` (which writes its
     /// refresh state) run there after each read; as a nonisolated async function it resumed off
-    /// the actor (Swift 5 mode, SE-0338).
+    /// the actor (SE-0338).
     static func verify<C>(_ destinations: [UndoRestoreDestination], identifier: (C) -> String,
                           allowsModifications: (C) -> Bool,
                           read: () async throws -> (eventCalendars: [C], reminderLists: [C]),
@@ -512,13 +512,13 @@ enum UndoBatchExecution {
     /// `UndoOperation.batchUndoFailure`. Redo runs them in record order and reports the member error
     /// as it is: no batch whose members write on redo is recorded (#247).
     ///
-    /// #482: runs on the caller's actor (`isolation`, SE-0420), as #476's restore seams do. In
-    /// Swift 5 mode (SE-0338) a nonisolated async function resumes on the generic executor after
+    /// #482: runs on the caller's actor (`isolation`, SE-0420), as #476's restore seams do. A
+    /// plain nonisolated async function (SE-0338) resumes on the generic executor after
     /// an await, so `describe`, a synchronous closure the caller forms on its actor, ran off it
     /// (nothing raced: both production closures call only the static `EventKitErrorSanitizer`).
     /// The callers in `EventKitManager` pass nothing, so `#isolation` gives them the actor; `nil`
-    /// passed by hand brings the old behavior back. `UndoBatchRunner.run` calls no synchronous
-    /// closure, so it takes none.
+    /// passed by hand brings the old behavior back. `UndoBatchRunner.run` stays on it too
+    /// (`nonisolated(nonsending)`): Swift 6 mode refuses to hand it closures formed on an actor otherwise.
     static func run(_ members: [UndoOperation], verb: UndoHistoryVerb,
                     check: (UndoOperation) async throws -> Void,
                     execute: (UndoOperation) async throws -> String,

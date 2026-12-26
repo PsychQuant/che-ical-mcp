@@ -347,7 +347,7 @@ struct TCCDriftDetector {
                 }
 
             case .staleProcesses(let count, let oldestStartedAt, let samplePIDs):
-                let mtimeStr = TCCDriftDetector.iso8601Formatter.string(from: oldestStartedAt)
+                let mtimeStr = oldestStartedAt.formatted(.iso8601)
                 let pidList = samplePIDs.map(String.init).joined(separator: ", ")
                 let suffix = count > samplePIDs.count ? " (+ \(count - samplePIDs.count) more)" : ""
                 lines.append("[drift] \(count) stale CheICalMCP process\(count == 1 ? "" : "es") running")
@@ -520,15 +520,6 @@ struct TCCDriftDetector {
         }
         return data
     }
-
-    /// Process-wide cached ISO-8601 formatter for banner timestamps (verify finding
-    /// F9). Banner emits once per startup so cost is negligible, but the pattern is
-    /// consistent with `LiveProcessInventorySource.lstartFormatter` static caching.
-    static let iso8601Formatter: ISO8601DateFormatter = {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime]
-        return formatter
-    }()
 }
 
 // MARK: - Pure value types

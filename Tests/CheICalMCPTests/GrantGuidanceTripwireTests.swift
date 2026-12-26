@@ -25,7 +25,7 @@ final class GrantGuidanceTripwireTests: XCTestCase {
         "README.md", "README_zh-TW.md", "mcpb/README.md", "plugin/README.md", "plugin/CLAUDE.md",
         "AGENTS.md", "CLAUDE.md", "PROMOTION.md", "PRIVACY.md", "mcpb/PRIVACY.md",
     ]
-    static let scannedTrees: [(directory: String, name: (String) -> Bool)] = [
+    static let scannedTrees: [(directory: String, name: @Sendable (String) -> Bool)] = [
         ("plugin/rules", { $0.hasSuffix(".md") }),
         ("plugin/skills", { $0 == "SKILL.md" }),
         ("plugin/commands", { $0.hasSuffix(".md") }),

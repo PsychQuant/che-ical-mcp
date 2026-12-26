@@ -226,7 +226,7 @@ if CommandLine.arguments.contains("--cli") {
 emitStartupBanner()
 
 let server = try await CheICalMCPServer()
-try await server.run()
+await server.run()
 
 /// #122 — drift detector banner. Single-shot at startup, stderr only, non-blocking.
 ///

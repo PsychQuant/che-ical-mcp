@@ -59,7 +59,7 @@ struct HostLoad {
         self.fail = fail
     }
 
-    static let live = HostLoad(read: {
+    nonisolated(unsafe) static let live = HostLoad(read: {   // its closures hold no state
         var averages = [Double](repeating: 0, count: 1)
         let read = getloadavg(&averages, 1)
         return Snapshot(loadAverage: read == 1 ? averages[0] : nil,

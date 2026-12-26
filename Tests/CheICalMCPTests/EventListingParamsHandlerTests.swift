@@ -17,7 +17,7 @@ final class EventListingParamsHandlerTests: XCTestCase {
         tool: String,
         arguments: [String: Value],
         messageContains needle: String,
-        file: StaticString = #file,
+        file: StaticString = #filePath,
         line: UInt = #line
     ) async throws {
         let server = try await makeServer()

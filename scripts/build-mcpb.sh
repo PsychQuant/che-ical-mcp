@@ -52,27 +52,12 @@ if csp_release_build; then
     export CHECK_STAGED_STRICT=1
 fi
 
-# Swift 6 Concurrency Guard
-# Try Swift 6 (strict concurrency) first; if upstream dependencies fail,
-# fall back to Swift 5 language mode. Remove fallback once
-# modelcontextprotocol/swift-sdk#214 is fixed.
-SWIFT_FALLBACK_FLAGS=()
-
-echo "[1/7] Checking Swift 6 strict concurrency compatibility..."
-if swift build -c release --arch arm64 2>&1 | grep -q "SendingRisksDataRace"; then
-    echo "  ⚠ Upstream dependency has Swift 6 concurrency errors (swift-sdk#214)"
-    echo "  → Falling back to Swift 5 language mode for dependencies"
-    SWIFT_FALLBACK_FLAGS=(-Xswiftc -swift-version -Xswiftc 5)
-else
-    echo "  ✓ Swift 6 strict concurrency OK"
-fi
-
 # Step 2: Version consistency check.
 # AppVersion.current (Sources/CheICalMCP/Version.swift) is the source of truth.
 # mcpb/manifest.json and Info.plist MUST match. server.json is independent — see
 # README "Release Process" — because it's a Registry snapshot that bumps only
 # when re-submitting the .mcpb bundle to MCP Registry.
-echo "[2/7] Checking version consistency..."
+echo "[1/6] Checking version consistency..."
 MCPB_MANIFEST="$MCPB_DIR/manifest.json"
 INFO_PLIST="$PROJECT_DIR/Sources/CheICalMCP/Info.plist"
 
@@ -138,8 +123,8 @@ mkdir -p "$STAGE_DIR"
 
 build_arch() {
     local arch="$1" bin_dir product
-    swift build -c release --arch "$arch" "${SWIFT_FALLBACK_FLAGS[@]}"
-    bin_dir=$(swift build -c release --arch "$arch" --show-bin-path "${SWIFT_FALLBACK_FLAGS[@]}")
+    swift build -c release --arch "$arch"
+    bin_dir=$(swift build -c release --arch "$arch" --show-bin-path)
     product="$bin_dir/CheICalMCP"
     if [[ ! -f "$product" ]]; then
         echo "Error: no $arch product at $product (#238)" >&2
@@ -149,15 +134,15 @@ build_arch() {
     check_staged_product "$STAGE_DIR/CheICalMCP-$arch" "$arch" CheICalMCP "$SOURCE_VERSION" || exit 1
 }
 
-echo "[3/7] Building for Apple Silicon (arm64)..."
+echo "[2/6] Building for Apple Silicon (arm64)..."
 cd "$PROJECT_DIR"
 build_arch arm64
 
-echo "[4/7] Building for Intel (x86_64)..."
+echo "[3/6] Building for Intel (x86_64)..."
 build_arch x86_64
 
 # Step 5: Create Universal Binary
-echo "[5/7] Creating Universal Binary..."
+echo "[4/6] Creating Universal Binary..."
 mkdir -p "$SERVER_DIR"
 
 ARM64_BINARY="$STAGE_DIR/CheICalMCP-arm64"
@@ -216,13 +201,13 @@ echo ""
 if [[ "$SHOULD_SIGN" == "false" ]]; then
     # (REQUIRE_CODESIGN with no way to sign was refused before building.)
     # Fork-friendly auto-skip: warn + continue with unsigned binary
-    echo "[6/7] Skipping codesign + notarize."
+    echo "[5/6] Skipping codesign + notarize."
     echo "  Reason: $SKIP_REASON"
     echo "  ⚠ Resulting binary is ad-hoc signed; suitable for local dev only."
     echo "  ⚠ To produce a release-quality .mcpb on macOS 26: set DEVELOPER_ID + NOTARY_PROFILE,"
     echo "    install Developer ID Application cert, then run \`make release-signed\`."
 else
-    echo "[6/7] Signing + notarizing for distribution..."
+    echo "[5/6] Signing + notarizing for distribution..."
     "$SCRIPT_DIR/sign-and-notarize.sh" "$UNIVERSAL_BINARY"
 fi
 
@@ -295,7 +280,7 @@ check_final_binary "$UNIVERSAL_BINARY" CheICalMCP "$SOURCE_VERSION" || exit 1
 
 # Step 7: Check for required files
 echo ""
-echo "[7/7] Checking MCPB package contents..."
+echo "[6/6] Checking MCPB package contents..."
 
 REQUIRED_FILES=(
     "$MCPB_DIR/manifest.json"

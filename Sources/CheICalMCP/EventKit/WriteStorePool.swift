@@ -126,5 +126,5 @@ enum WriteStoreRowFailure {
 /// The lease of the call running on this task. Bound to the task, not to the manager, so a request
 /// that runs while another awaits (the manager is a reentrant actor) never sees another call's lease.
 enum WriteStoreContext {
-    @TaskLocal static var current: AnyObject?
+    @TaskLocal static var current: (AnyObject & Sendable)?
 }

@@ -45,7 +45,7 @@ protocol SeriesExceptionsStoreSource {
     /// only when a call of this server marked the store stale since a refresh was last asked for (a write does; some failed writes and some reads do too;
     /// the mark is cleared when the refresh is asked for, which runs in the background, and the read does not wait for it),
     /// and, after a miss, the store marked stale and read once more (that read asks for a refresh) before `EventKitError.undoCalendarMissing` stands.
-    func restoreCalendar(for snapshot: EventSnapshot, kind: EventRestoreKind) async throws -> Calendar
+    nonisolated(nonsending) func restoreCalendar(for snapshot: EventSnapshot, kind: EventRestoreKind) async throws -> Calendar
     /// The recorded calendar of `snapshot` from the calendars the store lists now, without the
     /// #269 read (the one-offs of an exceptions restore, which go into the calendar the recreated
     /// series was just saved in).
@@ -162,7 +162,7 @@ final class EventKitSeriesExceptionsStore: SeriesExceptionsStoreSource {
 
     func makeEvent() -> EKEvent { EKEvent(eventStore: eventStore) }
 
-    func restoreCalendar(for snapshot: EventSnapshot, kind: EventRestoreKind) async throws -> EKCalendar {
+    nonisolated(nonsending) func restoreCalendar(for snapshot: EventSnapshot, kind: EventRestoreKind) async throws -> EKCalendar {
         try await readRestoreCalendar(snapshot, kind)
     }
 

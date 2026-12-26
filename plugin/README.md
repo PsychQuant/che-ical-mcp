@@ -22,6 +22,8 @@ Claude Code plugin for macOS Calendar & Reminders management using native EventK
 
 ### Step 1: Install MCP Server (if not already installed)
 
+On macOS 14, replace `latest/download` with `download/v1.25.0`: later versions need macOS 15.
+
 ```bash
 # Download the binary
 mkdir -p ~/bin

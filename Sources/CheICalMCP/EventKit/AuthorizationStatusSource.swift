@@ -23,10 +23,9 @@ import Foundation
 /// the safety guarantee instead: the gate runs on the caller's actor (#482), so the source, and the
 /// store it holds, is used on the `EventKitManager` actor. Before #482 this comment said the source
 /// never crossed an actor boundary, which did not hold: `AuthorizationGate.ensureAccess` was a
-/// nonisolated async function, and in Swift 5 mode (SE-0338) it ran on the generic executor, so the
+/// nonisolated async function, and (SE-0338) it ran on the generic executor, so the
 /// status read and the request on the actor's own store ran off the actor. The one other caller,
-/// `SetupModel.grant` (the `--setup` window, which owns its own store), passes `nil` and keeps its
-/// earlier behavior.
+/// `SetupModel.grant` (the `--setup` window, which owns its own store), asks from the main actor.
 protocol AuthorizationStatusSource {
     /// Read current TCC authorization status. Cheap (μs-scale, kernel-cache hit after first call).
     /// MUST NOT trigger TCC dialog — that's `requestFullAccess`'s job.
@@ -35,7 +34,7 @@ protocol AuthorizationStatusSource {
     /// Request full access (triggers TCC dialog if `.notDetermined`).
     /// Called by `AuthorizationGate.ensureAccess` when status is `.notDetermined`, with the caller's
     /// isolation (#482): a nonisolated async requirement would run on the generic executor
-    /// (SE-0338). Also called by `SetupModel.grant` (the --setup window, its own store), with `nil`.
+    /// (SE-0338). Also called by `SetupModel.grant` (the --setup window, its own store), on the main actor.
     func requestFullAccess(for entityType: EKEntityType, isolation: isolated (any Actor)?) async throws -> Bool
 }
 
@@ -82,7 +81,7 @@ enum AuthorizationGate {
     ///   - typeName: human-readable name for error messages ("Calendar" / "Reminders")
     ///   - probe: source of authorization-status reads + access requests
     ///   - isolation: #482: the gate runs on the caller's actor (SE-0420), as #476's undo restore
-    ///     seams do. In Swift 5 mode (SE-0338) a nonisolated async function runs on the generic
+    ///     seams do. A nonisolated async function (SE-0338) runs on the generic
     ///     executor, so the status read and the request on `EventKitManager`'s own store ran off
     ///     that actor while it could re-enter and do EventKit work. The callers in
     ///     `EventKitManager` pass nothing, so `#isolation` gives them the actor; `nil` passed by

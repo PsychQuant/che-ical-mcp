@@ -132,7 +132,7 @@ final class FakeSeriesExceptionsStore: SeriesExceptionsStoreSource {
 
     func makeEvent() -> Event { Event() }
 
-    func restoreCalendar(for snapshot: EventSnapshot, kind: EventRestoreKind) async throws -> String {
+    nonisolated(nonsending) func restoreCalendar(for snapshot: EventSnapshot, kind: EventRestoreKind) async throws -> String {
         log.append("calendar")
         return try calendarNow(for: snapshot, kind: kind)
     }

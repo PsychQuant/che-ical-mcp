@@ -39,10 +39,9 @@ repo() {
 }
 
 # expect <description> <needle in the target's output> <repo dir>
-# FALLBACK_FLAGS= on the command line replaces the Makefile's `swift build` probe.
 expect() {
     local desc="$1" needle="$2" dir="$3" out rc
-    out=$(make -C "$dir" -s verify-release-ready FALLBACK_FLAGS= 2>&1) && rc=0 || rc=$?
+    out=$(make -C "$dir" -s verify-release-ready 2>&1) && rc=0 || rc=$?
     if [ $rc -eq 0 ] && [[ "$out" == *"$needle"* ]]; then
         echo "✓ $desc"; PASS=$((PASS+1))
     else

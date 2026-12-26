@@ -2,12 +2,6 @@ BINARY_NAME := CheICalMCP
 # `:=`, so only `make install INSTALL_DIR=...` changes it (an exported INSTALL_DIR does not).
 INSTALL_DIR := $(HOME)/bin
 
-# Swift 6 Concurrency Guard:
-# Try native build first; fall back to Swift 5 language mode if upstream
-# dependencies have strict concurrency errors (swift-sdk#214).
-# Remove FALLBACK_FLAGS once the upstream issue is fixed.
-FALLBACK_FLAGS := $(shell swift build 2>&1 | grep -q "SendingRisksDataRace" && echo "-Xswiftc -swift-version -Xswiftc 5")
-
 .PHONY: build release release-signed verify-release-ready verify-developer-id install install-signed clean test
 
 # Detect drift between AppVersion.current and the latest release tag.
@@ -48,11 +42,11 @@ verify-release-ready:
 	fi
 
 build:
-	swift build $(FALLBACK_FLAGS)
+	swift build
 
 # Local release build (ad-hoc signed). Use for dev iteration, NOT for distribution.
 release:
-	swift build -c release $(FALLBACK_FLAGS)
+	swift build -c release
 
 # Distribution release: builds universal binary, signs with Developer ID,
 # notarizes via xcrun notarytool, and packages into .mcpb.
@@ -95,7 +89,7 @@ release-signed: verify-release-ready
 # swiftbuild is a directory every --arch build writes to (build-mcpb.sh leaves x86_64 there).
 # `make install INSTALL_DIR=/some/dir` installs elsewhere (default ~/bin).
 install:
-	./scripts/install-local.sh adhoc "$(INSTALL_DIR)" $(FALLBACK_FLAGS)
+	./scripts/install-local.sh adhoc "$(INSTALL_DIR)"
 	@echo "Installed: $(INSTALL_DIR)/$(BINARY_NAME) (ad-hoc signed — dev only)"
 
 # Dev install with Developer ID signature (no notarization). Slower than
@@ -134,13 +128,13 @@ verify-developer-id:
 	   For dev install on macOS 26 you only need DEVELOPER_ID — NOTARY_PROFILE is unused here.}
 
 install-signed: verify-developer-id
-	./scripts/install-local.sh developer-id "$(INSTALL_DIR)" $(FALLBACK_FLAGS)
+	./scripts/install-local.sh developer-id "$(INSTALL_DIR)"
 	@echo "Installed: $(INSTALL_DIR)/$(BINARY_NAME) (Developer ID signed, NOT notarized — dev only)"
 	@echo "ℹ macOS 26 TCC dialogs WILL trigger because the binary has Developer ID + hardened runtime."
 	@echo "ℹ For distribution to other users, use 'make release-signed' instead (adds notarization)."
 
 test:
-	swift test $(FALLBACK_FLAGS)
+	swift test
 
 clean:
 	swift package clean

@@ -80,7 +80,7 @@ struct RecurrenceRuleSnapshot: Equatable {
 }
 
 /// Snapshot of an EKEvent's properties for undo/redo restoration.
-struct EventSnapshot {
+struct EventSnapshot: Sendable {
     let title: String
     let startDate: Date
     let endDate: Date
@@ -286,7 +286,7 @@ enum EventRestoreKind: Sendable, Equatable {
 }
 
 /// Snapshot of an EKReminder's properties for undo/redo restoration.
-struct ReminderSnapshot {
+struct ReminderSnapshot: Sendable {
     let title: String
     /// #236: the post-state guard compares the list by identifier; since #242 the restore looks
     /// the list up by it too (`resolveList`).
@@ -387,7 +387,7 @@ struct ReminderSnapshot {
 /// #236: the create / update / move records also carry the state the write *left*, which undo
 /// compares the item with before it writes (`undoPostState`). No defaults: a record site that
 /// drops the post-state must not compile (#196 convention).
-enum UndoOperation {
+enum UndoOperation: Sendable {
     case createEvent(id: String, title: String, created: EventSnapshot)
     /// #538: `id` is the identifier the removed event had (for an event with rules, the series'
     /// identifier without a `/RID=` part, `DeleteUndoFollow.removedIdentifier`). Its undo writes a

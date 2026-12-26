@@ -192,10 +192,10 @@ out=$(bash "$TMP/tree/scripts/install-local.sh" adhoc "$TMP/dest-tree" 2>&1) && 
 # redirect `make install` while `make install INSTALL_DIR=...` does.
 if grep -E $'^\t.*cp .*\\.build/release' "$PROJECT_DIR/Makefile" >/dev/null; then bad "no Makefile recipe copies .build/release"
 else ok "no Makefile recipe copies .build/release"; fi
-dry=$(cd "$PROJECT_DIR" && INSTALL_DIR=/should/not/be/used make -n install FALLBACK_FLAGS= 2>/dev/null)
+dry=$(cd "$PROJECT_DIR" && INSTALL_DIR=/should/not/be/used make -n install 2>/dev/null)
 [[ "$dry" != *"/should/not/be/used"* && "$dry" == *"$HOME/bin"* ]] && ok "an exported INSTALL_DIR does not redirect make install" \
     || bad "an exported INSTALL_DIR does not redirect make install — $dry"
-dry=$(cd "$PROJECT_DIR" && make -n install INSTALL_DIR=/explicit/dir FALLBACK_FLAGS= 2>/dev/null)
+dry=$(cd "$PROJECT_DIR" && make -n install INSTALL_DIR=/explicit/dir 2>/dev/null)
 [[ "$dry" == *"/explicit/dir"* ]] && ok "make install INSTALL_DIR=... chooses the directory" \
     || bad "make install INSTALL_DIR=... chooses the directory — $dry"
 

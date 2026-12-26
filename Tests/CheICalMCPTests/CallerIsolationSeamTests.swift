@@ -3,7 +3,7 @@ import XCTest
 @testable import CheICalMCP
 
 /// #482, the sister of #476: `AuthorizationGate.ensureAccess` and `UndoBatchExecution.run` were
-/// nonisolated async functions (Swift 5 mode, SE-0338), so they ran on the generic executor even
+/// nonisolated async functions (SE-0338), so they ran on the generic executor even
 /// when an actor called them. The gate read the status and asked for access through a source that
 /// holds the `EventKitManager` actor's own `EKEventStore`, off that actor; the batch runner called
 /// its synchronous `describe` closure, formed on the actor, off it too. Both now run on the caller's

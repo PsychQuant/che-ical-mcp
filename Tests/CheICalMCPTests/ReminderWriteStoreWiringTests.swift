@@ -132,7 +132,7 @@ final class ReminderWriteStoreWiringTests: XCTestCase {
     /// that changed the identifier is answered and recorded under the new one.
     func testUpdateReminderUsesTheReminderTheSaveLeftBehind() throws {
         let manager = SourceScan.collapsingWhitespace(SourceScan.strippingComments(try SourcePins.source("EventKit/EventKitManager.swift")))
-        XCTAssertTrue(manager.contains("var saved = reminder var unread: CommittedReminder? let requested = ReminderUpdateWrite.requestedFields(request)"), "update_reminder")
+        XCTAssertTrue(manager.contains("var saved = reminder nonisolated(unsafe) var unread: CommittedReminder? let requested = ReminderUpdateWrite.requestedFields(request)"), "update_reminder")
         XCTAssertTrue(manager.contains("reload: { saved.refresh() }, rollback: { saved.rollback() }, current: { saved })"))
         XCTAssertTrue(manager.contains("reminder: ReminderWriteSnapshot(from: saved), dateSync: dateSync"))
         XCTAssertTrue(manager.contains("let savedID = saved.calendarItemIdentifier await CalendarUndoManager.shared.record(.updateReminder(id: savedID, oldSnapshot: baseline ?? cachedBefore, saved: postWriteSnapshot(reminderID: savedID, saved: saved)))"))

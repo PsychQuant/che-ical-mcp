@@ -659,6 +659,14 @@ final class AccessGateOrderDispatchTests: XCTestCase {
     }
 }
 
+/// The calendar goes from the manager to the store it asked, and back to the manager.
+private struct HandedCalendar: @unchecked Sendable { let calendar: EKCalendar }
+private extension EventKitManager {
+    func handedCalendar(for snapshot: EventSnapshot, kind: EventRestoreKind) async throws -> HandedCalendar {
+        HandedCalendar(calendar: try await restoreCalendar(for: snapshot, kind: kind))
+    }
+}
+
 /// #602: a series-exceptions store for the delete-undo arms whose `restoreCalendar` is the manager's
 /// own (production's `EventKitSeriesExceptionsStore.restoreCalendar` is that closure). Any other member
 /// is a store use the arm makes before its calendar read, and stops the test process.
@@ -671,9 +679,9 @@ final class RestoreCalendarOnlyStore: SeriesExceptionsStoreSource {
         preconditionFailure("#602: the delete-undo arm used the store (\(member)) before its calendar read")
     }
 
-    func restoreCalendar(for snapshot: EventSnapshot, kind: EventRestoreKind) async throws -> EKCalendar {
+    nonisolated(nonsending) func restoreCalendar(for snapshot: EventSnapshot, kind: EventRestoreKind) async throws -> EKCalendar {
         guard let manager else { used("restoreCalendar without a manager") }
-        return try await manager.restoreCalendar(for: snapshot, kind: kind)
+        return try await manager.handedCalendar(for: snapshot, kind: kind).calendar
     }
 
     func identifiers(of event: EKEvent) -> UndoPostState.OccurrenceIDs { used("identifiers") }

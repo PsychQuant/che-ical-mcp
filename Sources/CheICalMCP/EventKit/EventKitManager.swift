@@ -81,17 +81,22 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
     /// factory below). The init itself is `fileprivate` so only `shared` and the
     /// test factory in this file can construct instances. (#115)
     ///
-    /// - Parameter authorizationSource: Probe for TCC state reads + access requests.
-    ///   Default wires `LiveAuthorizationStatusSource` sharing the same `EKEventStore`
-    ///   instance so request attribution matches data-ops.
-    fileprivate init(authorizationSource: AuthorizationStatusSource? = nil,
-                     seriesExceptionsStore: (any SeriesExceptionsStoreSource)? = nil,
+    /// - Parameter fakes: What a test uses instead. By default TCC state is read and access requested
+    ///   through `LiveAuthorizationStatusSource` on the same `EKEventStore` instance, so request
+    ///   attribution matches data-ops.
+    fileprivate init(fakes: Fakes = Fakes(),
                      undoHistory: CalendarUndoManager = .shared) {
         let store = CountingEventStore()
         self.liveEventStore = store
-        self.authorizationSource = authorizationSource ?? LiveAuthorizationStatusSource(store: store)
-        self.seriesExceptionsStoreOverride = seriesExceptionsStore
+        self.authorizationSource = fakes.probe ?? LiveAuthorizationStatusSource(store: store)
+        self.seriesExceptionsStoreOverride = fakes.seriesExceptionsStore
         self.undoHistory = undoHistory
+    }
+
+    /// Unchecked: a test reads its fakes again after it has awaited the manager.
+    fileprivate struct Fakes: @unchecked Sendable {
+        var probe: AuthorizationStatusSource?
+        var seriesExceptionsStore: (any SeriesExceptionsStoreSource)?
     }
 
     #if DEBUG
@@ -100,7 +105,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
     /// `EventKitManager.shared` — see fileprivate `init` above for the singleton invariant. (#115)
     static func forTesting(probe: AuthorizationStatusSource) -> EventKitManager {
         // #600: an undo history of its own, not `CalendarUndoManager.shared`.
-        EventKitManager(authorizationSource: probe, undoHistory: CalendarUndoManager())
+        EventKitManager(fakes: Fakes(probe: probe), undoHistory: CalendarUndoManager())
     }
 
     /// #322: also runs the `.deleteEvent` and `.deleteOccurrence` undo arms (`SeriesExceptionsUndo`,
@@ -108,17 +113,22 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
     /// sites' capture does not read it: it always runs on the manager's own store.
     static func forTesting(probe: AuthorizationStatusSource,
                            seriesExceptionsStore: any SeriesExceptionsStoreSource) -> EventKitManager {
-        EventKitManager(authorizationSource: probe, seriesExceptionsStore: seriesExceptionsStore,
-                        undoHistory: CalendarUndoManager())
+        forTesting(probe: probe, seriesExceptionsStore: seriesExceptionsStore, undoHistory: CalendarUndoManager())
     }
 
     /// #538: also moves older records after a delete-undo in `undoHistory`, the history the test
     /// hands the server, instead of `CalendarUndoManager.shared`.
     static func forTesting(probe: AuthorizationStatusSource, seriesExceptionsStore: any SeriesExceptionsStoreSource,
                            undoHistory: CalendarUndoManager) -> EventKitManager {
-        EventKitManager(authorizationSource: probe, seriesExceptionsStore: seriesExceptionsStore, undoHistory: undoHistory)
+        EventKitManager(fakes: Fakes(probe: probe, seriesExceptionsStore: seriesExceptionsStore), undoHistory: undoHistory)
     }
     #endif
+
+    // MARK: - localsSharedWithClosures
+    //
+    // A synchronous closure formed here runs on this actor, before the function goes on. Swift 6 mode still refuses a
+    // non-Sendable local that such a closure and the code after it both use, so those few locals are
+    // `nonisolated(unsafe)`. Not for a closure that is stored, escapes, or is handed to a task.
 
     // MARK: - Access Gate (#108 Phase 2)
 
@@ -463,7 +473,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
             return CreateCalendarResult(calendar: existing, isDuplicate: true, storeDiffers: [])
         }
 
-        let calendar = EKCalendar(for: entityType, eventStore: eventStore)
+        nonisolated(unsafe) let calendar = EKCalendar(for: entityType, eventStore: eventStore)   // see `localsSharedWithClosures`
         calendar.title = title
 
         // Set source (use default source)
@@ -557,6 +567,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         guard let calendar = eventStore.calendar(withIdentifier: identifier) else {
             throw EventKitError.calendarNotFound(identifier: identifier)
         }
+        nonisolated(unsafe) let probed = calendar   // see `localsSharedWithClosures`
         // PR #507 round 3: re-read first, as `updateCalendar` does; a list deleted elsewhere is not
         // found, rather than a write-store lookup error at the removal.
         guard calendar.refresh() else { throw EventKitError.calendarNotFound(identifier: identifier) }
@@ -576,7 +587,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
                 // Each probe query is at most 1459 days + 1 s (`CalendarEmptiness.probeSpanDays`), so
                 // `events(from:to:calendars:)` (the one path a range reaches EventKit by, #325) runs
                 // one query for it.
-                try CalendarEmptiness.checkEvents(window: window, count: { try events(from: $0, to: $1, calendars: [calendar]).count })
+                try CalendarEmptiness.checkEvents(window: window, count: { try events(from: $0, to: $1, calendars: [probed]).count })
                 searched = window
             }
             var reminders: Int?
@@ -2946,11 +2957,8 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
 
         return try await withCheckedThrowingContinuation { continuation in
             eventStore.fetchReminders(matching: predicate) { reminders in
-                if let reminders = reminders {
-                    continuation.resume(returning: reminders)
-                } else {
-                    continuation.resume(returning: [])
-                }
+                nonisolated(unsafe) let fetched = reminders ?? []   // handed over; the callback keeps nothing
+                continuation.resume(returning: fetched)
             }
         }
     }
@@ -3006,7 +3014,8 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         )
         let reminders = await withCheckedContinuation { continuation in
             eventStore.fetchReminders(matching: predicate) { reminders in
-                continuation.resume(returning: reminders ?? [])
+                nonisolated(unsafe) let fetched = reminders ?? []   // handed over; the callback keeps nothing
+                continuation.resume(returning: fetched)
             }
         }
         return Self.preferringSameKind(reminders.filter { reminder in
@@ -3198,14 +3207,14 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         // undo would revert that change too. `cachedBefore` is only the fallback for a record no commit
         // came before, which does not happen.
         let cachedBefore = ReminderSnapshot(from: reminder)
-        var baseline: ReminderSnapshot?
+        nonisolated(unsafe) var baseline: ReminderSnapshot?   // these three: see `localsSharedWithClosures`
         // PR #507 round 1: the save may give the reminder another identifier (a move to a list in
         // another account); `reminder` then becomes the object that identifier resolves to, so the
         // read-backs, the response and the undo record below use it.
         // PR #507 round 2 (HIGH): a save that lands but cannot be read back still records its undo,
         // from what the write store's copy held after the commit, before the error is reported.
-        var saved = reminder
-        var unread: CommittedReminder?
+        nonisolated(unsafe) var saved = reminder
+        nonisolated(unsafe) var unread: CommittedReminder?
         let requested = ReminderUpdateWrite.requestedFields(request)
         // PR #507 round 4: the #237 fallback's second save writes the copy's dates in its own order.
         func save(dates: ReminderFieldCopy.DateOrder) throws {
@@ -3331,7 +3340,8 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
 
         let allReminders: [EKReminder] = try await withCheckedThrowingContinuation { continuation in
             eventStore.fetchReminders(matching: predicate) { reminders in
-                continuation.resume(returning: reminders ?? [])
+                nonisolated(unsafe) let fetched = reminders ?? []   // handed over; the callback keeps nothing
+                continuation.resume(returning: fetched)
             }
         }
 
@@ -3646,7 +3656,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
             // Then the copy, checked as the undo of a created event checks it (#236), and removed
             // only when found unchanged; otherwise it stays. Nothing after the restore throws
             // (`MoveByCopyUndo.run`), so the record is used up once the source is back.
-            // PR #474 round 2: `run` is nonisolated, so the check and the removal are one async
+            // PR #474 round 2: the check and the removal are one async
             // closure formed here: it runs on this actor, and nothing suspends between the check
             // and the removal (the guard's only await is its access check, before the comparison;
             // the create-undo arm's order). That excludes this server's other calls, not a change

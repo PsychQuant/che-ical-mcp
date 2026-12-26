@@ -516,7 +516,7 @@ enum UndoBatchRunner {
         let underlying: Error
     }
 
-    static func run<Operation>(_ operations: [Operation],
+    nonisolated(nonsending) static func run<Operation: Sendable>(_ operations: [Operation],
                                check: (Operation) async throws -> Void,
                                execute: (Operation) async throws -> String) async rethrows -> [String] {
         for operation in operations {

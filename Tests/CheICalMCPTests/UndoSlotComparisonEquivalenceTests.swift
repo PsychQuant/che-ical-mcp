@@ -33,8 +33,8 @@ final class UndoSlotComparisonEquivalenceTests: XCTestCase {
 
     // MARK: - Snapshots
 
-    private static let calendar = UndoSnapshotFixtures.newCalendar()
-    private static var snapshots: [String: EventSnapshot] = [:]
+    nonisolated(unsafe) private static let calendar = UndoSnapshotFixtures.newCalendar()
+    nonisolated(unsafe) private static var snapshots: [String: EventSnapshot] = [:]
 
     /// One snapshot per combination of values, built once: the generated cases reuse them.
     private func snapshot(title: String = "Own", notes: String? = nil, location: String? = nil, coordinates: Bool = false) -> EventSnapshot {

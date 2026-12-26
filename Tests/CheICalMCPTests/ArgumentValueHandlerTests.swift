@@ -147,19 +147,13 @@ final class ArgumentValueHandlerTests: XCTestCase {
         XCTAssertEqual(problem, "Row 2: tags must be an array of strings.")
     }
 
-    /// The caller sent a string and the SDK decoded it as data; "must be a string" gave no way out.
-    func testTextShapedLikeADataURLIsNamed() async throws {
-        let server = try await TestServer.make(reminderWriteSource: RecordingReminderSource())
-        let arguments = try decoded(#"{"title": "t", "notes": "data: 12 subjects, 3 dropped"}"#)
-        XCTAssertNil(arguments["notes"]?.stringValue, "the SDK's reading, which this test depends on")
-        do {
-            _ = try await server.executeToolCall(name: "create_reminder", arguments: arguments)
-            XCTFail("took a data URL as notes")
-        } catch ToolError.invalidParameter(let message) {
-            XCTAssertTrue(message.contains("notes must be a string"), message)
-            XCTAssertTrue(message.contains("data URL"), message)
-            XCTAssertFalse(message.contains("12 subjects"), "#37: \(message)")
-        }
+    /// swift-sdk before 1.0 read this text as a data URL, so it could not be written.
+    func testTextShapedLikeADataURLIsText() async throws {
+        let source = RecordingReminderSource()
+        let server = try await TestServer.make(reminderWriteSource: source)
+        _ = try await server.executeToolCall(name: "create_reminder", arguments: try decoded(#"{"title": "t", "notes": "data: 12 subjects, 3 dropped"}"#))
+        let created = await source.created
+        XCTAssertEqual(created.map(\.notes), ["data: 12 subjects, 3 dropped"])
     }
 
     /// The parser's message has the example; the check must not get there first (#184, #434).

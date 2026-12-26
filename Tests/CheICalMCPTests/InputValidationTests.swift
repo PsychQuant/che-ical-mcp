@@ -8,7 +8,7 @@ final class InputValidationTests: XCTestCase {
 
     // MARK: - Helpers
 
-    private func assertInvalidParameter<T>(_ expression: @autoclosure () throws -> T, messageContains needle: String? = nil, file: StaticString = #file, line: UInt = #line) {
+    private func assertInvalidParameter<T>(_ expression: @autoclosure () throws -> T, messageContains needle: String? = nil, file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertThrowsError(try expression(), file: file, line: line) { error in
             guard case ToolError.invalidParameter(let message) = error else {
                 XCTFail("Expected ToolError.invalidParameter, got \(error)", file: file, line: line)

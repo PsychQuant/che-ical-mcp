@@ -222,26 +222,16 @@ final class ArgumentRangeHandlerTests: XCTestCase {
 
     // MARK: - data URL in a string array
 
-    func testADataURLElementInAStringArrayIsExplained() async throws {
+    /// swift-sdk before 1.0 read such an element as a data URL, so it was refused.
+    func testAnElementShapedLikeADataURLIsText() async throws {
         let source = RecordingReminderSource()
         let server = try await TestServer.make(reminderWriteSource: source)
-        let arguments = try decoded(#"{"title": "t", "tags": ["a", "data: 12 subjects, 3 dropped"]}"#)
-        XCTAssertNil(arguments["tags"]?.arrayValue?.last?.stringValue, "the SDK's reading, which this test depends on")
-        do {
-            _ = try await server.executeToolCall(name: "create_reminder", arguments: arguments)
-            XCTFail("took a data URL as a tag")
-        } catch ToolError.invalidParameter(let message) {
-            XCTAssertTrue(message.contains("tags must be an array of strings"), message)
-            XCTAssertTrue(message.contains("read as a data URL, not as text, so reword its start"), message)
-            XCTAssertFalse(message.contains("12 subjects"), "#37: \(message)")
-        }
-        let problem = ToolArgumentCheck.rowProblem(
-            tool: "create_reminders_batch", rowsKey: "reminders",
-            row: try decoded(#"{"title": "t", "tags": ["data: 12 subjects, 3 dropped"]}"#), index: 1, checksKeys: false) ?? ""
-        XCTAssertTrue(problem.hasPrefix("Row 1: tags must be an array of strings"), problem)
-        XCTAssertTrue(problem.contains("data URL"), problem)
+        _ = try await server.executeToolCall(name: "create_reminder", arguments: try decoded(#"{"title": "t", "tags": ["a", "data: 12 subjects, 3 dropped"]}"#))
         let created = await source.created
-        XCTAssertTrue(created.isEmpty)
+        XCTAssertEqual(created.count, 1)
+        XCTAssertNil(ToolArgumentCheck.rowProblem(
+            tool: "create_reminders_batch", rowsKey: "reminders",
+            row: try decoded(#"{"title": "t", "tags": ["data: 12 subjects, 3 dropped"]}"#), index: 1, checksKeys: false))
     }
 
     /// An element of another type keeps the plain message.

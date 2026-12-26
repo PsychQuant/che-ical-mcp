@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **MCP 2026-07-28** (#727), next to 2024-11-05, 2025-03-26, 2025-06-18 and 2025-11-25.
+
+### Changed
+
+- **BREAKING — macOS 15 is required** (#727), because swift-sdk 1.0 needs it. v1.25.0 is the last version for macOS 14. The plugin (its wrapper and its session-start check) keeps macOS 14 at v1.25.0. For the `.mcpb` bundle and a manual download, take the files of v1.25.0 there. `--self-update` in v1.25.0 does not look at the system version: on macOS 14 it installs a binary that cannot run, which the wrapper replaces at the next start.
+- **An idle server no longer wakes up** (#727). It used to look for input every 10 ms, once for each open client session. Measured on one Mac over 60 idle seconds: 249 ms of processor time and 4,620 wake-ups with v1.25.0, 0.10 ms and one with this version.
+- swift-sdk 1.x and Swift 6 language mode; building needs Swift 6.2.3 (#727). The server's own transport is replaced by the one of [che-mcp-kit-swift](https://github.com/PsychQuant/che-mcp-kit-swift). SIGTERM, SIGINT and SIGHUP now end the server with status 0 and clean-up. The status is 1, with the reason on stderr, when a request still has no answer 30 seconds after the end of the input, or when the input cannot be read; it was 0.
+- Errors for messages that break the protocol (#727): `tools/call` without a name gets -32602 (was -32603), a null or fractional `id` gets -32600 (was a result, or no answer), and a message whose `id` cannot be read is answered with `id: null` (was a made-up one).
+
+### Fixed
+
+- Text that starts like a data URL, such as `data: 12 subjects, 3 dropped`, is written as it is. It was refused, because the SDK read it as binary data (#727).
+- The plugin's session-start check tells of a new version also on a Mac without GNU coreutils (#727). It used `timeout`, which macOS does not have, and hid that it failed.
+- The undo of a delete, and of a batch, read calendars and ran its checks off the actor that owns the event store (#727). Found by Swift 6 mode; no failure is known.
+
 ### Docs
 
 - **The READMEs say what the plugin wrapper does on an upgrade** (#708, wording only): `README.md` ("Upgrading an existing install" and the plugin install note) and the same places in `README_zh-TW.md` said the wrapper downloads on fresh installs only and does not replace an existing binary, and told plugin users to run `--self-update`. They now say how to update the plugin (`claude plugin update`, or auto-update, which is off by default for this marketplace) and what the wrapper has done since #483 and #703: after a plugin update and a restart it installs the plugin's version (a binary that is missing, reports no version or reports an older one is replaced; a newer one is kept), when that version cannot be installed (for example when this start's own download does not finish within 20 s) the older binary is not started and the next start tries again (one that reports no version is started), and while the plugin's release has no binary yet the newest release is installed if it is newer than the installed binary. They also say that Claude Code skips the plugin's server for 15 minutes after a failed start, and that **Reconnect** in `/mcp` tries again sooner. `--self-update` is described as the path for an install without the plugin. Held by `PluginWrapperUpgradeDocsTests`.

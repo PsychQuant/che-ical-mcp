@@ -83,14 +83,12 @@ enum MoveByCopyUndo {
     /// recreated because its slot is held keeps the copy (round 3, MEDIUM: removing it could leave
     /// the occurrence nowhere).
     ///
-    /// PR #474 round 2: this function is nonisolated (Swift 5 mode, SE-0338), so it resumes off the
-    /// caller's actor after each await. The check and the removal are therefore one async closure,
-    /// `checkAndRemove`, which the caller forms on its actor: the whole closure runs there, so no
-    /// other call of this server runs between the #236 check and the removal (actor reentrancy; a
-    /// change another process saves in between is not excluded), and the removal never runs off the
-    /// actor. It wraps the removal in `removing`; any other error it throws is the check's. A
-    /// synchronous removal closure, which this took in round 1, ran off the actor after the check.
-    static func run(copyID: String,
+    /// PR #474 round 2: the check and the removal are one async closure, `checkAndRemove`, which the
+    /// caller forms on its actor, so no other call of this server runs between the #236 check and the
+    /// removal (actor reentrancy; a change another process saves in between is not excluded). It wraps
+    /// the removal in `removing`; any other error it throws is the check's. This function stays on the
+    /// caller's actor as well (`nonisolated(nonsending)`, required by Swift 6 mode); before, it ran off it.
+    nonisolated(nonsending) static func run(copyID: String,
                     restoreOriginal: () async throws -> Restore,
                     checkAndRemove: () async throws -> Void) async throws -> (restore: Restore, copy: Copy) {
         let restore = try await restoreOriginal()
