@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Text that starts like a data URL, such as `data: 12 subjects, 3 dropped`, is written as it is. It was refused, because the SDK read it as binary data (#727).
+- The plugin's session-start check tells of a new version also on a Mac without GNU coreutils (#727). It used `timeout`, which macOS does not have, and hid that it failed.
 - The undo of a delete, and of a batch, read calendars and ran its checks off the actor that owns the event store (#727). Found by Swift 6 mode; no failure is known.
 
 ### Docs

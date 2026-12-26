@@ -70,7 +70,8 @@ install_binary() {
 
 if [[ "$MCP_FOUND" == "true" ]]; then
     # Get installed version
-    INSTALLED_VERSION=$(timeout 2 "$MCP_PATH" --version 2>/dev/null | awk '{print $NF}' || true)
+    # perl ends it after 2 seconds: macOS has no `timeout` of its own.
+    INSTALLED_VERSION=$(perl -e 'alarm shift; exec @ARGV' 2 "$MCP_PATH" --version </dev/null 2>/dev/null | awk '{print $NF}' || true)
 
     # Get latest version
     LATEST_VERSION=$(get_latest_version)
