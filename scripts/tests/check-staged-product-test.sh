@@ -196,13 +196,13 @@ wired() {   # wired <description> <pattern A> <pattern B>: A appears, B appears,
     if [ -n "$a" ] && [ -n "$b" ] && [ "$a" -lt "$b" ]; then echo "✓ wiring: $1"; PASS=$((PASS+1))
     else echo "✗ wiring: $1 (lines '$a' / '$b')"; FAIL=$((FAIL+1)); fi
 }
-wired "cleanup is armed before anything is built"     '^csp_arm_cleanup$'                       '^echo "\[1/7\]'
+wired "cleanup is armed before anything is built"     '^csp_arm_cleanup$'                       '^echo "\[1/6\]'
 wired "cleanup is armed before the version is read"    '^csp_arm_cleanup$'                       '^SOURCE_VERSION='
-wired "old artifacts are cleared before anything is built" '^csp_clear_release_artifacts "\$PACKED_MCPB" "\$UNIVERSAL_BINARY"$' '^echo "\[1/7\]'
+wired "old artifacts are cleared before anything is built" '^csp_clear_release_artifacts "\$PACKED_MCPB" "\$UNIVERSAL_BINARY"$' '^echo "\[1/6\]'
 wired "the version is read before the clear"           '^SOURCE_VERSION='                        '^csp_clear_release_artifacts '
-wired "the signing decision is made before anything is built" '^csp_decide_signing$'           '^echo "\[1/7\]'
+wired "the signing decision is made before anything is built" '^csp_decide_signing$'           '^echo "\[1/6\]'
 wired "strict mode is chosen after the decision"       '^csp_decide_signing$'                    '^if csp_release_build; then$'
-wired "an unsignable REQUIRE_CODESIGN build is refused before building" 'Refusing to skip signing' '^echo "\[1/7\]'
+wired "an unsignable REQUIRE_CODESIGN build is refused before building" 'Refusing to skip signing' '^echo "\[1/6\]'
 wired "packaged slices are checked after lipo"         '^lipo -create '                          '^check_packaged_slices .* \|\| exit 1$'
 wired "the final binary is checked after signing"      'sign-and-notarize.sh" "\$UNIVERSAL_BINARY"' '^check_final_binary .* \|\| exit 1$'
 wired "the final binary is checked before packing"     '^check_final_binary .* \|\| exit 1$'   'mcpb pack '
