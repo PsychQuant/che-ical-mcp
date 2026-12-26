@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-26
+
 ### Added
 
 - **MCP 2026-07-28** (#727), next to 2024-11-05, 2025-03-26, 2025-06-18 and 2025-11-25.
