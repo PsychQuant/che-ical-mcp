@@ -242,13 +242,13 @@ final class ArchiveEventSkillDocsTests: XCTestCase {
         let first = try ArchivedChangesDocsTests.archived("idd-597-archive-event-grants")
         let added = ArchivedChangesDocsTests.requirementBlocks(try read(first + "/specs/event-source-archiving/spec.md"))
         XCTAssertEqual(Array(added.keys), [heading])
-        let between = try ArchivedChangesDocsTests.archived("idd-674-source-snapshots")
-        let later = try ArchivedChangesDocsTests.archived("idd-634-scoped-grants")
+        let between = try ["idd-674-source-snapshots", "idd-634-scoped-grants"].map(ArchivedChangesDocsTests.archived)
+        let later = try ArchivedChangesDocsTests.archived("idd-634-fix1")
         let modified = ArchivedChangesDocsTests.requirementBlocks(try read(later + "/specs/event-source-archiving/spec.md"))
         let canonicalText = try read("openspec/specs/event-source-archiving/spec.md")
         assertOnce(heading, in: canonicalText, "the canonical spec")
         XCTAssertEqual(ArchivedChangesDocsTests.requirementBlocks(canonicalText)[heading], modified[heading])
-        for change in [first, between, later] {
+        for change in [first] + between + [later] {
             XCTAssertFalse(try read(change + "/.openspec.yaml").contains("@"), "e-mail in the archived metadata")
         }
     }
