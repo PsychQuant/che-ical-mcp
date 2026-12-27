@@ -1034,7 +1034,7 @@ final class CheICalMCPServer: Sendable {
                         ]),
                         "calendar_name": .object([
                             "type": .string("string"),
-                            "description": .string("Mode 2: Calendar name to delete events from (use with before_date/after_date)")
+                            "description": .string("Mode 2: Calendar name to delete events from (use with before_date/after_date); required in this mode unless calendar_id is given")
                         ]),
                         "calendar_source": .object([
                             "type": .string("string"),
@@ -1042,7 +1042,7 @@ final class CheICalMCPServer: Sendable {
                         ]),
                         "calendar_id": .object([
                             "type": .string("string"),
-                            "description": .string("Mode 2: Calendar id from list_calendars, in place of calendar_name. Chooses one calendar even when several share a name and source; it must agree with calendar_name and calendar_source when those are given.")
+                            "description": .string("Mode 2: Calendar id from list_calendars; required in this mode unless calendar_name is given. Chooses one calendar even when several share a name and source; it must agree with calendar_name and calendar_source when those are given.")
                         ]),
                         "before_date": .object([
                             "type": .string("string"),

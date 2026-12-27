@@ -19,9 +19,10 @@ final class CalendarRoutingIDDocsTests: XCTestCase {
     func testTheRuleFileSaysHowTheCalendarIsFound() throws {
         let rule = try rule()
         for sentence in ["with `type: \"event\"`", "a reminder list is not a destination", "a rule without one is not compared by account",
-                         "When the rule has a `calendar_id`, take the entry with that `id`", "do not fall back to the name",
-                         "Then create the event with that `calendar_id` and, beside it, the rule's `calendar` as `calendar_name`",
-                         "If more than one entry is left, ask which one", "**Never create a calendar for routing**"] {
+                         "When the rule has a `calendar_id`, take the entry with that `id`", "or it does not match, say so and ask: do not fall back to the name",
+                         "Then create the event with that `calendar_id` and, beside it, the rule's `calendar` as `calendar_name` and its `source`, when it has one, as `calendar_source`",
+                         "any other error is reported as the error it is",
+                         "If more than one entry is left, ask which one, and say that a `calendar_id` in the rule settles it", "**Never create a calendar for routing**"] {
             XCTAssertEqual(rule.components(separatedBy: sentence).count - 1, 1, sentence)
         }
     }

@@ -10,10 +10,14 @@ import XCTest
 final class CalendarIDEveryToolHandlerTests: XCTestCase {
     private struct Asked: Equatable { let name: String?; let source: String?; let id: String? }
 
-    private actor Recorder: EventKitManaging, ReminderReadSource, EventCopySource, EventBatchDeletionSource, ReminderWriteSource {
+    private actor Recorder: EventKitManaging, ReminderReadSource, EventCopySource, EventBatchDeletionSource, ReminderWriteSource,
+        EventWriteSource, EventRangeReadSource {
         struct Stop: Error {}
         private(set) var asked: [Asked] = []
         private(set) var selected: [String] = []
+        /// Whether a reminder whose list was found is answered as created, instead of stopping.
+        private let creates: Bool
+        init(creates: Bool = false) { self.creates = creates }
 
         /// Two calendars of one name in one account, as event calendars and as reminder lists.
         private func note(_ name: String?, _ source: String?, _ id: String?, _ arguments: CalendarArguments = .calendar) throws -> Never {
@@ -41,7 +45,8 @@ final class CalendarIDEveryToolHandlerTests: XCTestCase {
         func createReminder(_ request: ReminderCreateRequest) async throws -> EventKitManager.CreateReminderResult {
             // As the manager does, before its lookup.
             try CalendarLookup.requireNameOrID(name: request.calendarName, id: request.calendarID, creating: "reminders")
-            try note(request.calendarName, request.calendarSource, request.calendarID)
+            do { try note(request.calendarName, request.calendarSource, request.calendarID) } catch is Stop where creates {}
+            return .init(reminder: ReminderWriteSnapshot(id: "saved", title: request.title, notes: nil), isDuplicate: false, storeDiffers: [])
         }
         func updateReminder(_ request: ReminderUpdateRequest) async throws -> ReminderUpdateResult {
             try note(request.calendarName, request.calendarSource, request.calendarID)
@@ -63,16 +68,38 @@ final class CalendarIDEveryToolHandlerTests: XCTestCase {
             try note(toCalendarName, toCalendarSource, toCalendarID, .target)
         }
         func eventTimeZone(identifier: String) async throws -> TimeZone? { nil }
+
+        // The event tools of #604.
+        func updateEventValue(_ request: EventUpdateRequest) async throws -> EventWriteValue { try note(request.calendarName, request.calendarSource, request.calendarID) }
+        func createEventValue(_ request: EventCreateRequest) async throws -> EventCreateValue { try note(request.calendarName, request.calendarSource, request.calendarID) }
+        func similarEventValues(title: String, calendarIdentifier: String, excluding: Set<String>, limit: Int) async throws -> [SimilarEventValue] { [] }
+        func occurrenceDateTimeZone(identifier: String) async throws -> TimeZone? { nil }
+        func listEventValues<Info: Sendable>(startDate: Date, endDate: Date, calendarName: String?, calendarSource: String?,
+                                             pick: EventRowPick<Info>) async throws -> EventRowsPicked<Info> { try note(calendarName, calendarSource, nil) }
+        func searchEventValues<Info: Sendable>(keywords: [String], matchMode: String, startDate: Date?, endDate: Date?, calendarName: String?, calendarSource: String?,
+                                               pick: EventRowPick<Info>) async throws -> EventRowsPicked<Info> { try note(calendarName, calendarSource, nil) }
+        func checkConflictValues(startDate: Date, endDate: Date, calendarName: String?, calendarSource: String?,
+                                 excludeEventId: String?) async throws -> [EventReadValue] { try note(calendarName, calendarSource, nil) }
     }
 
     /// Runs one tool on a recorder: what its source was asked for, and the reply.
     private func run(_ tool: String, _ arguments: [String: Value]) async throws -> (asked: [Asked], selected: [String], reply: String, isError: Bool) {
         let recorder = Recorder()
         let server = try await TestServer.make(reminderCleanupSource: recorder, reminderReadSource: recorder, eventCopySource: recorder,
-                                               eventBatchDeletionSource: recorder, reminderWriteSource: recorder)
+                                               eventWriteSource: recorder, eventBatchDeletionSource: recorder, eventRangeReadSource: recorder, reminderWriteSource: recorder)
         let result = await server.handleToolCallForTesting(name: tool, arguments: arguments)
         guard case .text(let text, _, _) = try XCTUnwrap(result.content.first) else { XCTFail("text expected"); return ([], [], "", true) }
         return (await recorder.asked, await recorder.selected, text, result.isError ?? false)
+    }
+
+    /// Runs `create_reminders_batch` on rows given without their title: what the source was asked for, and each row's answer.
+    private func rows(_ rows: [[String: Value]]) async throws -> (asked: [Asked], success: [Bool], errors: [String?]) {
+        let recorder = Recorder(creates: true)
+        let server = try await TestServer.make(reminderWriteSource: recorder)
+        let raw = try await server.executeToolCall(name: "create_reminders_batch", arguments: [
+            "reminders": .array(rows.map { .object($0.merging(["title": .string("t")]) { $1 }) })])
+        let results = try XCTUnwrap((JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any])?["results"] as? [[String: Any]], raw)
+        return (await recorder.asked, results.compactMap { $0["success"] as? Bool }, results.map { $0["error"] as? String })
     }
 
     /// The least a call of each tool needs besides the calendar.
@@ -121,6 +148,7 @@ final class CalendarIDEveryToolHandlerTests: XCTestCase {
                 let unknown = try await run(row.tool, row.arguments.merging(["calendar_id": .string(id)]) { $1 })
                 XCTAssertEqual(unknown.asked, [Asked(name: nil, source: nil, id: id)], "\(row.tool): the lookup is given the id, not nothing")
                 XCTAssertEqual(unknown.selected, [], row.tool)
+                XCTAssertTrue(unknown.isError, unknown.reply)
                 XCTAssertTrue(unknown.reply.contains("Calendar not found: \(shown)"), unknown.reply)
             }
         }
@@ -148,11 +176,20 @@ final class CalendarIDEveryToolHandlerTests: XCTestCase {
                 XCTAssertEqual(answer.asked, [], row.tool)
             }
         }
-        let batch = try await run("create_reminders_batch", ["reminders": .array([
-            .object(["title": .string("t"), "calendar_name": .string("Work"), "calendar_id": .int(5)]),
-            .object(["title": .string("u"), "calendar_id": .string("A1B2-C3")])])])
-        XCTAssertTrue(batch.reply.contains("Row 0: calendar_id must be a string"), batch.reply)
-        XCTAssertEqual(batch.asked, [Asked(name: nil, source: nil, id: "A1B2-C3")], "the other row goes on")
+        // In a batch only the row with the wrong argument fails, and the one after it is written.
+        let wrong: [(key: String, row: [String: Value])] = [
+            ("calendar_name", ["calendar_name": .int(5), "calendar_id": .string("A1B2-C3")]),
+            ("calendar_source", ["calendar_name": .string("Work"), "calendar_source": .int(5), "calendar_id": .string("A1B2-C3")]),
+            ("calendar_id", ["calendar_name": .string("Work"), "calendar_id": .int(5)])
+        ]
+        for (key, row) in wrong {
+            let batch = try await rows([row, ["calendar_id": .string("A1B2-C3")]])
+            XCTAssertEqual(batch.success, [false, true], key)
+            XCTAssertEqual(batch.errors[0], "Row 0: \(key) must be a string.")
+            XCTAssertEqual(batch.asked, [Asked(name: nil, source: nil, id: "A1B2-C3")], key)
+        }
+        let null = try await rows([["calendar_name": .string("Work"), "calendar_id": .null]])
+        XCTAssertEqual(null.asked, [Asked(name: "Work", source: nil, id: nil)])
         // JSON null: refused by the reminder reads and the cleanup, not given for the others.
         for row in Self.tools {
             let answer = try await run(row.tool, row.arguments.merging([Self.key(row.prefix, "name"): .string("Work"), Self.key(row.prefix, "id"): .null]) { $1 })
@@ -163,6 +200,8 @@ final class CalendarIDEveryToolHandlerTests: XCTestCase {
                 XCTAssertTrue(answer.reply.contains("calendar_id must be a string"), "\(row.tool): \(answer.reply)")
             }
         }
+        let ids = try await run("cleanup_completed_reminders", ["reminder_ids": .array([.string("r")]), "calendar_id": .int(5)])
+        XCTAssertTrue(ids.reply.contains("calendar_id must be a string"), ids.reply)
         // Neither the name nor the id.
         for (tool, arguments) in [("copy_event", ["event_id": .string("e")]), ("move_events_batch", ["event_ids": .array([.string("e")])])] as [(String, [String: Value])] {
             let answer = try await run(tool, arguments)
@@ -173,9 +212,10 @@ final class CalendarIDEveryToolHandlerTests: XCTestCase {
         XCTAssertTrue(create.isError)
         XCTAssertTrue(create.reply.contains("calendar_name is required for creating reminders (or calendar_id)"), create.reply)
         XCTAssertEqual(create.asked, [])
-        let rows = try await run("create_reminders_batch", ["reminders": .array([.object(["title": .string("t")]), .object(["title": .string("u"), "calendar_id": .string("A1B2-C3")])])])
-        XCTAssertTrue(rows.reply.contains("calendar_name is required for creating reminders (or calendar_id)"), rows.reply)
-        XCTAssertEqual(rows.asked, [Asked(name: nil, source: nil, id: "A1B2-C3")], "the other row goes on")
+        let batch = try await rows([[:], ["calendar_id": .string("A1B2-C3")]])
+        XCTAssertEqual(batch.success, [false, true])
+        XCTAssertTrue(batch.errors[0]?.contains("calendar_name is required for creating reminders (or calendar_id)") ?? false, "\(batch.errors)")
+        XCTAssertEqual(batch.asked, [Asked(name: nil, source: nil, id: "A1B2-C3")])
         let delete = try await run("delete_events_batch", ["after_date": .string("2027-04-10"), "before_date": .string("2027-04-11")])
         XCTAssertTrue(delete.isError)
         XCTAssertTrue(delete.reply.contains("Either event_ids or calendar_name or calendar_id"), delete.reply)
@@ -193,6 +233,15 @@ final class CalendarIDEveryToolHandlerTests: XCTestCase {
             XCTAssertTrue(answer.reply.contains("2 calendars match and \(Self.key(row.prefix, "name")) and \(Self.key(row.prefix, "source")) cannot tell them apart"), "\(row.tool): \(answer.reply)")
             XCTAssertTrue(answer.reply.contains("Pass \(Self.key(row.prefix, "id")) to choose one"), "\(row.tool): \(answer.reply)")
             XCTAssertEqual(answer.selected, [], row.tool)
+        }
+        let day: [String: Value] = ["start_date": .string("2027-04-10"), "end_date": .string("2027-04-11")]
+        let time: [String: Value] = ["start_time": .string("2027-04-10T09:00:00"), "end_time": .string("2027-04-10T10:00:00")]
+        for (tool, arguments) in [("create_event", time.merging(["title": .string("t")]) { $1 }), ("update_event", ["event_id": .string("e")]), ("list_events", day),
+                                  ("list_events_quick", ["range": .string("today")]), ("search_events", ["keyword": .string("x")]), ("check_conflicts", time),
+                                  ("create_events_batch", ["events": .array([.object(time.merging(["title": .string("t"), "calendar_name": .string("Work")]) { $1 })])])] as [(String, [String: Value])] {
+            let answer = try await run(tool, tool == "create_events_batch" ? arguments : arguments.merging(["calendar_name": .string("Work")]) { $1 })
+            XCTAssertTrue(answer.reply.contains("2 calendars match and calendar_name and calendar_source cannot tell them apart"), "\(tool): \(answer.reply)")
+            XCTAssertTrue(answer.reply.contains("Pass calendar_id to choose one"), "\(tool): \(answer.reply)")
         }
         let batch = try await run("create_reminders_batch", ["reminders": .array([.object(["title": .string("t"), "calendar_name": .string("Work")])])])
         XCTAssertTrue(batch.reply.contains("2 calendars match and calendar_name and calendar_source cannot tell them apart"), batch.reply)
@@ -294,6 +343,9 @@ final class CalendarIDEveryToolHandlerTests: XCTestCase {
             XCTAssertTrue(text(properties, "calendar_name").contains("required unless calendar_id is given"))
             XCTAssertTrue(text(properties, "calendar_id").contains("required unless calendar_name is given"))
         }
+        let range = tools.first { $0.name == "delete_events_batch" }?.inputSchema.objectValue?["properties"]
+        XCTAssertTrue(text(range, "calendar_name").contains("required in this mode unless calendar_id is given"))
+        XCTAssertTrue(text(range, "calendar_id").contains("required in this mode unless calendar_name is given"))
         for tool in ["copy_event", "move_events_batch"] {
             let properties = tools.first { $0.name == tool }?.inputSchema.objectValue?["properties"]
             XCTAssertTrue(text(properties, "target_calendar").contains("required unless target_calendar_id is given"), tool)

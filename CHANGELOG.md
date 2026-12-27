@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **Every tool that selects one calendar or reminder list takes its id** (#605): `calendar_id` in the reminder tools (`list_reminders`, `search_reminders`, `list_reminder_tags`, `cleanup_completed_reminders`, `create_reminder`, `update_reminder`, and each row of `create_reminders_batch`) and in `delete_events_batch`; `target_calendar_id` for the target of `copy_event` and `move_events_batch`. With an id the name is not required. An id of another type, an empty one, and one that belongs to no calendar of that kind refuse the call; JSON null counts as not given, as for every argument, except in the reminder reads and the cleanup, which refuse it. The refusal of two calendars of one name now names the arguments of the tool that was called and never asks for a rename.
+- **Every tool that selects one calendar or reminder list takes its id** (#605): `calendar_id` in the reminder tools (`list_reminders`, `search_reminders`, `list_reminder_tags`, `cleanup_completed_reminders`, `create_reminder`, `update_reminder`, and each row of `create_reminders_batch`) and in `delete_events_batch`; `target_calendar_id` for the target of `copy_event` and `move_events_batch`. With an id the name is not required. Where the calendar is selected, an empty id and one that belongs to no calendar of that kind refuse the call, or its row in a batch; an id of another JSON type does so in every mode. JSON null counts as not given, as for every argument, except in the reminder reads and the cleanup, which refuse it. The refusal of two calendars of one name now names the arguments of the tool that was called and never asks for a rename.
 
 ### Fixed
 
