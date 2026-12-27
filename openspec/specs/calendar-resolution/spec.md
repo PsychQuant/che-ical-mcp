@@ -59,7 +59,7 @@ The one exception: when no `calendar_source` was given and the matches have more
 ---
 ### Requirement: calendar_id selects one calendar
 
-The tools `list_events`, `list_events_quick`, `search_events`, `check_conflicts`, `create_event`, `create_events_batch` (in each row), `update_event`, `delete_events_batch` (by date range), `list_reminders`, `search_reminders`, `list_reminder_tags`, `cleanup_completed_reminders` (without `reminder_ids`), `create_reminder`, `create_reminders_batch` (in each row) and `update_reminder` SHALL accept `calendar_id`, the `id` that `list_calendars` returns. `copy_event` and `move_events_batch` SHALL accept `target_calendar_id` for their target, with the rules of this requirement read for `target_calendar_id`, `target_calendar` and `target_calendar_source`. A tool that requires a calendar name SHALL accept the id in its place, and SHALL refuse a call that gives neither. A `calendar_id` SHALL select the one calendar with that `id` among the calendars of the kind the tool works on; an `id` of a calendar of the other kind, and an empty `calendar_id`, SHALL be refused as not found. When `calendar_name` or `calendar_source` is given with `calendar_id`, the selected calendar alone SHALL be compared with them, by the title and source match (exact, then ignoring case); when it does not match, the call SHALL be refused and SHALL change nothing. Neither argument is ignored.
+The tools `list_events`, `list_events_quick`, `search_events`, `check_conflicts`, `create_event`, `create_events_batch` (in each row), `update_event`, `delete_events_batch` (by date range), `list_reminders`, `search_reminders`, `list_reminder_tags`, `cleanup_completed_reminders` (without `reminder_ids`), `create_reminder`, `create_reminders_batch` (in each row) and `update_reminder` SHALL accept `calendar_id`, the `id` that `list_calendars` returns. `copy_event` and `move_events_batch` SHALL accept `target_calendar_id` for their target, with the rules of this requirement read for `target_calendar_id`, `target_calendar` and `target_calendar_source`. A tool that requires a calendar name SHALL accept the id in its place, and SHALL refuse a call that gives neither; its schema says so in the text of the two arguments, not by a condition, as a tool schema cannot be conditional at its top level for every client. A name, source or id argument of another JSON type SHALL refuse the call, or its row in a batch, whatever stands beside it. JSON null SHALL count as not given, except in `list_reminders`, `search_reminders`, `list_reminder_tags` and `cleanup_completed_reminders`, which SHALL refuse it. In those four tools a source without a name and without an id SHALL be refused, with a text that names both. A `calendar_id` SHALL select the one calendar with that `id` among the calendars of the kind the tool works on; an `id` of a calendar of the other kind, and an empty `calendar_id`, SHALL be refused as not found. When `calendar_name` or `calendar_source` is given with `calendar_id`, the selected calendar alone SHALL be compared with them, by the title and source match (exact, then ignoring case); when it does not match, the call SHALL be refused and SHALL change nothing. Neither argument is ignored.
 
 #### Scenario: calendar_id picks one of two same-title calendars
 
@@ -114,6 +114,21 @@ The tools `list_events`, `list_events_quick`, `search_events`, `check_conflicts`
 | cleanup_completed_reminders | null | refused, nothing listed |
 | delete_events_batch, with no calendar_name | null | refused, nothing listed |
 | delete_events_batch, with calendar_name Work | null | counts as not given: the lookup receives the name Work |
+
+#### Scenario: The arguments that select a calendar are checked
+
+- **WHEN** a tool that selects a calendar gets an argument of another type, or no name and no id where one is required
+- **THEN** it is refused before the lookup, and a batch refuses only that row
+
+##### Example: arguments that are refused
+
+| Call | Result |
+|---|---|
+| any of these tools, its name, source or id argument is the number 5, the others are valid | refused: that argument must be a string |
+| create_reminders_batch, a row with the name Work and the id 5, and a valid row | the first row is refused, the second goes on |
+| list_reminders, search_reminders, list_reminder_tags, cleanup_completed_reminders with the name Work and the id null | refused |
+| the other tools with the name Work and the id null | the lookup receives the name alone |
+| copy_event, move_events_batch with neither argument | refused: `target_calendar or target_calendar_id is required` |
 
 #### Scenario: A target named by its id alone
 
