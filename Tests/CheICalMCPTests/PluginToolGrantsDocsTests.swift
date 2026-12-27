@@ -31,17 +31,20 @@ final class PluginToolGrantsDocsTests: XCTestCase {
         URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     }
 
-    /// The entries of `allowed-tools` in the frontmatter of `path`.
-    private func entries(_ path: String) throws -> [String] {
-        let lines = try String(contentsOf: root().appendingPathComponent(path), encoding: .utf8).components(separatedBy: "\n")
-        XCTAssertEqual(lines.first, "---", path)
-        let front = lines.dropFirst().prefix { $0 != "---" }
-        guard let start = front.firstIndex(of: "allowed-tools:") else { return [] }
-        let entries = front[(start + 1)...].prefix { $0.hasPrefix("  - ") }.map { String($0.dropFirst(4)) }
-        // Read as text, not as YAML: a tool of the server stands plainly on a line of its own, and nowhere else in the frontmatter.
-        let named = front.filter { $0.contains("mcp__") }.count
-        XCTAssertEqual(entries.filter { $0.range(of: "^mcp__[A-Za-z0-9_-]+$", options: .regularExpression) != nil }.count, named, path)
-        return entries
+    /// The server's tools in the `allowed-tools` of a file's text, and the frontmatter lines that name the server in
+    /// any other way. Read as text, not as YAML: a grant is one plain `  - <name>` line under a plain `allowed-tools:`,
+    /// so a list written another way (inline, quoted, after a comment) is reported and not skipped.
+    private static func grants(in text: String) -> (tools: [String], elsewhere: [String]) {
+        let front = Array(text.components(separatedBy: "\n").dropFirst().prefix { $0 != "---" })
+        let named = front.indices.filter { front[$0].contains("mcp__che-ical-mcp") || front[$0].contains("mcp__plugin_che-ical-mcp") }
+        var listed: Set<Int> = []
+        if let start = front.firstIndex(of: "allowed-tools:") {
+            listed = Set(front.indices.dropFirst(start + 1).prefix { front[$0].hasPrefix("  - ") })
+        }
+        let plain = named.filter {
+            listed.contains($0) && front[$0].range(of: "^  - (\(own)|\(plugin))[a-z_]+$", options: .regularExpression) != nil
+        }
+        return (plain.map { String(front[$0].dropFirst(4)) }, named.filter { !plain.contains($0) }.map { front[$0] })
     }
 
     private func files() throws -> [String] {
@@ -55,13 +58,31 @@ final class PluginToolGrantsDocsTests: XCTestCase {
     func testEveryFileListsTheToolsUnderTheNamesTheyHave() throws {
         var seen: Set<String> = []
         for path in try files() {
-            let tools = try entries(path).filter { $0.hasPrefix("mcp__") }
+            let text = try String(contentsOf: root().appendingPathComponent(path), encoding: .utf8)
+            XCTAssertTrue(text.hasPrefix("---\n"), path)
+            let (tools, elsewhere) = Self.grants(in: text)
+            XCTAssertEqual(elsewhere, [], "\(path) names the server's tools in a form this test does not read")
             guard !tools.isEmpty else { continue }
             seen.insert(path)
             let list = try XCTUnwrap(Self.lists[path], "\(path) lists tools of the server and is not in the table")
             XCTAssertEqual(tools.sorted(), (list.both.flatMap { [Self.own + $0, Self.plugin + $0] } + list.ownOnly.map { Self.own + $0 }).sorted(), path)
         }
         XCTAssertEqual(seen, Set(Self.lists.keys))
+    }
+
+    /// A list written another way is reported, and a tool of another server is no grant of this one.
+    func testAListWrittenAnotherWayIsReported() {
+        let name = Self.plugin + "delete_event"
+        for front in ["allowed-tools: [\(name)]", "allowed-tools: \(name)", "allowed-tools: # calendar\n  - \(name)", "\"allowed-tools\":\n  - \(name)",
+                      "allowed-tools:\n  - '\(name)'", "allowed-tools:\n- \(name)", "allowed-tools:\n  - Read\nother:\n  - \(name)",
+                      "allowed-tools:\n  - mcp__plugin_che-ical-mcp_ical", "allowed-tools:\n  - \(Self.plugin)*"] {
+            let found = Self.grants(in: "---\ndescription: x\n\(front)\n---\nbody")
+            XCTAssertEqual(found.tools, [], front)
+            XCTAssertEqual(found.elsewhere.count, 1, front)
+        }
+        let mixed = Self.grants(in: "---\nallowed-tools:\n  - Read\n  - mcp__notes__search\n  - \(name)\n---\n\(Self.own)list_events")
+        XCTAssertEqual(mixed.tools, [name])
+        XCTAssertEqual(mixed.elsewhere, [])
     }
 
     /// The table follows the rule: a read or a create under both names, any other tool asks unless it is allowed by name.
