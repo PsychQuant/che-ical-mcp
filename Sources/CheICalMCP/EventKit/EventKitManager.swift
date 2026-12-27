@@ -2164,13 +2164,11 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         let snapshot = EventSnapshot.recordingSeriesDelete(of: event, capture: { self.captureSeriesExceptionsForDelete(of: event, anchor: anchor, readThroughStandIn: resolved.viaStandIn) })
         // #538: read before the removal.
         let removedID = DeleteUndoFollow.removedIdentifier(eventIdentifier: event.eventIdentifier, hasRules: event.hasRecurrenceRules)
-        if event.hasRecurrenceRules {
-            try eventStore.remove(event, span: .futureEvents)
-        } else {
-            try eventStore.remove(event, span: .thisEvent)
-        }
+        let left = try removeWholeSeries(event, id: identifier, viaStandIn: resolved.viaStandIn)
         markNeedsRefresh()
-        await CalendarUndoManager.shared.record(.deleteEvent(id: removedID, snapshot: snapshot))
+        await CalendarUndoManager.shared.record(.deleteEvent(id: removedID, snapshot: snapshot.leavingOut(left)))
+        // #561: recorded first, as the rest of the series is gone.
+        if !left.isEmpty { throw EventKitError.occurrencesLeft(count: left.count) }
         return .series(unplacedEdits: RulesAloneOnUndo.forecast(for: snapshot, anchor: anchor, viaStandIn: resolved.viaStandIn))
     }
 
@@ -2247,13 +2245,10 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
                 let snapshot = EventSnapshot.recordingSeriesDelete(of: event, capture: { self.captureSeriesExceptionsForDelete(of: event, anchor: anchor, readThroughStandIn: resolved.viaStandIn) })
                 // #538: read before the removal.
                 let removedID = DeleteUndoFollow.removedIdentifier(eventIdentifier: event.eventIdentifier, hasRules: event.hasRecurrenceRules)
-                if event.hasRecurrenceRules {
-                    try eventStore.remove(event, span: .futureEvents)
-                } else {
-                    try eventStore.remove(event, span: .thisEvent)
-                }
-                successCount += 1
-                let record = UndoOperation.deleteEvent(id: removedID, snapshot: snapshot)
+                let left = try removeWholeSeries(event, id: id, viaStandIn: resolved.viaStandIn)
+                // #561: a series with an occurrence left is a failed row, recorded for undo all the same.
+                if left.isEmpty { successCount += 1 } else { failures.append((id, EventKitError.occurrencesLeftReason(count: left.count))) }
+                let record = UndoOperation.deleteEvent(id: removedID, snapshot: snapshot.leavingOut(left))
                 undoOperations.append(record)
                 forecast.recorded(record, identifier: id, anchor: anchor, viaStandIn: resolved.viaStandIn)
             } catch {
@@ -4169,6 +4164,8 @@ enum EventKitError: LocalizedError {
     /// #416: a whole-series write addressed through the identifier of one occurrence that was
     /// edited on its own (`DetachedOccurrenceSpan`). `reason` is one of its fixed strings.
     case occurrenceAddressRefused(reason: String)
+    /// #561: a whole-series delete removed the series but not `count` of its occurrences.
+    case occurrencesLeft(count: Int)
     /// PR #439 verify: `recurrence` or `clear_recurrence` on one occurrence (span this), or
     /// `clear_recurrence` from one occurrence (span future), refused before anything is written by
     /// `refusesRecurrenceChangeOnOccurrence` and `refusesClearRecurrenceFromOccurrence`.
@@ -4222,6 +4219,10 @@ enum EventKitError: LocalizedError {
     /// (`StaleSlotCheck`); the undo writes nothing and keeps its entry. The title (shown through
     /// `undoShownTitle`) and the record's own start, in its zone.
     case undoSlotUndecidable(event: String, start: Date, slot: Date, zone: TimeZone, kind: EventRestoreKind)
+
+    static func occurrencesLeftReason(count: Int) -> String {
+        "The series was deleted, but \(count) of its occurrences could not be removed and are still in the calendar. Delete each one with delete_event, span 'this' and its own id from list_events (with its occurrence_date when that is the series' id). The undo of this delete is recorded without them."
+    }
 
     var errorDescription: String? {
         switch self {
@@ -4362,6 +4363,8 @@ enum EventKitError: LocalizedError {
                 ? "ask the user whether to give up this undo; if they agree, read undo_history and call undo with discard_id set to its id"
                 : "ask the user whether to give up this redo; any new change clears the redo history"
             return "Cannot \(verb.rawValue): the event lookup failed, so this event may still exist, and nothing was written. \(kept), so try again. If it keeps failing, \(giveUp)."
+        case .occurrencesLeft(let count):
+            return Self.occurrencesLeftReason(count: count)
         case .occurrenceAddressRefused(let reason):
             return reason
         case .recurrenceChangeOnOccurrenceRefused(let clearing, let address):

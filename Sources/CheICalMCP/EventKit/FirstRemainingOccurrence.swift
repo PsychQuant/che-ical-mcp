@@ -78,6 +78,37 @@ enum FirstRemainingOccurrence {
         return editedBefore ? nil : best
     }
 
+    /// #561: an occurrence a whole-series delete could not remove.
+    struct Left: Equatable {
+        let start: Date
+        let edited: Bool
+    }
+
+    /// A whole-series delete through the stand-in (#561): the stand-in with everything after it, then
+    /// each occurrence listed before that and still there. Returns those that could not be removed.
+    ///
+    /// The delete from the stand-in goes by the slot an occurrence really has, and left an edited one
+    /// behind (device, iCloud, 2026-12-27): after a move of the whole series its `/RID=` still names the
+    /// slot from before it, so `pick` had taken it for a later occurrence. Nothing EventKit gives shows
+    /// the slot it has now, so each is asked for afterwards. Every removal is saved by itself: a removal
+    /// staged without a commit is not used in this store (`NewObjectSaveTests`).
+    ///
+    /// `listing`: the series' occurrences (`seriesOccurrences`), one candidate for each event. With none,
+    /// what the delete leaves could not be told, so `notFound` is thrown before anything is removed. The
+    /// listing also takes an event that only shares the iCalendar UID; an unedited one of those may
+    /// belong to another series (a part split off), so it is not removed here.
+    static func removeThroughStandIn<Event>(_ standIn: Event, id: String, listing: (events: [Event], candidates: [Candidate])?, notFound: () -> Error,
+                                            remove: (Event, EKSpan) throws -> Void, remains: (Event) -> Bool) throws -> [Left] {
+        guard let listing, !listing.events.isEmpty else { throw notFound() }
+        try remove(standIn, .futureEvents)
+        var left: [Left] = []
+        for (occurrence, candidate) in zip(listing.events, listing.candidates)
+        where (candidate.isDetached || candidate.eventIdentifier == id) && remains(occurrence) {
+            do { try remove(occurrence, .thisEvent) } catch { left.append(Left(start: candidate.start, edited: candidate.isDetached)) }
+        }
+        return left
+    }
+
     /// #428: the occurrence edited on its own that comes first in the series, when one does: the
     /// series' identifier reaches no stand-in then, and a whole-series write goes through that
     /// occurrence's own identifier, as measured. By slot, with the start standing in. Only an
@@ -459,5 +490,33 @@ extension EventKitManager {
                                                         goneInTheCall: goneInTheCall),
               listed[index].refresh() else { return nil }
         return listed[index]
+    }
+
+    /// The removal of a whole-series delete: `event` is the series' object, the stand-in for it
+    /// (`viaStandIn`, #326), or an event with no rules. #561: through the stand-in, what the delete
+    /// leaves is removed too, and the occurrences whose removal failed are returned.
+    func removeWholeSeries(_ event: EKEvent, id: String, viaStandIn: Bool) throws -> [FirstRemainingOccurrence.Left] {
+        guard event.hasRecurrenceRules, viaStandIn else {
+            try eventStore.remove(event, span: event.hasRecurrenceRules ? .futureEvents : .thisEvent)
+            return []
+        }
+        return try FirstRemainingOccurrence.removeThroughStandIn(
+            event, id: id, listing: try storedEvent(id: id).flatMap { seriesOccurrences(of: $0, id: id) }, notFound: { notFoundError(id: id) },
+            remove: { try eventStore.remove($0, span: $1) }, remains: { $0.refresh() })
+    }
+}
+
+extension EventSnapshot {
+    /// #561: the record of a whole-series delete that left occurrences: without them, so that an undo
+    /// that applies the exceptions leaves their days empty instead of adding a second copy.
+    func leavingOut(_ left: [FirstRemainingOccurrence.Left]) -> EventSnapshot {
+        guard !left.isEmpty, var exceptions else { return self }
+        func isLeft(_ start: Date, edited: Bool) -> Bool {
+            left.contains { $0.edited == edited && UndoPostState.sameInstant($0.start, start) }
+        }
+        exceptions.keptSlots.removeAll { isLeft($0, edited: false) }
+        exceptions.detached.removeAll { isLeft($0.snapshot.startDate, edited: true) }
+        exceptions.strays.removeAll { isLeft($0.snapshot.startDate, edited: true) }
+        return withExceptions(exceptions)
     }
 }

@@ -107,7 +107,7 @@ final class SeriesDeleteForecastWiringTests: XCTestCase {
         for declaration in ["func deleteEventSeries(identifier: String) async throws -> SeriesDeleteRoute {",
                             "func deleteEventSeriesBatch(identifiers: [String]) async throws -> BatchDeleteResult {"] {
             assertInOrder(["EventSnapshot.recordingSeriesDelete(of: event, capture: { self.captureSeriesExceptionsForDelete(of: event, anchor: anchor, readThroughStandIn: resolved.viaStandIn) })",
-                           "try eventStore.remove(event, span: .futureEvents)"], in: try body(declaration), "span all")
+                           "try removeWholeSeries(event,"], in: try body(declaration), "span all")
         }
     }
 
@@ -117,7 +117,7 @@ final class SeriesDeleteForecastWiringTests: XCTestCase {
                        "RulesAloneOnUndo.forecast(for: snapshots.series, anchor: anchor, viaStandIn: span == .futureEvents && resolved.viaStandIn)"],
                       in: try body("func deleteEvent(identifier: String, span: EKSpan = .thisEvent, occurrenceDate: Date? = nil) async throws -> RulesAloneOnUndo? {"),
                       "delete_event")
-        assertInOrder(["await CalendarUndoManager.shared.record(.deleteEvent(id: removedID, snapshot: snapshot))",
+        assertInOrder(["await CalendarUndoManager.shared.record(.deleteEvent(id: removedID, snapshot: snapshot.leavingOut(left)))",
                        "return .series(unplacedEdits: RulesAloneOnUndo.forecast(for: snapshot, anchor: anchor, viaStandIn: resolved.viaStandIn))"],
                       in: try body("func deleteEventSeries(identifier: String) async throws -> SeriesDeleteRoute {"), "delete_event span all")
         assertInOrder(["undoOperations.append(record)",

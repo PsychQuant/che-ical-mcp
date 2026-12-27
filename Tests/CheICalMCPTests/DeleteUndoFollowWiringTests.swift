@@ -142,11 +142,11 @@ final class DeleteUndoFollowWiringTests: XCTestCase {
 
         let read = "let removedID = DeleteUndoFollow.removedIdentifier(eventIdentifier: event.eventIdentifier, hasRules: event.hasRecurrenceRules)"
         let series = try body("func deleteEventSeries(identifier: String) async throws -> SeriesDeleteRoute", in: Self.manager)
-        try assertOrder([read, "try eventStore.remove(event, span: .futureEvents)",
-                         "await CalendarUndoManager.shared.record(.deleteEvent(id: removedID, snapshot: snapshot))"], in: series)
+        try assertOrder([read, "try removeWholeSeries(event, id: identifier, viaStandIn: resolved.viaStandIn)",
+                         "await CalendarUndoManager.shared.record(.deleteEvent(id: removedID, snapshot: snapshot.leavingOut(left)))"], in: series)
         let batch = try body("func deleteEventSeriesBatch(identifiers: [String])", in: Self.manager)
-        try assertOrder([read, "try eventStore.remove(event, span: .futureEvents)",
-                         "let record = UndoOperation.deleteEvent(id: removedID, snapshot: snapshot)",
+        try assertOrder([read, "try removeWholeSeries(event, id: id, viaStandIn: resolved.viaStandIn)",
+                         "let record = UndoOperation.deleteEvent(id: removedID, snapshot: snapshot.leavingOut(left))",
                          "undoOperations.append(record)"], in: batch)
 
         let reminder = try body("func deleteReminder(identifier: String) async throws", in: Self.manager)

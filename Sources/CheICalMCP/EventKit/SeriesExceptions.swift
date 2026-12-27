@@ -9,9 +9,9 @@ struct SeriesExceptions {
     /// Nothing outside it was seen, so nothing outside it is restored or removed.
     let window: DateInterval
     /// Slots, inside `window`, of the occurrences that existed and were not edited on their own.
-    let keptSlots: [Date]
+    var keptSlots: [Date]
     /// Occurrences edited on their own, inside `window`, each with the slot its rule gave it.
-    let detached: [DetachedOccurrence]
+    var detached: [DetachedOccurrence]
     /// #319: the series has occurrences before `window` (its first occurrence is before the
     /// window's start: it began more than three years before the delete, or its window was moved
     /// to reach the end of its rule), which come back from the rules alone.
