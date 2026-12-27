@@ -176,22 +176,32 @@ final class StaleSlotDocsTests: XCTestCase {
                 .split(whereSeparator: \.isWhitespace).joined(separator: " ")
         }
         let limits = "Tests/CheICalMCPTests/StaleSlotLimitsTests.swift"
-        for (place, phrases) in [
-            (try part("CHANGELOG.md", from: "- **Docs: what a whole-series move does", to: "\n"),
-             ["the move was measured on iCloud", "was run on in-memory stores only", "is in the requirement \"An occurrence's own delete is refused where the slot check cannot decide\""]),
-            (try part("Sources/CheICalMCP/EventKit/StaleSlotCheck.swift", from: "/// Two shapes next to the refusal (#679)", to: "enum StaleSlotCheck"),
-             ["The move was measured on iCloud (2026-12-28)", "the undo after it was run on in-memory stores only", "follows from the two conditions"]),
-            (try part(limits, from: "/// #679: the state after the move", to: "// spec-example"),
-             ["the state after the move was measured on iCloud", "the undo was run only here", "its slot is held"]),
-            (try part(limits, from: "/// #679, the known limit", to: "// spec-example"),
-             ["The state after the move was measured on iCloud", "the undo was run only here", "The recorded slot is held and a plain occurrence starts at its start"]),
-        ] {
-            for phrase in phrases { XCTAssertTrue(place.contains(phrase), "\(phrase) | \(place)") }
-            // How rounds 1 to 3 told a part of the conditions.
-            for old in ["so where", "is refused where nothing", "the recorded time", "at the recorded slot", "is right where"] {
-                XCTAssertFalse(place.contains(old), "\(old) | \(place)")
-            }
-        }
+        // Whole texts: a sentence added later that tells one condition alone fails here too.
+        XCTAssertEqual(try part("CHANGELOG.md", from: "- **Docs: what a whole-series move does", to: "\n"),
+            "- **Docs: what a whole-series move does to an occurrence changed on its own, measured** (#679): the move was measured on "
+                + "iCloud. A deletion of one occurrence that had not been changed on its own does not go with a later move of the whole "
+                + "series by one period, and every occurrence is there after it (this server refuses such a move, #503; it was measured "
+                + "with a build without that check). An occurrence moved back by one period before the series is moved one period later "
+                + "stays where it was, and the day it belongs to is empty. What the undo of the delete answers after either move was run on "
+                + "in-memory stores only and has not changed; when it answers, refuses or writes, and the known limit among those, is in "
+                + "the requirement \"An occurrence's own delete is refused where the slot check cannot decide\" of `undo-history-discard`.")
+        XCTAssertEqual(try part("Sources/CheICalMCP/EventKit/StaleSlotCheck.swift", from: "/// Two shapes next to the refusal (#679)", to: "enum StaleSlotCheck"),
+            "Two shapes next to the refusal (#679). The move was measured on iCloud (2026-12-28); the undo after it was run on "
+                + "in-memory stores only (`StaleSlotLimitsTests`). A deletion of an occurrence that had not been edited on its own does not "
+                + "go with a later move of the whole series by one period, and every occurrence is there after it. An occurrence moved back "
+                + "by one period on its own, before the series is moved one period later, stays where it was, and the day it belongs to is "
+                + "empty. Which of (a) to (c) or the refusal applies follows from the two conditions as for any other record; that (a) can "
+                + "then give the held answer for an occurrence that is not back is a known limit, since nothing in the record tells the two "
+                + "apart.")
+        XCTAssertEqual(try part(limits, from: "/// #679: the state after the move", to: "// spec-example"),
+            "#679: the state after the move was measured on iCloud (a deletion on its own does not go with a whole-series move, every "
+                + "occurrence is there afterwards); it is built in memory here, and the undo was run only here. The record is not of an "
+                + "edited occurrence and its slot is held, so the answer is the held one, and it is right.")
+        XCTAssertEqual(try part(limits, from: "/// #679, the known limit", to: "// spec-example"),
+            "#679, the known limit: an occurrence moved back one period on its own (its `/RID=` keeps the third slot, its start is "
+                + "the second), then the series moved one period later. The state after the move was measured on iCloud; it is built in "
+                + "memory here, and the undo was run only here. The recorded slot is held and a plain occurrence starts at its start, so "
+                + "the answer is the held one although the day the occurrence belongs to is empty.")
     }
 
 }

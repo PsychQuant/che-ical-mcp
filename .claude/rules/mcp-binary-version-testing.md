@@ -2013,7 +2013,7 @@ undo 是 stateful，`--cli` 走不到（見上表），所以**出 #560 的那�
        `detail_level: "standard"`，並在本機記下每一場的 `id`、`title`、`start_date` 與 `is_recurring`：
        在 A 另建每日的系列 → `--cli` 的 `list_events`（基準）→ session：`delete_event` 用系列 id、span `this`、`occurrence_date` 為第三場的日期 →
        `--cli` 的 `list_events`：只少了第三場 → 使用者在行事曆 App 把第一場移到下一天、選套用到整個系列 → `--cli` 的 `list_events`：場次數與基準相同，
-       每一場都比基準晚一天，第三場原本的那一天有場次 → session 的 `list_events` 要與它相同 → 系列的 `id` 與基準不同時，停在這裡，只回報「系列的 ID 換了」：
+       每一場都比基準晚一天、`id` 是同一個系列的、`is_recurring` 是 true（有一筆不是，就停在這裡並回報），第三場原本的那一天有場次 → session 的 `list_events` 要與它相同 → 系列的 `id` 與基準不同時，停在這裡，只回報「系列的 ID 換了」：
        復原認不認得新的 ID 是另一件事（#537）→ `undo`：要回 `is already restored by its series` → `--cli` 的 `list_events`：四個欄位都與 undo 之前逐筆相同，沒有多一筆。
    (a) 到 (c) 的結果與這裡不同時，連同「跟著／沒跟著」「等於／不等於」回報到 #679。
 7. 以自己的 id 和系列一起刪掉的場次（`delete_events_batch`，`recreateDeletedEvent` 那條路）：在 A 另建同樣的系列並做第 1 步 → session：先
