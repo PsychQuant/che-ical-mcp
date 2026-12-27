@@ -110,7 +110,7 @@ private actor SeriesModel: EventBatchDeletionSource {
 
     private func followingRefusals(_ identifiers: [String]) -> [String: String] {
         var refusals: [String: String] = [:]
-        for id in Set(identifiers) where id.contains("/RID=") && holds(id) && !ownHasRules(id) {
+        for id in Set(identifiers) where id.contains("/RID=") && holds(id) {
             let own = occurrences.first { $0.eventIdentifier == id }
             let neighbours = own.flatMap {
                 DetachedOccurrenceSpan.neighbours(of: id, slot: $0.slot ?? $0.start, among: occurrences,
@@ -118,7 +118,7 @@ private actor SeriesModel: EventBatchDeletionSource {
             }
             if let moved = DetachedOccurrenceSpan.movedFirstDeleteRefusal(identifier: id, isDetached: true, neighbours: neighbours) {
                 refusals[id] = FollowingDeleteRefusals.rowText(moved)
-            } else if DetachedOccurrenceSpan.readsTwoWays(identifier: id, isDetached: true, isAllDay: false,
+            } else if !ownHasRules(id), DetachedOccurrenceSpan.readsTwoWays(identifier: id, isDetached: true, isAllDay: false,
                                                           ownZone: floating.contains(id) ? nil : Self.taipei, eventIdentifier: id,
                                                           externalIdentifier: nil, zone: Self.taipei) {
                 refusals[id] = FollowingDeleteRefusals.rowText(DetachedOccurrenceSpan.floatingFollowingDeleteReason)
@@ -150,9 +150,9 @@ private actor SeriesModel: EventBatchDeletionSource {
                               goneInTheCall: Set<String>, forecast: BatchDeletionForecastContext?) async throws -> BatchDeletionPreviewRow {
         if !spanAll {
             if identifier.contains("/RID="), !holds(identifier) { throw EventKitError.eventNotFound(identifier: identifier) }
+            if span == .futureEvents, let refusal = followingRefusals([identifier])[identifier] { return .refused(refusal) }
             if ownHasRules(identifier) { return .refused(EventKitManager.batchOccurrenceDateRequired) }
             if let refusal = try judgeOneRow(identifier, span: span) { return .refused(refusal) }
-            if span == .futureEvents, let refusal = followingRefusals([identifier])[identifier] { return .refused(refusal) }
         } else if let refusal = try judge(identifier, named: namedInTheCall, gone: goneInTheCall) {
             return .refused(refusal)
         }
@@ -879,6 +879,12 @@ final class DeleteEventsBatchHandlerTests: XCTestCase {
         XCTAssertEqual(first.real["succeeded"] as? Int, 0, "\(first.real)")
         XCTAssertEqual(failures(first.real), [ownId(0): text])
         XCTAssertEqual(first.left, 3)
+        // The same reason where that identifier reads back with rules of its own: asked before the date it lacks.
+        let ruled = FirstRemainingOccurrence.Candidate(eventIdentifier: ownId(0), isDetached: true, hasRecurrenceRules: true,
+                                                       start: base.addingTimeInterval(10 * day), slot: base)
+        let withRules = try await dryRunAndRealCall([ruled, unedited(7), unedited(14)], ids: [ownId(0)], span: "future")
+        XCTAssertEqual(withRules.dry.first?["error"] as? String, text)
+        XCTAssertEqual(failures(withRules.real), [ownId(0): text])
         // Span this is not refused.
         let this = try await dryRunAndRealCall(shape, ids: [ownId(7)], span: "this", floating: [ownId(7)])
         XCTAssertNil(this.dry[0]["error"])

@@ -157,11 +157,11 @@ extension EventKitManager: EventBatchDeletionSource {
         if spanAll, let refusal = try seriesDeleteRefusal(event, id: identifier, namedInTheCall: namedInTheCall, batch: true) {
             return .refused(refusal)
         }
-        if !spanAll, event.hasRecurrenceRules { return .refused(Self.batchOccurrenceDateRequired) }
-        // #647: and what delete_event refuses with span future.
+        // #647: what delete_event refuses with span future, asked first, as the real call answers a row.
         if !spanAll, span == .futureEvents, identifier.contains("/RID="), let refusal = try followingDeleteRefusal(event, id: identifier) {
             return .refused(refusal)
         }
+        if !spanAll, event.hasRecurrenceRules { return .refused(Self.batchOccurrenceDateRequired) }
         let start: Date = event.startDate, end: Date = event.endDate
         let estimate = forecast.map { context in
             let identity = BatchForecastIdentity(requested: identifier, resolved: event.eventIdentifier,

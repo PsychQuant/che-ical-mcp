@@ -77,6 +77,8 @@ final class FollowingDeleteRefusalsTests: XCTestCase {
                                                       in: try SourcePins.source("EventKit/FirstRemainingOccurrence.swift"))))
         XCTAssertTrue(read.contains("for id in Set(identifiers) where id.contains("), read)
         XCTAssertEqual(SourcePins.ranges(of: "refusals[id] = try followingDeleteRefusal(event, id: id).map { .refused($0) }", in: read).count, 1, read)
+        XCTAssertTrue(read.contains("do { guard let event = try freshEventWithOrigin(id: id, refuseWhenEditedBefore: false)?.event else { continue }"), read)
+        XCTAssertTrue(read.contains("} catch { refusals[id] = .unread(error) }"), "a failed lookup fails its row too: \(read)")
         XCTAssertFalse(read.contains("writeFailureLog"), "an error is logged when its row is answered: \(read)")
         // As in deleteEvent: the moved-first refusal whatever the object is, the two readings of an object without rules.
         let one = flat(try XCTUnwrap(SourcePins.body(of: "func followingDeleteRefusal(_ event: EKEvent, id: String)",
@@ -85,7 +87,8 @@ final class FollowingDeleteRefusalsTests: XCTestCase {
         XCTAssertTrue(one.contains("guard !event.hasRecurrenceRules, readsTwoWays(event, id: id) else { return nil }"), one)
         let preview = flat(try SourcePins.source("EventBatchDeletionSource.swift"))
         XCTAssertTrue(preview.contains("if !spanAll, span == .futureEvents, identifier.contains("), "asked by event_ids")
-        XCTAssertTrue(preview.contains("let refusal = try followingDeleteRefusal(event, id: identifier) { return .refused(refusal) }"))
+        XCTAssertTrue(preview.contains("let refusal = try followingDeleteRefusal(event, id: identifier) { return .refused(refusal) } if !spanAll, event.hasRecurrenceRules { return .refused(Self.batchOccurrenceDateRequired) }"),
+                      "asked before the date is asked for, as in the real call")
         XCTAssertTrue(preview.contains("try await ensureCalendarAccess() return followingDeleteRefusals(of: identifiers)"))
     }
 }
