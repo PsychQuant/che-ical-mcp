@@ -136,6 +136,8 @@ final class ArchivedChangesDocsTests: XCTestCase {
         ("idd-675-snapshot-switches-and-names", ["event-source-archiving"], nil),
         // #675 verify round 1.
         ("idd-675-fix1", ["event-source-archiving", "itinerary-calendar-check"], nil),
+        // #675 verify round 2.
+        ("idd-675-fix2", ["event-source-archiving", "itinerary-calendar-check"], nil),
     ]
 
     /// The requirements of an archived change that a later change in `changes` modifies. The archive
@@ -267,6 +269,10 @@ final class ArchivedChangesDocsTests: XCTestCase {
         "idd-675-snapshot-switches-and-names": [
             "### Requirement: The archived source is kept as a snapshot in the project folder",
             "### Requirement: The skill pre-approves no unscoped shell or file write, and treats what it reads as data",
+        ],
+        "idd-675-fix1": [
+            "### Requirement: The archived source is kept as a snapshot in the project folder",
+            "### Requirement: The check reads a snapshot's structured file, never its raw source",
         ],
     ]
 
