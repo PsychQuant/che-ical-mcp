@@ -87,7 +87,7 @@ final class SeriesExceptionsTextTests: XCTestCase {
         XCTAssertEqual(UndoOperation.batchUndoneMessage(count: 1, events: [.seriesFromRules]),
                        "Undone batch (1 operation). " + UndoOperation.seriesRulesRestoreNote)
         let message = UndoOperation.batchUndoneMessage(count: 3, events: [.seriesFromRules, .seriesFromRules, .seriesFromRules])
-        XCTAssertEqual(message, "Undone batch (3 operations). 3 series were restored from their rules alone, because their exceptions were not checked when they were deleted: an occurrence deleted on its own earlier comes back, one edited on its own comes back without its edit; undoing the earlier delete of that occurrence afterwards writes nothing when the restored series already holds its slot")
+        XCTAssertEqual(message, "Undone batch (3 operations). 3 series were restored from their rules alone, because their exceptions were not checked when they were deleted: an occurrence deleted on its own earlier comes back, one edited on its own comes back without its edit; undoing the earlier delete of that occurrence afterwards writes nothing when the restored series already holds its slot in that occurrence's calendar")
         XCTAssertFalse(message.contains(UndoOperation.seriesRulesRestoreNote), message)
     }
 

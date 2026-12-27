@@ -217,6 +217,22 @@ enum SeriesExceptionsUndo {
                                           by: holders)
     }
 
+    /// #653: whether the recorded series, one an undo recreated from it or one a rename of this server gave it is in
+    /// another calendar now and has an occurrence at the recorded slot there. Asked only where the check above found
+    /// the slot free in `calendar`, before the occurrence is written: it is written all the same, and the answer says
+    /// so. By event identifier only, along its recreations and renames, since a UID ties events within one calendar. Other
+    /// calendars are listed only when the series is in one.
+    static func seriesHoldsSlotElsewhere<Store: SeriesExceptionsStoreSource>(_ origin: OccurrenceOrigin, length: TimeInterval,
+                                                                             than calendar: Store.Calendar, in store: Store) -> Bool {
+        let identifiers = store.eventIdentifiers(of: origin.series)
+        let byIdentifier = identifiers.map { UndoPostState.OccurrenceIDs(eventIdentifier: $0, externalIdentifier: nil) }
+        guard let first = byIdentifier.first else { return false }
+        let slot = OccurrenceOrigin(series: first, slot: origin.slot, edited: origin.edited)
+        return store.otherCalendars(of: identifiers, than: calendar).contains {
+            OccurrenceSlotGuard.isHeld(slot, recreatedAs: Array(byIdentifier.dropFirst()), by: store.slotHolders(at: origin.slot, length: length, in: $0))
+        }
+    }
+
     /// The answer when the series holds the slot: an occurrence edited on its own before its delete
     /// is held as the rules give it, so its text and outcome say its edit did not come back
     /// (PR #494 round 1).
@@ -279,6 +295,9 @@ enum SeriesExceptionsUndo {
             case .none: break
             }
         }
+        let heldElsewhere = !snapshot.restoresFromRules && snapshot.occurrenceOrigin.map {
+            seriesHoldsSlotElsewhere($0, length: slotLength(of: snapshot), than: calendar, in: store)
+        } ?? false
         let event = store.makeEvent()
         store.apply(snapshot, to: event, calendar: calendar)
         try store.save(event)
@@ -302,6 +321,9 @@ enum SeriesExceptionsUndo {
         if !snapshot.restoresFromRules, snapshot.isOccurrenceRecord {
             guard snapshot.occurrenceOrigin != nil else {
                 return (text + ". " + UndoOperation.occurrenceSlotUncheckedNote, .occurrenceOneOffSlotUnchecked(notCarriedOver: []), newID)
+            }
+            if heldElsewhere {
+                return (text + ". " + UndoOperation.occurrenceHeldElsewhereNote, .occurrenceOneOffSlotElsewhere(notCarriedOver: []), newID)
             }
             return (text, .occurrenceOneOff(notCarriedOver: []), newID)
         }
@@ -328,6 +350,7 @@ enum SeriesExceptionsUndo {
             try StaleSlotCheck.refuseIfUndecidable(snapshot, origin: origin, kind: kind, length: slotLength(of: snapshot), calendar: calendar, in: store)
             return held(snapshot, origin)
         }
+        let heldElsewhere = snapshot.occurrenceOrigin.map { seriesHoldsSlotElsewhere($0, length: slotLength(of: snapshot), than: calendar, in: store) } ?? false
         let event = store.makeEvent()
         store.apply(snapshot, to: event, calendar: calendar)
         try store.save(event)
@@ -337,6 +360,9 @@ enum SeriesExceptionsUndo {
         // Round 2: the unchecked slot travels in the outcome, so a batch says it too.
         guard snapshot.occurrenceOrigin != nil else {
             return (text + ". " + UndoOperation.occurrenceSlotUncheckedNote, .occurrenceOneOffSlotUnchecked(notCarriedOver: notCarriedOver))
+        }
+        if heldElsewhere {
+            return (text + ". " + UndoOperation.occurrenceHeldElsewhereNote, .occurrenceOneOffSlotElsewhere(notCarriedOver: notCarriedOver))
         }
         return (text, .occurrenceOneOff(notCarriedOver: notCarriedOver))
     }

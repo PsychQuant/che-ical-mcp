@@ -20,6 +20,9 @@ enum UndoEventOutcome: Sendable, Equatable {
     /// PR #494 round 2: a deleted occurrence written as a one-off event without the slot check,
     /// because its record does not say which series it belonged to (`occurrenceSlotUncheckedNote`).
     case occurrenceOneOffSlotUnchecked(notCarriedOver: [String])
+    /// #653: a deleted occurrence written as a one-off event in its own calendar while its series has
+    /// an occurrence at its slot in another calendar (`occurrenceHeldElsewhereNote`).
+    case occurrenceOneOffSlotElsewhere(notCarriedOver: [String])
 }
 
 extension UndoOperation {
@@ -30,7 +33,8 @@ extension UndoOperation {
         var notes: [String] = []
         let alarmsMoved = events.contains {
             switch $0 {
-            case .occurrenceOneOff(let notCarriedOver), .occurrenceOneOffSlotUnchecked(let notCarriedOver):
+            case .occurrenceOneOff(let notCarriedOver), .occurrenceOneOffSlotUnchecked(let notCarriedOver),
+                 .occurrenceOneOffSlotElsewhere(let notCarriedOver):
                 return notCarriedOver.contains("absolute_alarms")
             default: return false
             }
@@ -58,10 +62,16 @@ extension UndoOperation {
                 ? "1 deleted occurrence came back as a one-off event without checking whether its series already holds its time again, because its record does not say which series it belonged to; if that series was restored, check Calendar for a second event at that time"
                 : "\(unchecked) deleted occurrences came back as one-off events without checking whether their series already hold their times again, because their records do not say which series they belonged to; if those series were restored, check Calendar for second events at those times")
         }
+        let elsewhere = events.filter { if case .occurrenceOneOffSlotElsewhere = $0 { return true } else { return false } }.count
+        if elsewhere > 0 {
+            notes.append(elsewhere == 1
+                ? "1 deleted occurrence came back as a one-off event while the recurring event it belonged to is in another calendar now and holds its original time there, so it may be in both calendars: check both, and delete the one that should not stay"
+                : "\(elsewhere) deleted occurrences came back as one-off events while the recurring events they belonged to are in another calendar now and hold their original times there, so they may be in both calendars: check both, and delete the ones that should not stay")
+        }
         let fromRules = events.filter { $0 == .seriesFromRules }.count
         if fromRules == 1 { notes.append(seriesRulesRestoreNote) }
         if fromRules > 1 {
-            notes.append("\(fromRules) series were restored from their rules alone, because their exceptions were not checked when they were deleted: an occurrence deleted on its own earlier comes back, one edited on its own comes back without its edit; undoing the earlier delete of that occurrence afterwards writes nothing when the restored series already holds its slot")
+            notes.append("\(fromRules) series were restored from their rules alone, because their exceptions were not checked when they were deleted: an occurrence deleted on its own earlier comes back, one edited on its own comes back without its edit; undoing the earlier delete of that occurrence afterwards writes nothing when the restored series already holds its slot in that occurrence's calendar")
         }
         let restores = events.compactMap { outcome -> SeriesExceptionsRestorer.Outcome? in
             if case .seriesWithExceptions(let restore) = outcome { return restore }

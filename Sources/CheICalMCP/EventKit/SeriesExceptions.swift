@@ -724,6 +724,23 @@ struct SeriesRecreations {
         if renames.count > Self.maxRenames { renames.removeFirst(renames.count - Self.maxRenames) }
     }
 
+    /// #653: every event identifier `series` has had in this process, its own first: along the recreations and the
+    /// renames noted, by event identifier only, each without a `/RID=` part. Used to find where the series is now;
+    /// a series that only shares a UID with it is not one of its names, and a recreation that kept the UID is.
+    func eventIdentifiers(of series: UndoPostState.OccurrenceIDs) -> [String] {
+        func base(_ id: String?) -> String? { OccurrenceOrigin.seriesIDs(eventIdentifier: id, externalIdentifier: nil)?.eventIdentifier }
+        guard let own = base(series.eventIdentifier) else { return [] }
+        var found = [own], next = 0
+        while next < found.count {
+            let id = found[next]
+            next += 1
+            let reached = links.filter { base($0.recorded.eventIdentifier) == id }.map(\.recreated.eventIdentifier)
+                + renames.filter { $0.from == id }.map(\.to.ids.eventIdentifier)
+            for name in reached.compactMap(base) where !found.contains(name) { found.append(name) }
+        }
+        return found
+    }
+
     /// #537: the names `series` has under the renames noted, beyond those `recreations(of:)` gives
     /// (`main`'s walk, untouched, which may also reach a series that only shares a UID). This walk starts
     /// at the series' own event identifier and moves on only by event identifier: along a rename from

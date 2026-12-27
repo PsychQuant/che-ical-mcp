@@ -24,6 +24,7 @@ extension EventKitManager {
                                           return EventPlace(calendarIdentifier: calendar.calendarIdentifier,
                                                             externalIdentifier: event.calendarItemExternalIdentifier)
                                       },
+                                      eventIdentifiers: { self.seriesRecreations.eventIdentifiers(of: $0) },
                                       recreations: { self.seriesRecreations.recreations(of: $0) })
     }
 

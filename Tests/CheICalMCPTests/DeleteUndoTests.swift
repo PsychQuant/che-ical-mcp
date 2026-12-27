@@ -393,14 +393,14 @@ final class DeleteUndoTests: XCTestCase {
     func testAWholeSeriesRestoreSaysItCameBackFromItsRules() {
         let series = EventSnapshot(from: weekly(startingAt: firstStart))
         XCTAssertEqual(UndoOperation.eventRestoredMessage(snapshot: series, newID: "n1"),
-                       "Undone: restored event 'Standup' (new ID: n1). Restored from the series rules alone, because its exceptions were not checked when it was deleted: an occurrence deleted on its own earlier comes back, one edited on its own comes back without its edit; undoing the earlier delete of that occurrence afterwards writes nothing when the restored series already holds its slot")
+                       "Undone: restored event 'Standup' (new ID: n1). Restored from the series rules alone, because its exceptions were not checked when it was deleted: an occurrence deleted on its own earlier comes back, one edited on its own comes back without its edit; undoing the earlier delete of that occurrence afterwards writes nothing when the restored series already holds its slot in that occurrence's calendar")
         XCTAssertEqual(UndoOperation.eventRestoredMessage(snapshot: UndoSnapshotFixtures.event(title: "Stand\u{202E}up"), newID: "n1"),
                        "Undone: restored event 'Standup' (new ID: n1)")
     }
 
     /// The batch text names it once too, after `absolute_alarms`, for a series member at any depth.
     func testABatchUndoTextSaysASeriesCameBackFromItsRules() {
-        let rules = "Restored from the series rules alone, because its exceptions were not checked when it was deleted: an occurrence deleted on its own earlier comes back, one edited on its own comes back without its edit; undoing the earlier delete of that occurrence afterwards writes nothing when the restored series already holds its slot"
+        let rules = "Restored from the series rules alone, because its exceptions were not checked when it was deleted: an occurrence deleted on its own earlier comes back, one edited on its own comes back without its edit; undoing the earlier delete of that occurrence afterwards writes nothing when the restored series already holds its slot in that occurrence's calendar"
         XCTAssertEqual(UndoOperation.batchUndoneMessage(count: 2, events: [.seriesFromRules]),
                        "Undone batch (2 operations). " + rules)
         XCTAssertEqual(UndoOperation.batchUndoneMessage(count: 2, events: [.seriesFromRules, .occurrenceOneOff(notCarriedOver: ["absolute_alarms"])]),
