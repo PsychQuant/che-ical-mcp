@@ -116,7 +116,10 @@ enum AllDayRange {
         let isAllDay = requestedAllDay ?? storedAllDay
         if let skippedMidnightEndpoint,
            !isAllDay || (storedAllDay && !matchesProcessZone(storedZone, calendar.timeZone)) {
-            throw FlexibleDate.invalidDate(skippedMidnightEndpoint)
+            guard let first = FlexibleDate.firstInstant(ofDay: skippedMidnightEndpoint, in: calendar.timeZone) else {
+                throw FlexibleDate.invalidDate(skippedMidnightEndpoint)
+            }
+            throw FlexibleDate.skippedMidnight(skippedMidnightEndpoint, zone: calendar.timeZone, firstInstant: first)
         }
         // #546: only an all-day result inherits corrected days from a stored all-day pair.
         let (storedStart, storedEnd) = storedAllDay && isAllDay

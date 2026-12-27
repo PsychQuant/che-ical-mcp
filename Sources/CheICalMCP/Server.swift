@@ -3806,8 +3806,8 @@ final class CheICalMCPServer: Sendable {
     /// string has no explicit offset, the time is read in that timezone instead of the system
     /// timezone. #299: read as a Gregorian date, whatever the host's region calendar.
     private func parseFlexibleDate(_ string: String, defaultTimezone: TimeZone? = nil,
-                                   allowSkippedMidnight: Bool = false) throws -> Date {
-        try FlexibleDate.parse(string, defaultTimezone: defaultTimezone, iso: dateFormatter, allowSkippedMidnight: allowSkippedMidnight)
+                                   allowSkippedMidnight: Bool = false, namesLastDay: Bool = false) throws -> Date {
+        try FlexibleDate.parse(string, defaultTimezone: defaultTimezone, iso: dateFormatter, allowSkippedMidnight: allowSkippedMidnight, namesLastDay: namesLastDay)
     }
 
     /// #267: a reminder `due_date`. A bare `YYYY-MM-DD` is a date-only reminder; anything else is
@@ -3957,7 +3957,7 @@ final class CheICalMCPServer: Sendable {
             guard let s = endDateValue.stringValue else {
                 throw ToolError.invalidParameter("recurrence.end_date must be a date string (e.g. \"2026-09-30\"), got a non-string value")
             }
-            let parsed = try parseFlexibleDate(s, defaultTimezone: defaultTimezone)
+            let parsed = try parseFlexibleDate(s, defaultTimezone: defaultTimezone, namesLastDay: true)
             // #584: a date-only end includes that day (its last instant in the same zone); the
             // parse above keeps its refusals (#546's skipped midnight among them).
             endDate = FlexibleDate.endOfDay(ofDateOnly: s, in: defaultTimezone ?? .current) ?? parsed

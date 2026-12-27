@@ -554,7 +554,7 @@ final class AllDayStoredDaysTests: XCTestCase {
             storedStart: start, storedEnd: end, storedAllDay: true,
             newStart: newStart, newEnd: nil, requestedAllDay: nil, calendar: .gregorian(in: havana),
             storedZone: bogota, skippedMidnightEndpoint: "2028-03-12")) {
-            XCTAssertEqual($0.localizedDescription, FlexibleDate.invalidDate("2028-03-12").localizedDescription)
+            XCTAssertEqual($0.localizedDescription, FlexibleDate.skippedMidnight("2028-03-12", zone: havana, firstInstant: start).localizedDescription)
         }
 
         let converted = try AllDayRange.planUpdate(
