@@ -1941,7 +1941,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         let looked = SplitOccurrenceTimes.lookAgain(
             at: event, wanted: savedTimes,
             identifier: { $0.eventIdentifier }, reread: { try storedEvent(id: $0).flatMap { $0.refresh() ? $0 : nil } },
-            isSplitOff: { $0.isDetached }, times: { ($0.startDate, $0.endDate) },
+            isTimedOccurrence: { $0.isDetached && !$0.isAllDay }, times: { ($0.startDate, $0.endDate) },
             write: { own, times in
                 own.startDate = times.start
                 own.endDate = times.end

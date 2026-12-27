@@ -21,15 +21,15 @@ enum SplitOccurrenceTimes {
     /// Reads the occurrence again after the save, by the identifier `saved` has then, writes `wanted`
     /// where it shows other times, and reads it once more by the identifier the written object has then.
     /// Does nothing without `wanted`. `confirmed` is the occurrence that was read with the times asked
-    /// for. `failure` is set when nothing is read under that identifier, what is read is not an
-    /// occurrence of its own (the whole series must not be given these times), the write fails, or the
-    /// times are still others.
+    /// for. `failure` is set when nothing is read under that identifier, what is read is not a
+    /// timed occurrence of its own (the whole series must not be given these times, and one that is
+    /// all-day still was not converted), the write fails, or the times are still others.
     static func lookAgain<Event>(at saved: Event, wanted: Times?, identifier: (Event) -> String?, reread: (String) throws -> Event?,
-                                 isSplitOff: (Event) -> Bool, times: (Event) -> Times,
+                                 isTimedOccurrence: (Event) -> Bool, times: (Event) -> Times,
                                  write: (Event, Times) throws -> Void) -> (confirmed: Event?, failure: Error?) {
         guard let wanted else { return (nil, nil) }
         func own(_ previous: Event) throws -> Event {
-            guard let id = identifier(previous), let found = try reread(id), identifier(found) == id, isSplitOff(found)
+            guard let id = identifier(previous), let found = try reread(id), identifier(found) == id, isTimedOccurrence(found)
             else { throw EventKitError.occurrenceTimesNotSettled }
             return found
         }
