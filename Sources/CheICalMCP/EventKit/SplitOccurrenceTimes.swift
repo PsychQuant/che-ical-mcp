@@ -18,17 +18,24 @@ enum SplitOccurrenceTimes {
         onOccurrence && span == .thisEvent && !applyToAll && !wasDetached && wasAllDay && !isAllDay ? (start, end) : nil
     }
 
-    /// Reads the saved occurrence, writes `wanted` where it shows other times, and reads it again.
-    /// Returns an error when the occurrence cannot be read, the write fails, or the times are still others.
-    static func settle<Event>(_ wanted: Times, stored: () throws -> Event?, times: (Event) -> Times,
-                              write: (Event, Times) throws -> Void) -> Error? {
+    /// Reads the occurrence again after the save, by the identifier `saved` has then, writes `wanted`
+    /// where it shows other times, and reads it once more by the identifier the written object has then.
+    /// Does nothing without `wanted`. Returns an error when what is read is not an occurrence of its
+    /// own (the whole series must not be given these times), the write fails, or the times are still others.
+    static func lookAgain<Event>(at saved: Event, wanted: Times?, reread: (Event) throws -> Event?,
+                                 isSplitOff: (Event) -> Bool, times: (Event) -> Times,
+                                 write: (Event, Times) throws -> Void) -> Error? {
+        guard let wanted else { return nil }
+        func own(_ previous: Event) throws -> Event {
+            guard let found = try reread(previous), isSplitOff(found) else { throw EventKitError.occurrenceTimesNotSettled }
+            return found
+        }
         func isSettled(_ event: Event) -> Bool { times(event).start == wanted.start && times(event).end == wanted.end }
         do {
-            guard let first = try stored() else { return EventKitError.occurrenceTimesNotSettled }
+            let first = try own(saved)
             if isSettled(first) { return nil }
             try write(first, wanted)
-            guard let second = try stored(), isSettled(second) else { return EventKitError.occurrenceTimesNotSettled }
-            return nil
+            return isSettled(try own(first)) ? nil : EventKitError.occurrenceTimesNotSettled
         } catch { return EventKitError.occurrenceTimesNotSettled }
     }
 }
