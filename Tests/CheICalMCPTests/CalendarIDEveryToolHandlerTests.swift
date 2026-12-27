@@ -39,6 +39,8 @@ final class CalendarIDEveryToolHandlerTests: XCTestCase {
         func searchReminderSnapshots(keywords: [String], matchMode: String, calendarName: String?, calendarSource: String?, calendarID: String?,
                                      completed: Bool?) async throws -> [ReminderReadSnapshot] { throw Stop() }
         func createReminder(_ request: ReminderCreateRequest) async throws -> EventKitManager.CreateReminderResult {
+            // As the manager does, before its lookup.
+            try CalendarLookup.requireNameOrID(name: request.calendarName, id: request.calendarID, creating: "reminders")
             try note(request.calendarName, request.calendarSource, request.calendarID)
         }
         func updateReminder(_ request: ReminderUpdateRequest) async throws -> ReminderUpdateResult {
@@ -156,6 +158,10 @@ final class CalendarIDEveryToolHandlerTests: XCTestCase {
             let answer = try await run(row.tool, row.arguments.merging([Self.key(row.prefix, "name"): .string("Work"), Self.key(row.prefix, "id"): .null]) { $1 })
             let refuses = ["list_reminders", "search_reminders", "list_reminder_tags", "cleanup_completed_reminders"].contains(row.tool)
             XCTAssertEqual(answer.asked, refuses ? [] : [Asked(name: "Work", source: nil, id: nil)], "\(row.tool): \(answer.reply)")
+            if refuses {
+                XCTAssertTrue(answer.isError, row.tool)
+                XCTAssertTrue(answer.reply.contains("calendar_id must be a string"), "\(row.tool): \(answer.reply)")
+            }
         }
         // Neither the name nor the id.
         for (tool, arguments) in [("copy_event", ["event_id": .string("e")]), ("move_events_batch", ["event_ids": .array([.string("e")])])] as [(String, [String: Value])] {
@@ -163,8 +169,21 @@ final class CalendarIDEveryToolHandlerTests: XCTestCase {
             XCTAssertTrue(answer.reply.contains("target_calendar or target_calendar_id is required"), answer.reply)
             XCTAssertEqual(answer.asked, [])
         }
+        let create = try await run("create_reminder", ["title": .string("t")])
+        XCTAssertTrue(create.isError)
+        XCTAssertTrue(create.reply.contains("calendar_name is required for creating reminders (or calendar_id)"), create.reply)
+        XCTAssertEqual(create.asked, [])
+        let rows = try await run("create_reminders_batch", ["reminders": .array([.object(["title": .string("t")]), .object(["title": .string("u"), "calendar_id": .string("A1B2-C3")])])])
+        XCTAssertTrue(rows.reply.contains("calendar_name is required for creating reminders (or calendar_id)"), rows.reply)
+        XCTAssertEqual(rows.asked, [Asked(name: nil, source: nil, id: "A1B2-C3")], "the other row goes on")
+        let delete = try await run("delete_events_batch", ["after_date": .string("2027-04-10"), "before_date": .string("2027-04-11")])
+        XCTAssertTrue(delete.isError)
+        XCTAssertTrue(delete.reply.contains("Either event_ids or calendar_name or calendar_id"), delete.reply)
+        XCTAssertEqual(delete.asked, [])
         let manager = SourceScan.collapsingWhitespace(try SourcePins.source("EventKit/EventKitManager.swift"))
-        XCTAssertEqual(SourcePins.ranges(of: "guard calendarName != nil || calendarID != nil else { throw EventKitError.calendarNameRequired(forType: \"reminders\") }", in: manager).count, 1)
+        for type in ["events", "reminders"] {
+            XCTAssertEqual(SourcePins.ranges(of: "try CalendarLookup.requireNameOrID(name: calendarName, id: calendarID, creating: \"\(type)\")", in: manager).count, 1, type)
+        }
     }
 
     // spectra-scenario: calendar-resolution / The refusal names the arguments of the tool / the remedy follows the tool
@@ -175,8 +194,12 @@ final class CalendarIDEveryToolHandlerTests: XCTestCase {
             XCTAssertTrue(answer.reply.contains("Pass \(Self.key(row.prefix, "id")) to choose one"), "\(row.tool): \(answer.reply)")
             XCTAssertEqual(answer.selected, [], row.tool)
         }
+        let batch = try await run("create_reminders_batch", ["reminders": .array([.object(["title": .string("t"), "calendar_name": .string("Work")])])])
+        XCTAssertTrue(batch.reply.contains("2 calendars match and calendar_name and calendar_source cannot tell them apart"), batch.reply)
+        XCTAssertTrue(batch.reply.contains("Pass calendar_id to choose one"), batch.reply)
     }
 
+    // spectra-scenario: calendar-resolution / A calendar named by its id alone / the answer and the calendar
     /// The answer of a deletion by date range repeats the name and the id the call gave.
     func testTheBatchDeletionAnswersWithTheCalendarTheCallNamed() async throws {
         let empty = EmptyRange()
@@ -222,11 +245,10 @@ final class CalendarIDEveryToolHandlerTests: XCTestCase {
             var target: [String: Value] = [:]
             if let name { target["target_calendar"] = .string(name) }
             if let id { target["target_calendar_id"] = .string(id) }
-            let move = try await run("move_events_batch", target.merging(["event_ids": .array([.string("e")])]) { $1 })
-            let copyServer = try await TestServer.make(eventCopySource: Copies())
-            let copy = await copyServer.handleToolCallForTesting(name: "copy_event", arguments: target.merging(["event_id": .string("e")]) { $1 })
-            guard case .text(let copied, _, _) = try XCTUnwrap(copy.content.first) else { return XCTFail("text expected") }
-            for reply in [move.reply, copied] {
+            let server = try await TestServer.make(eventCopySource: Copies())
+            for (tool, event) in [("move_events_batch", ["event_ids": .array([.string("e")])]), ("copy_event", ["event_id": .string("e")])] as [(String, [String: Value])] {
+                let result = await server.handleToolCallForTesting(name: tool, arguments: target.merging(event) { $1 })
+                guard case .text(let reply, _, _) = try XCTUnwrap(result.content.first) else { return XCTFail("text expected") }
                 guard name != nil || id != nil else {
                     XCTAssertTrue(reply.contains("target_calendar or target_calendar_id is required"), reply)
                     continue
@@ -236,6 +258,8 @@ final class CalendarIDEveryToolHandlerTests: XCTestCase {
                 XCTAssertEqual(fields["target_calendar_id"] as? String, id)
                 XCTAssertEqual(fields.keys.contains("target_calendar"), name != nil, reply)
                 XCTAssertEqual(fields.keys.contains("target_calendar_id"), id != nil, reply)
+                XCTAssertFalse(result.isError ?? false, reply)
+                if tool == "move_events_batch" { XCTAssertEqual(fields["succeeded"] as? Int, 1, reply) }
             }
         }
     }
@@ -245,7 +269,7 @@ final class CalendarIDEveryToolHandlerTests: XCTestCase {
             EventCopyValue(eventIdentifier: "new", title: "t")
         }
         func moveEventValue(identifier: String, occurrenceDate: Date?, span: EventMovePolicy.Span, toCalendarName: String?, toCalendarSource: String?,
-                            toCalendarID: String?) async throws -> EventMoveValue { throw ToolError.invalidParameter("not used") }
+                            toCalendarID: String?) async throws -> EventMoveValue { EventMoveValue(result: EventMoveResult(method: .inPlace, eventIdentifier: identifier, notCarriedOver: []), title: "t") }
         func eventTimeZone(identifier: String) async throws -> TimeZone? { nil }
     }
 
@@ -263,6 +287,18 @@ final class CalendarIDEveryToolHandlerTests: XCTestCase {
         XCTAssertNotNil(item?["properties"]?.objectValue?["calendar_id"])
         XCTAssertEqual(item?["required"]?.arrayValue?.compactMap(\.stringValue), ["title"])
         XCTAssertFalse(tools.contains { "\($0)".contains("takes no calendar_id") })
+        // Where a calendar is required, the text of each argument says it, as the schema has no condition.
+        func text(_ properties: Value?, _ key: String) -> String { properties?.objectValue?[key]?.objectValue?["description"]?.stringValue ?? "" }
+        let create = tools.first { $0.name == "create_reminder" }?.inputSchema.objectValue?["properties"]
+        for properties in [create, item?["properties"]] {
+            XCTAssertTrue(text(properties, "calendar_name").contains("required unless calendar_id is given"))
+            XCTAssertTrue(text(properties, "calendar_id").contains("required unless calendar_name is given"))
+        }
+        for tool in ["copy_event", "move_events_batch"] {
+            let properties = tools.first { $0.name == tool }?.inputSchema.objectValue?["properties"]
+            XCTAssertTrue(text(properties, "target_calendar").contains("required unless target_calendar_id is given"), tool)
+            XCTAssertTrue(text(properties, "target_calendar_id").contains("required unless target_calendar is given"), tool)
+        }
     }
 
     /// The manager cannot run without a store: each lookup gets the id, and a target is refused in the target's words.

@@ -56,6 +56,11 @@ enum CalendarLookup {
 }
 
 extension CalendarLookup {
+    /// #605: a create needs a calendar, by name or by id. `type` is what is created, in the plural.
+    static func requireNameOrID(name: String?, id: String?, creating type: String) throws {
+        guard name != nil || id != nil else { throw EventKitError.calendarNameRequired(forType: type) }
+    }
+
     /// The one calendar a lookup acts on, or the refusal it throws. `candidates` gives the calendars of
     /// one kind, and only the kind asked for is read, so an `id` of the other kind is not found.
     /// - Parameter arguments: the names of the arguments this lookup was given by, for the refusals.

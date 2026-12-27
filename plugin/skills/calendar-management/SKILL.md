@@ -108,7 +108,7 @@ If the input matches a module's trigger in `rules/event-modules.md` (today: a co
 ```
 1. Resolve the calendar   → name from the user, else the folder's calendar_routing rules (rules/calendar-routing.md), else ask
 2. check_conflicts(start_time, end_time)  → Ensure no overlap
-3. create_event(title, start_time, end_time, calendar_name or the rule's calendar_id, location?, alarms_minutes_offsets?)
+3. create_event(title, start_time, end_time, calendar_name, calendar_source? and calendar_id? of the rule, location?, alarms_minutes_offsets?)
 4. Report how the calendar was decided (the `Routed to …` / `Not routed: …` line)
 ```
 

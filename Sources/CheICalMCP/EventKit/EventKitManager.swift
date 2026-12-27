@@ -788,9 +788,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         }
 
         // Resolve calendar first (required for both duplicate check and creation)
-        guard calendarName != nil || calendarID != nil else {
-            throw EventKitError.calendarNameRequired(forType: "events")
-        }
+        try CalendarLookup.requireNameOrID(name: calendarName, id: calendarID, creating: "events")
         let calendar = try findCalendar(name: calendarName, source: calendarSource, id: calendarID, entityType: .event)
 
         // Idempotency: check for existing event with same title + start time on same calendar
@@ -3042,9 +3040,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         try ReminderRelativeAlarms.check(alarmOffsets, due: ReminderRelativeAlarms.dueState(requested: due, clearDue: false, existing: nil))
 
         // Resolve calendar first (required for both duplicate check and creation)
-        guard calendarName != nil || calendarID != nil else {
-            throw EventKitError.calendarNameRequired(forType: "reminders")
-        }
+        try CalendarLookup.requireNameOrID(name: calendarName, id: calendarID, creating: "reminders")
         let calendar = try findCalendar(name: calendarName, source: calendarSource, id: calendarID, entityType: .reminder)
 
         // Idempotency: check for existing reminder with same title (+due date) on same list
