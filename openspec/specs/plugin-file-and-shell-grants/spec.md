@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change 'idd-634-scoped-grants'. Update Purpose after archive.
+Which files the skills and commands of the plugin may read, and which shell commands they may run, without a question from Claude Code.
 
 ## Requirements
 
