@@ -8,12 +8,12 @@ What the end of a timed event is when EventKit lists it over a change to summer 
 
 ### Requirement: A listed event over a change to summer time has its stored end
 
-When EventKit lists a timed event that has no recurrence rules, and the event's zone (the process zone when it has none) moves the clock forward after the event's start, at most 27 hours before its listed end and no later than the skipped time after that end, the server SHALL look the event up by its identifier. It SHALL use the event found when that one is in the same calendar and has the same start and an end later than the listed one by exactly the skipped time, and the listed event otherwise. When the lookup fails or finds nothing, a tool that reads events and a series delete SHALL use the listed event, and the undo of a creation SHALL be refused. This SHALL hold for the tools that read events over a date range, for the edited occurrences a series delete records for undo, and for the edited occurrences that the undo of a creation compares with the series. Which events a range finds SHALL stay EventKit's answer.
+When EventKit lists a timed event that has no recurrence rules, and the event's zone (the process zone when it has none) moves the clock forward after the event's start, at most 27 hours before its listed end and no later than the skipped time, a day at most, after that end, the server SHALL look the event up by its identifier. It SHALL use the event found when that one is in the same calendar and has the same start and an end later than the listed one by exactly the skipped time, and the listed event otherwise. When the lookup fails or finds nothing, a tool that reads events and a series delete SHALL use the listed event, and the undo of a creation SHALL be refused. This SHALL hold for the tools that read events over a date range, for the edited occurrences a series delete records for undo, and for the edited occurrences that the undo of a creation compares with the series. Which events a range finds SHALL stay EventKit's answer.
 
 #### Scenario: An event can be affected
 
 - **WHEN** an event is listed
-- **THEN** it is looked up only when it is timed, has no recurrence rules, and its zone skips time after its start, from 27 hours before its listed end to the skipped time after it
+- **THEN** it is looked up only when it is timed, has no recurrence rules, and its zone skips time after its start, from 27 hours before its listed end to the skipped time, a day at most, after it
 
 ##### Example: which listed events are looked up
 
@@ -48,3 +48,15 @@ The event is listed as 03-13 22:00 to 03-14 04:00, and one hour is skipped.
 | 22:00 to 06:00 | the listed one |
 | 21:00 to 05:00 | the listed one |
 | none | the listed one |
+
+#### Scenario: The lookup gives nothing
+
+- **WHEN** the lookup fails, or finds no event
+- **THEN** a tool that reads events and a series delete use the listed event, and the undo of a creation is refused
+
+##### Example: what is used when the lookup gives nothing
+
+| Lookup | Reads and series delete | Undo of a creation |
+|---|---|---|
+| fails | the listed event | refused |
+| finds nothing | the listed event | refused |
