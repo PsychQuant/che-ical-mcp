@@ -132,6 +132,8 @@ final class ArchivedChangesDocsTests: XCTestCase {
         ("idd-628-event-travel-time", ["event-travel-time"], nil),
         // #703: the plugin wrapper installs the pin without the API and does not start an older binary.
         ("idd-703-wrapper-installs-the-pin", ["self-hosted-plugin-marketplace"], nil),
+        // #653: the answer names the series' occurrence in another calendar; modifies #537's requirement (what is not covered).
+        ("idd-653-slot-held-in-another-calendar", ["undo-history-discard"], nil),
     ]
 
     /// The requirements of an archived change that a later change in `changes` modifies. The archive
@@ -212,6 +214,9 @@ final class ArchivedChangesDocsTests: XCTestCase {
         ],
         "idd-660-fix5": [
             "### Requirement: An occurrence's own delete is refused where the slot check cannot decide",
+        ],
+        "idd-669-series-rename-guard-low-findings-left-by": [
+            "### Requirement: The occurrence slot check follows a series this server renamed",
         ],
         "idd-658-fix2": [
             "### Requirement: The occurrence slot check follows a series this server renamed",
