@@ -14,20 +14,20 @@ final class ReminderListChangeFollowTests: XCTestCase {
         }
     }
 
-    /// spectra-scenario: undo-history-discard / A reminder moved to a list in another account / two undos after a move between accounts
-    func testTwoUndosAfterAMoveBetweenAccounts() async throws {
+    /// spectra-scenario: undo-history-discard / A reminder moved to a list in another account / the records after a move and after its undo
+    func testTheRecordsAfterAMoveAndAfterItsUndo() async throws {
         let history = CalendarUndoManager()
-        await history.record(.createReminder(id: "A", title: "Rent", created: reminder("Rent")))
         await history.record(.createReminder(id: "other", title: "Other", created: reminder("Other")))
+        await history.record(.createReminder(id: "A", title: "Rent", created: reminder("Rent")))
         await history.recordReminderUpdate(named: "A", id: "B", oldSnapshot: reminder("Rent"), saved: reminder("Rent"))
         // Its undo: the record is on the redo stack when the save gives C.
         let popped = await history.popUndo()
         XCTAssertEqual(try named(popped), "B")
         let restored = await history.followReminder(from: "B", to: "C")
         XCTAssertEqual(restored, "C")
-        let other = await history.popUndo(), create = await history.popUndo()
+        let create = await history.popUndo(), other = await history.popUndo()
+        XCTAssertEqual(try named(create), "C", "what the second undo is given")
         XCTAssertEqual(try named(other), "other")
-        XCTAssertEqual(try named(create), "C", "the second undo finds the reminder")
     }
 
     /// The record that was undone follows on the redo stack.
@@ -52,7 +52,7 @@ final class ReminderListChangeFollowTests: XCTestCase {
         }
     }
 
-    /// spectra-scenario: undo-history-discard / The undo of a list change gives the new identifier / the answers of the two undos
+    /// spectra-scenario: undo-history-discard / The undo of a list change gives the new identifier / the text both undos return
     func testTheAnswersOfTheTwoUndos() {
         XCTAssertEqual(EventUpdateRecord.updateUndoneText(kind: .reminder, title: "Rent", newID: nil), "Undone: restored reminder 'Rent' to previous state")
         XCTAssertEqual(EventUpdateRecord.updateUndoneText(kind: .reminder, title: "Rent", newID: "NEW-1"),
