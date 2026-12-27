@@ -505,12 +505,11 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         // marker, recorded by `writeNewCalendar` after a create that returned, removes nothing either). An event
         // calendar is saved as before: in the failure classes tried, a failed one was not written
         // by a later save (see NewObjectSave).
-        if chosen != nil { markNeedsRefresh() }   // #530: also for a calendar that was saved and then not seen in its account
         var storeDiffers: [String] = []
         if NewObjectSave.keepsFailedInsert(entityType) {
             storeDiffers = try NewObjectSave.run(save: { try eventStore.saveCalendar(calendar, commit: true) },
                                   verified: { try CalendarAccount.confirm(calendar, in: chosen?.sourceIdentifier) },
-                                  committed: { NewObjectSave.freshStoreFinds(NewObjectSave.listCheck(calendar)) },
+                                  committed: { NewObjectSave.freshStoreFinds(NewObjectSave.listCheck(calendar, in: chosen?.sourceIdentifier)) },
                                   onNoAnswer: .keep,
                                   discard: { try eventStore.removeCalendar(calendar, commit: false) },
                                   report: { Self.logNewObjectOutcome(handler: "createCalendar", identifier: calendar.calendarIdentifier, $0) })

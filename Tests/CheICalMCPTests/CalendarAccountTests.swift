@@ -47,6 +47,17 @@ final class CalendarAccountTests: XCTestCase {
         }
     }
 
+    /// A list found after its save threw is compared with the account the call chose, not with the
+    /// account the list object reads (which here is none).
+    func testAFoundListIsComparedWithTheChosenAccount() {
+        let list = EKCalendar(for: .reminder, eventStore: SharedTestStore.store)
+        list.title = "t"
+        let here = NewObjectSave.Fields(["title": "t", "account": "chosen"]), there = NewObjectSave.Fields(["title": "t", "account": "other"])
+        XCTAssertEqual(NewObjectSave.check(.init(list: list, in: "chosen"), against: here), .saved)
+        XCTAssertEqual(NewObjectSave.check(.init(list: list, in: "chosen"), against: there), .differs(["account"]))
+        XCTAssertEqual(NewObjectSave.check(.init(list: list), against: .init(list: list)), .saved)
+    }
+
     /// The kinds and the domain; the answers are tested in `CalendarWriteHandlerTests`.
     func testWhichRefusalsAreAboutTheAccount() throws {
         func explained(_ code: Int, _ kind: EKEntityType, domain: String = EKErrorDomain) -> String? {

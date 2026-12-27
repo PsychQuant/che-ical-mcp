@@ -653,7 +653,7 @@ final class NewObjectSaveTests: XCTestCase {
             let body = segment(of: code, at: construction.start)
             XCTAssertEqual(try matches(#"saveCalendar\( ?\#(name) ?,"#, in: body).count, 2, body)
             XCTAssertEqual(try matches(#"var storeDiffers: ?\[String\] ?= ?\[ ?\] ?if NewObjectSave\.keepsFailedInsert\( ?\#(type) ?\) ?\{ ?storeDiffers = try NewObjectSave\.run\( ?save: ?\{ ?try \w+\.saveCalendar\( ?\#(name) ?, ?commit: ?true ?\) ?\} ?, ?verified: ?\{ ?try CalendarAccount\.confirm\( ?\#(name) ?, ?in: ?chosen\?\.sourceIdentifier ?\) ?\} ?, ?"#
-                                       + freshCheck("listCheck", name)
+                                       + freshCheck("listCheck", name + #" ?, ?in: ?chosen\?\.sourceIdentifier"#)
                                        + #" ?, ?onNoAnswer: ?\.keep"#
                                        + #" ?, ?discard: ?\{ ?try \w+\.removeCalendar\( ?\#(name) ?, ?commit: ?false ?\) ?\} ?, ?"#
                                        + report(#""""#, #"\#(name)\.calendarIdentifier"#)
@@ -683,12 +683,12 @@ final class NewObjectSaveTests: XCTestCase {
         let reminderCheck = try body(of: "func reminderCheck(_ reminder: EKReminder) -> (EKEventStore) -> Found", in: code)
         XCTAssertEqual(try matches(#"^\{ ?\{ ?check\( ?Fields\( ?reminder: ?reminder ?\) ?, ?against: ?\( ?\$0\.calendarItem\( ?withIdentifier: ?reminder\.calendarItemIdentifier ?\) ?as\? ?EKReminder ?\)\.map\( ?Fields\.init\( ?reminder:\) ?\) ?\) ?\} ?\}$"#,
                                    in: reminderCheck).count, 1, reminderCheck)
-        let listFields = try body(of: "init(list: EKCalendar)", in: code)
-        XCTAssertEqual(try matches(#"list\.title ?, ?"" ?: ?list\.source\?\.sourceIdentifier ?\?\? ?"" ?\]"#, in: listFields).count, 1, listFields)
+        let listFields = try body(of: "init(list: EKCalendar, in account: String? = nil)", in: code)
+        XCTAssertEqual(try matches(#"list\.title ?, ?"" ?: ?account ?\?\? ?list\.source\?\.sourceIdentifier ?\?\? ?"" ?\]"#, in: listFields).count, 1, listFields)
         let reminderFields = try body(of: "init(reminder: EKReminder)", in: code)
         XCTAssertEqual(try matches(#"reminder\.calendar\?\.calendarIdentifier ?\?\? ?"""#, in: reminderFields).count, 1, reminderFields)
-        let listCheck = try body(of: "func listCheck(_ list: EKCalendar) -> (EKEventStore) -> Found", in: code)
-        XCTAssertEqual(try matches(#"^\{ ?\{ ?check\( ?Fields\( ?list: ?list ?\) ?, ?against: ?\$0\.calendar\( ?withIdentifier: ?list\.calendarIdentifier ?\)\.map\( ?Fields\.init\( ?list:\) ?\) ?\) ?\} ?\}$"#,
+        let listCheck = try body(of: "func listCheck(_ list: EKCalendar, in account: String? = nil) -> (EKEventStore) -> Found", in: code)
+        XCTAssertEqual(try matches(#"^\{ ?\{ ?check\( ?Fields\( ?list: ?list ?, ?in: ?account ?\) ?, ?against: ?\$0\.calendar\( ?withIdentifier: ?list\.calendarIdentifier ?\)\.map ?\{ ?Fields\( ?list: ?\$0 ?\) ?\} ?\) ?\} ?\}$"#,
                                    in: listCheck).count, 1, listCheck)
         let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Sources/CheICalMCP/EventKit/NewObjectSave.swift")

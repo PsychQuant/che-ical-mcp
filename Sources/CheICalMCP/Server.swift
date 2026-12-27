@@ -195,7 +195,7 @@ final class CheICalMCPServer: Sendable {
                         ]),
                         "calendar_source": .object([
                             "type": .string("string"),
-                            "description": .string("Optional account to create it in: the source of a calendar as list_calendars shows it (e.g. 'iCloud'), matched exactly or ignoring case. Without it, the default account. With it, only a calendar of this title in that account counts as already existing. An account may refuse a new calendar: a Google account refuses calendars and lists (measured), and the answer says so; make those on the account's own site.")
+                            "description": .string("Optional account to create it in: the source of a calendar as list_calendars shows it (e.g. 'iCloud'), matched exactly or ignoring case. Without it, the default account. With it, only a calendar of this title in that account counts as already existing, and the answer is created only when the new one is seen in that account. An account may refuse a new calendar: a Google account refuses calendars and lists (measured), and the answer says so; make those on the account's own site.")
                         ])
                     ]),
                     "required": .array([.string("title"), .string("type")])
