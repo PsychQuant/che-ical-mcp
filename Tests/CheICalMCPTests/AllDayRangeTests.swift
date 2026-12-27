@@ -27,6 +27,68 @@ final class AllDayRangeTests: XCTestCase {
         return (String(format: "%02d-%02d", f.month!, f.day!), String(format: "%02d-%02d", l.month!, l.day!))
     }
 
+    // MARK: all-day to timed with `all_day: false` alone (#566)
+
+    // spectra-scenario: all-day-skipped-midnight / All-day to timed without times / the days as a timed range
+    func testAllDayFalseAloneRunsOverTheWholeDays() throws {
+        let losAngeles = TimeZone(identifier: "America/Los_Angeles")!, havana = TimeZone(identifier: "America/Havana")!
+        let tokyo = TimeZone(identifier: "Asia/Tokyo")!
+        /// The event's times after the call: `converted` is what the store shows once the flag is set.
+        func result(_ stored: [Date], _ converted: [Date], _ host: TimeZone, own: TimeZone? = nil) -> (times: [Date], written: Bool) {
+            var event = (start: converted[0], end: converted[1]), written = false
+            let days = AllDayRange.daysAsTimed(storedStart: stored[0], storedEnd: stored[1], storedAllDay: true, newStart: nil, newEnd: nil,
+                                               requestedAllDay: false, calendar: Calendar.gregorian(in: host), storedZone: own)
+            AllDayRange.writeDays(days, over: event) { event = $0; written = true }
+            return ([event.start, event.end], written)
+        }
+        func la(_ day: Int, _ hour: Int, _ minute: Int = 0, _ second: Int = 0) -> Date { at(2027, 3, day, hour, minute, second, in: losAngeles) }
+
+        let short = [la(14, 0), la(14, 23, 59, 59)]
+        XCTAssertEqual(result(short, short, losAngeles).times, short)
+        XCTAssertFalse(result(short, short, losAngeles).written)
+        XCTAssertEqual(result(short, [la(14, 0), la(14, 22, 59, 59)], losAngeles).times, short)
+        let skipped = [at(2028, 3, 12, 1, in: havana), at(2028, 3, 13, 0, 59, 59, in: havana)]
+        XCTAssertEqual(result(skipped, skipped, havana).times, [at(2028, 3, 12, 1, in: havana), at(2028, 3, 12, 23, 59, 59, in: havana)])
+        XCTAssertTrue(result(skipped, skipped, havana).written)
+        let two = [la(13, 0), la(14, 23, 59, 59)]
+        XCTAssertEqual(result(two, two, losAngeles).times, two)
+        XCTAssertFalse(result(two, two, losAngeles).written)
+        let inTokyo = [at(2027, 3, 14, in: tokyo), at(2027, 3, 14, 23, 59, 59, in: tokyo)], shown = [la(13, 8), la(14, 7, 59, 59)]
+        XCTAssertEqual(result(inTokyo, shown, losAngeles, own: tokyo).times, shown)
+        XCTAssertFalse(result(inTokyo, shown, losAngeles, own: tokyo).written)
+    }
+
+    func testOnlyThatCallGetsTheDaysAsATimedRange() {
+        let start = at(2027, 3, 14), end = at(2027, 3, 14, 23, 59, 59)
+        func given(allDay: Bool = true, start newStart: Date? = nil, end newEnd: Date? = nil, requested: Bool? = false) -> Bool {
+            AllDayRange.daysAsTimed(storedStart: start, storedEnd: end, storedAllDay: allDay, newStart: newStart, newEnd: newEnd,
+                                    requestedAllDay: requested, calendar: calendar, storedZone: nil) != nil
+        }
+        XCTAssertTrue(given())
+        XCTAssertFalse(given(allDay: false))
+        XCTAssertFalse(given(start: start))
+        XCTAssertFalse(given(end: end))
+        XCTAssertFalse(given(requested: nil))
+        XCTAssertFalse(given(requested: true))
+    }
+
+    /// EventKit cannot be run in a test: the days are written after the flag, and only where the
+    /// store's conversion gives others.
+    func testTheManagerWritesTheDaysAfterTheFlag() throws {
+        let source = SourceScan.strippingComments(try SourcePins.source("EventKit/EventKitManager.swift"))
+        XCTAssertTrue(source.contains("let onOneOccurrence = masterEvent.isDetached || (masterEvent.hasRecurrenceRules && span == .thisEvent && !applyToAll)"))
+        XCTAssertTrue(source.contains("datePlan.datesToWrite?.start ?? daysAsTimed?.start ?? event.startDate"), "the rule checks read the day written")
+        XCTAssertTrue(source.contains("let daysAsTimed = onOneOccurrence ? nil : AllDayRange.daysAsTimed("), "not one occurrence (#570)")
+        let flag = try XCTUnwrap(source.range(of: "if let a = isAllDay { event.isAllDay = a }"))
+        let after = source[flag.upperBound...]
+        let block = String(after[..<(try XCTUnwrap(after.range(of: "event.url = eventURL")).lowerBound)])
+        var from = block.startIndex
+        for step in ["AllDayRange.writeDays(daysAsTimed, over: (event.startDate, event.endDate)) {",
+                     "event.startDate = $0.start", "event.endDate = $0.end"] {
+            from = try XCTUnwrap(block.range(of: step, range: from..<block.endIndex), step).upperBound
+        }
+    }
+
     // MARK: create rows (C1-C6): the reading create_event already gives
 
     func testMidnightOfTheNextDayIsAnExclusiveBoundary() throws {          // C1

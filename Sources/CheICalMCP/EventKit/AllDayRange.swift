@@ -181,6 +181,26 @@ enum AllDayRange {
         return UpdatePlan(start: start, end: end, isAllDay: false, datesToWrite: datesGiven ? (start, end) : nil)
     }
 
+    /// #566: the days of an all-day event as a timed range, for a call that makes it timed with
+    /// `all_day: false` alone: from the first instant of the first day to the last second of the last.
+    /// The store turned a day whose midnight is skipped into 01:00 to 00:59:59 of the next day (device,
+    /// iCloud, 2026-12-27). nil when the call is not that one, or when the event has a zone of its own
+    /// that is not the process zone, in which its days cannot be told.
+    static func daysAsTimed(storedStart: Date, storedEnd: Date, storedAllDay: Bool, newStart: Date?, newEnd: Date?,
+                            requestedAllDay: Bool?, calendar: Calendar, storedZone: TimeZone?) -> (start: Date, end: Date)? {
+        guard storedAllDay, requestedAllDay == false, newStart == nil, newEnd == nil,
+              matchesProcessZone(storedZone, calendar.timeZone) else { return nil }
+        let days = storedDays(start: storedStart, end: storedEnd, eventZone: storedZone, calendar: calendar)
+        return try? normalize(start: days.start, end: days.end, calendar: calendar)
+    }
+
+    /// #566: writes `days` over the times an event shows once the flag made it timed, where they differ.
+    /// `current` is read after the flag, as the store converts the pair only then.
+    static func writeDays(_ days: (start: Date, end: Date)?, over current: (start: Date, end: Date), write: ((start: Date, end: Date)) -> Void) {
+        guard let days, days.start != current.start || days.end != current.end else { return }
+        write(days)
+    }
+
     private static let allDayToTimedHint =
         "Turning an all-day event into a timed one needs start_time and end_time for the timed event."
 

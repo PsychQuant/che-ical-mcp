@@ -492,6 +492,15 @@ final class AllDayStoredDaysTests: XCTestCase {
         }
     }
 
+    // spectra-scenario: all-day-skipped-midnight / A recognized range crosses a later offset transition / Apia skips 2011-12-30
+    func testBothApiaPairsAcrossASkippedDateReadAsTheSameDays() throws {
+        let zone = try XCTUnwrap(TimeZone(identifier: "Pacific/Apia")), iso = ISO8601DateFormatter()
+        for (start, end) in [("2010-09-26T11:00:00Z", "2012-04-10T10:59:59Z"), ("2010-09-26T10:00:00Z", "2012-04-10T09:59:59Z")] {
+            let read = stored(try XCTUnwrap(iso.date(from: start)), try XCTUnwrap(iso.date(from: end)), zone)
+            XCTAssertEqual([iso.string(from: read.start), iso.string(from: read.end)], ["2010-09-26T11:00:00Z", "2012-04-10T10:59:59Z"])
+        }
+    }
+
     func testACanonicalApiaPairAcrossASkippedDateKeepsItsDatesAndAllowsACopy() throws {
         let zone = try XCTUnwrap(TimeZone(identifier: "Pacific/Apia"))
         let calendar = Calendar.gregorian(in: zone)

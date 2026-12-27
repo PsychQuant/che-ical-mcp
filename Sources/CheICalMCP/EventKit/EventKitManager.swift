@@ -1431,6 +1431,12 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
             newStart: startDate, newEnd: endDate, requestedAllDay: isAllDay,
             calendar: Calendar.gregorian(in: .current), storedZone: event.timeZone,
             skippedMidnightEndpoint: skippedMidnightEndpoint)
+        // One occurrence of a series (span this, or its own identifier) is saved at other times (#570).
+        let onOneOccurrence = masterEvent.isDetached || (masterEvent.hasRecurrenceRules && span == .thisEvent && !applyToAll)
+        let daysAsTimed = onOneOccurrence ? nil : AllDayRange.daysAsTimed(
+            storedStart: event.startDate, storedEnd: event.endDate, storedAllDay: event.isAllDay,
+            newStart: startDate, newEnd: endDate, requestedAllDay: isAllDay,
+            calendar: Calendar.gregorian(in: .current), storedZone: event.timeZone)
 
         // #190 — resolved-state check: whether all-day came from this request or
         // the stored event, pairing it with a non-nil timezone strips the flag.
@@ -1636,7 +1642,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
                 && DetachedOccurrenceSpan.addressesOneOccurrence(identifier: identifier, isDetached: event.isDetached)
             let storedRule = clearRecurrence ? nil
                 : (detachedWrite ? try seriesObject(ofOccurrence: identifier)?.recurrenceRules : event.recurrenceRules)?.first
-            let plannedStart: Date = datePlan.datesToWrite?.start ?? event.startDate
+            let plannedStart: Date = datePlan.datesToWrite?.start ?? daysAsTimed?.start ?? event.startDate
             let startDayMoves = WeekdayCheck.dayChanges(
                 from: event.startDate, in: WeekdayCheck.zone(resultIsAllDay: event.isAllDay, requested: nil, clearTimezone: false, stored: event.timeZone),
                 to: plannedStart, in: WeekdayCheck.zone(resultIsAllDay: datePlan.isAllDay, requested: timezone, clearTimezone: clearTimezone, stored: event.timeZone),
@@ -1677,7 +1683,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
                 throw EventKitError.occurrenceAddressRefused(reason: DetachedOccurrenceSpan.recurrenceDayReason)
             }
             if let days = daysToValidate, !days.isEmpty {
-                for day in originalDays.isEmpty ? [datePlan.datesToWrite?.start ?? event.startDate] : originalDays {
+                for day in originalDays.isEmpty ? [plannedStart] : originalDays {
                     let weekday = WeekdayCheck.weekday(
                         of: day, resultIsAllDay: datePlan.isAllDay,
                         requested: timezone, clearTimezone: clearTimezone, stored: event.timeZone, host: Calendar.current)
@@ -1853,6 +1859,11 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         if let n = notes { event.notes = n }
         if let l = location { event.location = l }
         if let a = isAllDay { event.isAllDay = a }
+        // #566: after the flag, as the store's own conversion is only seen then, and only where it is off.
+        AllDayRange.writeDays(daysAsTimed, over: (event.startDate, event.endDate)) {
+            event.startDate = $0.start
+            event.endDate = $0.end
+        }
 
         if let urlString = url, let eventURL = URL(string: urlString) {
             event.url = eventURL
