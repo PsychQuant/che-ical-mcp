@@ -112,3 +112,56 @@ Each row of `list_calendars` SHALL carry `entity_types`, a list holding one name
 | event | event calendars | ["event"] |
 | reminder | reminder lists | ["reminder"] |
 | (none) | event calendars, then reminder lists | ["event"], then ["reminder"] |
+
+---
+### Requirement: create_calendar can name the account
+
+`create_calendar` SHALL accept an optional `calendar_source`, the account's title as `list_calendars` returns it in `source`. Without it the calendar or list SHALL go into the default account, as before. With it, the account SHALL be the one whose title equals the value, or, when none does, the one whose title equals it ignoring case. When several accounts match, those that hold no calendar of the requested kind SHALL be left out, and when that does not leave one account the call SHALL be refused. A value that matches no account, the empty string included, SHALL be refused. Each of these refusals SHALL happen before anything is written and SHALL contain no account title except the caller's own value.
+
+With `calendar_source`, a calendar of the same title and kind SHALL count as already existing only when it is in the chosen account.
+
+When the store refuses the new calendar because the account takes no new calendars or no calendars of that kind, the answer SHALL say that this account does not accept it and that nothing was created, with the EventKit error code.
+
+#### Scenario: The account is chosen by its title
+
+- **WHEN** `create_calendar` is called with a `calendar_source`
+- **THEN** the calendar goes into the account that value selects, or the call is refused and nothing is written
+
+##### Example: which account a value selects
+
+| Accounts (title, holds a calendar of the kind) | calendar_source | Result |
+|---|---|---|
+| iCloud yes, Google yes | iCloud | iCloud |
+| iCloud yes, Google yes | icloud | iCloud |
+| work yes, Work yes | Work | Work |
+| iCloud yes, Google yes | Exchange | refused, no account matches |
+| iCloud yes | (empty) | refused, no account matches |
+| Google yes, Google no | Google | the one that holds a calendar of the kind |
+| Google yes, Google yes | Google | refused, 2 accounts match |
+| Google no, Google no | Google | refused, 2 accounts match |
+
+#### Scenario: The same title exists in another account
+
+- **WHEN** `create_calendar` names an account and a calendar of the same title and kind is in another account only
+- **THEN** it is not taken as existing
+
+##### Example: where a title counts as existing
+
+| Calendar titled A is in | calendar_source | Existing |
+|---|---|---|
+| Google | iCloud | no |
+| iCloud | iCloud | yes |
+| Google | (none) | yes |
+
+#### Scenario: The account takes no new calendar
+
+- **WHEN** the save is refused with an EventKit error that says the account takes no new calendar or none of that kind
+- **THEN** the answer says so and that nothing was created
+
+##### Example: which refusals are explained
+
+| EventKit error | Kind | The answer |
+|---|---|---|
+| 17 (the account allows no calendar to be added) | event | this account does not accept a new calendar, eventkit_error_17 |
+| 24 (the account allows no reminders) | reminder | this account does not accept a new reminder list, eventkit_error_24 |
+| 1 (no calendar) | reminder | unchanged |
