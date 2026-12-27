@@ -68,30 +68,30 @@ The plugin SHALL register a `PreToolUse` hook for `create_event`, `create_events
 
 #### Scenario: The two ends are midnights of far apart offsets
 
-- **WHEN** both ends read 00:00 as written and the days between them do not match the length of the row
-- **THEN** the reason gives the days the row covers in the read zone
+- **WHEN** both ends read 00:00 as written and no whole day lies between the two dates
+- **THEN** the reason gives as many days as the length has, from the first day as written
 
 ##### Example: midnight at +14:00 to midnight at -12:00
 
 - **GIVEN** `timezone` `UTC`, `start_time` `2026-10-26T00:00:00+14:00` and `end_time` `2026-10-26T00:00:00-12:00`
 - **WHEN** the hook reads the call
-- **THEN** the reason holds `start_time: "2026-10-25", end_time: "2026-10-27"`
+- **THEN** the reason holds `start_time: "2026-10-26", end_time: "2026-10-27"`
 
 #### Scenario: Rows of any offsets and zones
 
 - **WHEN** a batch holds rows of random lengths, offsets and zones
-- **THEN** the days in the reason cover the length of each row that is named
+- **THEN** the days in the reason are as many as the length of each named row has, rounded
 
 ##### Example: two thousand random rows
 
 - **GIVEN** a batch of 2,000 rows made from a fixed seed
 - **WHEN** the hook reads the call
-- **THEN** each row whose ends are midnights of its zone and that is 24 hours long or longer is named, no row shorter than 24 hours is named, and in each named row the first day is before the day after the last and the days are at least as long as the row less two hours
+- **THEN** each row whose ends are midnights of its zone and that is 24 hours long or longer is named, no row shorter than 24 hours is named, and each named row has the days it was made from
 
 ---
 ### Requirement: A long event with clock times passes when the same call is sent again
 
-When a call has a row without `all_day: true` that is 24 hours long or longer and has no whole-day shape, and has no row the first requirement refuses, the hook SHALL deny the call once and SHALL let the same call pass when the same session sends it again unchanged within a day: the same tool under its full name, with the same input. The reason SHALL say that this is for an event that runs without a break and whose clock times the user gave, that a period of days is sent as an all-day event, and that several sessions are sent as one event each, or as a recurring event when they repeat. The hook SHALL keep no title, date or other input of the call: its record is an empty file named by a hash, in the folder `multi-day-guard` of the plugin's data directory (`CLAUDE_PLUGIN_DATA`). It SHALL remove nothing: a record older than a day is written again as a new one, and of two equal calls at that moment one is denied. When the record cannot be kept, the hook SHALL let the call pass, because a refusal with no way through would block the event for good. That is so when `CLAUDE_PLUGIN_DATA` is not an absolute path, when the folder is a link or not a folder, when the record cannot be created or read in it, and when something that is not an empty file has the record's name.
+When a call has a row without `all_day: true` that is 24 hours long or longer and has no whole-day shape, and has no row the first requirement refuses, the hook SHALL deny the call once and SHALL let the same call pass when the same session sends it again unchanged within a day: the same tool under its full name, with the same input. The reason SHALL say that this is for an event that runs without a break and whose clock times the user gave, that a period of days is sent as an all-day event, and that several sessions are sent as one event each, or as a recurring event when they repeat. The hook SHALL keep no title, date or other input of the call: its record is an empty file named by a hash, in the folder `multi-day-guard` of the plugin's data directory (`CLAUDE_PLUGIN_DATA`). It SHALL remove nothing: a record older than a day is written again as a new one, and of two equal calls at that moment one is denied. When the record cannot be kept, the hook SHALL let the call pass, because a refusal with no way through would block the event for good. That is so when `CLAUDE_PLUGIN_DATA` is not an absolute path, when the folder is a link or not a folder, when the record cannot be created or read in it, when another process holds it at that moment, and when something that is not an empty file has the record's name.
 
 #### Scenario: A continuous event is sent twice
 
@@ -245,7 +245,7 @@ The hook SHALL be a shell script that gives its input to `~/bin/CheICalMCP --che
 
 A row is the input of `create_event` or `update_event`, or one entry of `events` in `create_events_batch`. Its start and end SHALL be read as the server reads them, in the row's `timezone`, else in the time zone of the Mac. (Without `timezone` the server reads an update in the event's own zone, which the hook does not know.) Its length is the time between the two instants.
 
-A row has a whole-day shape when the start reads 00:00 and the end reads 00:00 or 23:59, or when the end's clock reads one second or one minute before the start's clock, midnight in between included. The clock is the one of the read zone; when it shows no such shape and both values carry an offset, it is the one each value is written with. The first day is the day of the start on that clock. The day after the last day is the day of the end, or the next one when midnight lies between the end's clock and the start's. When the start reads 00:00 in the read zone, or the days of the clocks as written do not match the length to within two hours, the days SHALL be the ones the row covers in the read zone, from the day of its start to the day after the day of its last second.
+A row has a whole-day shape when the start reads 00:00 and the end reads 00:00 or 23:59, or when the end's clock reads one second or one minute before the start's clock, midnight in between included. The clock is the one of the read zone; when it shows no such shape and both values carry an offset, it is the one each value is written with. The first day SHALL be the day of the start on that clock, and the number of days SHALL be the length divided by 24 hours, rounded to the nearest whole number. A clock change of a few hours therefore changes no day, and there is always at least one.
 
 #### Scenario: One period written in two ways
 
@@ -260,20 +260,26 @@ A row has a whole-day shape when the start reads 00:00 and the end reads 00:00 o
 
 #### Scenario: The clock is set back at the end
 
-- **WHEN** the row ends at the second midnight of a day whose clock is set back
-- **THEN** the days in the reason hold that day
+- **WHEN** the clock of the read zone is set back within the row
+- **THEN** the days in the reason are the ones between the two dates
 
-##### Example: the second midnight in Havana
+##### Example: midnight at +14:00 to the second midnight in Havana
 
 - **GIVEN** `timezone` `America/Havana`, `start_time` `2025-11-01T00:00:00+14:00` and `end_time` `2025-11-02T00:00:00-05:00`
 - **WHEN** the hook reads the call
-- **THEN** the reason holds `start_time: "2025-10-31", end_time: "2025-11-03"`
+- **THEN** the reason holds `start_time: "2025-11-01", end_time: "2025-11-03"`
 
 ##### Example: a day of 25 hours in Havana
 
 - **GIVEN** `timezone` `America/Havana`, `start_time` `2025-11-01T00:00:00-04:00` and `end_time` `2025-11-02T00:00:00-05:00`
 - **WHEN** the hook reads the call
-- **THEN** the reason holds `start_time: "2025-11-01", end_time: "2025-11-03"`
+- **THEN** the reason holds `start_time: "2025-11-01", end_time: "2025-11-02"`
+
+##### Example: a clock set back three hours
+
+- **GIVEN** `timezone` `Antarctica/Casey`, `start_time` `2023-03-08T09:00:00+11:00` and `end_time` `2023-03-10T08:59:59+08:00`
+- **WHEN** the hook reads the call
+- **THEN** the reason holds `start_time: "2023-03-08", end_time: "2023-03-10"`
 
 #### Scenario: Midnight lies between the two clocks
 
