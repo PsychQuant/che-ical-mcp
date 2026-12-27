@@ -61,10 +61,10 @@ final class ArchiveEventSkillDocsTests: XCTestCase {
                        "\(what) must contain `\(needle)` exactly once", file: file, line: line)
     }
 
-    // spec-example: event-source-archiving / only the calendar tools, Read and the finder are pre-approved
+    // spec-example: event-source-archiving / only the calendar tools, two file scopes and the finder are pre-approved
     func testOnlyTheCalendarToolsReadAndTheFinderArePreApproved() throws {
         let entries = try allowedTools()
-        for bare in ["Write", "Edit", "Bash"] {
+        for bare in ["Read", "Write", "Edit", "Bash"] {
             XCTAssertFalse(entries.contains(bare), "`\(bare)` must not be pre-approved unscoped")
         }
         XCTAssertFalse(entries.contains { $0.hasPrefix("Write") || $0.hasPrefix("Edit") },
@@ -73,9 +73,9 @@ final class ArchiveEventSkillDocsTests: XCTestCase {
                        "the only Bash entry is the scoped finder command, the root quoted")
         let calendar = ["list_calendars", "list_events", "search_events", "create_event", "update_event",
                         "check_conflicts", "list_reminders"].map { "mcp__che-ical-mcp__" + $0 }
-        XCTAssertEqual(entries.count, calendar.count + 2, "no entry is listed twice")
-        XCTAssertEqual(Set(entries), Set(calendar + ["Read", Self.finderEntry]),
-                       "only the calendar tools, Read and the scoped finder are pre-approved")
+        XCTAssertEqual(entries.count, calendar.count + 3, "no entry is listed twice")
+        XCTAssertEqual(Set(entries), Set(calendar + ["Read(~/.claude/plugins/cache/*/che-ical-mcp/**)", "Read(~/.claude/.ical/config.yaml)", Self.finderEntry]),
+                       "only the calendar tools, the plugin's own files and the scoped finder are pre-approved")
     }
 
     // spec-example: event-source-archiving / the body spells the finder as the grant does
@@ -93,7 +93,10 @@ final class ArchiveEventSkillDocsTests: XCTestCase {
     func testTheBodySaysWhatRunsWithoutAsking() throws {
         let body = try parts().body
         for needle in ["**What runs without asking (closed list):**",
-                       "**What runs without asking (closed list):** the calendar tools in the frontmatter, `Read`, and one shell command, the config finder,",
+                       "**What runs without asking (closed list):** the calendar tools in the frontmatter, `Read` of this plugin's own installed files "
+                       + "(at the default place of Claude Code's plugin cache) and of `~/.claude/.ical/config.yaml`, and one shell command, the config finder,",
+                       "No other file outside the working directories is pre-approved",
+                       "A config the finder printed whose read is refused is not absent: say so, and ask which calendar to use before creating or updating anything; when nobody can answer, write nothing and report it.",
                        "Every other shell command and every file write, the writes of `state/archives.json` and of a source "
                        + "snapshot included, is left to the user's own permission settings, as it would be without this skill.",
                        "is left to the user's own permission settings",

@@ -2,7 +2,8 @@
 name: check-tcc
 description: Print che-ical-mcp's current TCC permission state, binary path, and this binary's `--setup` command. Use when user says "check TCC", "permission status", "tccutil"。
 allowed-tools:
-  - Bash
+  - Bash("$HOME/bin/CheICalMCP" --print-tcc-path)
+  - Bash("$HOME/Library/Application Support/Claude/Claude Extensions/local.mcpb.che-cheng.che-ical-mcp/server/CheICalMCP" --print-tcc-path)
 ---
 
 # Check TCC Permission State
@@ -11,21 +12,21 @@ Run the v1.9.0+ binary's `--print-tcc-path` diagnostic, then present the output 
 
 ## Execution
 
-1. **Locate the binary** (both installs — Desktop `.mcpb` and Claude Code wrapper):
+1. **Run the diagnostic of each install**, one command at a time, exactly as written (the command pre-approves these two and no other):
+
+   Claude Code (plugin wrapper install):
 
    ```bash
-   # Desktop .mcpb install first, then Claude Code wrapper install (~/bin)
-   BINARY=$(find ~/Library/Application\ Support/Claude -name CheICalMCP 2>/dev/null | head -1)
-   [ -z "$BINARY" ] && [ -x "$HOME/bin/CheICalMCP" ] && BINARY="$HOME/bin/CheICalMCP"
+   "$HOME/bin/CheICalMCP" --print-tcc-path
    ```
 
-   If still empty → neither install found. For Claude Desktop, install the `.mcpb`; for Claude Code, the plugin wrapper auto-downloads `~/bin/CheICalMCP` on first MCP spawn. Both from https://github.com/PsychQuant/che-ical-mcp/releases/latest
-
-2. **Run the diagnostic**:
+   Claude Desktop (`.mcpb` install):
 
    ```bash
-   "$BINARY" --print-tcc-path
+   "$HOME/Library/Application Support/Claude/Claude Extensions/local.mcpb.che-cheng.che-ical-mcp/server/CheICalMCP" --print-tcc-path
    ```
+
+2. **Say which installs there are.** `no such file or directory` → that install is not at its usual place, which does not yet mean it is not installed. When neither is there, or the user asks about one that is not, look for it (not pre-approved, so your permission settings decide): `find ~/Library/Application\ Support/Claude -name CheICalMCP` for Desktop, or the path in the client's MCP configuration for a server set up by hand, and run the binary found there with `--print-tcc-path`. Found nowhere → neither install found: for Claude Desktop, install the `.mcpb`; for Claude Code, the plugin wrapper auto-downloads `~/bin/CheICalMCP` on first MCP spawn. Both from https://github.com/PsychQuant/che-ical-mcp/releases/latest
 
 3. **Present the output** with a quick interpretation:
 
