@@ -94,13 +94,16 @@ enum FirstRemainingOccurrence {
     /// staged without a commit is not used in this store (`NewObjectSaveTests`).
     ///
     /// `listing`: the series' occurrences (`seriesOccurrences`), one candidate for each event. With none,
-    /// what the delete leaves could not be told, so `notFound` is thrown before anything is removed.
-    static func removeThroughStandIn<Event>(_ standIn: Event, listing: (events: [Event], candidates: [Candidate])?, notFound: () -> Error,
+    /// what the delete leaves could not be told, so `notFound` is thrown before anything is removed. The
+    /// listing also takes an event that only shares the iCalendar UID; an unedited one of those may
+    /// belong to another series (a part split off), so it is not removed here.
+    static func removeThroughStandIn<Event>(_ standIn: Event, id: String, listing: (events: [Event], candidates: [Candidate])?, notFound: () -> Error,
                                             remove: (Event, EKSpan) throws -> Void, remains: (Event) -> Bool) throws -> [Left] {
         guard let listing, !listing.events.isEmpty else { throw notFound() }
         try remove(standIn, .futureEvents)
         var left: [Left] = []
-        for (occurrence, candidate) in zip(listing.events, listing.candidates) where remains(occurrence) {
+        for (occurrence, candidate) in zip(listing.events, listing.candidates)
+        where (candidate.isDetached || candidate.eventIdentifier == id) && remains(occurrence) {
             do { try remove(occurrence, .thisEvent) } catch { left.append(Left(start: candidate.start, edited: candidate.isDetached)) }
         }
         return left
@@ -498,7 +501,7 @@ extension EventKitManager {
             return []
         }
         return try FirstRemainingOccurrence.removeThroughStandIn(
-            event, listing: try storedEvent(id: id).flatMap { seriesOccurrences(of: $0, id: id) }, notFound: { notFoundError(id: id) },
+            event, id: id, listing: try storedEvent(id: id).flatMap { seriesOccurrences(of: $0, id: id) }, notFound: { notFoundError(id: id) },
             remove: { try eventStore.remove($0, span: $1) }, remains: { $0.refresh() })
     }
 }

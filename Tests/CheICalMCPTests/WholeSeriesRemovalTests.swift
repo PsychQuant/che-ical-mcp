@@ -9,13 +9,14 @@ final class WholeSeriesRemovalTests: XCTestCase {
     private struct Listed {
         let start: Int
         var namedDay: Int?
+        var otherSeries = false
     }
 
     private func day(_ number: Int) -> Date { Date(timeIntervalSinceReferenceDate: 826_000_000 + Double(number) * 86_400) }
 
     private func candidate(_ listed: Listed) -> FirstRemainingOccurrence.Candidate {
         let edited = listed.namedDay != nil
-        return .init(eventIdentifier: listed.namedDay.map { "S/RID=\($0)" } ?? "S", isDetached: edited, hasRecurrenceRules: !edited,
+        return .init(eventIdentifier: listed.namedDay.map { "S/RID=\($0)" } ?? (listed.otherSeries ? "T" : "S"), isDetached: edited, hasRecurrenceRules: !edited,
                      start: day(listed.start), slot: day(listed.namedDay ?? listed.start), slotFromRID: edited)
     }
 
@@ -33,7 +34,7 @@ final class WholeSeriesRemovalTests: XCTestCase {
         var made = Made()
         do {
             made.left = try FirstRemainingOccurrence.removeThroughStandIn(
-                10, listing: listed.map { ($0.map(\.start), $0.map(candidate)) }, notFound: { Failure.notFound },
+                10, id: "S", listing: listed.map { ($0.map(\.start), $0.map(candidate)) }, notFound: { Failure.notFound },
                 remove: { day, span in
                     if failing.contains(day) { throw Failure.refused(day) }
                     made.calls.append(span == .futureEvents ? "remove day \(day) and after" : "remove day \(day)")
@@ -47,8 +48,8 @@ final class WholeSeriesRemovalTests: XCTestCase {
 
     // spectra-scenario: whole-series-delete / The series was moved after an occurrence was edited / what is removed after the earliest unedited occurrence
     func testTheOccurrencesStillThereAreRemovedAfterTheFirstRemoval() throws {
-        let made = try delete([Listed(start: 9, namedDay: 11), Listed(start: 10), Listed(start: 11), Listed(start: 12, namedDay: 12), Listed(start: 13, namedDay: 14)],
-                              there: [9, 11, 13])
+        let made = try delete([Listed(start: 9, namedDay: 11), Listed(start: 10), Listed(start: 11), Listed(start: 12, namedDay: 12), Listed(start: 13, namedDay: 14), Listed(start: 14, otherSeries: true)],
+                              there: [9, 11, 13, 14])
         XCTAssertEqual(made, Made(calls: ["remove day 10 and after", "ask day 9", "remove day 9", "ask day 10", "ask day 11", "remove day 11", "ask day 12", "ask day 13", "remove day 13"]))
     }
 
@@ -115,7 +116,7 @@ final class WholeSeriesRemovalTests: XCTestCase {
                          "if left.isEmpty { successCount += 1 } else { failures.append((id, EventKitError.occurrencesLeftReason(count: left.count))) }",
                          "UndoOperation.deleteEvent(id: removedID, snapshot: snapshot.leavingOut(left))"], in: manager, after: "func deleteEventSeriesBatch(identifiers: [String])")
         try assertOrder(["guard event.hasRecurrenceRules, viaStandIn else {",
-                         "listing: try storedEvent(id: id).flatMap { seriesOccurrences(of: $0, id: id) }, notFound: { notFoundError(id: id) },",
+                         "event, id: id, listing: try storedEvent(id: id).flatMap { seriesOccurrences(of: $0, id: id) }, notFound: { notFoundError(id: id) },",
                          "remove: { try eventStore.remove($0, span: $1) }, remains: { $0.refresh() })"],
                         in: SourceScan.strippingComments(try SourcePins.source("EventKit/FirstRemainingOccurrence.swift")), after: "func removeWholeSeries(")
     }
