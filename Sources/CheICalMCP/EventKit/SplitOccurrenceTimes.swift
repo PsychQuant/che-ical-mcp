@@ -20,22 +20,26 @@ enum SplitOccurrenceTimes {
 
     /// Reads the occurrence again after the save, by the identifier `saved` has then, writes `wanted`
     /// where it shows other times, and reads it once more by the identifier the written object has then.
-    /// Does nothing without `wanted`. Returns an error when what is read is not an occurrence of its
-    /// own (the whole series must not be given these times), the write fails, or the times are still others.
-    static func lookAgain<Event>(at saved: Event, wanted: Times?, reread: (Event) throws -> Event?,
+    /// Does nothing without `wanted`. `confirmed` is the occurrence that was read with the times asked
+    /// for. `failure` is set when nothing is read under that identifier, what is read is not an
+    /// occurrence of its own (the whole series must not be given these times), the write fails, or the
+    /// times are still others.
+    static func lookAgain<Event>(at saved: Event, wanted: Times?, identifier: (Event) -> String?, reread: (String) throws -> Event?,
                                  isSplitOff: (Event) -> Bool, times: (Event) -> Times,
-                                 write: (Event, Times) throws -> Void) -> Error? {
-        guard let wanted else { return nil }
+                                 write: (Event, Times) throws -> Void) -> (confirmed: Event?, failure: Error?) {
+        guard let wanted else { return (nil, nil) }
         func own(_ previous: Event) throws -> Event {
-            guard let found = try reread(previous), isSplitOff(found) else { throw EventKitError.occurrenceTimesNotSettled }
+            guard let id = identifier(previous), let found = try reread(id), identifier(found) == id, isSplitOff(found)
+            else { throw EventKitError.occurrenceTimesNotSettled }
             return found
         }
         func isSettled(_ event: Event) -> Bool { times(event).start == wanted.start && times(event).end == wanted.end }
         do {
             let first = try own(saved)
-            if isSettled(first) { return nil }
+            if isSettled(first) { return (first, nil) }
             try write(first, wanted)
-            return isSettled(try own(first)) ? nil : EventKitError.occurrenceTimesNotSettled
-        } catch { return EventKitError.occurrenceTimesNotSettled }
+            let second = try own(first)
+            return isSettled(second) ? (second, nil) : (nil, EventKitError.occurrenceTimesNotSettled)
+        } catch { return (nil, EventKitError.occurrenceTimesNotSettled) }
     }
 }

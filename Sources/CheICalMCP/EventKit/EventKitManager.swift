@@ -1938,9 +1938,9 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         }
         // #570: looked at once more, as that save can put the occurrence at other times. A failure is
         // thrown at the end, after the save above is recorded.
-        let timesFailure = SplitOccurrenceTimes.lookAgain(
+        let looked = SplitOccurrenceTimes.lookAgain(
             at: event, wanted: savedTimes,
-            reread: { try $0.eventIdentifier.flatMap { try storedEvent(id: $0) }.flatMap { $0.refresh() ? $0 : nil } },
+            identifier: { $0.eventIdentifier }, reread: { try storedEvent(id: $0).flatMap { $0.refresh() ? $0 : nil } },
             isSplitOff: { $0.isDetached }, times: { ($0.startDate, $0.endDate) },
             write: { own, times in
                 own.startDate = times.start
@@ -1991,9 +1991,9 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
             savedIsOccurrence: event !== masterEvent, span: span,
             masterRefreshed: masterRefreshed,
             master: masterRefreshed ? masterEvent.eventIdentifier : nil,
-            occurrence: event.eventIdentifier)
-        if let timesFailure { throw timesFailure }
-        return (event, seriesIdentifier, matchedOccurrence, deletionsChecked, availabilitySupported)
+            occurrence: (looked.confirmed ?? event).eventIdentifier)
+        if let failure = looked.failure { throw failure }
+        return (looked.confirmed ?? event, seriesIdentifier, matchedOccurrence, deletionsChecked, availabilitySupported)
     }
 
     /// The zone a date-only `occurrence_date` is read in for `delete_event` and

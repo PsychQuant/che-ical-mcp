@@ -247,7 +247,7 @@ final class UpdatedIdentifierTests: XCTestCase {
         let flat = body.split(whereSeparator: \.isWhitespace).joined(separator: " ")
         XCTAssertTrue(flat.contains("let masterRefreshed = savedIsOccurrence && !resolved.viaStandIn && masterEvent.refresh() let seriesIdentifier"),
                       "refresh result kept, stand-in never trusted")
-        XCTAssertTrue(flat.contains("UpdatedIdentifier.savedOccurrenceSeries( savedIsOccurrence: event !== masterEvent, span: span, masterRefreshed: masterRefreshed, master: masterRefreshed ? masterEvent.eventIdentifier : nil, occurrence: event.eventIdentifier)"),
+        XCTAssertTrue(flat.contains("UpdatedIdentifier.savedOccurrenceSeries( savedIsOccurrence: event !== masterEvent, span: span, masterRefreshed: masterRefreshed, master: masterRefreshed ? masterEvent.eventIdentifier : nil, occurrence: (looked.confirmed ?? event).eventIdentifier)"),
                       String(flat.suffix(900)))
         XCTAssertTrue(flat.contains("let crossesAccounts = newCalendar.map { $0.calendarIdentifier != event.calendar?.calendarIdentifier && FirstRemainingOccurrence.movesAcrossAccounts(fromSourceID: event.calendar?.source?.sourceIdentifier, toSourceID: $0.source?.sourceIdentifier) } ?? false"), "the calendar it is already in moves nothing")
         XCTAssertTrue(flat.contains("changesAccount: crossesAccounts,"))
