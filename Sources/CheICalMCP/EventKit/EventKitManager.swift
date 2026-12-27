@@ -1448,6 +1448,9 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
             throw EventKitError.occurrenceAddressRefused(reason: Self.timedOccurrenceAllDayReason)
         }
 
+        // #570: read before the first field is assigned.
+        let (wasAllDay, wasDetached) = (event.isAllDay, event.isDetached)
+
         // #451: what the write covers, from the original slots (an edited occurrence shows another
         // time). Through an occurrence's own id the object found is that occurrence, so whether it
         // is the first comes from the series' listing (PR #471 verify).
@@ -1924,11 +1927,29 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         // or without this, and saving the same object again did not write the failed title either.
         // It clears `hasChanges`; it is not what stops the change. Reminders differ
         // (`ExistingReminderSave`).
+        let savedTimes = SplitOccurrenceTimes.wanted(
+            onOccurrence: event !== masterEvent, span: span, applyToAll: applyToAll, wasDetached: wasDetached,
+            wasAllDay: wasAllDay, start: event.startDate, end: event.endDate, isAllDay: event.isAllDay)
         do {
             try eventStore.save(event, span: span)
         } catch {
             event.rollback()
             throw error
+        }
+        // #570: looked at once more, as that save can put the occurrence at other times. A failure is
+        // thrown at the end, after the save above is recorded.
+        let timesFailure = savedTimes.flatMap { wanted in
+            SplitOccurrenceTimes.settle(
+                wanted, stored: { try event.eventIdentifier.flatMap { try storedEvent(id: $0) }.flatMap { $0.refresh() ? $0 : nil } },
+                times: { ($0.startDate, $0.endDate) },
+                write: { own, times in
+                    own.startDate = times.start
+                    own.endDate = times.end
+                    do { try eventStore.save(own, span: .thisEvent) } catch {
+                        own.rollback()
+                        throw error
+                    }
+                })
         }
         markNeedsRefresh()
         // #263: the restorable record of a whole-series update, when the plan above found one.
@@ -1972,6 +1993,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
             masterRefreshed: masterRefreshed,
             master: masterRefreshed ? masterEvent.eventIdentifier : nil,
             occurrence: event.eventIdentifier)
+        if let timesFailure { throw timesFailure }
         return (event, seriesIdentifier, matchedOccurrence, deletionsChecked, availabilitySupported)
     }
 
@@ -4169,6 +4191,8 @@ enum EventKitError: LocalizedError {
     /// #416: a whole-series write addressed through the identifier of one occurrence that was
     /// edited on its own (`DetachedOccurrenceSpan`). `reason` is one of its fixed strings.
     case occurrenceAddressRefused(reason: String)
+    /// #570: an occurrence made timed on its own was saved, but its times could not be set right.
+    case occurrenceTimesNotSettled
     /// PR #439 verify: `recurrence` or `clear_recurrence` on one occurrence (span this), or
     /// `clear_recurrence` from one occurrence (span future), refused before anything is written by
     /// `refusesRecurrenceChangeOnOccurrence` and `refusesClearRecurrenceFromOccurrence`.
@@ -4362,6 +4386,8 @@ enum EventKitError: LocalizedError {
                 ? "ask the user whether to give up this undo; if they agree, read undo_history and call undo with discard_id set to its id"
                 : "ask the user whether to give up this redo; any new change clears the redo history"
             return "Cannot \(verb.rawValue): the event lookup failed, so this event may still exist, and nothing was written. \(kept), so try again. If it keeps failing, \(giveUp)."
+        case .occurrenceTimesNotSettled:
+            return "The occurrence was saved as a timed one, but it may be at other times than the ones asked for (#570): the store can shift an occurrence in that save, and its times could not be read back as asked, nor corrected. An Exchange account refuses the correction. Look at the occurrence with list_events and set its times in the calendar app."
         case .occurrenceAddressRefused(let reason):
             return reason
         case .recurrenceChangeOnOccurrenceRefused(let clearing, let address):
