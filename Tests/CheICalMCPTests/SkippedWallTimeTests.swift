@@ -80,13 +80,14 @@ final class SkippedWallTimeTests: XCTestCase {
             if let expected {
                 XCTAssertEqual(try FlexibleDate.parse(value, defaultTimezone: zone, iso: iso), iso.date(from: expected), value)
             } else {
-                XCTAssertEqual(message { try FlexibleDate.parse(value, defaultTimezone: zone, iso: iso) },
-                               FlexibleDate.skippedWallTime(value, zone: zone).localizedDescription, value)
+                let text = try XCTUnwrap(message { try FlexibleDate.parse(value, defaultTimezone: zone, iso: iso) }, value)
+                XCTAssertTrue(text.contains("'\(value)' does not exist in America/Los_Angeles"), text)
+                XCTAssertFalse(text.contains("is not a valid date"), text)
             }
         }
         for value in ["2026-02-30T10:00:00", "2028-03-12T24:00:00"] {
-            XCTAssertEqual(message { try FlexibleDate.parse(value, defaultTimezone: zone, iso: iso) },
-                           FlexibleDate.invalidDate(value).localizedDescription, value)
+            let text = try XCTUnwrap(message { try FlexibleDate.parse(value, defaultTimezone: zone, iso: iso) }, value)
+            XCTAssertTrue(text.contains("'\(value)' is not a valid date"), text)
         }
     }
 
