@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **One occurrence of an all-day series made timed is stored at the times asked for** (#570): `update_event` with span `this` answered `updated`, but EventKit stored the occurrence shifted by the UTC offset of the time zone the server runs in, 10:00 in Asia/Taipei as 18:00. The occurrence is now read after the save and, when its times are not the ones asked for, they are written once more. Measured 2026-12-27 on iCloud. An Exchange account refuses the second write (`eventkit_error_69`); there the call now fails and says that the occurrence is saved but could not be confirmed at the times asked for.
 - **Older undo records follow a reminder whose list was changed through `update_reminder`** (#536): a list in another account gives the reminder a new identifier, and so does the undo that moves it back (measured 2026-12-27 between iCloud and Exchange, in both directions). The older records kept the old one, so the undo after that answered not found and its entry stayed on top of the history until it was discarded. They now move to the new identifier at the update and at its undo, as an event's do (#484), and the answer of the undo, with or without `keep_later_edits`, gives `(new ID: …)`. After the entry of the update was given up with `discard_id`, the undo of the creation finds the reminder and refuses because its list changed, instead of answering not found. Two overlapping updates of one reminder are not covered.
 
 ## [2.1.0] - 2026-12-27

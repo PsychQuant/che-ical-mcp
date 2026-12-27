@@ -130,7 +130,7 @@ final class OccurrenceDateZoneTests: XCTestCase {
         let captured = try XCTUnwrap(update.range(of: capture))
         let firstField = try XCTUnwrap(update.range(of: "let newCalendar ="))
         XCTAssertLessThan(captured.lowerBound, firstField.lowerBound)
-        XCTAssertEqual(SourcePins.ranges(of: "return (event, seriesIdentifier, matchedOccurrence, deletionsChecked, availabilitySupported)", in: update).count, 1)
+        XCTAssertEqual(SourcePins.ranges(of: "return (looked.confirmed ?? event, seriesIdentifier, matchedOccurrence, deletionsChecked, availabilitySupported)", in: update).count, 1)
     }
 
     /// The zone lookup resolves the event without the edited-before refusal and the write may
