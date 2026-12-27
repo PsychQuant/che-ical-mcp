@@ -82,7 +82,7 @@ The search SHALL run only after the lookup resolved nothing, and before anything
 
 - **GIVEN** series `S` with no time zone, host `Asia/Taipei`, and `S/RID=819835200` (2026-12-24T20:00:00Z, the wall time of the Thursday slot read as UTC) that now starts at 2026-12-26T20:00:00+08:00
 - **WHEN** the edited occurrences are collected for Friday 2026-12-25, for Thursday 2026-12-24 and for Saturday 2026-12-26
-- **THEN** none comes back for Friday and none for Thursday; for Saturday one comes back, and its move row text is `An occurrence of this series that starts on 2026-12-26 was edited on its own, so the series' identifier and that day do not address it. Its identifier is S/RID=819835200: pass it in event_ids, with its occurrence_dates entry set to 2026-12-26, the day it starts. In a timed series with no time zone, this move was not measured for an occurrence whose /RID= reads two ways. Nothing was moved.`
+- **THEN** none comes back for Friday and none for Thursday; for Saturday one comes back, and its move row text is `An occurrence of this series that starts on 2026-12-26 was edited on its own, so the series' identifier and that day do not address it. Its identifier is S/RID=819835200: pass it in event_ids, with its occurrence_dates entry set to 2026-12-26, the day it starts. Nothing was moved.`
 
 #### Scenario: No text prints an original date
 
@@ -95,39 +95,6 @@ The search SHALL run only after the lookup resolved nothing, and before anything
 - **GIVEN** `S/RID=819511200` starting at 2026-12-21T10:00:00+08:00 and `S/RID=818906400` starting at 2026-12-21T15:00:00+08:00, requested by 2026-12-21
 - **WHEN** the five texts are built for each one alone and for both
 - **THEN** the only date in each is `2026-12-21`, and `2026-12-14` is in none
-
-
-<!-- @trace
-source: idd-docs-verify-leftovers
-updated: 2026-11-18
-code:
-  - README_zh-TW.md
-  - README.md
-  - CHANGELOG.md
--->
-
-
-<!-- @trace
-source: idd-574-docs-leftovers
-updated: 2026-12-03
-code:
-  - Sources/CheICalMCP/EventKit/UndoManager.swift
-  - README_zh-TW.md
-  - Sources/CheICalMCP/EventKit/EditedOccurrenceAddress.swift
-  - Tests/CheICalMCPTests/DeleteUndoFollowHistoryTests.swift
-  - Tests/CheICalMCPTests/ManifestParityTests.swift
-  - README.md
-  - Sources/CheICalMCP/EventKit/DetachedOccurrenceSpan.swift
-  - scripts/build-mcpb.sh
-  - Sources/CheICalMCP/EventKit/MoveByCopyUndo.swift
-  - CHANGELOG.md
-  - mcpb/manifest.json
-  - Sources/CheICalMCP/Server.swift
-  - Tests/CheICalMCPTests/DeleteUndoFollowHandlerTests.swift
-  - Tests/CheICalMCPTests/ReleaseProcedureDocsTests.swift
-  - Tests/CheICalMCPTests/EditedOccurrenceAddressTests.swift
-  - Tests/CheICalMCPTests/EditedOccurrenceAddressWiringTests.swift
--->
 
 ---
 ### Requirement: Several edited occurrences are all listed
@@ -155,7 +122,7 @@ A span `future` call through the identifier of an edited occurrence starts at th
 
 Every span `future` text SHALL also say, whatever the occurrence: where the store recorded that occurrence at another time of day than the series, a span `future` update through its identifier moved the later occurrences of the series to another day (#550), and the update text SHALL add that span `this` on that occurrence is the tested way; the delete text SHALL say instead what #550 measured for a delete: that occurrence and the later ones were removed, and an occurrence the rule shows on its day stayed.
 
-In a timed series with no time zone, the delete refusal SHALL say that the delete through that identifier starts at that occurrence's original date and that what it deletes from there in such a series was not measured, and SHALL add that `delete_event` refuses that call for a timed occurrence with no time zone of its own when the occurrence the call would remove carries `/RID=` digits at the end of its identifier or external identifier that, read as an instant and as its original wall-clock time written as UTC, give two different instants on this Mac (which is so wherever the wall-clock time those digits give occurs once on this Mac, not skipped or repeated by a daylight-saving change, at an offset from UTC that is not 0), and that without such digits this check does not refuse it, naming #549 and what it measured on iCloud (for an occurrence edited in place and one moved later, that call answered `deleted` while the occurrence itself stayed), that names `delete_event` with span `this` for that occurrence only and Calendar for the series or the part of it from an occurrence on, and that where the two readings are one instant, as at offset 0 outside a daylight-saving change, this check does not refuse that call and what the call does there was not measured. That passage SHALL NOT be in any other refusal text, nor in the refusal of any other series. The update text of such a series SHALL be the one of a series with a zone, except that in place of the other way (the route through the series' identifier) it SHALL give one passage after the measured rows: that the call is refused for a timed occurrence with no time zone of its own when the occurrence the call would save carries `/RID=` digits at the end of its identifier or external identifier that, read in the same two ways, give two different instants on this Mac (which is so wherever the wall-clock time those digits give occurs once on this Mac, not skipped or repeated by a daylight-saving change, at an offset from UTC that is not 0), naming #550, and that without such digits this check does not refuse it, that names `update_event` with span `this` for that occurrence only, saying that where the store reports that occurrence as edited on its own span `this` there refuses a recurrence rule or `clear_recurrence`, making that timed occurrence all-day (#564), and a `calendar_name` other than its current calendar, each with an answer of its own, and that it does not repeat the routes the answers for a rule and for a `calendar_name` give, as neither was measured for such an occurrence (the first goes through the series' identifier; the second, within one account, copies the occurrence out of the series as a single event, and across accounts gives routes for the whole series), naming no route for those and giving no call with a date, and Calendar for the series or the part of it from an occurrence on, and that where the two readings are one instant, as at offset 0 outside a daylight-saving change, this check does not refuse that call and what the call does there was not measured; the sentence of #550 follows it.
+In a timed series with no time zone, the delete refusal SHALL say that the delete through that identifier starts at that occurrence's original date and that what it deletes from there in such a series was not measured, and SHALL add that `delete_event` refuses that call for a timed occurrence with no time zone of its own when the occurrence the call would remove carries `/RID=` digits at the end of its identifier or external identifier that, read as an instant and as its original wall-clock time written as UTC, give two different instants on this Mac (which is so wherever the wall-clock time those digits give occurs once on this Mac, not skipped or repeated by a daylight-saving change, at an offset from UTC that is not 0), and that without such digits this check does not refuse it, naming #549 and what it measured on iCloud (for an occurrence edited in place and one moved later, that call answered `deleted` while the occurrence itself stayed), that names `delete_event` with span `this` for that occurrence only and Calendar for the series or the part of it from an occurrence on, and that where the two readings are one instant, as at offset 0 outside a daylight-saving change, this check does not refuse that call and what the call does there was not measured. That passage SHALL NOT be in any other refusal text, nor in the refusal of any other series. The update text of such a series SHALL be the one of a series with a zone, except that in place of the other way (the route through the series' identifier) it SHALL give one passage after the measured rows: that the call is refused for a timed occurrence with no time zone of its own when the occurrence the call would save carries `/RID=` digits at the end of its identifier or external identifier that, read in the same two ways, give two different instants on this Mac (which is so wherever the wall-clock time those digits give occurs once on this Mac, not skipped or repeated by a daylight-saving change, at an offset from UTC that is not 0), naming #550, and that without such digits this check does not refuse it, that names `update_event` with span `this` for that occurrence only, saying that where the store reports that occurrence as edited on its own span `this` there refuses a recurrence rule or `clear_recurrence`, making that timed occurrence all-day (#564), and a `calendar_name` other than its current calendar, each with an answer of its own, and that it does not repeat the routes the answers for a rule and for a `calendar_name` give (the first goes through the series' identifier; the second, within one account, copies the occurrence out of the series as a single event, and across accounts gives routes for the whole series), naming no route for those and giving no call with a date, and Calendar for the series or the part of it from an occurrence on, and that where the two readings are one instant, as at offset 0 outside a daylight-saving change, this check does not refuse that call and what the call does there was not measured; the sentence of #550 follows it.
 
 #### Scenario: The span of the call selects the text
 
@@ -209,45 +176,12 @@ In a timed series with no time zone, the delete refusal SHALL say that the delet
 
 - **GIVEN** the same series and occurrence, requested by 2026-12-26
 - **WHEN** the span `future` update text is built
-- **THEN** it is the text built for a series in `Asia/Taipei` with the same occurrence and day, except that `In a timed series with no time zone, that call is refused for a timed occurrence with no time zone of its own when the occurrence that call would save carries /RID= digits at the end of its identifier or external identifier and those digits, read as an instant and as its original wall-clock time written as UTC, give two different instants on this Mac, which is so wherever the wall-clock time those digits give occurs once on this Mac, not skipped or repeated by a daylight-saving change, at an offset from UTC that is not 0 (#550); without such digits this check does not refuse it. To change that occurrence only, use update_event with span 'this' through its identifier; where the store reports that occurrence as edited on its own, span 'this' there refuses a recurrence rule or clear_recurrence, making that timed occurrence all-day (#564), and a calendar_name other than its current calendar, each with an answer of its own, and this text does not repeat the routes the answers for a rule and for a calendar_name give, as neither was measured for an occurrence whose /RID= reads two ways: the first goes through the series' identifier, and the second, within one account, copies that occurrence out of the series as a single event (across accounts it gives routes for the whole series). To change the series, or the part of it from an occurrence on, use Calendar. Where the two readings are one instant, as at offset 0 outside a daylight-saving change, this check does not refuse that call, and what that call does there was not measured.` follows the measured rows, the sentence of #550 follows it, and the text then ends `Nothing was written.` with no `For the rest:`; the text of an all-day series does not hold that passage
-
-
-<!-- @trace
-source: idd-docs-verify-leftovers
-updated: 2026-11-18
-code:
-  - README_zh-TW.md
-  - README.md
-  - CHANGELOG.md
--->
-
-
-<!-- @trace
-source: idd-574-docs-leftovers
-updated: 2026-12-03
-code:
-  - Sources/CheICalMCP/EventKit/UndoManager.swift
-  - README_zh-TW.md
-  - Sources/CheICalMCP/EventKit/EditedOccurrenceAddress.swift
-  - Tests/CheICalMCPTests/DeleteUndoFollowHistoryTests.swift
-  - Tests/CheICalMCPTests/ManifestParityTests.swift
-  - README.md
-  - Sources/CheICalMCP/EventKit/DetachedOccurrenceSpan.swift
-  - scripts/build-mcpb.sh
-  - Sources/CheICalMCP/EventKit/MoveByCopyUndo.swift
-  - CHANGELOG.md
-  - mcpb/manifest.json
-  - Sources/CheICalMCP/Server.swift
-  - Tests/CheICalMCPTests/DeleteUndoFollowHandlerTests.swift
-  - Tests/CheICalMCPTests/ReleaseProcedureDocsTests.swift
-  - Tests/CheICalMCPTests/EditedOccurrenceAddressTests.swift
-  - Tests/CheICalMCPTests/EditedOccurrenceAddressWiringTests.swift
--->
+- **THEN** it is the text built for a series in `Asia/Taipei` with the same occurrence and day, except that `In a timed series with no time zone, that call is refused for a timed occurrence with no time zone of its own when the occurrence that call would save carries /RID= digits at the end of its identifier or external identifier and those digits, read as an instant and as its original wall-clock time written as UTC, give two different instants on this Mac, which is so wherever the wall-clock time those digits give occurs once on this Mac, not skipped or repeated by a daylight-saving change, at an offset from UTC that is not 0 (#550); without such digits this check does not refuse it. To change that occurrence only, use update_event with span 'this' through its identifier; where the store reports that occurrence as edited on its own, span 'this' there refuses a recurrence rule or clear_recurrence, making that timed occurrence all-day (#564), and a calendar_name other than its current calendar, each with an answer of its own, and this text does not repeat the routes the answers for a rule and for a calendar_name give: the first goes through the series' identifier, and the second, within one account, copies that occurrence out of the series as a single event (across accounts it gives routes for the whole series). To change the series, or the part of it from an occurrence on, use Calendar. Where the two readings are one instant, as at offset 0 outside a daylight-saving change, this check does not refuse that call, and what that call does there was not measured.` follows the measured rows, the sentence of #550 follows it, and the text then ends `Nothing was written.` with no `For the rest:`; the text of an all-day series does not hold that passage
 
 ---
 ### Requirement: Move row names event_ids and the start day
 
-For a `move_events_batch` row, the refusal SHALL be that row's `error`, SHALL say to pass the occurrence's identifier in `event_ids` with its `occurrence_dates` entry set to the day the occurrence starts, and SHALL NOT name `event_id`, a parameter the tool does not have. That day SHALL be printed in the edited occurrence's own time zone (this Mac's zone for an all-day occurrence or one with no zone), the zone in which the call through that identifier reads the entry (measured on iCloud: the day in the series' zone was answered with no occurrence, the day in the occurrence's zone moved it), and the text SHALL say so when that day differs from the day in the series' zone. Limit: on a Google calendar the zone an edited occurrence reports differed between runs (#548, cause not separated), so whether the printed day is accepted there by a later process was not measured. With several occurrences listed, the text prints no day: it prints each start in the series' zone and says to pass the day the occurrence starts, read in that occurrence's own time zone. In a timed series with no time zone (not an all-day series, and not one with a time zone), the refusal, with one occurrence listed and with several, SHALL end with `In a timed series with no time zone, this move was not measured for an occurrence whose /RID= reads two ways.` before `Nothing was moved.`: the move it gives was not measured for such an occurrence, as the update refusal of such a series already says of the same move. That sentence SHALL NOT name a tool, a date, #549, #550 or an original date. The other rows of the call SHALL go on.
+For a `move_events_batch` row, the refusal SHALL be that row's `error`, SHALL say to pass the occurrence's identifier in `event_ids` with its `occurrence_dates` entry set to the day the occurrence starts, and SHALL NOT name `event_id`, a parameter the tool does not have. That day SHALL be printed in the edited occurrence's own time zone (this Mac's zone for an all-day occurrence or one with no zone), the zone in which the call through that identifier reads the entry (measured on iCloud: the day in the series' zone was answered with no occurrence, the day in the occurrence's zone moved it), and the text SHALL say so when that day differs from the day in the series' zone. Limit: on a Google calendar the zone an edited occurrence reports differed between runs (#548, cause not separated), so whether the printed day is accepted there by a later process was not measured. With several occurrences listed, the text prints no day: it prints each start in the series' zone and says to pass the day the occurrence starts, read in that occurrence's own time zone. In a timed series with no time zone the refusal SHALL be the one of a series with a time zone: the move it gives was measured on iCloud in both. The other rows of the call SHALL go on.
 
 #### Scenario: A row with an edited occurrence fails alone
 
@@ -270,8 +204,8 @@ For a `move_events_batch` row, the refusal SHALL be that row's `error`, SHALL sa
 ##### Example: Move row in a series with no time zone
 
 - **GIVEN** a series with no time zone, host `Asia/Taipei`, the match `S/RID=819511200` that starts at 2026-12-21T10:00:00+08:00, and the two matches of the example "Two for one day"
-- **WHEN** the row text is built for the requested day 2026-12-21 with one match and with both, and again for a series in `Asia/Taipei` and for an all-day series
-- **THEN** in the series with no time zone each text holds `In a timed series with no time zone, this move was not measured for an occurrence whose /RID= reads two ways. Nothing was moved.` once and ends with it; in the series with a zone and in the all-day series no text holds `this move was not measured`
+- **WHEN** the row text is built for the requested day 2026-12-21 with one match and with both, and again for a series in `Asia/Taipei`
+- **THEN** in the series with no time zone each text is the one of the series in `Asia/Taipei`, and no text holds `this move was not measured`
 
 ---
 ### Requirement: Identifier echoed only in a known shape
@@ -385,7 +319,7 @@ The refusal SHALL name #549 and what it measured, SHALL name `delete_event` with
 
 When `update_event` is called with span `future` (not span `all`) through an identifier that names one occurrence edited on its own, or with an `occurrence_date` that selects an occurrence reported as edited on its own, the server SHALL refuse it before anything is assigned or saved (through the resolved object, before the #416 checks read the series; through the occurrence `occurrence_date` selects, after them), and SHALL write nothing, when that occurrence is timed, has no time zone of its own, carries `/RID=` digits in its identifier or external identifier, and those digits read as an instant and as the slot's wall-clock time written as UTC give two different instants in this Mac's zone (#550, the maintainer's decision; the condition of the #549 delete refusal). Where that occurrence is all-day, has a time zone of its own, has no `/RID=` digits, or those digits read as one instant both ways (as at offset 0 outside a daylight-saving change), this check SHALL NOT refuse the update, which SHALL go on to the checks it took before. The check SHALL read the object the update would save: with `occurrence_date`, the occurrence that date selects; an object with recurrence rules of its own and no `occurrence_date` SHALL get the answer that asks for `occurrence_date`, as on `main`. Span `all` (through the first occurrence's own identifier or the #428 route) SHALL NOT be refused by this check. The #550 release gate SHALL state that order the same way, by whether the resolved object has recurrence rules of its own: with none, before the undo snapshot is built from it; with some, through the occurrence `occurrence_date` selects, after that snapshot and before any field is assigned; it SHALL NOT state the order by the kind of identifier. It SHALL say that its steps that call with span `future` go through the occurrence's own identifier and are designed for the first path, SHALL name which of them this check can refuse and which it does not (the control in a series with a zone), SHALL say that the step with span `all` reaches neither path of this check, and SHALL say that the second path refuses when `occurrence_date` selects an occurrence reported as edited on its own or when the caller's identifier itself carries `/RID=` (an occurrence's own identifier resolving to an object with rules of its own), in either case only when that occurrence is timed, has no time zone of its own and the `/RID=` digits of its identifier or external identifier read as two different instants (through the series' identifier only its external identifier can carry them, as that lookup selects an event whose identifier is the series' own): a call through the series' identifier with `occurrence_date` takes that path on iCloud and cannot refuse there, as the series' identifier carries no `/RID=` and that lookup never selects such an occurrence (#532); an occurrence's own identifier resolving to an object with rules of its own was not seen there; no step covers a refusal on that path.
 
-The refusal SHALL name #550 and what it measured, SHALL name `update_event` with span `this` for that occurrence only, saying that where the store reports that occurrence as edited on its own span `this` there refuses a recurrence rule or `clear_recurrence`, making that timed occurrence all-day (#564), and a `calendar_name` other than its current calendar, each with an answer of its own, and that it does not repeat the routes the answers for a rule and for a `calendar_name` give, as neither was measured for such an occurrence (the first goes through the series' identifier; the second, within one account, copies the occurrence out of the series as a single event, and across accounts gives routes for the whole series), and Calendar for the series or the part of it from an occurrence on, SHALL give no route through the series' identifier and no date the caller would have to work out, and SHALL end `Nothing was written.` It SHALL NOT name `move_events_batch`: within one account the route the `calendar_name` answer gives needs an `occurrence_dates` day the caller would have to work out (PR #648 r3), which this text does not give; the README and the `update_event` description name that tool with the not-measured caveat and no date (the maintainer's decision on #667, 2026-12-09).
+The refusal SHALL name #550 and what it measured, SHALL name `update_event` with span `this` for that occurrence only, saying that where the store reports that occurrence as edited on its own span `this` there refuses a recurrence rule or `clear_recurrence`, making that timed occurrence all-day (#564), and a `calendar_name` other than its current calendar, each with an answer of its own, and that it does not repeat the routes the answers for a rule and for a `calendar_name` give (the first goes through the series' identifier; the second, within one account, copies the occurrence out of the series as a single event, and across accounts gives routes for the whole series), and Calendar for the series or the part of it from an occurrence on, SHALL give no route through the series' identifier and no date the caller would have to work out, and SHALL end `Nothing was written.` It SHALL NOT name `move_events_batch`: within one account the route the `calendar_name` answer gives needs an `occurrence_dates` day the caller would have to work out (PR #648 r3), which this text does not give; the README and the `update_event` description name that tool with no date (the maintainer's decision on #667, 2026-12-09).
 
 #### Scenario: The measured identifiers
 
