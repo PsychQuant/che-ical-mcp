@@ -49,7 +49,7 @@ create_event(title, calendar_name, all_day: true, start_time: "2026-10-26", end_
 - Dates only, no time and no `timezone` (the server refuses it with `all_day: true`); `end_time` is the day after the last day.
 - An event with clock times that crosses midnight (a night shift, a red-eye flight) stays timed.
 
-**When the hook refuses a call** (#743, Claude Code only): a hook checks `create_event`, `create_events_batch` and `update_event`, and refuses a timed event of 24 hours or longer before it is written. Send the all-day form it gives, after checking that its dates are the days the user meant. For an event with clock times it offers two more ways. Several separate sessions are one event for each, or a recurring event when they repeat. An event that runs without a break, with times the user gave, passes when the same call is sent again unchanged in the same session within a day. Do not change the times to get past the hook.
+**When the hook refuses a call** (#743, Claude Code only): a hook checks `create_event`, `create_events_batch` and `update_event`, and refuses a timed event of 24 hours or longer before it is written. Send the all-day form it gives, after checking that its dates are the days the user meant. Several separate sessions are one event for each, or a recurring event when they repeat. Only when the refusal offers it, for an event that does not cover whole days, does the same call pass when it is sent again unchanged in the same session within a day; use that when the event runs without a break and the user gave its times. Do not change the times to get past the hook.
 
 ## Tool Categories
 

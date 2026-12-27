@@ -41,13 +41,14 @@ final class MultiDayGuardDocsTests: XCTestCase {
         for sentence in [
             "for a date with a clock time (an all-day event takes dates only, see below)",
             "**A period of days without clock times is an all-day event**",
+            #"create_event(title, calendar_name, all_day: true, start_time: "2026-10-26", end_time: "2026-10-31")   ← Monday 10-26 to Friday 10-30"#,
             "`end_time` is the day after the last day.",
             "(a night shift, a red-eye flight) stays timed.",
             // a refused call
             "**When the hook refuses a call** (#743, Claude Code only)",
             "Send the all-day form it gives, after checking that its dates are the days the user meant.",
-            "one event for each, or a recurring event when they repeat.",
-            "passes when the same call is sent again unchanged in the same session within a day.",
+            "Several separate sessions are one event for each, or a recurring event when they repeat.",
+            "Only when the refusal offers it, for an event that does not cover whole days, does the same call pass when it is sent again unchanged in the same session within a day; use that when the event runs without a break and the user gave its times.",
             "Do not change the times to get past the hook.",
             // events that are already there
             "1. list_events(calendar_name, start_date, end_date)  → rows with is_all_day false that touch more than one day, whatever their length",
@@ -65,7 +66,7 @@ final class MultiDayGuardDocsTests: XCTestCase {
 
     func testTheReadmeSaysWhatPassesAndWhatItNeeds() throws {
         let readme = try read("plugin/README.md")
-        assertOnce("An event of 24 hours or longer that does not cover whole days is refused once and passes when the same call is sent again in that session within a day.", in: readme)
+        assertOnce("A period is refused every time; any other event of 24 hours or longer is refused once, and the same call passes when it is sent again in that session within a day.", in: readme)
         assertOnce("It needs a `~/bin/CheICalMCP` that knows `--check-event-input`; with an older one nothing is refused (#743)", in: readme)
     }
 }

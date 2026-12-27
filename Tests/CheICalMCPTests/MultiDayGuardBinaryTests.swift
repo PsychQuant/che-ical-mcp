@@ -62,6 +62,13 @@ final class MultiDayGuardBinaryTests: XCTestCase {
         return try run(URL(fileURLWithPath: "/bin/bash"), [script.path], input: input ?? periodCall)
     }
 
+    /// No byte on stdout and exit 0.
+    private func assertSilent(_ input: String? = nil, script: String = "", file: StaticString = #filePath, line: UInt = #line) throws {
+        let (status, output) = try hook(input)
+        XCTAssertEqual(status, 0, "\(input ?? "")\(script)", file: file, line: line)
+        XCTAssertEqual(output, "", "\(input ?? "")\(script)", file: file, line: line)
+    }
+
     private var installed: URL { work.appendingPathComponent("bin/CheICalMCP") }
 
     private func linkTheBuiltBinary() throws {
@@ -85,22 +92,19 @@ final class MultiDayGuardBinaryTests: XCTestCase {
 
     // spectra-scenario: multi-day-period-guard / The binary cannot answer / a missing binary, an older one and one that ends with status 2
     func testABinaryThatCannotAnswer() throws {
-        let (status, output) = try hook()
-        XCTAssertEqual(status, 0)
-        XCTAssertEqual(output, "")
+        try assertSilent()
         let refusal = #"{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"x"}}"#
         let answer = "echo '\(refusal)'"
         // an older binary is not started at all: it would run as a server
         try install("touch \"$HOME/started\"; \(answer)")
-        XCTAssertEqual(try hook().output, "")
+        try assertSilent()
         XCTAssertFalse(FileManager.default.fileExists(atPath: work.appendingPathComponent("started").path))
         for script in ["\(answer); exit 2 # --check-event-input", "echo server ready # --check-event-input",
                        #"echo '{"hookSpecificOutput":{}}' # --check-event-input"#,
+                       "echo '\(refusal.dropLast(4))' # --check-event-input",
                        "\(answer.replacingOccurrences(of: "deny", with: "allow")) # --check-event-input"] {
             try install(script)
-            let (status, output) = try hook()
-            XCTAssertEqual(status, 0, script)
-            XCTAssertEqual(output, "", script)
+            try assertSilent(script: script)
         }
         try install("\(answer) # --check-event-input")
         XCTAssertEqual(try hook().output, refusal + "\n", "the fake is reached, so the cases above test the hook")
@@ -123,18 +127,18 @@ final class MultiDayGuardBinaryTests: XCTestCase {
             row("2026-03-29T02:30:00", "2026-03-31T02:29:59", #","timezone":"Europe/Berlin""#),
             row("2026-10-26", "2026-10-31", #","timezone":"No/Such""#),
             row("2026-10-26", "2026-10-31", #","all_day":"true""#),
-            "not json", "[]", #"{"tool_input": 3}"#, "",
+            "not json", "[]", #"{"tool_input": 3}"#, "", event("create_events_batch", #"{"events":"x"}"#),
+            row("2026-10-26", "2026-10-31").replacingOccurrences(of: #""title":"t""#, with: #""title":42"#),
+            row("2026-10-26", "2026-10-31").replacingOccurrences(of: #""session_id""#, with: #""extra":NaN,"session_id""#),
         ] {
-            let (status, output) = try hook(input)
-            XCTAssertEqual(status, 0, input)
-            XCTAssertEqual(output, "", input)
+            try assertSilent(input)
         }
         // a long event: refused, then silent; and silent from the start without a data directory
         let long = row("2026-10-26T09:00:00+08:00", "2026-10-28T09:00:00+08:00")
         XCTAssertNotNil(try reason(try hook(long).output))
-        XCTAssertEqual(try hook(long).output, "")
+        try assertSilent(long)
         dataDirectory = nil
-        XCTAssertEqual(try hook(long.replacingOccurrences(of: #""s""#, with: #""other""#)).output, "")
+        try assertSilent(long.replacingOccurrences(of: #""s""#, with: #""other""#))
         XCTAssertNotNil(try reason(try hook().output), "a period is refused all the same")
     }
 

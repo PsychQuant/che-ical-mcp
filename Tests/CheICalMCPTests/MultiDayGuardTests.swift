@@ -137,16 +137,22 @@ final class MultiDayGuardTests: XCTestCase {
         try assertPeriod(row("2026-12-20T18:45:00+01:00", "2026-12-25T18:44:59+01:00"), "2026-12-21", "2026-12-26")
     }
 
-    // spectra-scenario: multi-day-period-guard / The clock is set back at the end / the second midnight in Havana
+    // spectra-scenario: multi-day-period-guard / The clock is set back at the end / midnight at +14:00 to the second midnight in Havana
     func testTheSecondMidnightInHavana() throws {
         try assertPeriod(row("2025-11-01T00:00:00+14:00", "2025-11-02T00:00:00-05:00", #","timezone":"America/Havana""#),
-                         "2025-10-31", "2025-11-03")
+                         "2025-11-01", "2025-11-03")
     }
 
     // spectra-scenario: multi-day-period-guard / The clock is set back at the end / a day of 25 hours in Havana
     func testADayOf25HoursInHavana() throws {
         try assertPeriod(row("2025-11-01T00:00:00-04:00", "2025-11-02T00:00:00-05:00", #","timezone":"America/Havana""#),
-                         "2025-11-01", "2025-11-03")
+                         "2025-11-01", "2025-11-02")
+    }
+
+    // spectra-scenario: multi-day-period-guard / The clock is set back at the end / a clock set back three hours
+    func testAClockSetBackThreeHours() throws {
+        try assertPeriod(row("2023-03-08T09:00:00+11:00", "2023-03-10T08:59:59+08:00", #","timezone":"Antarctica/Casey""#),
+                         "2023-03-08", "2023-03-10")
     }
 
     // spectra-scenario: multi-day-period-guard / Midnight lies between the two clocks / from half a minute after midnight to half a minute before it
@@ -160,9 +166,12 @@ final class MultiDayGuardTests: XCTestCase {
 
     // spectra-scenario: multi-day-period-guard / The two ends are midnights of far apart offsets / midnight at +14:00 to midnight at -12:00
     func testMidnightsOfFarApartOffsets() throws {
-        try assertPeriod(row("2026-10-26T00:00:00+14:00", "2026-10-26T00:00:00-12:00", #","timezone":"UTC""#), "2026-10-25", "2026-10-27")
-        // the end is a midnight of the read zone: that day is not covered
-        try assertPeriod(row("2026-10-26T00:00:00+14:00", "2026-10-27T00:00:00Z", #","timezone":"UTC""#), "2026-10-25", "2026-10-27")
+        try assertPeriod(row("2026-10-26T00:00:00+14:00", "2026-10-26T00:00:00-12:00", #","timezone":"UTC""#), "2026-10-26", "2026-10-27")
+        // 38 hours are two days, 35 are one
+        try assertPeriod(row("2026-10-26T00:00:00+14:00", "2026-10-27T00:00:00Z", #","timezone":"UTC""#), "2026-10-26", "2026-10-28")
+        try assertPeriod(row("2026-10-26T00:00:00+11:00", "2026-10-27T00:00:00Z", #","timezone":"UTC""#), "2026-10-26", "2026-10-27")
+        // midnight in the read zone, the shape only on the clocks as written
+        try assertPeriod(row("2026-10-26T00:00:00Z", "2026-10-31T00:00:00-01:00", #","timezone":"UTC""#), "2026-10-26", "2026-10-31")
     }
 
     func testAPeriodAtTheStartOfTheCalendar() throws {
@@ -281,6 +290,17 @@ final class MultiDayGuardTests: XCTestCase {
             }
             XCTAssertEqual(refusals.value, 1)
         }
+    }
+
+    func testARecordHeldByAnotherProcessPassesAtOnce() throws {
+        XCTAssertNotNil(try reason(long))
+        let name = try XCTUnwrap(try FileManager.default.contentsOfDirectory(atPath: folder.path).first)
+        let held = open(folder.appendingPathComponent(name).path, O_RDWR)   // a lock belongs to the open file, not to the process
+        defer { close(held) }
+        XCTAssertEqual(flock(held, LOCK_EX), 0)
+        let begin = Date()
+        XCTAssertNil(try reason(long, now: Date().addingTimeInterval(200_000)))
+        XCTAssertLessThan(Date().timeIntervalSince(begin), 5)
     }
 
     func testARecordThatCannotBeReadPasses() throws {

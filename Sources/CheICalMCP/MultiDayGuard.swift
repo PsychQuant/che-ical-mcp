@@ -31,9 +31,8 @@ enum MultiDayGuard {
 
     /// The first day of an all-day event and the day after its last, each as midnight UTC of that date.
     private struct Days {
-        var first: Date
-        var after: Date
-        var length: TimeInterval { after.timeIntervalSince(first) }
+        let first: Date
+        let after: Date
     }
 
     private struct LongRow {
@@ -91,32 +90,28 @@ enum MultiDayGuard {
 
     // A clock reading is held as the date whose UTC reading it is, so a day is a multiple of 86,400 seconds.
 
-    /// The days of a whole-day shape, on the clock of the read zone, else on the clocks the values are written with.
+    /// The days of a whole-day shape: from the day the start shows, as many as the length has, rounded. A clock change
+    /// of a few hours changes none of them. The clock is the one of the read zone, else the ones the values are written with.
     private static func wholeDays(_ from: Date, _ to: Date, _ start: String, _ end: String, zone: TimeZone) -> Days? {
-        let first = reading(of: from, in: zone)
-        let covered = Days(first: midnight(first), after: midnight(reading(of: to.addingTimeInterval(-1), in: zone)) + day)
-        if let days = shape(first, reading(of: to, in: zone)) {
-            return first == days.first ? covered : days   // from midnight on, also to a midnight that comes twice
+        var first = reading(of: from, in: zone)
+        if !isWholeDays(first, reading(of: to, in: zone)) {
+            guard let startClock = writtenReading(start), let endClock = writtenReading(end),
+                  isWholeDays(startClock, endClock) else { return nil }
+            first = startClock
         }
-        guard let startClock = writtenReading(start), let endClock = writtenReading(end),
-              let days = shape(startClock, endClock) else { return nil }
-        // Between midnights of far apart offsets there are other days than the row covers. A clock change puts the
-        // days at most two hours from the length.
-        return abs(days.length - to.timeIntervalSince(from)) <= 7_200 ? days : covered
+        let midnight = Date(timeIntervalSince1970: first.timeIntervalSince1970 - secondOfDay(first))
+        return Days(first: midnight, after: midnight + (to.timeIntervalSince(from) / day).rounded() * day)
     }
 
-    private static func shape(_ start: Date, _ end: Date) -> Days? {
-        var days = Days(first: midnight(start), after: midnight(end))
-        let startClock = start.timeIntervalSince(days.first), endClock = end.timeIntervalSince(days.after)
+    private static func isWholeDays(_ start: Date, _ end: Date) -> Bool {
         // how long before the start's clock the end reads, midnight in between or not
-        let gap = startClock - endClock + (endClock > startClock ? day : 0)
-        guard startClock == 0 ? gap <= 60 : gap == 1 || gap == 60 else { return nil }
-        if endClock > startClock { days.after += day }
-        return days
+        let gap = (secondOfDay(start) - secondOfDay(end) + day).truncatingRemainder(dividingBy: day)
+        return secondOfDay(start) == 0 ? gap <= 60 : gap == 1 || gap == 60
     }
 
-    private static func midnight(_ reading: Date) -> Date {
-        Date(timeIntervalSince1970: (reading.timeIntervalSince1970 / day).rounded(.down) * day)
+    private static func secondOfDay(_ reading: Date) -> TimeInterval {
+        let seconds = reading.timeIntervalSince1970
+        return seconds - (seconds / day).rounded(.down) * day
     }
 
     private static func reading(of date: Date, in zone: TimeZone) -> Date {
@@ -156,8 +151,9 @@ enum MultiDayGuard {
         guard file >= 0 else { return false }
         defer { close(file) }
         var info = stat()
-        // locked until the close, so of two equal calls the second reads what the first has written
-        guard flock(file, LOCK_EX) == 0, fstat(file, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_size == 0 else { return false }
+        // Of two equal calls at one moment one is refused: the one that makes the record, or the one that locks an old
+        // record first. The other does not wait and passes.
+        guard isNew || flock(file, LOCK_EX | LOCK_NB) == 0, fstat(file, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_size == 0 else { return false }
         let seconds = now.timeIntervalSince1970
         let recorded = TimeInterval(info.st_mtimespec.tv_sec) + TimeInterval(info.st_mtimespec.tv_nsec) / 1e9
         guard isNew || seconds - recorded > day else { return false }
