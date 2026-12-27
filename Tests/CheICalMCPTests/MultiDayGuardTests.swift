@@ -146,6 +146,8 @@ final class MultiDayGuardTests: XCTestCase {
     // spectra-scenario: multi-day-period-guard / The two ends are midnights of far apart offsets / midnight at +14:00 to midnight at -12:00
     func testMidnightsOfFarApartOffsets() throws {
         try assertPeriod(row("2026-10-26T00:00:00+14:00", "2026-10-26T00:00:00-12:00", #","timezone":"UTC""#), "2026-10-25", "2026-10-27")
+        // the end is a midnight of the read zone: that day is not covered
+        try assertPeriod(row("2026-10-26T00:00:00+14:00", "2026-10-27T00:00:00Z", #","timezone":"UTC""#), "2026-10-25", "2026-10-27")
     }
 
     func testAPeriodAtTheStartOfTheCalendar() throws {
