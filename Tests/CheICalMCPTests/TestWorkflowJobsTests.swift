@@ -7,10 +7,15 @@ final class TestWorkflowJobsTests: XCTestCase {
         URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     }
 
-    /// The jobs of the workflow, each with its lines. Comment lines are left out.
+    private struct Step { let name: String; let run: [String]; let keys: [String] }
+
+    /// The jobs of the workflow with their lines, comment lines and blank lines left out.
     private func jobs() throws -> [String: [String]] {
         let text = try String(contentsOf: root().appendingPathComponent(".github/workflows/test.yml"), encoding: .utf8)
-        let lines = text.components(separatedBy: "\n").filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("#") }
+        let lines = text.components(separatedBy: "\n").filter {
+            let line = $0.trimmingCharacters(in: .whitespaces)
+            return !line.isEmpty && !line.hasPrefix("#")
+        }
         let start = try XCTUnwrap(lines.firstIndex(of: "jobs:"))
         var jobs: [String: [String]] = [:]
         var current = ""
@@ -25,31 +30,55 @@ final class TestWorkflowJobsTests: XCTestCase {
         return jobs
     }
 
-    private func steps(_ lines: [String]) -> [String] {
-        Array(lines.joined(separator: "\n").components(separatedBy: "\n      - name: ").dropFirst())
+    /// The steps of a job: the name, the whole of what `run` runs, line by line, and every other line of the step.
+    private func steps(_ lines: [String]) -> [Step] {
+        lines.joined(separator: "\n").components(separatedBy: "\n      - name: ").dropFirst().map { text in
+            let own = text.components(separatedBy: "\n")
+            var run: [String] = [], keys: [String] = [], inBlock = false
+            for line in own.dropFirst() {
+                if line == "        run: |" {
+                    inBlock = true
+                } else if inBlock, line.hasPrefix("          ") {
+                    run.append(String(line.dropFirst(10)))
+                } else if line.hasPrefix("        run: ") {
+                    inBlock = false
+                    run.append(String(line.dropFirst(13)))
+                } else {
+                    inBlock = false
+                    keys.append(line)
+                }
+            }
+            return Step(name: own[0], run: run, keys: keys)
+        }
     }
+
+    private static let toolchain = ["swift --version", "xcodebuild -version"]
 
     // spectra-scenario: ci-test-workflow / A test script or a Swift pass / what each job runs
     func testEveryTestScriptAndEverySwiftPassIsRun() throws {
         let jobs = try jobs()
         XCTAssertEqual(Set(jobs.keys), ["shell", "test", "buddhist"])
-        let run = { (job: String, command: String) in
-            (jobs[job] ?? []).filter { $0.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "run: ", with: "") == command }.count
-        }
+        // The shell job runs the test scripts, each once, and nothing else.
+        var scripts: [String] = []
         for folder in ["scripts/tests", "plugin/bin/tests"] {
-            let scripts = try FileManager.default.contentsOfDirectory(atPath: root().appendingPathComponent(folder).path).filter { $0.hasSuffix(".sh") }
-            XCTAssertFalse(scripts.isEmpty, folder)
-            for script in scripts {
-                XCTAssertEqual(run("shell", "bash \(folder)/\(script)"), 1, "\(folder)/\(script) is run once by the shell job")
-            }
+            let found = try FileManager.default.contentsOfDirectory(atPath: root().appendingPathComponent(folder).path).filter { $0.hasSuffix(".sh") }
+            XCTAssertFalse(found.isEmpty, folder)
+            scripts += found.map { "bash \(folder)/\($0)" }
         }
-        XCTAssertEqual(run("test", "swift build"), 1)
-        XCTAssertEqual(run("test", "script -q /dev/null swift test --verbose 2>&1 | tee /tmp/swift-test.log"), 1)
-        // The Havana step: the zone and the command in one step, and every class with a test that needs such a process.
-        let havana = steps(try XCTUnwrap(jobs["test"])).filter { $0.contains("TZ: America/Havana") }
-        XCTAssertEqual(havana.count, 1)
-        let filter = try XCTUnwrap(havana.first?.components(separatedBy: "\n        run: swift test --skip-build --filter '").dropFirst().first)
-        let classes = Set(try XCTUnwrap(filter.components(separatedBy: "'").first).components(separatedBy: "|"))
+        XCTAssertEqual(steps(try XCTUnwrap(jobs["shell"])).flatMap(\.run).sorted(), scripts.sorted())
+
+        let test = steps(try XCTUnwrap(jobs["test"])).filter { !$0.run.isEmpty }
+        XCTAssertEqual(test.map(\.run.count), [2, 1, 4, 1], "\(test.map(\.name))")
+        guard test.count == 4 else { return }
+        XCTAssertEqual(test[0].run, Self.toolchain)
+        XCTAssertEqual(test[1].run, ["swift build"])
+        XCTAssertEqual(test[2].run, ["script -q /dev/null swift test --verbose 2>&1 | tee /tmp/swift-test.log", "STATUS=${PIPESTATUS[0]}",
+                                     "echo \"Exit status: $STATUS\"", "exit $STATUS"])
+        // The Havana step: the zone, and every class with a test that needs such a process.
+        XCTAssertEqual(test[3].keys, ["        timeout-minutes: 5", "        env:", "          TZ: America/Havana"])
+        let command = try XCTUnwrap(test[3].run.first), prefix = "swift test --skip-build --filter '"
+        XCTAssertTrue(command.hasPrefix(prefix) && command.hasSuffix("'"), command)
+        let classes = Set(command.dropFirst(prefix.count).dropLast().components(separatedBy: "|"))
         let tests = root().appendingPathComponent("Tests/CheICalMCPTests")
         var needing: Set<String> = []
         for file in try FileManager.default.contentsOfDirectory(atPath: tests.path) where file.hasSuffix("Tests.swift") {
@@ -58,24 +87,39 @@ final class TestWorkflowJobsTests: XCTestCase {
         }
         XCTAssertFalse(needing.isEmpty)
         XCTAssertEqual(needing.subtracting(classes), [], "classes with a test that needs a Havana process and is not run in one")
-        XCTAssertEqual(run("buddhist", "swift build --build-tests"), 1)
-        XCTAssertEqual(run("buddhist", #"xcrun xctest -AppleLocale "en_US@calendar=buddhist" -XCTest All "$BUNDLE""#), 1)
+
+        let buddhist = steps(try XCTUnwrap(jobs["buddhist"])).filter { !$0.run.isEmpty }
+        XCTAssertEqual(buddhist.map(\.run.count), [2, 1, 7], "\(buddhist.map(\.name))")
+        guard buddhist.count == 3 else { return }
+        XCTAssertEqual(buddhist[0].run, Self.toolchain)
+        XCTAssertEqual(buddhist[1].run, ["swift build --build-tests"])
+        XCTAssertEqual(buddhist[2].run, [
+            #"BUNDLE=$(find "$(swift build --show-bin-path)" .build/out -maxdepth 4 -name '*.xctest' -print -prune 2>/dev/null | head -n 1)"#,
+            #"if [ -z "$BUNDLE" ]; then"#,
+            #"  echo "No .xctest bundle found under $(swift build --show-bin-path) or .build/out; did the build step above build the tests?" >&2"#,
+            "  exit 1",
+            "fi",
+            #"echo "Test bundle: $BUNDLE""#,
+            #"xcrun xctest -AppleLocale "en_US@calendar=buddhist" -XCTest All "$BUNDLE""#])
     }
 
-    /// No job waits for another, no step may fail unnoticed, and every step that runs a command has a time limit.
-    func testNoJobWaitsAndEveryCommandHasATimeLimit() throws {
-        for (job, lines) in try jobs() {
-            for key in ["needs:", "if:", "continue-on-error:"] {
-                XCTAssertFalse(lines.contains { $0.trimmingCharacters(in: .whitespaces).hasPrefix(key) }, "\(job) has `\(key)`")
-            }
-            XCTAssertEqual(lines.filter { $0.hasPrefix("    timeout-minutes: ") }.count, 1, job)
-            // The two forms these tests read: one command on the line, or a block that keeps its lines (`|`).
-            for line in lines where line.trimmingCharacters(in: .whitespaces).hasPrefix("run:") {
-                XCTAssertNotNil(line.range(of: #"^        run: (\|$|[a-z])"#, options: .regularExpression), "\(job): \(line)")
-            }
-            XCTAssertFalse(steps(lines).isEmpty, job)
-            for step in steps(lines) where step.contains("\n        run:") {
-                XCTAssertTrue(step.contains("\n        timeout-minutes: "), "\(job): \(step.prefix(60))")
+    // spectra-scenario: ci-test-workflow / The limits and the cache / the limits of each job
+    func testEveryJobAndCommandHasItsLimit() throws {
+        let jobs = try jobs()
+        for (job, limit, stepLimits, cached) in [("shell", 30, [5, 10, 5, 5, 15, 5], false), ("test", 45, [5, 10, 20, 5], true),
+                                                 ("buddhist", 35, [5, 15, 15], true)] {
+            let lines = try XCTUnwrap(jobs[job])
+            XCTAssertEqual(lines.filter { $0.hasPrefix("    timeout-minutes: ") }, ["    timeout-minutes: \(limit)"], job)
+            let running = steps(lines).filter { !$0.run.isEmpty }
+            XCTAssertEqual(running.map { $0.keys.filter { $0.hasPrefix("        timeout-minutes: ") } }, stepLimits.map { ["        timeout-minutes: \($0)"] }, job)
+            XCTAssertEqual(steps(lines).filter { $0.keys.contains("        uses: actions/cache@v5") }.count, cached ? 1 : 0, job)
+            // Nothing that makes a job wait, skips it or lets a failure pass, and no form these tests do not read:
+            // outside the blocks of commands, only the keys below.
+            let known = ["name:", "runs-on:", "timeout-minutes:", "steps:", "- name:", "uses:", "with:", "env:", "run:"]
+            for line in lines where !line.hasPrefix("          ") {
+                let key = line.trimmingCharacters(in: .whitespaces)
+                XCTAssertTrue(known.contains { key.hasPrefix($0) }, "\(job): \(line)")
+                XCTAssertFalse(key.hasPrefix("run:") && key != "run: |" && key.range(of: "^run: [a-z]", options: .regularExpression) == nil, "\(job): \(line)")
             }
         }
     }

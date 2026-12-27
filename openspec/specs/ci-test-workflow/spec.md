@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change 'idd-643-parallel-test-jobs'. Update Purpose after archive.
+What the test workflow of the repository runs on a push or a pull request, in which jobs, and within which limits.
 
 ## Requirements
 

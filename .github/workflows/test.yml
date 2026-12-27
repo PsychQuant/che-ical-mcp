@@ -47,7 +47,8 @@ concurrency:
 # output) is cut in the step that hangs and is named there. A step's cap is the smallest multiple of 5
 # minutes that is at least 2.5 times the longest time seen (minimum 5). `make install` 3.33 -> 10 and
 # `swift build` 2.8 -> 10 (November 2026), plugin config and quota 4.28 -> 15 and `swift test` 7.63 -> 20
-# (since 2026-11-24), Buddhist locale 6.78 -> 20 (December 2026). `swift build --build-tests` in the job of
+# (since 2026-11-24), Buddhist locale 5.40 -> 15 (since
+# 2026-11-24; the 6.78 of December 2026 is below it too, and the cap stays). `swift build --build-tests` in the job of
 # its own has no history: 15. A job's cap is at least the
 # sum of its steps' caps, except in the shell job, where 30 minutes is five times what its steps take
 # together; it also bounds the checkout and cache steps, which have no cap of their own, and a step whose
@@ -61,12 +62,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v6
-
-      - name: Show toolchain version
-        timeout-minutes: 5
-        run: |
-          swift --version
-          xcodebuild -version
 
       - name: build-mcpb staged-product check tests
         timeout-minutes: 5
@@ -171,7 +166,7 @@ jobs:
   buddhist:
     name: swift test under a Buddhist launch locale
     runs-on: macos-latest
-    timeout-minutes: 40
+    timeout-minutes: 35
 
     steps:
       - name: Checkout
@@ -200,7 +195,7 @@ jobs:
         run: swift build --build-tests
 
       - name: swift test under a Buddhist launch locale
-        timeout-minutes: 20
+        timeout-minutes: 15
         # #304 / #306: the date output must not depend on the host's region calendar or digits.
         # `-AppleLocale` makes Locale.current and Calendar.current Buddhist inside the xctest
         # process (`-XCTest All` is required for xctest to accept the flag). Runs the test
