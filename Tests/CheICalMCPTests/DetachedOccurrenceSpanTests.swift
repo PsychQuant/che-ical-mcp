@@ -1551,7 +1551,7 @@ final class DetachedOccurrenceSpanTests: XCTestCase {
     }
 
     func testTheSeriesDeletesCheckBeforeTheyRemove() throws {
-        let single = try collapsed("func deleteEventSeries(identifier: String)", upTo: "eventStore.remove(", in: "EventKit/EventKitManager.swift")
+        let single = try collapsed("func deleteEventSeries(identifier: String)", upTo: "try removeWholeSeries(", in: "EventKit/EventKitManager.swift")
         XCTAssertTrue(single.contains("if let refusal = try seriesDeleteRefusal(event, id: identifier) { throw EventKitError.occurrenceAddressRefused(reason: refusal) }"), single)
         let batch = try collapsed("func deleteEventSeriesBatch(identifiers: [String])", upTo: "let snapshot = EventSnapshot.recordingSeriesDelete(", in: "EventKit/EventKitManager.swift")
         XCTAssertTrue(batch.contains("if let refusal = try seriesDeleteRefusal(event, id: id, namedInTheCall: Set(identifiers), batch: true) { failures.append((id, refusal)) continue }"), batch)

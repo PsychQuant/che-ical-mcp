@@ -2164,11 +2164,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         let snapshot = EventSnapshot.recordingSeriesDelete(of: event, capture: { self.captureSeriesExceptionsForDelete(of: event, anchor: anchor, readThroughStandIn: resolved.viaStandIn) })
         // #538: read before the removal.
         let removedID = DeleteUndoFollow.removedIdentifier(eventIdentifier: event.eventIdentifier, hasRules: event.hasRecurrenceRules)
-        if event.hasRecurrenceRules {
-            try eventStore.remove(event, span: .futureEvents)
-        } else {
-            try eventStore.remove(event, span: .thisEvent)
-        }
+        try removeWholeSeries(event, id: identifier, viaStandIn: resolved.viaStandIn)
         markNeedsRefresh()
         await CalendarUndoManager.shared.record(.deleteEvent(id: removedID, snapshot: snapshot))
         return .series(unplacedEdits: RulesAloneOnUndo.forecast(for: snapshot, anchor: anchor, viaStandIn: resolved.viaStandIn))
@@ -2247,11 +2243,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
                 let snapshot = EventSnapshot.recordingSeriesDelete(of: event, capture: { self.captureSeriesExceptionsForDelete(of: event, anchor: anchor, readThroughStandIn: resolved.viaStandIn) })
                 // #538: read before the removal.
                 let removedID = DeleteUndoFollow.removedIdentifier(eventIdentifier: event.eventIdentifier, hasRules: event.hasRecurrenceRules)
-                if event.hasRecurrenceRules {
-                    try eventStore.remove(event, span: .futureEvents)
-                } else {
-                    try eventStore.remove(event, span: .thisEvent)
-                }
+                try removeWholeSeries(event, id: id, viaStandIn: resolved.viaStandIn)
                 successCount += 1
                 let record = UndoOperation.deleteEvent(id: removedID, snapshot: snapshot)
                 undoOperations.append(record)

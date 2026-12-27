@@ -107,7 +107,7 @@ final class SeriesDeleteForecastWiringTests: XCTestCase {
         for declaration in ["func deleteEventSeries(identifier: String) async throws -> SeriesDeleteRoute {",
                             "func deleteEventSeriesBatch(identifiers: [String]) async throws -> BatchDeleteResult {"] {
             assertInOrder(["EventSnapshot.recordingSeriesDelete(of: event, capture: { self.captureSeriesExceptionsForDelete(of: event, anchor: anchor, readThroughStandIn: resolved.viaStandIn) })",
-                           "try eventStore.remove(event, span: .futureEvents)"], in: try body(declaration), "span all")
+                           "try removeWholeSeries(event,"], in: try body(declaration), "span all")
         }
     }
 

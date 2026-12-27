@@ -78,6 +78,31 @@ enum FirstRemainingOccurrence {
         return editedBefore ? nil : best
     }
 
+    /// #561: the occurrences edited on their own that show a start before the stand-in's `start`. After
+    /// a move of the whole series their `/RID=` still names the slot from before it, so `pick` can take
+    /// one for a later occurrence; the store does not, and a delete from the stand-in left it behind
+    /// (device, iCloud, 2026-12-27). One only moved to before the stand-in went with that delete, and
+    /// nothing EventKit gives tells the two apart; a whole-series delete removes both. The candidates
+    /// are the series' own (`seriesOccurrences`).
+    static func editedStartingBefore(_ start: Date, among candidates: [Candidate]) -> [Int] {
+        candidates.indices.filter { candidates[$0].isDetached && candidates[$0].start < start }
+    }
+
+    /// The removals of a whole-series delete through the stand-in (#561): each occurrence in `earlier`
+    /// alone, then the stand-in with everything after it, committed together by the last one. When one
+    /// fails, `reset` drops what is pending, so a later call cannot save it, and the error goes on. With
+    /// nothing in `earlier` nothing is pending, and the store is left as it is.
+    static func removeThroughStandIn<Event>(_ standIn: Event, earlier: [Event],
+                                            remove: (Event, EKSpan, _ commit: Bool) throws -> Void, reset: () -> Void) throws {
+        do {
+            for occurrence in earlier { try remove(occurrence, .thisEvent, false) }
+            try remove(standIn, .futureEvents, true)
+        } catch {
+            if !earlier.isEmpty { reset() }
+            throw error
+        }
+    }
+
     /// #428: the occurrence edited on its own that comes first in the series, when one does: the
     /// series' identifier reaches no stand-in then, and a whole-series write goes through that
     /// occurrence's own identifier, as measured. By slot, with the start standing in. Only an
@@ -459,5 +484,18 @@ extension EventKitManager {
                                                         goneInTheCall: goneInTheCall),
               listed[index].refresh() else { return nil }
         return listed[index]
+    }
+
+    /// The removal of a whole-series delete: `event` is the series' object, the stand-in for it
+    /// (`viaStandIn`, #326), or an event with no rules. #561: through the stand-in, the edited
+    /// occurrences that start before it go in the same commit.
+    func removeWholeSeries(_ event: EKEvent, id: String, viaStandIn: Bool) throws {
+        guard event.hasRecurrenceRules else { return try eventStore.remove(event, span: .thisEvent) }
+        guard viaStandIn, let stored = try storedEvent(id: id), let (listed, candidates) = seriesOccurrences(of: stored, id: id) else {
+            return try eventStore.remove(event, span: .futureEvents)
+        }
+        try FirstRemainingOccurrence.removeThroughStandIn(
+            event, earlier: FirstRemainingOccurrence.editedStartingBefore(event.startDate, among: candidates).map { listed[$0] },
+            remove: { try eventStore.remove($0, span: $1, commit: $2) }, reset: { eventStore.reset() })
     }
 }
