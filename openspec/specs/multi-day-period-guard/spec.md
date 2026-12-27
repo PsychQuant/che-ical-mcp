@@ -1,0 +1,155 @@
+# multi-day-period-guard Specification
+
+## Purpose
+
+Keeps a period of days, such as a week set aside for exams, from being written as a timed event that covers the calendar's week view: a hook of the Claude Code plugin refuses the write and tells Claude how to send it as an all-day event.
+
+### What the hook reads
+
+- A row is the input of `create_event` or `update_event`, or one entry of `events` in `create_events_batch`.
+- The read zone is the row's `timezone` when it names a known zone, else the time zone of the Mac.
+- A row's length is the time from its start to its end. When both values carry an offset it is the time between the two instants; otherwise it is the difference of the two clock readings in the read zone.
+- A whole-day shape is one of two: the start reads 00:00 and the end reads 00:00 or 23:59, both as written or both in the read zone; or the length is a whole number of days less one second or less one minute.
+
+## Requirements
+
+### Requirement: A period of whole days in timed form is refused before the write
+
+The plugin SHALL register a `PreToolUse` hook for `create_event`, `create_events_batch` and `update_event` under both server names, `mcp__che-ical-mcp__` and `mcp__plugin_che-ical-mcp_ical__`. When a row does not pass `all_day: true`, is 24 hours long or longer and has a whole-day shape, the hook SHALL deny the call, and SHALL deny it again each time it is sent. The reason SHALL name the row of a batch, and SHALL give the all-day form with its dates: `all_day: true`, the first day, and the day after the last day. One such row SHALL deny the whole batch, so nothing of it is written.
+
+#### Scenario: A week is sent from midnight to the last second
+
+- **WHEN** Claude calls `create_event` with a start at 00:00:00 and an end at 23:59:59 four days later, without `all_day`
+- **THEN** the hook denies the call and the reason gives the all-day dates
+- **AND** the same call sent again is denied again
+
+##### Example: five days from midnight
+
+- **GIVEN** `start_time` `2026-10-26T00:00:00+08:00` and `end_time` `2026-10-30T23:59:59+08:00`
+- **WHEN** the hook reads the call
+- **THEN** it denies, and the reason holds `all_day: true`, `2026-10-26` and `2026-10-31`
+
+#### Scenario: A week is sent with a shifted start
+
+- **WHEN** the start is not at midnight and the length is a whole number of days less one second
+- **THEN** the hook denies the call
+
+##### Example: five days from 01:45
+
+- **GIVEN** `start_time` `2026-12-21T01:45:00+08:00` and `end_time` `2026-12-26T01:44:59+08:00`
+- **WHEN** the hook reads the call
+- **THEN** it denies, and the reason holds `2026-12-21` and `2026-12-26`
+
+#### Scenario: One row of a batch is a period
+
+- **WHEN** Claude calls `create_events_batch` and one row is a period in timed form
+- **THEN** the hook denies the whole call and names that row
+
+##### Example: the second of three rows
+
+- **GIVEN** a batch whose second row runs from `2026-10-26T00:00:00` to `2026-10-31T00:00:00` and whose other rows last one hour
+- **WHEN** the hook reads the call
+- **THEN** it denies, and the reason holds `events[1]`
+
+#### Scenario: The period is sent as an all-day event
+
+- **WHEN** the row passes `all_day: true`
+- **THEN** the hook prints nothing and the call goes on
+
+##### Example: five all-day days
+
+- **GIVEN** `all_day: true`, `start_time` `2026-10-26` and `end_time` `2026-10-31`
+- **WHEN** the hook reads the call
+- **THEN** it prints nothing and exits 0
+
+---
+### Requirement: A long event with clock times passes when the same call is sent again
+
+When a call has a row without `all_day: true` that is 24 hours long or longer and has no whole-day shape, and has no row the first requirement refuses, the hook SHALL deny the call once and SHALL let the same call pass when the same session sends it again unchanged within a day. The reason SHALL say that this is for an event that runs without a break and whose clock times the user gave, and that a period of days is sent as an all-day event. The hook SHALL keep no title, date or other input of the call: its record is an empty file named by a hash. When the hook cannot keep the record, it SHALL let the call pass, because a refusal with no way through would block the event for good.
+
+#### Scenario: A continuous event is sent twice
+
+- **WHEN** Claude sends the same call a second time in the same session
+- **THEN** the hook denies the first and prints nothing for the second
+
+##### Example: a 48-hour event
+
+- **GIVEN** `start_time` `2026-10-26T09:00:00+08:00` and `end_time` `2026-10-28T09:00:00+08:00`
+- **WHEN** the call is sent twice in one session
+- **THEN** the first is denied and the second passes
+
+#### Scenario: Another call or another session does not inherit the pass
+
+- **WHEN** the second call has another end time, or comes from another session
+- **THEN** the hook denies it
+
+##### Example: a changed end time
+
+- **GIVEN** a denied 48-hour call
+- **WHEN** a call with an end one hour later is sent, and the first call is sent from another session
+- **THEN** both are denied
+
+#### Scenario: The record cannot be kept
+
+- **WHEN** the plugin's data directory is not set or cannot be written
+- **THEN** the hook prints nothing for a long event with clock times
+
+##### Example: no data directory
+
+- **GIVEN** no `CLAUDE_PLUGIN_DATA`
+- **WHEN** the 48-hour call is sent
+- **THEN** the hook prints nothing and exits 0
+
+---
+### Requirement: Other calls pass
+
+The hook SHALL print nothing and exit 0 for a row shorter than 24 hours, for a row whose start and end it cannot both read, and for input it cannot read. A failure of the hook SHALL never block a call.
+
+#### Scenario: An event only crosses midnight
+
+- **WHEN** a timed event is shorter than 24 hours
+- **THEN** the hook prints nothing
+
+##### Example: a night shift
+
+- **GIVEN** `start_time` `2026-10-26T22:00:00+08:00` and `end_time` `2026-10-27T07:00:00+08:00`
+- **WHEN** the hook reads the call
+- **THEN** it prints nothing and exits 0
+
+#### Scenario: Only one side is given
+
+- **WHEN** `update_event` passes an `end_time` and no `start_time`
+- **THEN** the hook prints nothing, and the server judges the call
+
+##### Example: an update of the end alone
+
+- **GIVEN** `update_event` with `event_id` and `end_time` `2026-10-30T23:59:59+08:00`
+- **WHEN** the hook reads the call
+- **THEN** it prints nothing and exits 0
+
+#### Scenario: The hook cannot read its input
+
+- **WHEN** the input is not JSON, or its parts have other types than the tool's schema
+- **THEN** the hook prints nothing and exits 0
+
+##### Example: malformed input
+
+- **GIVEN** the inputs `not json`, `[]`, `{"tool_input": 3}` and a batch whose `events` is a string
+- **WHEN** the hook reads each
+- **THEN** it prints nothing and exits 0 for each
+
+---
+### Requirement: The skill says when an event is all-day
+
+The `calendar-management` skill and the `/quick-event` command SHALL say that a period of days without clock times is created with `all_day: true`, date-only values and an exclusive end. The skill SHALL say what to do when the hook refuses a call, and SHALL give the steps to turn existing multi-day timed events into all-day events, with the user's agreement asked before any change.
+
+#### Scenario: Claude reads the skill before it creates a period
+
+- **WHEN** the user asks for an event that names days and no clock times
+- **THEN** the skill's text leads to an all-day event at the first call
+
+##### Example: the rule in both documents
+
+- **GIVEN** `plugin/skills/calendar-management/SKILL.md` and `plugin/commands/quick-event.md`
+- **WHEN** their text is read
+- **THEN** both hold the all-day rule, and the skill holds the steps for a refused call and for existing events
