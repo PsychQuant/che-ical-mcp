@@ -37,7 +37,7 @@ Measured on iCloud, host Asia/Taipei (2026-11-22): the call answered `updated` a
 ---
 ### Requirement: An occurrence made timed has the times asked for
 
-After `update_event` with span `this` saves an occurrence of an all-day series as a timed one, and the occurrence was not edited on its own before, the server SHALL read the occurrence again by its identifier. When it shows another start or end than the call planned, the server SHALL write the planned start and end once more and read it again. When the occurrence cannot be read, that write fails, or the times are still others, the call SHALL fail with a message that says the occurrence was saved and may be at other times. The first save SHALL be recorded in the undo history in every case.
+After `update_event` with span `this` saves an occurrence of an all-day series as a timed one, and the occurrence was not edited on its own before, the server SHALL read the occurrence again by the identifier it has after the save. When it shows another start or end than the call planned, the server SHALL write the planned start and end once more and read the written occurrence again, by the identifier it has then. An event that is read and is not an occurrence edited on its own SHALL NOT be written. When the occurrence cannot be read, what is read is not an occurrence of its own, that write fails, or the times are still others, the call SHALL fail with a message that says the occurrence was saved and may be at other times. The first save SHALL be recorded in the undo history in every case.
 
 #### Scenario: Which saves are looked at again
 
@@ -73,8 +73,9 @@ The call planned 10:00 to 11:00.
 | 18:00 to 19:00 | fails | not read | failure |
 | 18:00 to 19:00 | succeeds | not found | failure |
 | not found | none | not read | failure |
+| the whole series | none | not read | failure |
 
 ##### Example: the message of the failure
 
 - **GIVEN** a failure of this requirement
-- **THEN** the message contains `The occurrence was saved as a timed one, but it may be at other times than the ones asked for`
+- **THEN** the reply contains `The occurrence was saved as a timed one, but it may be at other times than the ones asked for`
