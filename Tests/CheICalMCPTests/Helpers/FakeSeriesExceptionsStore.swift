@@ -250,7 +250,7 @@ final class FakeSeriesExceptionsStore: SeriesExceptionsStoreSource {
     /// #537: where the store holds the event `id` now, with its external identifier.
     func place(_ id: String) -> EventPlace? {
         guard let event = events.first(where: { $0.id == id }), let calendar = event.calendar else { return nil }
-        return EventPlace(calendarIdentifier: calendar, externalIdentifier: event.external)
+        return EventPlace(calendarIdentifier: calendar, externalIdentifier: event.external, isOfASeries: event.hasRules || event.detached || id.contains("/RID="))
     }
 
     /// #537: the store moves every event of the series `id` (its occurrences, and those edited on their

@@ -66,7 +66,7 @@ extension UndoOperation {
         if elsewhere > 0 {
             notes.append(elsewhere == 1
                 ? "1 deleted occurrence came back as a one-off event while the recurring event it belonged to is in another calendar now and holds its original time there, so it may be in both calendars: check both"
-                : "\(elsewhere) deleted occurrences came back as one-off events while the recurring events they belonged to are in another calendar now and hold their original times there, so they may be in both calendars: check both")
+                : "\(elsewhere) deleted occurrences came back as one-off events while the recurring events they belonged to are in another calendar now and hold their original times there, so each may be in two calendars, the one it came back in and the one its recurring event is in now: check both for each")
         }
         let fromRules = events.filter { $0 == .seriesFromRules }.count
         if fromRules == 1 { notes.append(seriesRulesRestoreNote) }

@@ -22,10 +22,16 @@ extension EventKitManager {
                                       place: { id in
                                           guard let event = try? self.storedEvent(id: id), let calendar = event.calendar else { return nil }
                                           return EventPlace(calendarIdentifier: calendar.calendarIdentifier,
-                                                            externalIdentifier: event.calendarItemExternalIdentifier)
+                                                            externalIdentifier: event.calendarItemExternalIdentifier,
+                                                            isOfASeries: Self.isOfASeries(event))
                                       },
                                       eventIdentifiers: { self.seriesRecreations.eventIdentifiers(of: $0) },
                                       recreations: { self.seriesRecreations.recreations(of: $0) })
+    }
+
+    /// #653: a series, or an occurrence of one: rules, detached, or a `/RID=` part. As `noteRename` asks it.
+    static func isOfASeries(_ event: EKEvent) -> Bool {
+        event.hasRecurrenceRules || event.isDetached || event.eventIdentifier.flatMap(DetachedOccurrenceSpan.seriesIdentifier(of:)) != nil
     }
 
     /// #537: the write just saved gave `event` a new identifier, the same event under another name
