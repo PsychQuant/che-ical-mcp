@@ -66,7 +66,7 @@ final class MultiDayGuardDocsTests: XCTestCase {
 
     func testTheReadmeSaysWhatPassesAndWhatItNeeds() throws {
         let readme = try read("plugin/README.md")
-        assertOnce("A period is refused every time; any other event of 24 hours or longer is refused once, and when that refusal offers it, the same call passes if it is sent again in that session within a day.", in: readme)
+        assertOnce("A period is refused every time; any other event of 24 hours or longer is refused once, and when that refusal offers it, the same call passes if it is sent again in that session within a day (when the refusal cannot be recorded, the first call passes).", in: readme)
         assertOnce("It needs a `~/bin/CheICalMCP` that knows `--check-event-input`; with an older one nothing is refused (#743)", in: readme)
     }
 }
