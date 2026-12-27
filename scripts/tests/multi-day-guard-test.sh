@@ -87,6 +87,9 @@ whole "local midnights written in UTC" 2026-10-25T16:00:00Z 2026-10-30T15:59:59Z
 whole "midnights of the row's timezone" 2026-10-25T15:00:00Z 2026-10-30T15:00:00Z ',"timezone":"Asia/Tokyo"' 2026-10-26 2026-10-31
 whole "midnights as written, in another zone than the Mac's" 2026-10-26T00:00:00+09:00 2026-10-31T00:00:00+09:00 "" 2026-10-26 2026-10-31
 whole "midnights across the end of summer time" 2026-10-24T00:00:00+02:00 2026-10-27T00:00:00+01:00 "" 2026-10-24 2026-10-27
+whole "the same, up to the last second" 2026-10-24T00:00:00+02:00 2026-10-26T23:59:59+01:00 "" 2026-10-24 2026-10-27
+whole "less one second, written in UTC" 2026-12-20T17:45:00Z 2026-12-25T17:44:59Z "" 2026-12-21 2026-12-26
+whole "less one second, in another zone near midnight" 2026-12-21T00:30:00+09:00 2026-12-26T00:29:59+09:00 "" 2026-12-21 2026-12-26
 whole "a whole number of days less one minute" 2026-10-26T09:00:00 2026-10-29T08:59:00 "" 2026-10-26 2026-10-29
 whole "all_day false" 2026-10-26T00:00:00 2026-10-31T00:00:00 ',"all_day":false' 2026-10-26 2026-10-31
 whole "all_day null" 2026-10-26T00:00:00 2026-10-31T00:00:00 ',"all_day":null' 2026-10-26 2026-10-31
@@ -105,6 +108,7 @@ has "  the reason says that nothing of the batch was written" "$WHY" "Nothing of
 call create_events_batch "{\"events\":[$LONG,$PERIOD]}"
 denied "a batch with a period and a long event is refused"
 hasnt "  no second try while a period is in it" "$WHY" "unchanged"
+hasnt "  only the period is named" "$WHY" "events[0]"
 call create_events_batch "{\"events\":[$LONG,$PERIOD]}"
 denied "the same batch is refused again"
 call create_events_batch "{\"events\":[$HOUR,$HOUR]}"
@@ -125,6 +129,9 @@ call create_event "$LONG" long
 denied "a 48-hour event is refused the first time"
 has "  the reason offers the same call again" "$WHY" "unchanged"
 has "  the reason says when" "$WHY" "without a break"
+hasnt "  a single call has no row number" "$WHY" "events["
+call update_event "$LONG" long
+denied "update_event does not inherit the pass of create_event"
 call create_event "$LONG" long
 passes "the same call passes the second time"
 
@@ -135,6 +142,8 @@ call create_event "$LONG" other
 denied "the same call from another session is refused"
 call create_event "$(span 2026-10-26T09:00:00+08:00 2026-10-27T09:00:00+08:00)" long
 denied "exactly 24 hours are refused"
+call create_event "$(span 2026-10-24T09:00:00+02:00 2026-10-25T08:30:00+01:00 ',"timezone":"Europe/Berlin"')" long
+denied "24.5 hours across the end of summer time are refused, though the clock moved 23.5"
 call create_events_batch "{\"events\":[$LONG]}" long
 denied "a batch does not inherit the pass of create_event"
 has "  the reason names the row" "$WHY" "events[0]"
@@ -176,6 +185,8 @@ call create_event "$(span 2026-10-26T00:00:00 2026-10-26T23:59:59)"
 passes "a single day up to 23:59:59 passes (shorter than 24 hours)"
 call create_event "$(span 2026-10-26T23:55:00+08:00 2026-10-26T18:30:00-07:00)"
 passes "a red-eye flight with two offsets passes"
+call create_event "$(span 2026-10-26T10:00:00-07:00 2026-10-27T20:00:00+08:00)"
+passes "a 19-hour flight that lands a day later by the clock passes"
 
 # spectra-scenario: multi-day-period-guard / Only one side is given / an update of the end alone
 call update_event '{"event_id":"x","end_time":"2026-10-30T23:59:59+08:00"}'
