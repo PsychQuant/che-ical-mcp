@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change 'idd-647-batch-following-delete'. Update Purpose after archive.
+Which rows of `delete_events_batch` with span `future` are refused because `delete_event` refuses the same delete, and how the dry run shows them.
 
 ## Requirements
 
