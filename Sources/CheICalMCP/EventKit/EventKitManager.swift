@@ -506,20 +506,21 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         // calendar is saved as before: in the failure classes tried, a failed one was not written
         // by a later save (see NewObjectSave).
         var storeDiffers: [String] = []
+        var seen = true   // #530: in the account the call named
         if NewObjectSave.keepsFailedInsert(entityType) {
             storeDiffers = try NewObjectSave.run(save: { try eventStore.saveCalendar(calendar, commit: true) },
-                                  verified: { try CalendarAccount.confirm(calendar, in: chosen?.sourceIdentifier) },
+                                  verified: { seen = CalendarAccount.sees(calendar, in: chosen?.sourceIdentifier) },
                                   committed: { NewObjectSave.freshStoreFinds(NewObjectSave.listCheck(calendar, in: chosen?.sourceIdentifier)) },
                                   onNoAnswer: .keep,
                                   discard: { try eventStore.removeCalendar(calendar, commit: false) },
                                   report: { Self.logNewObjectOutcome(handler: "createCalendar", identifier: calendar.calendarIdentifier, $0) })
         } else {
             try eventStore.saveCalendar(calendar, commit: true)
-            try CalendarAccount.confirm(calendar, in: chosen?.sourceIdentifier)
+            seen = CalendarAccount.sees(calendar, in: chosen?.sourceIdentifier)
         }
-        // #530: a list whose save threw and that is in another account is not one made in the named account.
-        if chosen != nil, storeDiffers.contains("account") { throw EventKitError.accountCreateUnconfirmed }
         markNeedsRefresh()
+        // #530: also for a list whose save threw and that a new store does not show in the named account.
+        if chosen != nil, !seen || storeDiffers.contains("account") { throw EventKitError.accountCreateUnconfirmed }
         return CreateCalendarResult(calendar: calendar, isDuplicate: false, storeDiffers: storeDiffers)
     }
 

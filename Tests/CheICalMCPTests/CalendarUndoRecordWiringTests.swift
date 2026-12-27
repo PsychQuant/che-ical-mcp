@@ -66,8 +66,11 @@ final class CalendarUndoRecordWiringTests: XCTestCase {
         let set = try Self.only("if let chosen { calendar.source = chosen } else if entityType == .event {", in: create)
         XCTAssertEqual([chosen, existing, made, set], [chosen, existing, made, set].sorted())
         // Looked for in the account chosen above, inside `createCalendar`: a create that throws records nothing.
-        XCTAssertEqual(Self.offsets(of: "CalendarAccount.confirm(calendar, in: chosen?.sourceIdentifier)", in: create).count, 2)
-        _ = try Self.only("if chosen != nil, storeDiffers.contains(", in: create)
+        XCTAssertEqual(Self.offsets(of: "seen = CalendarAccount.sees(calendar, in: chosen?.sourceIdentifier)", in: create).count, 2)
+        // One refresh mark after a save that wrote, also when the answer is then an error; none for a refused save.
+        let mark = try Self.only("markNeedsRefresh()", in: create)
+        XCTAssertLessThan(mark, try Self.only("if chosen != nil, !seen || storeDiffers.contains(", in: create))
+        XCTAssertGreaterThan(mark, try XCTUnwrap(Self.offsets(of: "seen = CalendarAccount.sees(", in: create).last))
         XCTAssertEqual(Self.offsets(of: "CalendarUndoManager.shared.record(", in: body).count, 1)
         // The gate holds only the record: nothing else is skipped for a duplicate.
         let afterGate = body[body.index(body.startIndex, offsetBy: gate)...]

@@ -166,10 +166,8 @@ final class CalendarWriteHandlerTests: XCTestCase {
 
     /// spectra-scenario: calendar-resolution / The save reports no error and the calendar is not there / what is answered as created
     func testWhatIsAnsweredAsCreated() async throws {
-        let rows: [(NewObjectSave.Found?, Bool)] = [(.saved, true), (.absent, false), (.differs(["account"]), false), (nil, false)]
-        for (found, created) in rows {
-            var failure: Error?
-            do { try CalendarAccount.confirm(found) } catch { failure = error }
+        for created in [true, false] {
+            let failure = created ? nil : EventKitError.accountCreateUnconfirmed
             let server = try await TestServer.make(calendarWriteSource: CalendarWriteFake(failure: failure))
             let result = await server.handleToolCallForTesting(name: "create_calendar", arguments: ["title": .string("t"), "type": .string("event"), "calendar_source": .string("a")])
             guard case let .text(text, _, _)? = result.content.first else { XCTFail("no text"); continue }

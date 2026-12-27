@@ -65,7 +65,7 @@ claude mcp add --scope user --transport stdio che-ical-mcp -- ~/bin/CheICalMCP
 | 工具 | 說明 |
 |------|------|
 | `list_calendars` | 列出所有行事曆和提醒事項清單（包含 source_type） |
-| `create_calendar` | 建立新行事曆，放在預設帳號，或 `calendar_source` 指定的帳號（#530：值是 `list_calendars` 顯示的 `source`；指定時，只有那個帳號裡同標題的才算已存在，存完在那個帳號看得到才回「已建立」）。帳號可能拒絕：Google 帳號不收從這裡建的行事曆與清單，回應會直接說明。標題為 1 到 255 個字元且不能全是空白，`update_calendar` 也相同；`type` 只能是 `event` 或 `reminder`。這個上限不保證長標題留得住：曾有一輪連 255 字元的標題也在 `list_calendars` 讀不到（#449）。存提醒事項清單時回報錯誤、但清單其實已存好時，呼叫仍算成功；store 裡內容不同的欄位列在 `store_differs`，並附 `note`，用同樣參數再建一次可能會多出一份（#261）；無法確認是否已存時，清單會保留，呼叫回錯誤，說明再建之前要怎麼確認（#289）。無法復原（#273）：之後的 `undo` 會被拒絕、該筆紀錄丟棄，下一次 `undo` 復原的是在它之前記錄的操作 |
+| `create_calendar` | 建立新行事曆，放在預設帳號，或 `calendar_source` 指定的帳號（#530：值是 `list_calendars` 顯示的 `source`；指定時，只有那個帳號裡同標題的才算已存在，存完在那個帳號看得到才回「已建立」）。帳號可能拒絕：Google 帳號不收從這裡建的行事曆與清單，回應會直接說明。標題為 1 到 255 個字元且不能全是空白，`update_calendar` 也相同；`type` 只能是 `event` 或 `reminder`。這個上限不保證長標題留得住：曾有一輪連 255 字元的標題也在 `list_calendars` 讀不到（#449）。存提醒事項清單時回報錯誤、但清單其實已存好時，呼叫仍算成功（指定 `calendar_source` 時，要在那個帳號才算；不在的話回錯誤並請你看 `list_calendars`，已存下的不會移除）；store 裡內容不同的欄位列在 `store_differs`，並附 `note`，用同樣參數再建一次可能會多出一份（#261）；無法確認是否已存時，清單會保留，呼叫回錯誤，說明再建之前要怎麼確認（#289）。無法復原（#273）：之後的 `undo` 會被拒絕、該筆紀錄丟棄，下一次 `undo` 復原的是在它之前記錄的操作 |
 | `delete_calendar` | 刪除行事曆或提醒事項清單。無法復原：裡面的事件或提醒事項會一起刪除，之後的 `undo` 會被拒絕、該筆紀錄丟棄，下一次 `undo` 復原的是在它之前記錄的操作（#273）。`require_empty: true` 時，日曆內有任何事件（只檢查現在前後約 200 年，範圍外的事件看不到；通過時回傳 `checked_empty`、`searched_from` / `searched_to`）或清單內有任何提醒事項，就拒絕刪除（#328） |
 | `update_calendar` | 重新命名行事曆或更改顏色（v0.9.0）。無法復原（#273）：之後的 `undo` 會被拒絕、該筆紀錄丟棄，下一次 `undo` 復原的是在它之前記錄的操作；要改回請再用 `update_calendar` |
 
