@@ -55,13 +55,14 @@ import Foundation
 /// (c) the recorded slot not held: #321's check writes the occurrence back as a one-off event, as on `main`;
 /// (d) a record without an origin: written back with the note that the slot was not checked, as on `main`.
 ///
-/// Two shapes next to the refusal, measured on iCloud (2026-12-28, #679). An occurrence deleted on its own and the
-/// whole series then moved by one period (weekly and daily): the deletion does not go with the series and does not
-/// stay, every occurrence is there after the move, so the held answer of (b) is right where one of them is at the
-/// recorded slot (the first one's slot is before the moved series: (c)). An occurrence moved back by one
-/// period on its own and the whole series then moved one period later: the occurrence stays where it was, a plain
-/// occurrence now starts there too, and the day it belongs to is empty, so the held answer of (a) is wrong. It is
-/// a known limit: nothing in the record tells it from an occurrence that came back.
+/// Two shapes next to the refusal (#679); the move was measured on iCloud (2026-12-28), the undo after it was not. An
+/// occurrence that had not been edited on its own, deleted on its own, and the whole series then moved by one period
+/// (weekly and daily): the deletion does not go with the series and does not stay, every occurrence is there after the
+/// move, so the held answer of (b) is right where one of them is at the recorded slot (the first one's slot is before
+/// the moved series: (c)). An occurrence moved back by one period on its own and the whole series then moved one
+/// period later: the occurrence stays where it was, and the day it belongs to is empty. Where its recorded slot is held
+/// and a plain occurrence starts at its start, the held answer of (a) is wrong. That is a known limit: nothing in the
+/// record tells it from an occurrence that came back.
 enum StaleSlotCheck {
     /// Condition 2, negated: a plain occurrence of the series, under any of its names, starts at the
     /// record's start.
