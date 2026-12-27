@@ -8,7 +8,7 @@ import XCTest
 /// requirements of earlier ones (#621 / #622 two of `setup-window-gui`; #625 one more of it and one of
 /// #621's; #658 and its fix rounds the series-rename requirement of #537, then of each earlier #658 change;
 /// #667's fix round two requirements of `edited-occurrence-addressing` that #667 modified;
-/// #669 that of #658's last fix round; #660's fix rounds its stale-slot requirement, each replacing the
+/// #669 the series-rename requirement of #658's last fix round; #660's fix rounds its stale-slot requirement, each replacing the
 /// one before;
 /// #674 the grant-and-data requirement of #597, and its fix rounds the snapshot requirement of #674):
 /// each such requirement is compared with the latest delta that modifies it (`supersededLater`).

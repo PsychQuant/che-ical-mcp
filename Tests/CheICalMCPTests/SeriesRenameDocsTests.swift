@@ -189,7 +189,7 @@ final class SeriesRenameDocsTests: XCTestCase {
                         "兩種都不貼回應原文，也不貼 `list_events` 的任何一列、identifier、來源名稱或行事曆名稱；細節記在本機，私下交給維護者；經過的時間只記在本機。",
                         "- (A) 走到第 f 步，而且第 a 到 e 步都符合預期：寫進 #537 的只有標題 T、判定的結果（舊狀態或一次性事件；第 f、g 步不合這兩種時寫「其他結果」），",
                         "以及第 f 步回應的 `message` 是上面兩種開頭中的哪一種（或「其他回應」）。",
-                        "- (B) 在第 a 到 e 步中的第 X 步停下（不符預期，或該步寫的停下條件成立）：寫進 #537 的只有標題 T 與「第 X 步不符預期」。",
+                        "- (B) 在第 a 到 e 步中的第 X 步停下（不符預期，或該步寫的停下條件成立）：寫進 #537 的只有標題 T（T 還沒建時不寫）與「第 X 步不符預期」。",
                         "第 f 步之前停下的一輪沒有回應可以歸類。",
                         // #669 verify round 1: fresh calendars per run, and the clean-up decided by `require_empty` over the
                         // whole calendar; the list read only finds T's ids and has no `truncated` key when complete.
@@ -197,22 +197,22 @@ final class SeriesRenameDocsTests: XCTestCase {
                         "`{\"action\": \"skipped\", \"reason\": \"duplicate\", …}` 和那個日曆的 id，這時停下，這一輪不算數。",
                         "結束時收拾第 a 步回 `created` 的日曆（這一輪停在哪一步都照做；回 `skipped` 的同名日曆不是這一輪建的，不碰）：",
                         "回應沒有 `truncated` 這個鍵（只有列被截掉時才帶 `truncated: true`，這時 `event_count` 大於 `events` 的列數）。有這個鍵時停下，不刪，記在本機，私下交給維護者。",
-                        "3. 用 `--cli` 對 GC、GD 各呼叫一次 `delete_calendar`，帶 `require_empty: true`：它在現在前後約 200 年內找事件，空的日曆（找不到任何事件）通過並被刪掉。",
+                        "3. 用 `--cli` 對每一個這樣的日曆呼叫一次 `delete_calendar`，`id` 是第 a 步的 `created` 回應給的那一個，帶 `require_empty: true`：它在現在前後約 200 年內找事件，空的日曆（找不到任何事件）通過並被刪掉。",
                         "require_empty is set and it holds at least」開頭，表示裡面還有事件；",
                         "`require_empty` 再刪，記在本機，私下交給維護者；這個日曆照留下的處理，見本節最後一段。",
                         // #669 verify round 2: step 3 matches the `--cli` answer's `message`, and says what to do on any other error.
                         "被拒絕時（回應的 `message` 以「Refusing to delete the calendar:",
-                        "以及回應是其他錯誤時\n   （`--cli` 的錯誤回應是 `{\"error\":true,\"message\":\"…\"}`，`message` 是別的文字，例如以「Calendar not found: 」開頭，或沒有權限的說明），都不要再刪，也不要拿掉",
+                        "以及回應是其他錯誤時\n   （`--cli` 的錯誤回應是 `{\"error\":true,\"message\":\"…\"}`，`message` 是別的文字，例如沒有權限的說明），都不要再刪，也不要拿掉",
                         // #669: what the main sequence may put into the public issue (verify round 1: both builds, the
                         // true/false observations, and refusals by check, not by message).
                         "搬移或搬回被拒絕時，記下訊息（寫進 #537 的只照本節最後一段），這一步不算數。",
-                        "結果記在 #537：每個形狀只寫標題、判定的結果（用 #537 的 binary 與 #537 之前的 binary 在第 4 步各寫了幾個事件、「兩版都判為已佔」，或「這一形狀不算數」）、\n兩版第 4 步的回應各是不是「already restored by its series」，以及第 3、5 步記下的 `id_changed`（true 或 false）與搬回的回應有沒有 `(new ID: …)`（有或沒有）；\n這些是真假值與計數，不是 identifier。第 3、5、6 步記下的拒絕訊息不貼原文，只寫是哪一步、哪一個形狀，以及是哪一個檢查拒絕的（它的 issue 號，例如 #503、#506、#511）。",
+                        "結果記在 #537：每個形狀只寫標題、判定的結果（用 #537 的 binary 與 #537 之前的 binary 在第 4 步各寫了幾個事件、「兩版都判為已佔」，或「這一形狀不算數」）、\n兩版第 4 步的回應各是不是「already restored by its series」，以及第 3、5、6 步記下的 `id_changed`（true 或 false）與第 3、6 步搬回的回應有沒有 `(new ID: …)`（有或沒有）；\n這些是真假值與計數，不是 identifier。第 3、5、6 步記下的拒絕訊息不貼原文，只寫是哪一步、哪一個形狀，以及是哪一個檢查拒絕的（它的 issue 號，例如 #503、#506、#511）。",
                         "`list_events` 的列、identifier、來源名稱與行事曆名稱都不寫進 #537，細節記在本機。",
-                        "隔一分鐘以上 `list_calendars` 兩次：除了依「列出 holder 的舊狀態」那一輪的收尾規則留下、記在本機的日曆，名稱含"],
+                        "結束後照〈裝置檢查的拋棄式日曆與清單〉一節刪掉與查核（GA、GB 與另一個帳號的那個由使用者刪）。GC、GD 只照「列出 holder 的舊狀態」那一輪的收尾規則刪，"],
                        in: ".claude/rules/mcp-binary-version-testing.md")
         let gate = try section(of: ".claude/rules/mcp-binary-version-testing.md",
                                from: "## Release gate：搬移讓系列換了 identifier 之後，單一場次刪除的復原仍認得它（#537）",
-                               to: ["`#537` 的都是 0。"])
+                               to: ["記在本機的日曆不在這裡再刪，查核時不算。"])
         for old in ["本 server 若仍把它讀成在 GA", "列出 holder 時只在本 server 寫過之後才要求刷新", "「undo 之前沒有要求刷新」",
                     "所以不要求刷新，列出 holder 也不要求", "其他回應或讀回記下來回報到 #537", "做在第 a 步記下的同一個來源",
                     "本 server 上次刷新之後寫過或試著寫過",
