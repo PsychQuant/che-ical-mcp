@@ -5,6 +5,7 @@ import XCTest
 /// The judgement itself is in `MultiDayGuardTests`. No calendar is read.
 final class MultiDayGuardBinaryTests: XCTestCase {
     private var work: URL!
+    private var dataDirectory: String?
     private let tool = "mcp__plugin_che-ical-mcp_ical__create_events_batch"
     private let week = #"{"title":"t","calendar_name":"c","start_time":"2026-10-26","end_time":"2026-10-31"}"#
 
@@ -12,6 +13,7 @@ final class MultiDayGuardBinaryTests: XCTestCase {
         try super.setUpWithError()
         work = FileManager.default.temporaryDirectory.appendingPathComponent("MultiDayGuardBinaryTests-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: work.appendingPathComponent("bin"), withIntermediateDirectories: true)
+        dataDirectory = work.path
     }
 
     override func tearDownWithError() throws {
@@ -22,7 +24,8 @@ final class MultiDayGuardBinaryTests: XCTestCase {
     // MARK: - Helpers
 
     private func run(_ executable: URL, _ arguments: [String], input: String) throws -> (status: Int32, output: String) {
-        let environment = ["PATH": "/usr/bin:/bin", "HOME": work.path, "TZ": "Asia/Taipei", "CLAUDE_PLUGIN_DATA": work.path]
+        var environment = ["PATH": "/usr/bin:/bin", "HOME": work.path, "TZ": "Asia/Taipei"]
+        environment["CLAUDE_PLUGIN_DATA"] = dataDirectory
         let process = try LaunchedBinary.process(executable, arguments: arguments, environment: environment,
                                                  running: try LaunchedBinary.debugBuild())
         // files, not pipes: the input and the answer of a batch are larger than a pipe's buffer
@@ -51,14 +54,19 @@ final class MultiDayGuardBinaryTests: XCTestCase {
         return object["hookSpecificOutput"]?["permissionDecisionReason"]
     }
 
-    private func hook() throws -> (status: Int32, output: String) {
+    private var periodCall: String { #"{"session_id":"s","tool_name":"\#(tool)","tool_input":{"events":[\#(week)]}}"# }
+
+    private func hook(_ input: String? = nil) throws -> (status: Int32, output: String) {
         let script = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().appendingPathComponent("plugin/hooks/multi-day-guard.sh")
-        return try run(URL(fileURLWithPath: "/bin/bash"), [script.path],
-                       input: #"{"session_id":"s","tool_name":"\#(tool)","tool_input":{"events":[\#(week)]}}"#)
+        return try run(URL(fileURLWithPath: "/bin/bash"), [script.path], input: input ?? periodCall)
     }
 
     private var installed: URL { work.appendingPathComponent("bin/CheICalMCP") }
+
+    private func linkTheBuiltBinary() throws {
+        try FileManager.default.createSymbolicLink(at: installed, withDestinationURL: try LaunchedBinary.debugBuild())
+    }
 
     private func install(_ script: String) throws {
         try Data(("#!/bin/bash\n" + script + "\n").utf8).write(to: installed)
@@ -69,7 +77,7 @@ final class MultiDayGuardBinaryTests: XCTestCase {
 
     // spectra-scenario: multi-day-period-guard / The binary refuses / the hook with the built binary
     func testTheHookWithTheBuiltBinary() throws {
-        try FileManager.default.createSymbolicLink(at: installed, withDestinationURL: try LaunchedBinary.debugBuild())
+        try linkTheBuiltBinary()
         let (status, output) = try hook()
         XCTAssertEqual(status, 0)
         XCTAssertTrue(try XCTUnwrap(try reason(output)).contains(#"start_time: "2026-10-26", end_time: "2026-10-31""#), output)
@@ -80,19 +88,53 @@ final class MultiDayGuardBinaryTests: XCTestCase {
         let (status, output) = try hook()
         XCTAssertEqual(status, 0)
         XCTAssertEqual(output, "")
-        let answer = #"echo '{"hookSpecificOutput":{}}'"#
+        let refusal = #"{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"x"}}"#
+        let answer = "echo '\(refusal)'"
         // an older binary is not started at all: it would run as a server
         try install("touch \"$HOME/started\"; \(answer)")
         XCTAssertEqual(try hook().output, "")
         XCTAssertFalse(FileManager.default.fileExists(atPath: work.appendingPathComponent("started").path))
-        for script in ["\(answer); exit 2 # --check-event-input", "echo server ready # --check-event-input"] {
+        for script in ["\(answer); exit 2 # --check-event-input", "echo server ready # --check-event-input",
+                       #"echo '{"hookSpecificOutput":{}}' # --check-event-input"#] {
             try install(script)
             let (status, output) = try hook()
             XCTAssertEqual(status, 0, script)
             XCTAssertEqual(output, "", script)
         }
         try install("\(answer) # --check-event-input")
-        XCTAssertEqual(try hook().output, "{\"hookSpecificOutput\":{}}\n", "the fake is reached, so the cases above test the hook")
+        XCTAssertEqual(try hook().output, refusal + "\n", "the fake is reached, so the cases above test the hook")
+    }
+
+    /// The calls of the spec's Examples that pass: no byte on stdout and exit 0, through the hook and the binary.
+    func testACallThatPassesPrintsNothing() throws {
+        try linkTheBuiltBinary()
+        func event(_ tool: String, _ input: String) -> String {
+            #"{"session_id":"s","tool_name":"mcp__plugin_che-ical-mcp_ical__\#(tool)","tool_input":\#(input)}"#
+        }
+        func row(_ start: String, _ end: String, _ more: String = "") -> String {
+            event("create_event", #"{"title":"t","calendar_name":"c","start_time":"\#(start)","end_time":"\#(end)"\#(more)}"#)
+        }
+        for input in [
+            row("2026-10-26", "2026-10-31", #","all_day":true"#),
+            row("2026-10-26T22:00:00+08:00", "2026-10-27T07:00:00+08:00"),
+            event("update_event", #"{"event_id":"x","end_time":"2026-10-30T23:59:59+08:00"}"#),
+            row("2026-10-26T00:00:00PST", "2026-10-31T00:00:00+08:00"),
+            row("2026-03-29T02:30:00", "2026-03-31T02:29:59", #","timezone":"Europe/Berlin""#),
+            row("2026-10-26", "2026-10-31", #","timezone":"No/Such""#),
+            row("2026-10-26", "2026-10-31", #","all_day":"true""#),
+            "not json", "[]", #"{"tool_input": 3}"#, "",
+        ] {
+            let (status, output) = try hook(input)
+            XCTAssertEqual(status, 0, input)
+            XCTAssertEqual(output, "", input)
+        }
+        // a long event: refused, then silent; and silent from the start without a data directory
+        let long = row("2026-10-26T09:00:00+08:00", "2026-10-28T09:00:00+08:00")
+        XCTAssertNotNil(try reason(try hook(long).output))
+        XCTAssertEqual(try hook(long).output, "")
+        dataDirectory = nil
+        XCTAssertEqual(try hook(long.replacingOccurrences(of: #""s""#, with: #""other""#)).output, "")
+        XCTAssertNotNil(try reason(try hook().output), "a period is refused all the same")
     }
 
     // MARK: - Random rows
@@ -102,16 +144,17 @@ final class MultiDayGuardBinaryTests: XCTestCase {
     ///
     /// Zones whose clocks change are judged in this process: the test runner can carry another version of the time
     /// zone data than the system, which the launched binary uses (2026b and 2026f differ on Havana's winter 2026-27).
-    // spectra-scenario: multi-day-period-guard / Rows of any offsets and zones / two thousand random rows
     func testTwoThousandRandomRows() throws {
         try checkRandomRows(seed: 743, zones: ["Asia/Taipei", "Europe/Berlin", "America/New_York", "America/Havana", "Australia/Lord_Howe", "UTC"]) {
             try reason(MultiDayGuard.answer(to: Data($0.utf8), dataDirectory: nil, macZone: .gmt, now: Date()) ?? "")
         }
     }
 
-    func testTwoThousandRandomRowsThroughTheBinary() throws {
+    // spectra-scenario: multi-day-period-guard / Rows of any offsets and zones / two thousand random rows
+    func testTwoThousandRandomRowsThroughTheHook() throws {
+        try linkTheBuiltBinary()
         try checkRandomRows(seed: 7_430, zones: ["Asia/Taipei", "Asia/Tokyo", "UTC"]) {
-            let (status, output) = try run(try LaunchedBinary.debugBuild(), [MultiDayGuard.option], input: $0)
+            let (status, output) = try hook($0)
             XCTAssertEqual(status, 0)
             return try reason(output)
         }

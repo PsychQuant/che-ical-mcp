@@ -50,11 +50,11 @@ final class MultiDayGuardDocsTests: XCTestCase {
             "passes when the same call is sent again unchanged in the same session within a day.",
             "Do not change the times to get past the hook.",
             // events that are already there
-            "rows with is_all_day false that touch more than one day, whatever their length",
-            "change nothing until the user agrees",
-            "update_event(event_id, all_day: true, start_time: first day, end_time: day after the last day)",
+            "1. list_events(calendar_name, start_date, end_date)  → rows with is_all_day false that touch more than one day, whatever their length",
+            "2. Show the user each row: title, start and end now, and the first and last day it would have; change nothing until the user agrees",
+            "3. update_event(event_id, all_day: true, start_time: first day, end_time: day after the last day)  → one call per agreed row",
             "4. list_events(...) again → is_all_day true and the right days",
-            "and repeating events (one call changes every occurrence of a series): tell the user about those instead.",
+            "Leave out events that really run from one clock time to another (a night shift, a red-eye flight), and repeating events (one call changes every occurrence of a series): tell the user about those instead.",
         ] { assertOnce(sentence, in: skill) }
         XCTAssertFalse(skill.contains("Several sessions on several days are several events"), "a recurring series is one event")
 
@@ -65,7 +65,7 @@ final class MultiDayGuardDocsTests: XCTestCase {
 
     func testTheReadmeSaysWhatPassesAndWhatItNeeds() throws {
         let readme = try read("plugin/README.md")
-        assertOnce("is refused once and passes when the same call is sent again in that session within a day.", in: readme)
+        assertOnce("An event of 24 hours or longer that does not cover whole days is refused once and passes when the same call is sent again in that session within a day.", in: readme)
         assertOnce("It needs a `~/bin/CheICalMCP` that knows `--check-event-input`; with an older one nothing is refused (#743)", in: readme)
     }
 }

@@ -93,26 +93,29 @@ enum MultiDayGuard {
 
     /// The days of a whole-day shape, on the clock of the read zone, else on the clocks the values are written with.
     private static func wholeDays(_ from: Date, _ to: Date, _ start: String, _ end: String, zone: TimeZone) -> Days? {
-        var days = shape(reading(of: from, in: zone), reading(of: to, in: zone))
-        if days == nil, let startClock = writtenReading(start), let endClock = writtenReading(end) {
-            days = shape(startClock, endClock)
+        let first = reading(of: from, in: zone)
+        let covered = Days(first: midnight(first), after: midnight(reading(of: to.addingTimeInterval(-1), in: zone)) + day)
+        if let days = shape(first, reading(of: to, in: zone)) {
+            return first == days.first || !fits(days, from, to) ? covered : days
         }
-        guard let days else { return nil }
-        // Midnights of far apart offsets, or a midnight that comes twice: the days between them are not the days
-        // the row covers. A clock change puts them at most two hours from the length.
-        guard abs(days.length - to.timeIntervalSince(from)) > 7_200 else { return days }
-        return Days(first: midnight(reading(of: from, in: zone)),
-                    after: midnight(reading(of: to.addingTimeInterval(-1), in: zone)) + day)
+        guard let startClock = writtenReading(start), let endClock = writtenReading(end),
+              let days = shape(startClock, endClock) else { return nil }
+        return fits(days, from, to) ? days : covered
+    }
+
+    /// Midnights of far apart offsets, or one that comes twice: the days between them are not the days the row
+    /// covers. A clock change puts them at most two hours from the length.
+    private static func fits(_ days: Days, _ from: Date, _ to: Date) -> Bool {
+        abs(days.length - to.timeIntervalSince(from)) <= 7_200
     }
 
     private static func shape(_ start: Date, _ end: Date) -> Days? {
         var days = Days(first: midnight(start), after: midnight(end))
         let startClock = start.timeIntervalSince(days.first), endClock = end.timeIntervalSince(days.after)
-        if startClock == 0, endClock >= 86_340 {   // 23:59
-            days.after += day
-        } else if startClock != 0 || endClock != 0 {
-            guard [1, 60].contains(startClock - endClock) else { return nil }
-        }
+        // how long before the start's clock the end reads, midnight in between or not
+        let gap = startClock - endClock + (endClock > startClock ? day : 0)
+        guard startClock == 0 ? gap <= 60 : gap == 1 || gap == 60 else { return nil }
+        if endClock > startClock { days.after += day }
         return days
     }
 
@@ -151,15 +154,18 @@ enum MultiDayGuard {
         guard folder >= 0 else { return false }
         defer { close(folder) }
 
-        var file = openat(folder, name, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
+        var file = openat(folder, name, O_RDWR | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
         let isNew = file >= 0
-        if !isNew { file = openat(folder, name, O_WRONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC) }
+        if !isNew { file = openat(folder, name, O_RDWR | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC) }
         guard file >= 0 else { return false }
         defer { close(file) }
         var info = stat()
-        guard fstat(file, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_size == 0 else { return false }
-        guard isNew || now.timeIntervalSince1970 - TimeInterval(info.st_mtimespec.tv_sec) > day else { return false }
-        let stamp = timespec(tv_sec: Int(now.timeIntervalSince1970), tv_nsec: 0)
+        // locked until the close, so of two equal calls the second reads what the first has written
+        guard flock(file, LOCK_EX) == 0, fstat(file, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_size == 0 else { return false }
+        let seconds = now.timeIntervalSince1970
+        let recorded = TimeInterval(info.st_mtimespec.tv_sec) + TimeInterval(info.st_mtimespec.tv_nsec) / 1e9
+        guard isNew || seconds - recorded > day else { return false }
+        let stamp = timespec(tv_sec: Int(seconds), tv_nsec: Int(seconds.truncatingRemainder(dividingBy: 1) * 1e9))
         return futimens(file, [stamp, stamp]) == 0
     }
 

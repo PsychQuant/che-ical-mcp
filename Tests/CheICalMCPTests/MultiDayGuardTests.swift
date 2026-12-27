@@ -143,6 +143,21 @@ final class MultiDayGuardTests: XCTestCase {
                          "2025-10-31", "2025-11-03")
     }
 
+    // spectra-scenario: multi-day-period-guard / The clock is set back at the end / a day of 25 hours in Havana
+    func testADayOf25HoursInHavana() throws {
+        try assertPeriod(row("2025-11-01T00:00:00-04:00", "2025-11-02T00:00:00-05:00", #","timezone":"America/Havana""#),
+                         "2025-11-01", "2025-11-03")
+    }
+
+    // spectra-scenario: multi-day-period-guard / Midnight lies between the two clocks / from half a minute after midnight to half a minute before it
+    func testMidnightBetweenTheTwoClocks() throws {
+        try assertPeriod(row("2026-10-26T00:00:30Z", "2026-10-30T23:59:30Z", #","timezone":"UTC""#), "2026-10-26", "2026-10-31")
+        try assertPasses(row("2026-10-26T00:00:30Z", "2026-10-26T23:59:30Z", #","timezone":"UTC""#))
+        // two minutes before: clock times
+        XCTAssertNotNil(try reason(row("2026-10-26T00:00:30Z", "2026-10-30T23:58:30Z", #","timezone":"UTC""#)))
+        XCTAssertNil(try reason(row("2026-10-26T00:00:30Z", "2026-10-30T23:58:30Z", #","timezone":"UTC""#)))
+    }
+
     // spectra-scenario: multi-day-period-guard / The two ends are midnights of far apart offsets / midnight at +14:00 to midnight at -12:00
     func testMidnightsOfFarApartOffsets() throws {
         try assertPeriod(row("2026-10-26T00:00:00+14:00", "2026-10-26T00:00:00-12:00", #","timezone":"UTC""#), "2026-10-25", "2026-10-27")
@@ -250,6 +265,31 @@ final class MultiDayGuardTests: XCTestCase {
         XCTAssertNil(try reason(long, now: now.addingTimeInterval(90_001)), "and that refusal is a new record")
     }
 
+    func testTheDayIsCountedInFullPrecision() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000.75)
+        XCTAssertNotNil(try reason(long, now: now))
+        XCTAssertNil(try reason(long, now: now.addingTimeInterval(86_399.5)))
+        XCTAssertNotNil(try reason(long, now: now.addingTimeInterval(86_400.5)))
+    }
+
+    func testOfEqualCallsAtOneMomentOneIsRefused() throws {
+        for now in [Date(), Date().addingTimeInterval(200_000)] {   // a new record, then one that is over a day old
+            let raw = #"{"session_id":"s","tool_name":"\#(plugin)create_event","tool_input":\#(long)}"#
+            let (path, zone, refusals) = (data.path, taipei, RefusalCount())
+            DispatchQueue.concurrentPerform(iterations: 40) { _ in
+                if MultiDayGuard.answer(to: Data(raw.utf8), dataDirectory: path, macZone: zone, now: now) != nil { refusals.add() }
+            }
+            XCTAssertEqual(refusals.value, 1)
+        }
+    }
+
+    func testARecordThatCannotBeReadPasses() throws {
+        XCTAssertNotNil(try reason(long))
+        let name = try XCTUnwrap(try FileManager.default.contentsOfDirectory(atPath: folder.path).first)
+        try FileManager.default.setAttributes([.posixPermissions: 0o200], ofItemAtPath: folder.appendingPathComponent(name).path)
+        XCTAssertNil(try reason(long, now: Date().addingTimeInterval(200_000)))
+    }
+
     // spectra-scenario: multi-day-period-guard / Something else lies in the record folder / an old file and a folder
     func testAnOldFileAndAFolder() throws {
         XCTAssertNotNil(try reason(long))
@@ -339,4 +379,11 @@ final class MultiDayGuardTests: XCTestCase {
             XCTAssertNil(answer(raw: raw, directory: data.path), raw)
         }
     }
+}
+
+private final class RefusalCount: @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+    var value: Int { lock.withLock { count } }
+    func add() { lock.withLock { count += 1 } }
 }

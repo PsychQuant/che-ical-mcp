@@ -10,6 +10,6 @@ bin="$HOME/bin/CheICalMCP"   # where che-ical-mcp-wrapper.sh installs it
 LC_ALL=C grep -qF -e '--check-event-input' "$bin" 2>/dev/null || exit 0
 answer="$("$bin" --check-event-input 2>/dev/null)" || exit 0
 case "$answer" in
-  '{"hookSpecificOutput":'*) printf '%s\n' "$answer" ;;
+  '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny",'*) printf '%s\n' "$answer" ;;
 esac
 exit 0

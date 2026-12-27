@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **`--check-event-input`: a period of days is no longer written as a timed event** (#743): the plugin's new PreToolUse hook hands the input of `create_event`, `create_events_batch` and `update_event` to the binary, which reads it with the server's own date parser and argument check. A row of 24 hours or longer without `all_day: true` is refused before it is written: always when it covers whole days (the answer gives the all-day dates), once when it has clock times (the same call passes when it is sent again in that session within a day). The option reads no calendar and asks for no permission. Claude Code only; for clients without hooks see #745.
+- **`--check-event-input`: a period of days is no longer written as a timed event** (#743): the plugin's new PreToolUse hook hands the input of `create_event`, `create_events_batch` and `update_event` to the binary, which reads it with the server's own date parser and argument check. A row of 24 hours or longer without `all_day: true` is refused before it is written: always when it covers whole days (the answer gives the all-day dates), once when it does not (the same call passes when it is sent again in that session within a day). The option reads no calendar and asks for no permission. Claude Code only; for clients without hooks see #745.
 
 ## [2.0.0] - 2026-12-26
 
