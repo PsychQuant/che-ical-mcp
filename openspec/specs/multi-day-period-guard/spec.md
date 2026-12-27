@@ -15,7 +15,7 @@ Keeps a period of days, such as a week set aside for exams, from being written a
 
 ### Requirement: A period of whole days in timed form is refused before the write
 
-The plugin SHALL register a `PreToolUse` hook for `create_event`, `create_events_batch` and `update_event` under both server names, `mcp__che-ical-mcp__` and `mcp__plugin_che-ical-mcp_ical__`. When a row does not pass `all_day: true`, is 24 hours long or longer and has a whole-day shape, the hook SHALL deny the call, and SHALL deny it again each time it is sent. The reason SHALL name the row of a batch, and SHALL give the all-day form with its dates: `all_day: true`, the first day, and the day after the last day. One such row SHALL deny the whole batch, so nothing of it is written.
+The plugin SHALL register a `PreToolUse` hook for `create_event`, `create_events_batch` and `update_event` under both server names, `mcp__che-ical-mcp__` and `mcp__plugin_che-ical-mcp_ical__`. When a row does not pass `all_day: true`, is 24 hours long or longer and has a whole-day shape, the hook SHALL deny the call, and SHALL deny it again each time it is sent. The reason SHALL give the all-day form with its dates for every such row, and in a batch SHALL name each of them, however many there are: `all_day: true`, the first day, and the day after the last day, without a `timezone`, which the server refuses together with `all_day: true`. The first day SHALL be before the day after the last day. When the two ends are at midnight as written but their offsets are so different that the days between them do not match the row's length to within two hours, the days SHALL be the ones the row covers in the read zone. One such row SHALL deny the whole batch, so nothing of it is written. There is no second try for a whole-day shape: an event that really runs from midnight to midnight covers the same days as the all-day event.
 
 #### Scenario: A week is sent from midnight to the last second
 
@@ -62,10 +62,43 @@ The plugin SHALL register a `PreToolUse` hook for `create_event`, `create_events
 - **WHEN** the hook reads the call
 - **THEN** it prints nothing and exits 0
 
+#### Scenario: Many rows of a batch are periods
+
+- **WHEN** more than ten rows of a batch are periods in timed form
+- **THEN** the reason names every one of them with its dates
+
+##### Example: eleven periods in one batch
+
+- **GIVEN** a batch of eleven rows, each a period of five days, the last from `2026-11-02` to `2026-11-07`
+- **WHEN** the hook reads the call
+- **THEN** it denies, and the reason holds `events[10]` with `start_time: "2026-11-02", end_time: "2026-11-07"`
+
+#### Scenario: The two ends are midnights of far apart offsets
+
+- **WHEN** both ends read 00:00 as written and the days between them do not match the length of the row
+- **THEN** the reason gives the days the row covers in the read zone
+
+##### Example: midnight at +14:00 to midnight at -12:00
+
+- **GIVEN** `timezone` `UTC`, `start_time` `2026-10-26T00:00:00+14:00` and `end_time` `2026-10-26T00:00:00-12:00`
+- **WHEN** the hook reads the call
+- **THEN** the reason holds `start_time: "2026-10-25", end_time: "2026-10-27"`
+
+#### Scenario: Rows of any offsets and zones
+
+- **WHEN** a batch holds rows of random lengths, offsets and zones
+- **THEN** the days in the reason cover the length of each row that is named
+
+##### Example: two thousand random rows
+
+- **GIVEN** a batch of 2,000 rows made from a fixed seed
+- **WHEN** the hook reads the call
+- **THEN** each row whose ends are midnights of its zone and that is 24 hours long or longer is named, no row shorter than 24 hours is named, and in each named row the first day is before the day after the last and the days are at least as long as the row less two hours
+
 ---
 ### Requirement: A long event with clock times passes when the same call is sent again
 
-When a call has a row without `all_day: true` that is 24 hours long or longer and has no whole-day shape, and has no row the first requirement refuses, the hook SHALL deny the call once and SHALL let the same call pass when the same session sends it again unchanged within a day. The reason SHALL say that this is for an event that runs without a break and whose clock times the user gave, and that a period of days is sent as an all-day event. The hook SHALL keep no title, date or other input of the call: its record is an empty file named by a hash. When the hook cannot keep the record, it SHALL let the call pass, because a refusal with no way through would block the event for good.
+When a call has a row without `all_day: true` that is 24 hours long or longer and has no whole-day shape, and has no row the first requirement refuses, the hook SHALL deny the call once and SHALL let the same call pass when the same session sends it again unchanged within a day: the same tool under its full name, with the same input. The reason SHALL say that this is for an event that runs without a break and whose clock times the user gave, that a period of days is sent as an all-day event, and that several sessions are sent as one event each. The hook SHALL keep no title, date or other input of the call: its record is an empty regular file named by a hash, in the folder `multi-day-guard` of the plugin's data directory. Nothing else in that folder SHALL count as a record or be removed; records older than a day SHALL be removed. The record cannot be kept when the data directory is not set, is not an absolute path or cannot be written, when `multi-day-guard` is a link or not a folder, or when something that is not a record has the record's name. In those cases the hook SHALL let the call pass, because a refusal with no way through would block the event for good.
 
 #### Scenario: A continuous event is sent twice
 
@@ -100,10 +133,32 @@ When a call has a row without `all_day: true` that is 24 hours long or longer an
 - **WHEN** the 48-hour call is sent
 - **THEN** the hook prints nothing and exits 0
 
+#### Scenario: The other server name does not inherit the pass
+
+- **WHEN** a denied call is sent again to the same tool of the other server name
+- **THEN** the hook denies it
+
+##### Example: the same input under the other server name
+
+- **GIVEN** a 48-hour call denied for `mcp__plugin_che-ical-mcp_ical__create_event`
+- **WHEN** the same input is sent to `mcp__che-ical-mcp__create_event`
+- **THEN** the hook denies it
+
+#### Scenario: Something else lies in the record folder
+
+- **WHEN** the folder holds an old file with content under a hash-like name, or a folder with the record's name
+- **THEN** the hook removes neither, and lets a long event with clock times pass where its record's name is taken
+
+##### Example: an old file and a folder
+
+- **GIVEN** an old file with content named by 64 letters `a`, and a folder at the name of the record of a 48-hour call
+- **WHEN** that call is sent for the first time
+- **THEN** the hook prints nothing, and the file and the folder are still there
+
 ---
 ### Requirement: Other calls pass
 
-The hook SHALL print nothing and exit 0 for a row shorter than 24 hours, for a row whose start and end it cannot both read, and for input it cannot read. A failure of the hook SHALL never block a call.
+The hook SHALL print nothing and exit 0 for a row shorter than 24 hours, for a row whose start and end it cannot both read, and for input it cannot read. A value that names no day (a time alone), an offset that does not exist and a clock reading that the read zone skips cannot be read. A row in which `all_day`, `start_time`, `end_time` or `timezone` has another type than the tool's schema cannot be read either; null counts as left out. A failure of the hook SHALL never block a call.
 
 #### Scenario: An event only crosses midnight
 
@@ -138,10 +193,21 @@ The hook SHALL print nothing and exit 0 for a row shorter than 24 hours, for a r
 - **WHEN** the hook reads each
 - **THEN** it prints nothing and exits 0 for each
 
+#### Scenario: A value names no instant
+
+- **WHEN** an end of a row is a time alone, has an offset that does not exist, or is a clock reading the zone skips
+- **THEN** the hook prints nothing, and the server judges the call
+
+##### Example: four values that cannot be read
+
+- **GIVEN** rows of five days whose start is `00:00`, `2026-10-26T00:00:00+08:60`, or `2026-03-29T02:30:00` in `Europe/Berlin` with an end two days less a second later, and a row whose `all_day` is the text `true`
+- **WHEN** the hook reads each call
+- **THEN** it prints nothing and exits 0 for each
+
 ---
 ### Requirement: The skill says when an event is all-day
 
-The `calendar-management` skill and the `/quick-event` command SHALL say that a period of days without clock times is created with `all_day: true`, date-only values and an exclusive end. The skill SHALL say what to do when the hook refuses a call, and SHALL give the steps to turn existing multi-day timed events into all-day events, with the user's agreement asked before any change.
+The `calendar-management` skill and the `/quick-event` command SHALL say that a period of days without clock times is created with `all_day: true`, date-only values and an exclusive end. The skill SHALL say what to do when the hook refuses a call, and SHALL give the steps to turn existing multi-day timed events into all-day events, with the user's agreement asked before any change; the steps SHALL leave repeating events to the user, because one call changes every occurrence of a series. A single day without a clock time keeps the default of `/quick-event`.
 
 #### Scenario: Claude reads the skill before it creates a period
 
