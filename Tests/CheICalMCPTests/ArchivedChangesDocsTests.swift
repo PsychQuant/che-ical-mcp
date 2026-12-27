@@ -142,6 +142,8 @@ final class ArchivedChangesDocsTests: XCTestCase {
         ("idd-653-fix3", ["undo-history-discard"], nil),
         // #653 verify round 4: the condition of the exception named in #537.
         ("idd-653-fix4", ["undo-history-discard"], nil),
+        // #653 verify round 5: the condition of a Scenario of #537.
+        ("idd-653-fix5", ["undo-history-discard"], nil),
     ]
 
     /// The requirements of an archived change that a later change in `changes` modifies. The archive
@@ -281,6 +283,9 @@ final class ArchivedChangesDocsTests: XCTestCase {
             "### Requirement: The undo of an occurrence delete says when its series holds the slot in another calendar",
         ],
         "idd-653-fix3": [
+            "### Requirement: The occurrence slot check follows a series this server renamed",
+        ],
+        "idd-653-fix4": [
             "### Requirement: The occurrence slot check follows a series this server renamed",
         ],
     ]
