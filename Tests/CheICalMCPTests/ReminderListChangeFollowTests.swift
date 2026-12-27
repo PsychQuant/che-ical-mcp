@@ -88,7 +88,9 @@ final class ReminderListChangeFollowTests: XCTestCase {
         _ = try at("recordReminderUpdate(named: identifier, id: savedID,", in: try body("func updateReminder("))
         _ = try at("recordReminderUpdate(named: passed, id: committed.identifier,", in: try body("func recordUnreadUpdate("))
         XCTAssertEqual(SourcePins.ranges(of: ".record(.updateReminder(", in: code).count, 0, "no update is recorded without it")
-        XCTAssertEqual(SourcePins.ranges(of: ".followReminder(from: recordedID, to: save.identifier)", in: code).count, 1, "the undo arm")
+        let save = try at("let save = try saveForHistory(", in: code), follow = try at(".followReminder(from: recordedID, to: save.identifier)", in: code)
+        XCTAssertLessThan(save, follow, "the undo arm: after the save")
+        XCTAssertLessThan(follow, try at("newID: newID) + save.note", in: code))
         XCTAssertEqual(SourcePins.ranges(of: ".followReminder(", in: code).count, 1)
     }
 }
