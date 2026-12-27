@@ -98,6 +98,7 @@ actor DispatchProbe: EventKitManaging, ReminderReadSource, EventCopySource, Even
                               goneInTheCall: Set<String>, forecast: BatchDeletionForecastContext?) async throws -> BatchDeletionPreviewRow {
         try reach("previewEventDeletion")
     }
+    func previewFollowingDeleteRefusals(identifiers: [String]) async throws -> [String: String] { try reach("previewFollowingDeleteRefusals") }
 
     // DuplicateSearchSource
     func findDuplicateEvents(calendarNames: [String]?, startDate: Date, endDate: Date,

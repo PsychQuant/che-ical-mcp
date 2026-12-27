@@ -965,8 +965,8 @@ final class ManifestParityTests: XCTestCase {
         XCTAssertFalse(delete.contains("a known defect (#549)"), "#549: no longer a known defect of the call")
         let batch = try descriptions(of: "delete_events_batch").declared
         once("it is refused too, in the dry run as well, where delete_event refuses span 'future' through that occurrence's identifier (one edited to start after another occurrence, or, #549, a timed one with no time zone of its own whose /RID= reads as two different times on this Mac).", in: batch, "delete_events_batch")
-        once("(in a timed series with no time zone, delete_event's same delete was measured to leave that occurrence, #549; this row is not refused there, #647)", in: batch, "delete_events_batch")
-        once("in a timed series with no time zone, where that occurrence is the earliest listed one, delete_event's same delete was measured to leave it, #549, and this row is not refused there, #647)", in: batch, "delete_events_batch")
+        once("(refused, in the dry run too and by date range too, where delete_event refuses span 'future' through that identifier, #647: a timed occurrence with no time zone of its own whose /RID= reads as two different times on this Mac, #549, and the first occurrence by its original date when it was edited to start after another one; the refusals are read before the call deletes anything)", in: batch, "delete_events_batch")
+        once("in a timed series with no time zone, where that occurrence is the earliest listed one, that row is refused where delete_event refuses it, below)", in: batch, "delete_events_batch")
         // #555 item 1: the delete's span 'future' sentence carries #550, as every span 'future' refusal does.
         once("(#550)", in: delete, "delete_event")
         once("When no occurrence is on that day, the error names the day as a date in the event's time zone, this Mac's for an event with none (#535).", in: delete, "delete_event")

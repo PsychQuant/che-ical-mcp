@@ -103,9 +103,17 @@ protocol EventBatchDeletionSource: Sendable {
     /// Throws what the real row would fail with when the id does not resolve.
     func previewEventDeletion(identifier: String, span: EKSpan, spanAll: Bool, namedInTheCall: Set<String>,
                               goneInTheCall: Set<String>, forecast: BatchDeletionForecastContext?) async throws -> BatchDeletionPreviewRow
+    /// #647: the rows of a span `future` call by date range that the real call refuses before it deletes anything, by
+    /// identifier, with their texts (`previewEventDeletion` gives the same answer for a row by `event_ids`).
+    func previewFollowingDeleteRefusals(identifiers: [String]) async throws -> [String: String]
 }
 
 extension EventKitManager: EventBatchDeletionSource {
+    func previewFollowingDeleteRefusals(identifiers: [String]) async throws -> [String: String] {
+        try await ensureCalendarAccess()
+        return followingDeleteRefusals(of: identifiers)
+    }
+
     /// `listEvents`, read as the handler read it before #331: `eventIdentifier`, `startDate`,
     /// `endDate`, `occurrenceDate`.
     func listEventsForDeletion(startDate: Date, endDate: Date, calendarName: String?,
@@ -150,6 +158,10 @@ extension EventKitManager: EventBatchDeletionSource {
             return .refused(refusal)
         }
         if !spanAll, event.hasRecurrenceRules { return .refused(Self.batchOccurrenceDateRequired) }
+        // #647: and what delete_event refuses with span future.
+        if !spanAll, span == .futureEvents, identifier.contains("/RID="), let refusal = try followingDeleteRefusal(event, id: identifier) {
+            return .refused(refusal)
+        }
         let start: Date = event.startDate, end: Date = event.endDate
         let estimate = forecast.map { context in
             let identity = BatchForecastIdentity(requested: identifier, resolved: event.eventIdentifier,
