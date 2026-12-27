@@ -32,11 +32,13 @@ final class SlotHeldElsewhereTests: XCTestCase {
         return (text, outcome, store.events.count - before)
     }
 
-    /// What the answer has to say, checked apart from the constant that says it: another calendar, the original time,
-    /// maybe both; and no advice to delete, since the one there can be another occurrence.
+    /// The whole sentence the answer has to end with, written out here apart from the constant that says it; what comes
+    /// before it says nothing of another calendar and gives no advice to delete, since the one there can be another occurrence.
     private func saysItIsElsewhere(_ text: String) -> Bool {
-        text.contains("is in another calendar now") && text.contains("original time there") && text.contains("may be in both calendars: check both")
-            && !text.lowercased().contains("delete the")
+        let sentence = ". The recurring event it belonged to is in another calendar now and holds this occurrence's original time there, so the occurrence may be in both calendars: check both"
+        guard text.hasSuffix(sentence) else { return false }
+        let before = String(text.dropLast(sentence.count))
+        return saysNothingOfIt(before) && !before.lowercased().contains("delete ")
     }
 
     /// No part of that sentence: no other calendar, no original time there, no two calendars to check.
