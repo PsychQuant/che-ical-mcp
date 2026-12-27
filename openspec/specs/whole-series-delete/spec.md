@@ -8,53 +8,47 @@ How `delete_event` and `delete_events_batch` with span `all` remove a recurring 
 
 ### Requirement: A whole-series delete removes the edited occurrences on their own
 
-When `delete_event` with span `all`, or a row of `delete_events_batch` with span `all`, deletes a recurring series from its earliest unedited occurrence because the series' first occurrence was deleted, it SHALL remove each listed occurrence of the series that was edited on its own, and the earliest unedited occurrence with everything after it, in one save. When one of the removals fails, the server SHALL drop the removals of this delete that are not saved yet, and the delete SHALL fail with that error. When the series can no longer be found or listed at this point, the delete SHALL remove nothing and fail.
+When `delete_event` with span `all`, or a row of `delete_events_batch` with span `all`, deletes a recurring series from its earliest unedited occurrence because the series' first occurrence was deleted, it SHALL list the series, remove the earliest unedited occurrence with everything after it, and then remove each listed occurrence that was edited on its own and is still there. When the series can no longer be found or listed at this point, the delete SHALL remove nothing and fail. When the first removal fails, the delete SHALL fail with that error and SHALL NOT remove the edited occurrences. When edited occurrences could not be removed, the delete SHALL be recorded for undo and SHALL fail, or its row SHALL count as failed, with a message that gives their number.
 
 #### Scenario: The series was moved after an occurrence was edited
 
 - **GIVEN** an occurrence edited on its own, whose identifier still names its day from before the whole series was moved
 - **WHEN** the whole series is deleted from its earliest unedited occurrence
-- **THEN** the edited occurrence is removed on its own, whatever day it starts on and whatever day its identifier names
+- **THEN** the edited occurrence is removed when it is still there afterwards, whatever day it starts on and whatever day its identifier names
 
-##### Example: every edited occurrence is removed on its own
+##### Example: what is removed after the earliest unedited occurrence
 
 The earliest unedited occurrence starts on day 10.
 
-| Occurrence | Starts on | Day in its identifier | Removed on its own |
-|---|---|---|---|
-| edited | day 9 | day 11 | yes |
-| edited | day 10 | day 12 | yes |
-| edited | day 13 | day 13 | yes |
-| unedited | day 11 | none | no |
-
-#### Scenario: The removals are saved together
-
-- **WHEN** edited occurrences are removed on their own by a whole-series delete
-- **THEN** none of them is saved before the removal of the earliest unedited occurrence and everything after it, and that one saves them all
-
-##### Example: the order of the removals
-
-| Edited occurrences | Removals, in order |
-|---|---|
-| day 9, day 13 | day 9 alone, not saved; day 13 alone, not saved; day 10 and after, saved |
-| none | day 10 and after, saved |
+| Occurrence | Starts on | Day in its identifier | Still there after the first removal | Removed on its own |
+|---|---|---|---|---|
+| edited | day 9 | day 11 | yes | yes |
+| edited | day 12 | day 12 | no | no |
+| edited | day 13 | day 14 | yes | yes |
+| unedited | day 11 | none | yes | no |
 
 #### Scenario: A removal fails
 
 - **WHEN** one of the removals fails
-- **THEN** the delete fails with that error, and nothing of it stays pending for a later call to save
+- **THEN** a failure of the first one ends the delete, and after a failure of an edited occurrence the others are still removed and the number of those left is given
 
 ##### Example: which removal fails
 
-| Edited occurrences | Fails | Before the failure | The store is reset |
-|---|---|---|---|
-| day 9, day 13 | day 13 | day 9 alone, not saved | yes |
-| day 9 | day 10 | day 9 alone, not saved | yes |
-| none | day 10 | nothing | no |
+The edited occurrences of day 9 and day 13 are still there after the first removal.
 
-#### Scenario: The series cannot be found again
+| Fails | Removed | Result |
+|---|---|---|
+| day 10 and after | nothing | the delete fails with that error |
+| day 9 | day 10 and after, day 13 | 1 occurrence left |
+| day 9 and day 13 | day 10 and after | 2 occurrences left |
+| none | day 10 and after, day 9, day 13 | none left |
 
-- **WHEN** the series is no longer found or listed when its edited occurrences are looked for
-- **THEN** the delete removes nothing and fails
+#### Scenario: Occurrences are left
 
-No executable check: the lookup needs EventKit; the order of the code is pinned by a source test.
+- **WHEN** 2 edited occurrences could not be removed
+- **THEN** the message says that the series was deleted, that 2 occurrences are still in the calendar, and how to delete them
+
+##### Example: the message names the number and the way
+
+- **GIVEN** 2 edited occurrences are left
+- **THEN** the message contains `The series was deleted, but 2 occurrence(s) edited on their own could not be removed` and `Delete each one with delete_event, span 'this' and its own id from list_events`
