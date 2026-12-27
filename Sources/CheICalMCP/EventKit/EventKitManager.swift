@@ -1941,7 +1941,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         let looked = SplitOccurrenceTimes.lookAgain(
             at: event, wanted: savedTimes,
             identifier: { $0.eventIdentifier }, reread: { try storedEvent(id: $0).flatMap { $0.refresh() ? $0 : nil } },
-            isTimedOccurrence: { $0.isDetached && !$0.isAllDay }, times: { ($0.startDate, $0.endDate) },
+            isTimedOccurrence: { SplitOccurrenceTimes.isTimedOccurrence(isDetached: $0.isDetached, isAllDay: $0.isAllDay) }, times: { ($0.startDate, $0.endDate) },
             write: { own, times in
                 own.startDate = times.start
                 own.endDate = times.end
@@ -4386,7 +4386,7 @@ enum EventKitError: LocalizedError {
                 : "ask the user whether to give up this redo; any new change clears the redo history"
             return "Cannot \(verb.rawValue): the event lookup failed, so this event may still exist, and nothing was written. \(kept), so try again. If it keeps failing, \(giveUp)."
         case .occurrenceTimesNotSettled:
-            return "The occurrence was saved as a timed one, but it may be at other times than the ones asked for (#570): the store can shift an occurrence in that save, and it could not be confirmed that it now has the times asked for. An Exchange account refuses the write that corrects them. Look at the occurrence with list_events and set its times in the calendar app."
+            return "The occurrence was saved, but it could not be confirmed that it is a timed event at the times asked for (#570): the store can shift an occurrence in that save, and an Exchange account refuses the write that corrects it. Look at the occurrence with list_events; if its times are wrong, set them in the calendar app."
         case .occurrenceAddressRefused(let reason):
             return reason
         case .recurrenceChangeOnOccurrenceRefused(let clearing, let address):

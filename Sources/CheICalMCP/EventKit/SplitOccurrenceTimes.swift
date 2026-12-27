@@ -18,6 +18,9 @@ enum SplitOccurrenceTimes {
         onOccurrence && span == .thisEvent && !applyToAll && !wasDetached && wasAllDay && !isAllDay ? (start, end) : nil
     }
 
+    /// Whether an event that was read is an occurrence of its own (not the whole series) and timed.
+    static func isTimedOccurrence(isDetached: Bool, isAllDay: Bool) -> Bool { isDetached && !isAllDay }
+
     /// Reads the occurrence again after the save, by the identifier `saved` has then, writes `wanted`
     /// where it shows other times, and reads it once more by the identifier the written object has then.
     /// Does nothing without `wanted`. `confirmed` is the occurrence that was read with the times asked

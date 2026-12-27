@@ -8,13 +8,16 @@ final class SplitOccurrenceTimesTests: XCTestCase {
 
     private func at(_ hour: Int) -> Date { Date(timeIntervalSinceReferenceDate: 820_000_000 + Double(hour) * 3_600) }
 
-    /// A stored event: its identifier, whether it is a timed occurrence of its own, and its hours. A class, as
+    /// A stored event: its identifier, whether it is an occurrence of its own, whether it is all-day, and its hours. A class, as
     /// `EKEvent` is: a write can give the object that was written another identifier.
     private final class Stored {
         var id: String
-        let own: Bool
+        let detached: Bool
+        let allDay: Bool
         let hours: [Int]
-        init(_ id: String, own: Bool = true, hours: [Int] = [10, 11]) { (self.id, self.own, self.hours) = (id, own, hours) }
+        init(_ id: String, detached: Bool = true, allDay: Bool = false, hours: [Int] = [10, 11]) {
+            (self.id, self.detached, self.allDay, self.hours) = (id, detached, allDay, hours)
+        }
     }
 
     /// The reads made (by the identifier asked for), the events written, the occurrence the call answers with, and its error.
@@ -35,7 +38,7 @@ final class SplitOccurrenceTimesTests: XCTestCase {
                 defer { outcome.asked.append(id) }
                 return reads[outcome.asked.count]
             },
-            isTimedOccurrence: { $0.own }, times: { (self.at($0.hours[0]), self.at($0.hours[1])) },
+            isTimedOccurrence: { SplitOccurrenceTimes.isTimedOccurrence(isDetached: $0.detached, isAllDay: $0.allDay) }, times: { (self.at($0.hours[0]), self.at($0.hours[1])) },
             write: { event, times in
                 XCTAssertEqual([times.start, times.end], [self.at(10), self.at(11)])
                 outcome.written.append(event.id)
@@ -76,8 +79,9 @@ final class SplitOccurrenceTimesTests: XCTestCase {
             ([shifted()], true, nil, ["A"], ["A"], nil),
             ([shifted(), nil], false, nil, ["A", "A"], ["A"], nil),
             ([nil], false, nil, ["A"], [], nil),
-            ([Stored("A", own: false, hours: [18, 19])], false, nil, ["A"], [], nil),
-            ([shifted(), Stored("A", own: false)], false, nil, ["A", "A"], ["A"], nil),
+            ([Stored("A", detached: false, hours: [18, 19])], false, nil, ["A"], [], nil),
+            ([Stored("A", allDay: true, hours: [18, 19])], false, nil, ["A"], [], nil),
+            ([shifted(), Stored("A", allDay: true)], false, nil, ["A", "A"], ["A"], nil),
             ([Stored("C", hours: [18, 19])], false, nil, ["A"], [], nil)
         ]
         for (index, row) in rows.enumerated() {
@@ -92,12 +96,9 @@ final class SplitOccurrenceTimesTests: XCTestCase {
 
     /// Answers an update as `updateEvent` does: the saved occurrence, or the error when it cannot be confirmed.
     private actor Writes: EventWriteSource {
-        let saved: EventWriteValue?
-        init(_ saved: EventWriteValue?) { self.saved = saved }
-        func updateEventValue(_ request: EventUpdateRequest) async throws -> EventWriteValue {
-            guard let saved else { throw EventKitError.occurrenceTimesNotSettled }
-            return saved
-        }
+        let saved: Result<EventWriteValue, Error>
+        init(_ saved: Result<EventWriteValue, Error>) { self.saved = saved }
+        func updateEventValue(_ request: EventUpdateRequest) async throws -> EventWriteValue { try saved.get() }
         func createEventValue(_ request: EventCreateRequest) async throws -> EventCreateValue { throw EventKitError.occurrenceTimesNotSettled }
         func similarEventValues(title: String, calendarIdentifier: String, excluding: Set<String>, limit: Int) async throws -> [SimilarEventValue] { [] }
         func occurrenceDateTimeZone(identifier: String) async throws -> TimeZone? { nil }
@@ -118,8 +119,8 @@ final class SplitOccurrenceTimesTests: XCTestCase {
         let last = Stored("B")
         let looked = look([Stored("A", hours: [18, 19]), last], wanted: (at(10), at(11)), renamedTo: "B")
         let confirmed = try XCTUnwrap(looked.confirmed)
-        let answer = try await reply(Writes(EventWriteValue(eventIdentifier: confirmed.id, title: "t", isAllDay: false, startDate: at(confirmed.hours[0]),
-                                                            endDate: at(confirmed.hours[1]), seriesIdentifier: "series")))
+        let answer = try await reply(Writes(.success(EventWriteValue(eventIdentifier: confirmed.id, title: "t", isAllDay: false, startDate: at(confirmed.hours[0]),
+                                                            endDate: at(confirmed.hours[1]), seriesIdentifier: "series"))))
         XCTAssertFalse(answer.isError, answer.text)
         let fields = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(answer.text.utf8)) as? [String: Any])
         XCTAssertEqual(fields["occurrence_id"] as? String, "B")
@@ -128,10 +129,14 @@ final class SplitOccurrenceTimesTests: XCTestCase {
 
     // spectra-scenario: timed-occurrence-all-day / The store shifted the occurrence / the message of the failure
     func testTheReplyOfUpdateEventSaysTheOccurrenceWasSaved() async throws {
-        let answer = try await reply(Writes(nil))
-        XCTAssertTrue(answer.isError)
-        XCTAssertTrue(answer.text.contains("The occurrence was saved as a timed one, but it may be at other times than the ones asked for"), answer.text)
-        XCTAssertTrue(answer.text.contains("could not be confirmed"), answer.text)
+        // The errors the reads themselves end in, not one made here.
+        for reads in [[nil], [Stored("A", hours: [18, 19]), nil], [Stored("A", allDay: true)]] as [[Stored?]] {
+            let failure = try XCTUnwrap(look(reads, wanted: (at(10), at(11))).error)
+            let answer = try await reply(Writes(.failure(failure)))
+            XCTAssertTrue(answer.isError)
+            XCTAssertTrue(answer.text.contains("The occurrence was saved, but it could not be confirmed that it is a timed event at the times asked for"), answer.text)
+            XCTAssertTrue(answer.text.contains("Look at the occurrence with list_events; if its times are wrong, set them in the calendar app"), answer.text)
+        }
     }
 
     /// EventKit cannot be run in a test: the state is read before the first field is assigned, the times
@@ -144,7 +149,7 @@ final class SplitOccurrenceTimesTests: XCTestCase {
                      "let savedTimes = SplitOccurrenceTimes.wanted(", "onOccurrence: event !== masterEvent, span: span, applyToAll: applyToAll, wasDetached: wasDetached,",
                      "wasAllDay: wasAllDay, start: event.startDate, end: event.endDate, isAllDay: event.isAllDay)",
                      "try eventStore.save(event, span: span)", "let looked = SplitOccurrenceTimes.lookAgain(", "at: event, wanted: savedTimes,",
-                     "identifier: { $0.eventIdentifier }, reread: { try storedEvent(id: $0).flatMap { $0.refresh() ? $0 : nil } }", "isTimedOccurrence: { $0.isDetached && !$0.isAllDay }",
+                     "identifier: { $0.eventIdentifier }, reread: { try storedEvent(id: $0).flatMap { $0.refresh() ? $0 : nil } }", "isTimedOccurrence: { SplitOccurrenceTimes.isTimedOccurrence(isDetached: $0.isDetached, isAllDay: $0.isAllDay) }",
                      "own.startDate = times.start", "own.endDate = times.end", "try eventStore.save(own, span: .thisEvent)", "own.rollback()",
                      "await CalendarUndoManager.shared.record(EventUpdateRecord.operation(", "if let failure = looked.failure { throw failure }", "return (looked.confirmed ?? event,"] {
             from = try XCTUnwrap(body.range(of: step, range: from..<body.endIndex), step).upperBound
