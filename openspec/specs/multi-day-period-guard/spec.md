@@ -4,13 +4,6 @@
 
 Keeps a period of days, such as a week set aside for exams, from being written as a timed event that covers the calendar's week view: a hook of the Claude Code plugin refuses the write and tells Claude how to send it as an all-day event.
 
-### What the hook reads
-
-- A row is the input of `create_event` or `update_event`, or one entry of `events` in `create_events_batch`.
-- The read zone is the row's `timezone` when it names a known zone, else the time zone of the Mac.
-- A row's length is the time from its start to its end. When both values carry an offset it is the time between the two instants; otherwise it is the difference of the two clock readings in the read zone.
-- A whole-day shape is one of two: the start reads 00:00 and the end reads 00:00 or 23:59, both as written or both in the read zone; or the length is a whole number of days less one second or less one minute.
-
 ## Requirements
 
 ### Requirement: A period of whole days in timed form is refused before the write
