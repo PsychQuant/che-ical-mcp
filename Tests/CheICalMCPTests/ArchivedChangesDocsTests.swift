@@ -134,6 +134,8 @@ final class ArchivedChangesDocsTests: XCTestCase {
         ("idd-703-wrapper-installs-the-pin", ["self-hosted-plugin-marketplace"], nil),
         // #687, #683, #688: one rule for the throwaway calendars of the release gates.
         ("idd-683-device-check-calendars", ["device-check-calendars"], nil),
+        // #683 verify round 1: the closing count deletes nothing.
+        ("idd-683-fix1", ["device-check-calendars"], nil),
     ]
 
     /// The requirements of an archived change that a later change in `changes` modifies. The archive
@@ -257,6 +259,9 @@ final class ArchivedChangesDocsTests: XCTestCase {
         "idd-667-floating-refusal-texts-low-findings": [
             "### Requirement: Span future refusals say what the identifier takes",
             "### Requirement: A span future update through an occurrence whose recurrence ID reads two ways is refused",
+        ],
+        "idd-683-device-check-calendars": [
+            "### Requirement: A device check writes into and deletes only the calendars it created",
         ],
     ]
 
