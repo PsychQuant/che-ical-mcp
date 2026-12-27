@@ -134,6 +134,8 @@ final class ArchivedChangesDocsTests: XCTestCase {
         ("idd-703-wrapper-installs-the-pin", ["self-hosted-plugin-marketplace"], nil),
         // #682: the texts of a timed series with no time zone drop "not measured" (modifies requirements of #652, #666 and #667).
         ("idd-682-occurrence-move-measured", ["edited-occurrence-addressing"], nil),
+        // #682 verify round 1.
+        ("idd-682-fix1", ["edited-occurrence-addressing"], nil),
     ]
 
     /// The requirements of an archived change that a later change in `changes` modifies. The archive
@@ -265,6 +267,9 @@ final class ArchivedChangesDocsTests: XCTestCase {
         "idd-666-move-row-not-measured": [
             "### Requirement: Move row names event_ids and the start day",
             "### Requirement: Series identifier and day do not address an edited occurrence",
+        ],
+        "idd-682-occurrence-move-measured": [
+            "### Requirement: Move row names event_ids and the start day",
         ],
     ]
 
