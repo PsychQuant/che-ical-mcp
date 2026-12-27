@@ -1967,7 +1967,7 @@ undo 是 stateful，`--cli` 走不到（見上表），所以**出 #560 的那�
 **拒絕的條件**（封閉列舉，兩條都成立才拒絕，只在 #321 的檢查認為記錄的時段已被佔著時；verify r3 之後維護者 2026-12-10 的決定拿掉了開始時間的日期格條件）：紀錄是單獨修改過的場次；系列（記錄的名字、復原從它重建的、或本伺服器的改名給它的）沒有依規則的場次（識別碼不帶 `/RID=` 的一般場次）在它開始的時間開始。拒絕時什麼都不寫、保留紀錄，訊息寫出開始時間與記錄的時段。接受的代價：時段其實已經回來、以前回答已在是對的紀錄，也會被拒絕；例如被單獨移動過、時段已由系列帶回來的場次，或時段由系列依規則帶回來、而佔著那個時段的場次之後又被改過的場次。批次的復原裡，場次的成員輪到時才用同一條規則判定（批次裡有系列的成員時，那時它已經復原）：紀錄的時段沒被佔著就寫回；時段被佔著而兩個條件都成立就拒絕（`discard_id` 會放棄保留下來的整筆紀錄，連同它還留著的每個成員）；時段被佔著、但它開始的時間有依規則的場次，就照舊回答已在。例如系列沒有搬移時，系列的紀錄通常已把那個場次的時段記成單獨刪除（識別碼帶 `/RID=` 的列先於系列那一列執行），所以會寫回；整個系列搬移之後（第 7 步），紀錄指著已過時、由重建的系列佔著的時段，那個成員會被拒絕，雖然它真正的時段維持刪除。訊息只寫伺服器知道的事：開始時間、紀錄裡的時段、檢查無法判斷，並請到這兩個地方看；要手動重建，先 `discard_id` 再建立。批次裡，排在它之前復原的成員維持已復原，紀錄保留所有還沒復原的成員，包括這一個。
 
 #660 的拒絕（`StaleSlotCheck`，經 `EventKitError.undoSlotUndecidable` 回報）只有記憶體內 store、handler 與批次 runner 的測試。它依賴的
-裝置行為只在 #560 量過一次：iCloud 上整個系列搬移之後，單獨修改過的場次的 `/RID=` 仍是它原本的時段。undo 是 stateful，`--cli` 走不到（見上表），
+裝置行為只在 iCloud 上量過（#560 每日的系列、#679 每週的系列）：整個系列搬移之後，單獨修改過的場次的 `/RID=` 仍是它原本的時段。undo 是 stateful，`--cli` 走不到（見上表），
 所以**出 #660 的版本打 tag 之前**，在重啟後的 session MCP 上（行為探測確認是新 binary 之後：用第 2 步的形狀，舊 binary 回
 `is already restored by its series` 或 `its restored series already has an occurrence at its slot`，新的回 `the check cannot decide whether it is already back`）做，
 只用名稱含 `#660` 的拋棄式 iCloud 日曆 A、B。系列的建立、場次的修改與整個系列的搬移都用 `--cli`（不進 session 的 undo stack）；session 上只做
@@ -2005,7 +2005,11 @@ undo 是 stateful，`--cli` 走不到（見上表），所以**出 #560 的那�
        - 回 `the check cannot decide whether it is already back`（拒絕）：符合現在的規則；接著 `undo` 帶它的 `discard_id` 移除，再做下一步。
        - 回 `restored the deleted occurrence … as a one-off event`（寫回）：記錄的時段沒有被佔著（例如 `/RID=` 跟著系列搬移了），回報到 #679。
        - 回 `its restored series already has an occurrence at its slot`（照舊回答）：與現在的規則不符（那一場的開始沒有依規則的場次時應拒絕），回報到 #660。
-       改過時間的場次會不會跟著系列搬移沒有量過（#560 只量過改標題的），「跟著／沒跟著」與「等於／不等於」連同判定回報到 #679。
+       2026-12-28 在 iCloud 用 `--cli` 量過搬移那一半（#679，每週的系列往後移七天）：同一天往後移 2 小時的場次跟著系列搬移，`/RID=` 留在原本的時段；
+       往前移七天的場次留在原地，`/RID=` 也不變，它原本屬於的那一天搬移之後是空的。先單獨刪掉一個場次、再搬整個系列（每週與每日各一次）：
+       搬移之後每一場都在，刪掉的那一天也回來了。這一種搬移這個 server 會拒絕（#503：改時間的系列裡有單獨刪掉的場次），量的時候用的是拿掉那個檢查的本機 build。
+       undo 那一半仍要在 session MCP 上做：刪除用 session 做（紀錄才會在），刪過場次的系列由使用者在行事曆 App 把第一場移到下一個週期、選套用到整個系列；
+       結果與這裡不同時，連同「跟著／沒跟著」「等於／不等於」回報到 #679。
 7. 以自己的 id 和系列一起刪掉的場次（`delete_events_batch`，`recreateDeletedEvent` 那條路）：在 A 另建同樣的系列並做第 1 步 → session：先
    `list_events`（`calendar_name` A）→ `delete_events_batch` 的 `event_ids` 帶 `[改過標題那一場自己的 id, 系列 id]`、span `all`、`dry_run: false`
    （預設是 dry run）→ `undo`：批次先復原系列（重建，那一場的時間維持刪除），再以 `failed before anything of it was written (the check could not decide

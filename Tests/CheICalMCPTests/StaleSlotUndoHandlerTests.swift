@@ -268,7 +268,7 @@ final class StaleSlotUndoHandlerTests: XCTestCase {
     private func assertNamesStartAndSlot(_ message: String, _ label: String, file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertTrue(message.contains("started at \(startShown); its record names the slot \(slotShown), held by an occurrence of its series (which may show elsewhere if it was moved), and no occurrence that follows the series' rule starts at \(startShown)."),
                       "\(label): the start, then the recorded slot: \(message)", file: file, line: line)
-        XCTAssertTrue(message.contains("The recorded slot may be stale after a whole-series move (#660; measured once, on iCloud), or it may be the occurrence's true slot come back; the record cannot tell which."),
+        XCTAssertTrue(message.contains("The recorded slot may be stale after a whole-series move (#660; measured on iCloud), or it may be the occurrence's true slot come back; the record cannot tell which."),
                       "\(label): \(message)", file: file, line: line)
         XCTAssertTrue(message.contains("at \(startShown) and at \(slotShown)"), "\(label): both places to look: \(message)", file: file, line: line)
         XCTAssertTrue(message.contains("To recreate the occurrence by hand, first give this entry up with discard_id, then create it: a create made first would sit on top of this entry in the undo history."),

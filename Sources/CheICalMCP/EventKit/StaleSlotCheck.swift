@@ -3,8 +3,8 @@ import Foundation
 /// #660: when #321's slot check cannot tell whether a deleted occurrence is back.
 ///
 /// An occurrence edited on its own carries its original slot in its identifier (`/RID=`), and that
-/// slot did not move when the whole series was moved (measured once, on iCloud, for a retitled
-/// occurrence of a daily series moved 24 hours, #560): after a move by whole periods the recorded slot of
+/// slot did not move when the whole series was moved (measured on iCloud for a retitled
+/// occurrence of a daily series moved 24 hours, #560, and for moved ones of a weekly series, #679): after a move by whole periods the recorded slot of
 /// an occurrence edited before the move is another slot of the moved series, held by that series' own
 /// occurrence there. `main` read that occurrence as the deleted one already back and wrote nothing, while
 /// the deleted occurrence's own day stayed empty. The holder proves nothing whichever name the series has
@@ -54,6 +54,14 @@ import Foundation
 /// (b) a record that is not of an occurrence edited on its own: as on `main`;
 /// (c) the recorded slot not held: #321's check writes the occurrence back as a one-off event, as on `main`;
 /// (d) a record without an origin: written back with the note that the slot was not checked, as on `main`.
+///
+/// Two shapes next to the refusal, measured on iCloud (2026-12-28, #679). An occurrence deleted on its own and the
+/// whole series then moved by one period (weekly and daily): the deletion does not go with the series and does not
+/// stay, every occurrence is there after the move, so the held answer of (b) is right where one of them is at the
+/// recorded slot (the first one's slot is before the moved series: (c)). An occurrence moved back by one
+/// period on its own and the whole series then moved one period later: the occurrence stays where it was, a plain
+/// occurrence now starts there too, and the day it belongs to is empty, so the held answer of (a) is wrong. It is
+/// a known limit: nothing in the record tells it from an occurrence that came back.
 enum StaleSlotCheck {
     /// Condition 2, negated: a plain occurrence of the series, under any of its names, starts at the
     /// record's start.
@@ -108,6 +116,6 @@ enum StaleSlotCheck {
             which = "the deletion of an occurrence of an event\(named)"
             look = "Look at the calendar at \(when) and at \(recorded) and judge. \(discardFirst)"
         }
-        return "Cannot undo \(which): the check cannot decide whether it is already back. Nothing was written and this history entry was kept; older undo entries stay blocked until it is undone or given up. The occurrence had been edited on its own and started at \(when); its record names the slot \(recorded), held by an occurrence of its series (which may show elsewhere if it was moved), and no occurrence that follows the series' rule starts at \(when). The recorded slot may be stale after a whole-series move (#660; measured once, on iCloud), or it may be the occurrence's true slot come back; the record cannot tell which. \(look) \(SeriesUpdateUndo.wayOn)"
+        return "Cannot undo \(which): the check cannot decide whether it is already back. Nothing was written and this history entry was kept; older undo entries stay blocked until it is undone or given up. The occurrence had been edited on its own and started at \(when); its record names the slot \(recorded), held by an occurrence of its series (which may show elsewhere if it was moved), and no occurrence that follows the series' rule starts at \(when). The recorded slot may be stale after a whole-series move (#660; measured on iCloud), or it may be the occurrence's true slot come back; the record cannot tell which. \(look) \(SeriesUpdateUndo.wayOn)"
     }
 }

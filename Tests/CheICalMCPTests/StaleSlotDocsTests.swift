@@ -77,7 +77,7 @@ final class StaleSlotDocsTests: XCTestCase {
     func testTheTextsSayWhereTheUndoIsRefused() throws {
         let tools = CheICalMCPServer.defineTools()
         func description(_ name: String) -> String { tools.first { $0.name == name }?.description ?? "" }
-        let rule = "whose identifier may still record its original slot (#660), as measured once on iCloud: when the deleted occurrence had been edited on its own and no occurrence that follows the series' rule (a plain one, under the recorded name, one an undo recreated from it, or one a rename of this server gave it) starts where it started, the undo is refused instead"
+        let rule = "whose identifier may still record its original slot (#660), as measured on iCloud: when the deleted occurrence had been edited on its own and no occurrence that follows the series' rule (a plain one, under the recorded name, one an undo recreated from it, or one a rename of this server gave it) starts where it started, the undo is refused instead"
         let ownDelete = [rule,
                          "the answer names that start and the slot the record names, says the check cannot decide, says to look at both places, and says to give the entry up with discard_id before recreating the occurrence by hand.",
                          "The accepted cost: such a record is refused also where its slot really came back and the held answer was right",
