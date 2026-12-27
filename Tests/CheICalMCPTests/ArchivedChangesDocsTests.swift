@@ -136,11 +136,17 @@ final class ArchivedChangesDocsTests: XCTestCase {
         ("idd-605-calendar-id-everywhere", ["calendar-routing"], nil),
         // #605: modifies two requirements of the routing.
         ("idd-605-fix1", ["calendar-routing"], nil),
+        // #605: modifies two requirements of the routing.
+        ("idd-605-fix2", ["calendar-routing"], nil),
     ]
 
     /// The requirements of an archived change that a later change in `changes` modifies. The archive
     /// keeps the text that was decided then; the canonical spec is compared with the later delta.
     static let supersededLater: [String: Set<String>] = [
+        "idd-605-fix1": [
+            "### Requirement: Routing rules are user-defined kinds with a required calendar and includes",
+            "### Requirement: A named calendar that does not exist is reported, never created",
+        ],
         "idd-605-calendar-id-everywhere": [
             "### Requirement: Routing rules are user-defined kinds with a required calendar and includes",
             "### Requirement: A named calendar that does not exist is reported, never created",
