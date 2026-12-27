@@ -460,15 +460,23 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         let storeDiffers: [String]
     }
 
-    func createCalendar(title: String, entityType: EKEntityType, color: String? = nil) async throws -> CreateCalendarResult {
+    /// - Parameter account: `calendar_source` (#530); nil puts the calendar into the default account.
+    func createCalendar(title: String, entityType: EKEntityType, color: String? = nil, account: String? = nil) async throws -> CreateCalendarResult {
         if entityType == .event {
             try await ensureCalendarAccess()
         } else {
             try await ensureReminderAccess()
         }
 
-        // Idempotency: check for existing calendar with same title and type
-        let existing = eventStore.calendars(for: entityType).first { $0.title == title }
+        // #530: chosen before anything is made, so a refusal writes nothing.
+        let chosen = try account.map {
+            try CalendarAccount.one(named: $0, among: eventStore.sources, title: { $0.title },
+                                    holdsKind: { !$0.calendars(for: entityType).isEmpty })
+        }
+
+        // Idempotency: check for existing calendar with same title and type, in the chosen account when one is given
+        let existing = CalendarAccount.existing(eventStore.calendars(for: entityType), title: title, account: chosen?.sourceIdentifier,
+                                                titleOf: { $0.title }, accountOf: { $0.source?.sourceIdentifier })
         if let existing = existing {
             return CreateCalendarResult(calendar: existing, isDuplicate: true, storeDiffers: [])
         }
@@ -476,8 +484,10 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         nonisolated(unsafe) let calendar = EKCalendar(for: entityType, eventStore: eventStore)   // see `localsSharedWithClosures`
         calendar.title = title
 
-        // Set source (use default source)
-        if entityType == .event {
+        // Set source: the chosen account, else the default one
+        if let chosen {
+            calendar.source = chosen
+        } else if entityType == .event {
             calendar.source = eventStore.defaultCalendarForNewEvents?.source
         } else {
             calendar.source = eventStore.defaultCalendarForNewReminders()?.source
@@ -4075,6 +4085,12 @@ enum EventKitError: LocalizedError {
     /// #604: a `calendar_id` selected a calendar that the `calendar_name` or `calendar_source` beside it
     /// does not match. Neither argument is ignored.
     case calendarIDMismatch
+    /// #530: `calendar_source` of `create_calendar` selects no account.
+    case accountNotFound
+    /// #530: several accounts have the title `create_calendar` was given. A count only.
+    case accountsShareTitle(count: Int)
+    /// #530: the store refused a new calendar or list because of the account it was to go into.
+    case accountTakesNoNewCalendar(isList: Bool, code: Int)
     /// #437: `find_duplicate_events` only compares different calendars. A count only.
     /// `canNameMore` is false on a host with fewer than two calendars, where naming more cannot help.
     case tooFewCalendarsToCompare(found: Int, canNameMore: Bool)
@@ -4282,6 +4298,13 @@ enum EventKitError: LocalizedError {
             return text
         case .calendarIDMismatch:
             return "calendar_id selects a calendar that calendar_name or calendar_source does not match. Pass the id alone, or arguments that agree with it. Nothing was done."
+        case .accountNotFound:
+            // #37: no account title, not even the caller's own; `list_calendars` shows them.
+            return "No account matches calendar_source. Pass the source of a calendar as list_calendars shows it. Nothing was created."
+        case .accountsShareTitle(let count):
+            return "\(count) accounts match calendar_source, so none was chosen. Nothing was created. Make the calendar in the Calendar or Reminders app."
+        case .accountTakesNoNewCalendar(let isList, let code):
+            return "This account does not accept a new \(isList ? "reminder list" : "calendar") from an app (eventkit_error_\(code)). Nothing was created. Make it on the account's own site or in its own app, or choose another account with calendar_source."
         case .eventNotFound(let id):
             return "Event not found: \(id)"
         case .reminderNotFound(let id):

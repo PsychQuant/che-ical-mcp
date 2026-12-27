@@ -6,7 +6,7 @@ import XCTest
 /// #449: what `create_calendar` and `update_calendar` refuse before anything is written, and what
 /// reaches the `CalendarWriteSource` seam.
 private actor CalendarWriteFake: CalendarWriteSource {
-    private(set) var created: [(title: String, entityType: EKEntityType, color: String?)] = []
+    private(set) var created: [(title: String, entityType: EKEntityType, color: String?, account: String?)] = []
     private(set) var updated: [(identifier: String, title: String?, color: String?)] = []
     private let isDuplicate: Bool
     private let storeDiffers: [String]
@@ -16,8 +16,8 @@ private actor CalendarWriteFake: CalendarWriteSource {
         self.storeDiffers = storeDiffers
     }
 
-    func writeNewCalendar(title: String, entityType: EKEntityType, color: String?) async throws -> CalendarWriteValue {
-        created.append((title, entityType, color))
+    func writeNewCalendar(title: String, entityType: EKEntityType, color: String?, account: String?) async throws -> CalendarWriteValue {
+        created.append((title, entityType, color, account))
         return CalendarWriteValue(title: title, identifier: "new", isDuplicate: isDuplicate, storeDiffers: storeDiffers)
     }
 
@@ -122,6 +122,24 @@ final class CalendarWriteHandlerTests: XCTestCase {
             "title": .string("t"), "type": .string("event"), "color": .string("#112233")])
         let created = await fake.created
         XCTAssertEqual(created.first?.color, "#112233")
+    }
+
+    /// #530: the account reaches the write as given; left out or null, the default account is used.
+    func testTheAccountReachesTheCreate() async throws {
+        for (value, expected) in [(Value.string("iCloud"), "iCloud"), (.string(""), ""), (.null, nil), (nil, nil)] as [(Value?, String?)] {
+            let fake = CalendarWriteFake()
+            let server = try await TestServer.make(calendarWriteSource: fake)
+            var arguments: [String: Value] = ["title": .string("t"), "type": .string("event")]
+            arguments["calendar_source"] = value
+            _ = try await server.executeToolCall(name: "create_calendar", arguments: arguments)
+            let created = await fake.created
+            XCTAssertEqual(created.count, 1)
+            XCTAssertEqual(created.first?.account, expected)
+        }
+        let fake = CalendarWriteFake()
+        try await refused("create_calendar", ["title": .string("t"), "type": .string("event"), "calendar_source": .int(1)], "calendar_source must be", fake)
+        let created = await fake.created
+        XCTAssertTrue(created.isEmpty)
     }
 
     func testADuplicateAnswersSkipped() async throws {

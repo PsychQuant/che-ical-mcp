@@ -115,7 +115,7 @@ Or just ask naturally:
 
 ### Calendars (4)
 - `list_calendars` - List all calendars
-- `create_calendar` - Create new calendar (not undoable: its `undo` is refused and the entry discarded, #273)
+- `create_calendar` - Create new calendar, in the default account or the one `calendar_source` names (not undoable: its `undo` is refused and the entry discarded, #273)
 - `update_calendar` - Update calendar metadata (not undoable: its `undo` is refused and the entry discarded, #273)
 - `delete_calendar` - Delete calendar or reminder list (cannot be undone, with everything in it: its `undo` is refused and the entry discarded, so the next `undo` reverts the operation recorded before it, #273); `require_empty: true` refuses a non-empty one (#328)
 

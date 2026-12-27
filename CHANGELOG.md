@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`create_calendar` can name the account** (#530): the optional `calendar_source`, a `source` as `list_calendars` shows it, chooses the account of the new calendar or list. Without it the default account is used, as before. A value that matches no account, or several that cannot be told apart, is refused before anything is written, and no refusal names an account. With it, only a calendar of the same title in that account counts as already existing.
+
+### Changed
+
+- **A refusal by the account itself is explained** (#530): `create_calendar` answered `eventkit_error_17` or `eventkit_error_24` when the account takes no new calendar or list. It now says that this account does not accept one, that nothing was created, and what to do instead. Measured 2026-12-27: iCloud takes both, a Google account refuses both. Exchange and other CalDAV accounts were not measured.
+
 ## [2.1.0] - 2026-12-27
 
 ### Added

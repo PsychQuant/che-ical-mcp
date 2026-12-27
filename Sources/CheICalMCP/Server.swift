@@ -192,6 +192,10 @@ final class CheICalMCPServer: Sendable {
                         "color": .object([
                             "type": .string("string"),
                             "description": .string("Optional hex color code (e.g., '#FF5733')")
+                        ]),
+                        "calendar_source": .object([
+                            "type": .string("string"),
+                            "description": .string("Optional account to create it in: the source of a calendar as list_calendars shows it (e.g. 'iCloud'), matched exactly or ignoring case. Without it, the default account. With it, only a calendar of this title in that account counts as already existing. An account may refuse a new calendar: a Google account refuses calendars and lists (measured), and the answer says so; make those on the account's own site.")
                         ])
                     ]),
                     "required": .array([.string("title"), .string("type")])
@@ -1342,7 +1346,8 @@ final class CheICalMCPServer: Sendable {
         try InputValidation.validateCalendarTitle(title)
         let color = arguments["color"]?.stringValue
 
-        let result = try await calendarWriteSource.writeNewCalendar(title: title, entityType: entityType, color: color)
+        let result = try await calendarWriteSource.writeNewCalendar(title: title, entityType: entityType, color: color,
+                                                                   account: arguments["calendar_source"]?.stringValue)
 
         if result.isDuplicate {
             return try actionResult(["action": "skipped", "reason": "duplicate", "calendar": result.title, "id": result.identifier])

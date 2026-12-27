@@ -13,13 +13,19 @@ struct CalendarWriteValue: Sendable {
 /// Convention"), so a handler test sees what reaches the write. Production passes nothing and gets
 /// `EventKitManager.shared`.
 protocol CalendarWriteSource: Sendable {
-    func writeNewCalendar(title: String, entityType: EKEntityType, color: String?) async throws -> CalendarWriteValue
+    func writeNewCalendar(title: String, entityType: EKEntityType, color: String?, account: String?) async throws -> CalendarWriteValue
     func writeCalendarUpdate(identifier: String, title: String?, color: String?) async throws -> CalendarWriteValue
 }
 
 extension EventKitManager: CalendarWriteSource {
-    func writeNewCalendar(title: String, entityType: EKEntityType, color: String?) async throws -> CalendarWriteValue {
-        let result = try await createCalendar(title: title, entityType: entityType, color: color)
+    func writeNewCalendar(title: String, entityType: EKEntityType, color: String?, account: String?) async throws -> CalendarWriteValue {
+        let result: CreateCalendarResult
+        do {
+            result = try await createCalendar(title: title, entityType: entityType, color: color, account: account)
+        } catch {
+            // #530: an account that takes no new calendar is named as the cause; any other error as it was.
+            throw CalendarAccount.refusal(error, kind: entityType) ?? error
+        }
         // #273: a marker, so that undo after this does not revert an older operation in its place.
         // Recorded here, after `createCalendar` returned (its save path is pinned as is by
         // `NewObjectSaveTests`), and not for the existing calendar a title match returned: nothing
