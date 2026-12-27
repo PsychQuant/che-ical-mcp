@@ -134,6 +134,8 @@ final class ArchivedChangesDocsTests: XCTestCase {
         ("idd-703-wrapper-installs-the-pin", ["self-hosted-plugin-marketplace"], nil),
         // #653: the answer names the series' occurrence in another calendar; modifies #537's requirement (what is not covered).
         ("idd-653-slot-held-in-another-calendar", ["undo-history-discard"], nil),
+        // #653 verify round 1: how the occurrence there is recognized, and no advice to delete.
+        ("idd-653-fix1", ["undo-history-discard"], nil),
     ]
 
     /// The requirements of an archived change that a later change in `changes` modifies. The archive
@@ -260,6 +262,9 @@ final class ArchivedChangesDocsTests: XCTestCase {
         "idd-667-floating-refusal-texts-low-findings": [
             "### Requirement: Span future refusals say what the identifier takes",
             "### Requirement: A span future update through an occurrence whose recurrence ID reads two ways is refused",
+        ],
+        "idd-653-slot-held-in-another-calendar": [
+            "### Requirement: The undo of an occurrence delete says when its series holds the slot in another calendar",
         ],
     ]
 
