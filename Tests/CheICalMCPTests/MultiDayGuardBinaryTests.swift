@@ -102,6 +102,7 @@ final class MultiDayGuardBinaryTests: XCTestCase {
     ///
     /// Zones whose clocks change are judged in this process: the test runner can carry another version of the time
     /// zone data than the system, which the launched binary uses (2026b and 2026f differ on Havana's winter 2026-27).
+    // spectra-scenario: multi-day-period-guard / Rows of any offsets and zones / two thousand random rows
     func testTwoThousandRandomRows() throws {
         try checkRandomRows(seed: 743, zones: ["Asia/Taipei", "Europe/Berlin", "America/New_York", "America/Havana", "Australia/Lord_Howe", "UTC"]) {
             try reason(MultiDayGuard.answer(to: Data($0.utf8), dataDirectory: nil, macZone: .gmt, now: Date()) ?? "")
