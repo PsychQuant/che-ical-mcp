@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **The texts no longer say that moving one occurrence out of a timed series with no time zone was not measured** (#682): it was, on iCloud, 2026-12-28. Through `move_events_batch` with span `this` and its day, an occurrence edited in place, one moved to a later day, one moved to an earlier day and one not edited each moved alone to another calendar of the account, at the time it had, and the other occurrences stayed. In the same series the rule route was measured too: through the series' identifier with span `all`, a later end was written and the edited occurrence kept, and `clear_recurrence` left the first occurrence. So the #532 move row, the update refusals of such a series and the `move_events_batch` description drop that sentence (#652, #666), and agree with the `calendar_name` answer of #426, which gave the move without it. Wording only: what is refused or moved did not change.
+
 ### Fixed
 
 - **Older undo records follow a reminder whose list was changed through `update_reminder`** (#536): a list in another account gives the reminder a new identifier, and so does the undo that moves it back (measured 2026-12-27 between iCloud and Exchange, in both directions). The older records kept the old one, so the undo after that answered not found and its entry stayed on top of the history until it was discarded. They now move to the new identifier at the update and at its undo, as an event's do (#484), and the answer of the undo, with or without `keep_later_edits`, gives `(new ID: …)`. After the entry of the update was given up with `discard_id`, the undo of the creation finds the reminder and refuses because its list changed, instead of answering not found. Two overlapping updates of one reminder are not covered.
