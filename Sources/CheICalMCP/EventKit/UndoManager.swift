@@ -792,6 +792,16 @@ actor CalendarUndoManager {
         redoStack = redoStack.map { $0.narrowed(to: $0.operation.replacingReminderIdentifier(old, with: new)) }
     }
 
+    /// #536: a write that saved a reminder under `new`: the records that name it `old` move with it, as
+    /// `replaceEventIdentifier` does for an event (a list in another account gives a new identifier).
+    /// Returns the new identifier for the answer, nil when it is the same or empty.
+    @discardableResult
+    func followReminder(from old: String, to new: String) -> String? {
+        guard let followed = DeleteUndoFollow.reminderIdentifierToFollow(removedID: old, newID: new) else { return nil }
+        replaceReminderIdentifier(old, with: followed)
+        return followed
+    }
+
     /// #538: flags every entry on both stacks that names `seriesID` (`eventIdentifiersNamed`; delete
     /// records name none) and whose undo can answer the not-followed text (#538 fix 1, R3: a kind with
     /// a `notFollowedTitle`, so not a recurring update's marker, a batch nor a move by copy, #559), and

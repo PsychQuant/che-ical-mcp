@@ -60,12 +60,12 @@ final class ReminderHistoryOccurrenceTests: XCTestCase {
         XCTAssertEqual(manager.components(separatedBy: "let occurrence = ReminderCompletionSnapshot(from: reminder) try apply(operation.completionWrite(").count - 1, 2,
                        "the undo and redo of a one-off completion")
         XCTAssertTrue(manager.contains("into: { let verified = try await verifiedReminder(of: operation, verb: .undo); occurrence = ReminderCompletionSnapshot(from: verified); return verified })"))
-        XCTAssertTrue(manager.contains("let note = try saveForHistory(reminder, handler: \"undo\", occurrence: occurrence)"))
+        XCTAssertTrue(manager.contains("let save = try saveForHistory(reminder, handler: \"undo\", occurrence: occurrence)"))
         let keep = SourceScan.collapsingWhitespace(SourceScan.strippingComments(try SourcePins.source("EventKit/EventKitManager+KeepLaterEdits.swift")))
         XCTAssertTrue(keep.contains("let occurrence = ReminderCompletionSnapshot(from: reminder) old.applyRestoring("))
-        XCTAssertTrue(keep.contains("let note = try saveForHistory(reminder, handler: \"undo\", occurrence: occurrence)"))
+        XCTAssertTrue(keep.contains("let save = try saveForHistory(reminder, handler: \"undo\", occurrence: occurrence)"))
         let save = SourceScan.collapsingWhitespace(SourceScan.strippingComments(try SourcePins.source("EventKit/ExistingReminderSave.swift")))
-        XCTAssertTrue(save.contains("occurrence: ReminderCompletionSnapshot?) throws -> String {"), "the occurrence has no default")
+        XCTAssertTrue(save.contains("occurrence: ReminderCompletionSnapshot?) throws -> (note: String, identifier: String) {"), "the occurrence has no default")
         XCTAssertTrue(save.contains("} catch { throw ExistingReminderSave.historyFailure(error, handler: handler) }"))
     }
 
