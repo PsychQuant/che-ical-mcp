@@ -403,9 +403,13 @@ enum UndoPostState {
                                     externalIdentifier: occurrence.calendarItemExternalIdentifier)
             if occurrence.isDetached, isOccurrence(ids, of: series) { edited.append(occurrence) }
         }
-        // #566: a listed end that is short by the skipped hour could hide an edit of the length.
-        return edited.filter { occurrence in
-            let stored = ListedEventEnd.corrected(occurrence, stored: { try EventLookup.event(identifier: $0, in: store) })
+        // #566: a listed end that is short by the skipped hour could hide an edit of the length. A lookup
+        // that fails or finds nothing is no answer, so the scan has none either and the undo is refused.
+        return try? edited.filter { occurrence in
+            let stored = try ListedEventEnd.corrected(occurrence, stored: { id in
+                guard let own = try EventLookup.event(identifier: id, in: store) else { throw EventKitError.eventNotFound(identifier: id) }
+                return own
+            })
             return differsFromSeries(OccurrenceFace(stored), series: seriesFace)
         }.count
     }

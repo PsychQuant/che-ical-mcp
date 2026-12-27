@@ -146,7 +146,7 @@ final class MonthDayCheckTests: XCTestCase {
         XCTAssertEqual(SourcePins.ranges(of: "storedUsesMonthDays: storedUsesMonthDays,", in: update).count, 2, "refusesStoredMove and daysToCheck")
         XCTAssertEqual(SourcePins.ranges(of: "if MonthDayCheck.refusesStoredMove(", in: update).count, 1)
         // #557: every original day, or the planned start when there is none.
-        XCTAssertEqual(SourcePins.ranges(of: "for day in originalDays.isEmpty ? [plannedStart] : originalDays {", in: update).count, 2, "the weekday check and this one")
+        XCTAssertEqual(SourcePins.ranges(of: "for day in originalDays.isEmpty ? [plannedStart] : originalDays {", in: update).count, 1)
         XCTAssertEqual(SourcePins.ranges(of: "let start = MonthDayCheck.day(\n                        of: day,", in: update).count, 1)
         XCTAssertEqual(SourcePins.ranges(of: "EventKitError.occurrenceAddressRefused(reason: MonthDayCheck.occurrenceReason)", in: update).count, 1)
         // Verify round 2: the refusal on the rule-in-call path is dayOfMonthMismatch only; the

@@ -76,7 +76,8 @@ final class AllDayRangeTests: XCTestCase {
     /// store's conversion gives others.
     func testTheManagerWritesTheDaysAfterTheFlag() throws {
         let source = SourceScan.strippingComments(try SourcePins.source("EventKit/EventKitManager.swift"))
-        XCTAssertTrue(source.contains("let daysAsTimed = event !== masterEvent || masterEvent.isDetached ? nil : AllDayRange.daysAsTimed("), "not one occurrence (#570)")
+        XCTAssertTrue(source.contains("let onOneOccurrence = (event !== masterEvent && span == .thisEvent) || masterEvent.isDetached"))
+        XCTAssertTrue(source.contains("let daysAsTimed = onOneOccurrence ? nil : AllDayRange.daysAsTimed("), "not one occurrence (#570)")
         let flag = try XCTUnwrap(source.range(of: "if let a = isAllDay { event.isAllDay = a }"))
         let after = source[flag.upperBound...]
         let block = String(after[..<(try XCTUnwrap(after.range(of: "event.url = eventURL")).lowerBound)])
@@ -85,8 +86,6 @@ final class AllDayRangeTests: XCTestCase {
                      "event.startDate = $0.start", "event.endDate = $0.end"] {
             from = try XCTUnwrap(block.range(of: step, range: from..<block.endIndex), step).upperBound
         }
-        XCTAssertTrue(source.contains("datePlan.datesToWrite?.start ?? daysAsTimed?.start ?? event.startDate"), "the rule checks read the day written")
-        XCTAssertEqual(source.components(separatedBy: "in originalDays.isEmpty ? [plannedStart] : originalDays {").count, 3, "weekday and day of month")
     }
 
     // MARK: create rows (C1-C6): the reading create_event already gives

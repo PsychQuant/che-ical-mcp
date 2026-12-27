@@ -28,10 +28,10 @@ final class ListedEventEndTests: XCTestCase {
         ]
         for (index, row) in rows.enumerated() {
             var lookups = 0
-            let skipped = ListedEventEnd.skipped(start: row.event.0, end: row.event.1, isAllDay: row.allDay, hasRules: row.rules, zone: losAngeles)
+            let skipped = ListedEventEnd.skipped(start: row.event.0, end: row.event.1, isAllDay: row.allDay, hasRules: row.rules, clock: .init(losAngeles))
             _ = ListedEventEnd.corrected(row.event, dates: { ($0.0, $0.1) }, skipped: skipped, stored: { lookups += 1; return nil })
             XCTAssertEqual(lookups, row.lookedUp ? 1 : 0, "row \(index)")
-            XCTAssertEqual(skipped, row.lookedUp ? 3_600 : nil, "row \(index)")
+            XCTAssertEqual(skipped, row.lookedUp ? [3_600] : [], "row \(index)")
         }
     }
 
@@ -46,7 +46,7 @@ final class ListedEventEndTests: XCTestCase {
             (Event(name: "stored", start: at(3, 13, 21), end: at(3, 14, 5)), "listed"),
             (nil, "listed")
         ]
-        let skipped = ListedEventEnd.skipped(start: listed.start, end: listed.end, isAllDay: false, hasRules: false, zone: losAngeles)
+        let skipped = ListedEventEnd.skipped(start: listed.start, end: listed.end, isAllDay: false, hasRules: false, clock: .init(losAngeles))
         for (index, row) in rows.enumerated() {
             XCTAssertEqual(ListedEventEnd.corrected(listed, dates: { ($0.start, $0.end) }, skipped: skipped, stored: { row.stored }).name, row.used, "row \(index)")
         }
@@ -59,28 +59,42 @@ final class ListedEventEndTests: XCTestCase {
         XCTAssertFalse(ListedEventEnd.sameCalendar(nil, nil))
     }
 
-    /// A made-up zone: back an hour at 10:00, forward an hour at 20:00.
-    func testAChangeForwardAfterAChangeBackIsFound() {
-        let back = at(3, 13, 10), forward = at(3, 13, 20)
-        let found = ListedEventEnd.changes(after: at(3, 13, 0), in: { $0 < back ? back : ($0 < forward ? forward : nil) },
-                                           offset: { $0 < back ? 0 : ($0 < forward ? -3_600 : 0) })
-        XCTAssertEqual(found.map(\.at), [forward])
-        XCTAssertEqual(found.map(\.skipped), [3_600])
+    /// Made-up zones: every change in the window counts, whatever comes before it.
+    func testEveryChangeForwardInTheWindowCounts() {
+        func clock(_ changes: [(hour: Int, minutes: Int)]) -> ListedEventEnd.Clock {
+            let all = changes.map { (at: at(3, 10, $0.hour), seconds: $0.minutes * 60) }
+            return .init(nextChange: { date in all.first { $0.at > date }?.at },
+                         offset: { date in all.filter { $0.at <= date }.map(\.seconds).reduce(0, +) })
+        }
+        func skipped(_ changes: [(hour: Int, minutes: Int)]) -> [TimeInterval] {
+            ListedEventEnd.skipped(start: at(3, 10, 0), end: at(3, 10, 20), isAllDay: false, hasRules: false, clock: clock(changes))
+        }
+        XCTAssertEqual(skipped([(2, -60), (5, -60), (8, 60)]), [3_600])
+        XCTAssertEqual(skipped([(10, 30), (18, 60)]), [1_800, 3_600])
+        XCTAssertEqual(skipped([(23, 60)]), [])
+        XCTAssertEqual(skipped([]), [])
+    }
+
+    func testALookupThatFailsIsNoAnswer() {
+        struct Failed: Error {}
+        XCTAssertThrowsError(try ListedEventEnd.corrected((at(3, 13, 22), at(3, 14, 4)), dates: { ($0.0, $0.1) }, skipped: [3_600], stored: { throw Failed() }))
     }
 
     /// EventKit cannot be run in a test: the range read of every tool and the listing a series delete
     /// records are read in the source.
     func testTheReadsAndTheUndoRecordUseTheStoredEnd() throws {
         let range = SourceScan.strippingComments(try SourcePins.source("EventKit/EventRangeQuery.swift"))
-        XCTAssertTrue(range.contains(").map { ListedEventEnd.corrected($0, stored: storedEvent(id:)) }"))
+        XCTAssertTrue(range.contains(").map { ListedEventEnd.correctedForReading($0, stored: storedEvent(id:)) }"))
         let record = SourceScan.strippingComments(try SourcePins.source("EventKit/SeriesExceptionsStoreSource.swift"))
         XCTAssertTrue(record.contains("guard occurrence.isDetached, UndoPostState.isOccurrence(identifiers(of: occurrence), of: series) else { return occurrence }"))
-        XCTAssertTrue(record.contains("return ListedEventEnd.corrected(occurrence, stored: storedEvent)"))
+        XCTAssertTrue(record.contains("return ListedEventEnd.correctedForReading(occurrence, stored: storedEvent)"))
         let undo = SourceScan.strippingComments(try SourcePins.source("EventKit/UndoPostStateGuard.swift"))
-        XCTAssertTrue(undo.contains("ListedEventEnd.corrected(occurrence, stored: { try EventLookup.event(identifier: $0, in: store) })"))
+        XCTAssertTrue(undo.contains("return try? edited.filter { occurrence in"), "a failed lookup refuses the undo")
+        XCTAssertTrue(undo.contains("let stored = try ListedEventEnd.corrected(occurrence, stored: { id in"))
+        XCTAssertTrue(undo.contains("guard let own = try EventLookup.event(identifier: id, in: store) else { throw EventKitError.eventNotFound(identifier: id) }"))
         XCTAssertTrue(undo.contains("return differsFromSeries(OccurrenceFace(stored), series: seriesFace)"))
         let event = SourceScan.strippingComments(try SourcePins.source("EventKit/ListedEventEnd.swift"))
-        XCTAssertTrue(event.contains("hasRules: listed.hasRecurrenceRules, zone: listed.timeZone ?? .current),"))
+        XCTAssertTrue(event.contains("hasRules: listed.hasRecurrenceRules, clock: Clock(listed.timeZone ?? .current)),"))
         XCTAssertTrue(event.contains("sameCalendar($0.calendar?.calendarIdentifier, listed.calendar?.calendarIdentifier) ? $0 : nil"))
     }
 }

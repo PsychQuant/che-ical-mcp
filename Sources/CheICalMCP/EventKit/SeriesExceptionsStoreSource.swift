@@ -161,7 +161,7 @@ final class EventKitSeriesExceptionsStore: SeriesExceptionsStoreSource {
         let series = identifiers(of: event)
         return listed.map { occurrence in
             guard occurrence.isDetached, UndoPostState.isOccurrence(identifiers(of: occurrence), of: series) else { return occurrence }
-            return ListedEventEnd.corrected(occurrence, stored: storedEvent)
+            return ListedEventEnd.correctedForReading(occurrence, stored: storedEvent)
         }
     }
 

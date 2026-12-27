@@ -9,43 +9,59 @@ import Foundation
 /// event looked up by its identifier has the right end, so the store holds it. Occurrences that follow
 /// a rule, events that end on a later day, and the change back in autumn were listed right.
 enum ListedEventEnd {
-    /// The time the clock skips after `start`, when it does so at most 27 hours (the longest day) before
-    /// `end` or no later than that time after it (a listed end can be short by it), or nil. Looked for
-    /// from the end, as a long event can run over the change back before it.
-    static func skipped(start: Date, end: Date, isAllDay: Bool, hasRules: Bool, zone: TimeZone) -> TimeInterval? {
-        guard !isAllDay, !hasRules else { return nil }
-        let earliest = end.addingTimeInterval(-27 * 3_600)
-        return changes(after: max(start, earliest.addingTimeInterval(-1)), in: { zone.nextDaylightSavingTimeTransition(after: $0) },
-                       offset: { zone.secondsFromGMT(for: $0) }).first { $0.at >= earliest && $0.at <= end.addingTimeInterval($0.skipped) }?.skipped
-    }
+    /// The changes of a zone's clock after a date, one after the other.
+    struct Clock {
+        let nextChange: (Date) -> Date?
+        let offset: (Date) -> Int
 
-    /// The next two changes after `date` that move the clock forward or back, those forward only. Two,
-    /// as a change back can come first; no zone has three in 27 hours.
-    static func changes(after date: Date, in next: (Date) -> Date?, offset: (Date) -> Int) -> [(at: Date, skipped: TimeInterval)] {
-        guard let first = next(date) else { return [] }
-        return ([first] + [next(first)].compactMap { $0 }).compactMap { change in
-            let skipped = TimeInterval(offset(change) - offset(change.addingTimeInterval(-1)))
-            return skipped > 0 ? (change, skipped) : nil
+        init(nextChange: @escaping (Date) -> Date?, offset: @escaping (Date) -> Int) {
+            self.nextChange = nextChange
+            self.offset = offset
+        }
+
+        init(_ zone: TimeZone) {
+            self.init(nextChange: { zone.nextDaylightSavingTimeTransition(after: $0) }, offset: { zone.secondsFromGMT(for: $0) })
         }
     }
 
-    /// `listed`, or the event stored under its identifier when that one has the same start and an end
-    /// later by exactly the skipped time. `stored` is asked only for an event that can be affected.
-    static func corrected<Event>(_ listed: Event, dates: (Event) -> (start: Date, end: Date), skipped: TimeInterval?,
-                                 stored: () -> Event?) -> Event {
-        guard let skipped, let own = stored() else { return listed }
-        let (shown, held) = (dates(listed), dates(own))
-        return held.start == shown.start && held.end == shown.end.addingTimeInterval(skipped) ? own : listed
+    /// The times the clock skips after `start`, at most 27 hours (the longest day) before `end` or no
+    /// later than the skipped time after it: a listed end can be short by one of them. Looked for from
+    /// the end, as a long event can run over the change back before it.
+    static func skipped(start: Date, end: Date, isAllDay: Bool, hasRules: Bool, clock: Clock) -> [TimeInterval] {
+        guard !isAllDay, !hasRules else { return [] }
+        let earliest = end.addingTimeInterval(-27 * 3_600), latest = end.addingTimeInterval(24 * 3_600)
+        var found: [TimeInterval] = []
+        var from = max(start, earliest.addingTimeInterval(-1))
+        while let change = clock.nextChange(from), change > from, change <= latest {
+            let skipped = TimeInterval(clock.offset(change) - clock.offset(change.addingTimeInterval(-1)))
+            if skipped > 0, change >= earliest, change <= end.addingTimeInterval(skipped) { found.append(skipped) }
+            from = change
+        }
+        return found
     }
 
-    /// `corrected` for an event of a store: `stored` looks an event up by its identifier. One that is
-    /// in another calendar by now is not used, as the caller listed this calendar.
-    static func corrected(_ listed: EKEvent, stored: (String) throws -> EKEvent?) -> EKEvent {
+    /// `listed`, or the event stored under its identifier when that one has the same start and an end
+    /// later by exactly a skipped time. `stored` is asked only for an event that can be affected.
+    static func corrected<Event>(_ listed: Event, dates: (Event) -> (start: Date, end: Date), skipped: [TimeInterval],
+                                 stored: () throws -> Event?) rethrows -> Event {
+        guard !skipped.isEmpty, let own = try stored() else { return listed }
+        let (shown, held) = (dates(listed), dates(own))
+        return held.start == shown.start && skipped.contains(held.end.timeIntervalSince(shown.end)) ? own : listed
+    }
+
+    /// `corrected` for an event of a store: `stored` looks an event up by its identifier, and an error
+    /// of it goes on. One that is in another calendar by now is not used, as the caller listed this one.
+    static func corrected(_ listed: EKEvent, stored: (String) throws -> EKEvent?) rethrows -> EKEvent {
         guard let id = listed.eventIdentifier else { return listed }
-        return corrected(listed, dates: { ($0.startDate, $0.endDate) },
-                         skipped: skipped(start: listed.startDate, end: listed.endDate, isAllDay: listed.isAllDay,
-                                          hasRules: listed.hasRecurrenceRules, zone: listed.timeZone ?? .current),
-                         stored: { (try? stored(id)).flatMap { sameCalendar($0.calendar?.calendarIdentifier, listed.calendar?.calendarIdentifier) ? $0 : nil } })
+        return try corrected(listed, dates: { ($0.startDate, $0.endDate) },
+                             skipped: skipped(start: listed.startDate, end: listed.endDate, isAllDay: listed.isAllDay,
+                                              hasRules: listed.hasRecurrenceRules, clock: Clock(listed.timeZone ?? .current)),
+                             stored: { try stored(id).flatMap { sameCalendar($0.calendar?.calendarIdentifier, listed.calendar?.calendarIdentifier) ? $0 : nil } })
+    }
+
+    /// The events of a read: one whose lookup fails is given as listed.
+    static func correctedForReading(_ listed: EKEvent, stored: (String) throws -> EKEvent?) -> EKEvent {
+        (try? corrected(listed, stored: stored)) ?? listed
     }
 
     /// Two identifiers that could not be read are not the same calendar.

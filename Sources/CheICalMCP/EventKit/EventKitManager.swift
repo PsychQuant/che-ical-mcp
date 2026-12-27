@@ -1432,7 +1432,8 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
             calendar: Calendar.gregorian(in: .current), storedZone: event.timeZone,
             skippedMidnightEndpoint: skippedMidnightEndpoint)
         // One occurrence of a series (span this, or its own identifier) is saved at other times (#570).
-        let daysAsTimed = event !== masterEvent || masterEvent.isDetached ? nil : AllDayRange.daysAsTimed(
+        let onOneOccurrence = (event !== masterEvent && span == .thisEvent) || masterEvent.isDetached
+        let daysAsTimed = onOneOccurrence ? nil : AllDayRange.daysAsTimed(
             storedStart: event.startDate, storedEnd: event.endDate, storedAllDay: event.isAllDay,
             newStart: startDate, newEnd: endDate, requestedAllDay: isAllDay,
             calendar: Calendar.gregorian(in: .current), storedZone: event.timeZone)
@@ -1641,7 +1642,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
                 && DetachedOccurrenceSpan.addressesOneOccurrence(identifier: identifier, isDetached: event.isDetached)
             let storedRule = clearRecurrence ? nil
                 : (detachedWrite ? try seriesObject(ofOccurrence: identifier)?.recurrenceRules : event.recurrenceRules)?.first
-            let plannedStart: Date = datePlan.datesToWrite?.start ?? daysAsTimed?.start ?? event.startDate
+            let plannedStart: Date = datePlan.datesToWrite?.start ?? event.startDate
             let startDayMoves = WeekdayCheck.dayChanges(
                 from: event.startDate, in: WeekdayCheck.zone(resultIsAllDay: event.isAllDay, requested: nil, clearTimezone: false, stored: event.timeZone),
                 to: plannedStart, in: WeekdayCheck.zone(resultIsAllDay: datePlan.isAllDay, requested: timezone, clearTimezone: clearTimezone, stored: event.timeZone),
@@ -1682,7 +1683,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
                 throw EventKitError.occurrenceAddressRefused(reason: DetachedOccurrenceSpan.recurrenceDayReason)
             }
             if let days = daysToValidate, !days.isEmpty {
-                for day in originalDays.isEmpty ? [plannedStart] : originalDays {
+                for day in originalDays.isEmpty ? [datePlan.datesToWrite?.start ?? event.startDate] : originalDays {
                     let weekday = WeekdayCheck.weekday(
                         of: day, resultIsAllDay: datePlan.isAllDay,
                         requested: timezone, clearTimezone: clearTimezone, stored: event.timeZone, host: Calendar.current)
