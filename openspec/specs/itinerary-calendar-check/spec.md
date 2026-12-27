@@ -130,7 +130,7 @@ The `itinerary-check` skill SHALL read only the files the reminder, the user or 
 ---
 ### Requirement: The check reads a snapshot's structured file, never its raw source
 
-A file under `raw/<number>/` SHALL NOT be read when the folder that holds `raw/` has a `_manifest.json`, or a `.gitignore` with a line `raw/`, whatever the config says at that time. In its place the check SHALL read that `_manifest.json` and the structured file it lists for the latest reading that lists one, and no numbered file it does not list; the raw file then counts as read for a full check. Without a manifest, or without a structured file in it, the raw file SHALL count as not read, so the check gives no all-clear, and the report SHALL name the snapshot as unfinished.
+A file under `raw/<number>/` SHALL NOT be read when the folder that holds `raw/` has a `_manifest.json`, or a `.gitignore` with a line `raw/`, whatever the config says at that time. In its place the check SHALL read that `_manifest.json` and the `.json` file that the latest reading with a `.json` file in `structured` lists, and no file it does not list. That file's real path SHALL be inside the snapshot's own folder and outside its `raw/`. When it was read, the raw file SHALL count as read for a full check. To recognise the snapshot the check SHALL read only the `.gitignore` and the `_manifest.json` of the folder that holds `raw/`. Without a manifest, without such a file, or when it cannot be read, the raw file SHALL count as not read, so the check gives no all-clear, and the report SHALL name the snapshot as unfinished.
 
 #### Scenario: A raw file of a source snapshot is among the changed files
 
@@ -141,4 +141,4 @@ A file under `raw/<number>/` SHALL NOT be read when the folder that holds `raw/`
 
 - **GIVEN** `plugin/skills/itinerary-check/SKILL.md`
 - **WHEN** it is read
-- **THEN** it contains, exactly once each, how a raw file is recognised (also after snapshots were turned off), what is read in its place, how it counts for a full check, and the manifest and the structured file among the files the check reads
+- **THEN** it contains, exactly once each, how a raw file is recognised (also after snapshots were turned off), what is read in its place, how it counts for a full check, and the `.gitignore`, the manifest and the structured file among the files the check reads
