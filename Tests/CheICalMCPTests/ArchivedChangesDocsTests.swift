@@ -138,6 +138,8 @@ final class ArchivedChangesDocsTests: XCTestCase {
         ("idd-679-fix1", ["undo-history-discard"], nil),
         // #679 verify round 2.
         ("idd-679-fix2", ["undo-history-discard"], nil),
+        // #679 verify round 3.
+        ("idd-679-fix3", ["undo-history-discard"], nil),
     ]
 
     /// The requirements of an archived change that a later change in `changes` modifies. The archive
@@ -269,6 +271,9 @@ final class ArchivedChangesDocsTests: XCTestCase {
             "### Requirement: An occurrence's own delete is refused where the slot check cannot decide",
         ],
         "idd-679-fix1": [
+            "### Requirement: An occurrence's own delete is refused where the slot check cannot decide",
+        ],
+        "idd-679-fix2": [
             "### Requirement: An occurrence's own delete is refused where the slot check cannot decide",
         ],
     ]

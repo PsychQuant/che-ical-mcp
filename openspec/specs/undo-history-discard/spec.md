@@ -1275,6 +1275,34 @@ Where the check of whether a series holds the slot of a deleted occurrence (#285
 - **WHEN** they are read
 - **THEN** each says that the move was measured on iCloud and that the undo was run in memory, and none tells a condition of the refusal apart from the others
 
+<!-- @trace
+source: idd-679-fix3
+updated: 2026-12-28
+code:
+  - Sources/CheICalMCP/EventKit/StaleSlotCheck.swift
+  - Sources/CheICalMCP/EventKit/SeriesExceptionsUndo.swift
+  - Sources/CheICalMCP/EventKit/EventKitManager+SeriesExceptions.swift
+  - Sources/CheICalMCP/EventKit/EventKitManager.swift
+  - Sources/CheICalMCP/EventKit/UndoBatchRestore.swift
+  - Sources/CheICalMCP/Server.swift
+  - mcpb/manifest.json
+  - README.md
+  - README_zh-TW.md
+  - CHANGELOG.md
+  - .claude/rules/mcp-binary-version-testing.md
+  - Tests/CheICalMCPTests/StaleSlotUndoTests.swift
+  - Tests/CheICalMCPTests/StaleSlotRecreatedTests.swift
+  - Tests/CheICalMCPTests/StaleSlotUndoHandlerTests.swift
+  - Tests/CheICalMCPTests/StaleSlotLimitsTests.swift
+  - Tests/CheICalMCPTests/StaleSlotDocsTests.swift
+  - Tests/CheICalMCPTests/SeriesExceptionsUndoTests.swift
+  - Tests/CheICalMCPTests/SeriesRenameTests.swift
+  - Tests/CheICalMCPTests/UndoBatchRestoreTests.swift
+  - Tests/CheICalMCPTests/ManifestParityTests.swift
+  - Tests/CheICalMCPTests/UndoCalendarMissingTests.swift
+  - Tests/CheICalMCPTests/ArchivedChangesDocsTests.swift
+-->
+
 ---
 ### Requirement: Reminder records follow the identifier a list change gave
 
