@@ -2428,6 +2428,9 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
             }
         }
 
+        // #647: what delete_event refuses with span future, read before the first removal, as the dry run reads it.
+        let followingRefusals = span == .futureEvents ? followingDeleteRefusals(of: items.map(\.identifier)) : [:]
+
         for (index, item) in items.enumerated() {
             // `slots` is index-aligned with `items` (the by-date-range handler); absent, nothing is skipped.
             let slot = slots.flatMap { index < $0.count ? $0[index] : nil }
@@ -2436,6 +2439,11 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
                 continue
             }
             do {
+                if case .refused(let refusal)? = followingRefusals[item.identifier] {
+                    failures.append((item.identifier, refusal))
+                    continue
+                }
+                if case .unread(let error)? = followingRefusals[item.identifier] { throw error }
                 // #236 (PR #259 round 3, finding 1): refreshed, like deleteEvent.
                 guard let resolvedRow = try freshEventWithOrigin(
                     id: item.identifier, refuseWhenEditedBefore: FirstRemainingOccurrence.refusesEditedBefore(span: span)) else {
@@ -2454,6 +2462,11 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
                     guard let occurrence = findOccurrence(identifier: item.identifier, on: date, in: masterEvent.timeZone, slot: slot,
                                                           calendar: masterEvent.calendar) else {
                         failures.append((item.identifier, "No occurrence found on specified date"))
+                        continue
+                    }
+                    // #647: the object removed, checked before anything is read for the record, as in deleteEvent.
+                    if span == .futureEvents, readsTwoWays(occurrence, id: item.identifier) {
+                        failures.append((item.identifier, FollowingDeleteRefusals.rowText(DetachedOccurrenceSpan.floatingFollowingDeleteReason)))
                         continue
                     }
                     anchor = span == .futureEvents && !forecast.isSuppressed

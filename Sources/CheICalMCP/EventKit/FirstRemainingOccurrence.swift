@@ -412,6 +412,32 @@ extension EventKitManager {
             eventIdentifier: event.eventIdentifier, externalIdentifier: event.calendarItemExternalIdentifier, zone: .current)
     }
 
+    /// #647: the text `delete_event` with span 'future' refuses the call through `id` with, as a batch row; nil when it
+    /// goes ahead. `event` is what `id` resolves to. As there, an object with rules of its own is not asked for its
+    /// `/RID=`: it is removed through the occurrence found for a date, which is checked then.
+    func followingDeleteRefusal(_ event: EKEvent, id: String) throws -> String? {
+        if let moved = try movedFirstDeleteRefusal(event, id: id) { return FollowingDeleteRefusals.rowText(moved) }
+        guard !event.hasRecurrenceRules, readsTwoWays(event, id: id) else { return nil }
+        return FollowingDeleteRefusals.rowText(DetachedOccurrenceSpan.floatingFollowingDeleteReason)
+    }
+
+    /// #647: those refusals for every one of `identifiers`, read before the call's first removal. The event found
+    /// decides, not the identifier given: an occurrence can carry its `/RID=` in its external identifier alone. An identifier that resolves to nothing has none: its row says what its own lookup finds. A lookup or a
+    /// check that fails is kept as such, and its row fails with it. Each identifier
+    /// asks on its own: which occurrence comes first is read from the store, never from the other rows of the call.
+    func followingDeleteRefusals(of identifiers: [String]) -> [String: FollowingDeleteRefusals.Answer] {
+        var refusals: [String: FollowingDeleteRefusals.Answer] = [:]
+        for id in Set(identifiers) {
+            do {
+                guard let event = try freshEventWithOrigin(id: id, refuseWhenEditedBefore: false)?.event else { continue }
+                refusals[id] = try followingDeleteRefusal(event, id: id).map { .refused($0) }
+            } catch {
+                refusals[id] = .unread(error)
+            }
+        }
+        return refusals
+    }
+
     func seriesDeleteRefusal(_ event: EKEvent, id: String, namedInTheCall: Set<String> = [], batch: Bool = false) throws -> String? {
         try DetachedOccurrenceSpan.seriesDeleteRefusal(identifier: id, isDetached: event.isDetached, batch: batch,
                                                        neighbours: try occurrenceNeighbours(of: event, id: id, namedInTheCall: namedInTheCall))

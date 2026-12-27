@@ -297,7 +297,8 @@ final class FirstRemainingOccurrenceTests: XCTestCase {
         }
         for name in ["func deleteEventSeriesBatch(", "func deleteEventsBatch("] {
             let from = try XCTUnwrap(source.range(of: name), name)
-            XCTAssertTrue(source[from.upperBound...].prefix(4200).contains("notFoundReason(id: "), name)
+            // 4700 since #647 reads the refusals before deleteEventsBatch's loop and answers them in it (was 4200).
+            XCTAssertTrue(source[from.upperBound...].prefix(4700).contains("notFoundReason(id: "), name)
         }
     }
 

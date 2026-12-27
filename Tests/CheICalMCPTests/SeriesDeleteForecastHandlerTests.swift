@@ -49,6 +49,7 @@ private actor ForecastBatch: EventBatchDeletionSource {
     func deleteEventsBatch(items: [(identifier: String, occurrenceDate: Date?)], span: EKSpan,
                            slots: [Date?]?) async throws -> BatchDeleteResult { result }
     func deleteEventSeriesBatch(identifiers: [String]) async throws -> BatchDeleteResult { result }
+    func previewFollowingDeleteRefusals(identifiers: [String]) async throws -> [String: FollowingDeleteRefusals.Answer] { [:] }
     func previewEventDeletion(identifier: String, span: EKSpan, spanAll: Bool, namedInTheCall: Set<String>,
                               goneInTheCall: Set<String>, forecast: BatchDeletionForecastContext?) async throws -> BatchDeletionPreviewRow {
         let start = Date(timeIntervalSinceReferenceDate: 0)
