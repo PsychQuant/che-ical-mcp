@@ -22,6 +22,7 @@ final class CalendarAccountTests: XCTestCase {
         let refusals: [(String, [Account], String)] = [
             ("Exchange", [icloud, google], "No account matches calendar_source"),
             ("", [icloud], "No account matches calendar_source"),
+            ("", [icloud, Account(number: 4, title: "", holds: true)], "No account matches calendar_source"),
             ("Google", [google, Account(number: 3, title: "Google", holds: true)], "2 accounts match calendar_source"),
             ("Google", [Account(number: 2, title: "Google", holds: false), Account(number: 3, title: "Google", holds: false)], "2 accounts match calendar_source"),
         ]
@@ -31,7 +32,7 @@ final class CalendarAccountTests: XCTestCase {
             let text = error.localizedDescription
             XCTAssertTrue(text.contains(phrase), text)
             XCTAssertTrue(text.contains("Nothing was created"), text)
-            for account in accounts { XCTAssertFalse(text.contains(account.title), "an account title is not named: \(text)") }
+            for account in accounts where !account.title.isEmpty { XCTAssertFalse(text.contains(account.title), "an account title is not named: \(text)") }
         }
     }
 
@@ -46,8 +47,23 @@ final class CalendarAccountTests: XCTestCase {
         }
     }
 
-    /// spectra-scenario: calendar-resolution / The account takes no new calendar / which refusals are explained
-    func testWhichRefusalsAreExplained() throws {
+    /// spectra-scenario: calendar-resolution / The save reports no error and the calendar is not there / what is answered as created
+    func testWhatIsAnsweredAsCreated() {
+        let rows: [(NewObjectSave.Found?, Bool)] = [(.saved, true), (.differs(["title"]), true), (.absent, false),
+                                                    (.differs(["account"]), false), (.differs(["account", "title"]), false), (nil, false)]
+        for (found, created) in rows {
+            do {
+                try CalendarAccount.confirm(found)
+                XCTAssertTrue(created, "\(String(describing: found))")
+            } catch {
+                XCTAssertFalse(created, "\(String(describing: found))")
+                XCTAssertTrue(error.localizedDescription.contains("Look at list_calendars before trying again"))
+            }
+        }
+    }
+
+    /// The kinds and the domain; the answers are tested in `CalendarWriteHandlerTests`.
+    func testWhichRefusalsAreAboutTheAccount() throws {
         func explained(_ code: Int, _ kind: EKEntityType, domain: String = EKErrorDomain) -> String? {
             CalendarAccount.refusal(NSError(domain: domain, code: code), kind: kind)?.localizedDescription
         }
@@ -56,7 +72,7 @@ final class CalendarAccountTests: XCTestCase {
         XCTAssertTrue(calendar.contains("eventkit_error_17"), calendar)
         XCTAssertTrue(list.contains("does not accept a new reminder list"), list)
         XCTAssertTrue(list.contains("eventkit_error_24"), list)
-        for text in [calendar, list] { XCTAssertTrue(text.contains("Nothing was created"), text) }
+        for text in [calendar, list] { XCTAssertTrue(text.contains("the save was refused"), text) }
         XCTAssertNotNil(explained(17, .reminder), "an account that takes neither")
         XCTAssertNotNil(explained(25, .event), "an account that holds no events")
         for code in [0, 1, 6, 14, 16, 18] { XCTAssertNil(explained(code, .reminder), "\(code)") }

@@ -1346,8 +1346,14 @@ final class CheICalMCPServer: Sendable {
         try InputValidation.validateCalendarTitle(title)
         let color = arguments["color"]?.stringValue
 
-        let result = try await calendarWriteSource.writeNewCalendar(title: title, entityType: entityType, color: color,
-                                                                   account: arguments["calendar_source"]?.stringValue)
+        let result: CalendarWriteValue
+        do {
+            result = try await calendarWriteSource.writeNewCalendar(title: title, entityType: entityType, color: color,
+                                                                    account: arguments["calendar_source"]?.stringValue)
+        } catch {
+            // #530: an account that takes no new calendar is given as the cause; any other error as it was.
+            throw CalendarAccount.refusal(error, kind: entityType) ?? error
+        }
 
         if result.isDuplicate {
             return try actionResult(["action": "skipped", "reason": "duplicate", "calendar": result.title, "id": result.identifier])

@@ -38,7 +38,7 @@ session 啟動時 spawn 的長駐 process，重啟 Claude Code（或 Claude Desk
 
 ## 在預設帳號以外建拋棄式日曆（#530）
 
-`create_calendar` 的 `calendar_source` 可以指定帳號，但帳號自己可能不收：2026-12-27 實測，iCloud 收行事曆與清單，Google 帳號兩種都拒絕（錯誤 17、24，什麼都沒建）。所以下面各節需要 Google 拋棄式日曆的步驟，仍然要由使用者在 Google 的網頁建。Exchange 與其他 CalDAV 帳號沒有量過。
+`create_calendar` 的 `calendar_source` 可以指定帳號，但帳號自己可能不收：2026-12-27 在一台 Mac 的帳號上實測：iCloud 與一個 Exchange 帳號兩種都收；另一個 Exchange 帳號只收清單（行事曆是錯誤 25）；Google 帳號與另外兩個 CalDAV 帳號兩種都拒絕（錯誤 17、24）。所以下面各節需要 Google 拋棄式日曆的步驟，仍然要由使用者在 Google 的網頁建；需要 Exchange 的，可以先用 `calendar_source` 試。
 
 ## Wrapper failure-cache 坑：重啟後 binary 仍可能是舊版（2026-08-31 實踩）
 

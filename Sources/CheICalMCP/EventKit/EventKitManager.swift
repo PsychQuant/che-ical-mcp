@@ -4091,6 +4091,8 @@ enum EventKitError: LocalizedError {
     case accountsShareTitle(count: Int)
     /// #530: the store refused a new calendar or list because of the account it was to go into.
     case accountTakesNoNewCalendar(isList: Bool, code: Int)
+    /// #530: the save into a named account did not throw, and a new store does not show the result there.
+    case accountCreateUnconfirmed
     /// #437: `find_duplicate_events` only compares different calendars. A count only.
     /// `canNameMore` is false on a host with fewer than two calendars, where naming more cannot help.
     case tooFewCalendarsToCompare(found: Int, canNameMore: Bool)
@@ -4304,7 +4306,9 @@ enum EventKitError: LocalizedError {
         case .accountsShareTitle(let count):
             return "\(count) accounts match calendar_source, so none was chosen. Nothing was created. Make the calendar in the Calendar or Reminders app."
         case .accountTakesNoNewCalendar(let isList, let code):
-            return "This account does not accept a new \(isList ? "reminder list" : "calendar") from an app (eventkit_error_\(code)). Nothing was created. Make it on the account's own site or in its own app, or choose another account with calendar_source."
+            return "This account does not accept a new \(isList ? "reminder list" : "calendar") from an app (eventkit_error_\(code)); the save was refused. Make it on the account's own site or in its own app, or choose another account with calendar_source."
+        case .accountCreateUnconfirmed:
+            return "The save reported no error, but the new calendar could not be seen in that account afterwards. It may not exist, or it may be in another account. Look at list_calendars before trying again."
         case .eventNotFound(let id):
             return "Event not found: \(id)"
         case .reminderNotFound(let id):

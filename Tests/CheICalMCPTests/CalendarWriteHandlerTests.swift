@@ -10,14 +10,17 @@ private actor CalendarWriteFake: CalendarWriteSource {
     private(set) var updated: [(identifier: String, title: String?, color: String?)] = []
     private let isDuplicate: Bool
     private let storeDiffers: [String]
+    private let failure: Error?
 
-    init(isDuplicate: Bool = false, storeDiffers: [String] = []) {
+    init(isDuplicate: Bool = false, storeDiffers: [String] = [], failure: Error? = nil) {
+        self.failure = failure
         self.isDuplicate = isDuplicate
         self.storeDiffers = storeDiffers
     }
 
     func writeNewCalendar(title: String, entityType: EKEntityType, color: String?, account: String?) async throws -> CalendarWriteValue {
         created.append((title, entityType, color, account))
+        if let failure { throw failure }
         return CalendarWriteValue(title: title, identifier: "new", isDuplicate: isDuplicate, storeDiffers: storeDiffers)
     }
 
@@ -140,6 +143,23 @@ final class CalendarWriteHandlerTests: XCTestCase {
         try await refused("create_calendar", ["title": .string("t"), "type": .string("event"), "calendar_source": .int(1)], "calendar_source must be", fake)
         let created = await fake.created
         XCTAssertTrue(created.isEmpty)
+    }
+
+    /// spectra-scenario: calendar-resolution / The account takes no new calendar / which refusals are explained
+    func testWhichRefusalsOfTheStoreAreExplained() async throws {
+        func answer(_ code: Int, _ type: String) async throws -> String {
+            let error = NSError(domain: EKErrorDomain, code: code, userInfo: [NSLocalizedDescriptionKey: "text of the store"])
+            let server = try await TestServer.make(calendarWriteSource: CalendarWriteFake(failure: error))
+            let result = await server.handleToolCallForTesting(name: "create_calendar", arguments: ["title": .string("t"), "type": .string(type)])
+            XCTAssertEqual(result.isError, true)
+            guard case let .text(text, _, _)? = result.content.first else { throw XCTSkip("no text") }
+            XCTAssertFalse(text.contains("text of the store"))
+            return text
+        }
+        let calendar = try await answer(17, "event"), list = try await answer(24, "reminder"), other = try await answer(1, "reminder")
+        XCTAssertTrue(calendar.contains("does not accept a new calendar from an app (eventkit_error_17)"), calendar)
+        XCTAssertTrue(list.contains("does not accept a new reminder list from an app (eventkit_error_24)"), list)
+        XCTAssertEqual(other, "Error: eventkit_error_1")
     }
 
     func testADuplicateAnswersSkipped() async throws {

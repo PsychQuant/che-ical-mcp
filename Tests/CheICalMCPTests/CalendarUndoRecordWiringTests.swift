@@ -51,7 +51,7 @@ final class CalendarUndoRecordWiringTests: XCTestCase {
         guard let body = SourcePins.body(of: declaration, in: try SourcePins.source("CalendarWriteSource.swift")) else {
             throw Missing(description: "not found: \(declaration)")
         }
-        let save = try Self.only("result = try await createCalendar(title: title, entityType: entityType, color: color, account: account)", in: body)
+        let save = try Self.only("let result = try await createCalendar(title: title, entityType: entityType, color: color, account: account)", in: body)
         let gate = try Self.only("if !result.isDuplicate {", in: body)
         let record = try Self.only("await CalendarUndoManager.shared.record(.calendarOperation(kind: .created, title: result.calendar.title))", in: body)
         let back = try Self.only("return CalendarWriteValue(", in: body)
@@ -65,7 +65,9 @@ final class CalendarUndoRecordWiringTests: XCTestCase {
         let made = try Self.only("let calendar = EKCalendar(for: entityType, eventStore: eventStore)", in: create)
         let set = try Self.only("if let chosen { calendar.source = chosen } else if entityType == .event {", in: create)
         XCTAssertEqual([chosen, existing, made, set], [chosen, existing, made, set].sorted())
-        _ = try Self.only("throw CalendarAccount.refusal(error, kind: entityType) ?? error", in: body)
+        let confirm = try Self.only("if account != nil, !result.isDuplicate { try CalendarAccount.confirm(NewObjectSave.freshStoreFinds(NewObjectSave.listCheck(result.calendar))) }", in: body)
+        XCTAssertLessThan(record, confirm)
+        XCTAssertLessThan(confirm, back)
         XCTAssertEqual(Self.offsets(of: "CalendarUndoManager.shared.record(", in: body).count, 1)
         // The gate holds only the record: nothing else is skipped for a duplicate.
         let afterGate = body[body.index(body.startIndex, offsetBy: gate)...]

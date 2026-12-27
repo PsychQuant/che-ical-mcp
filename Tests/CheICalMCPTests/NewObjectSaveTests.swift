@@ -670,7 +670,7 @@ final class NewObjectSaveTests: XCTestCase {
     /// one that saved (which finds its own pending insert, 6 of 6 on device). So the body of
     /// `freshStoreFinds` is pinned whole: one new `EKEventStore()`, released with its pool, nil
     /// when it has no sources, and the closure given that store and no other. It is the only
-    /// `EKEventStore()` in its file, and the two save sites are its only callers. The closures
+    /// `EKEventStore()` in its file, and its callers are the two save sites and the check after a create into a named account (#530). The closures
     /// they hand it (`reminderCheck`, `listCheck`) are pinned too: what they look up in that
     /// store, by which identifier, and that they compare it with the object as it was saved.
     func testTheCheckReadsANewStoreOnlyAndComparesItsCopy() throws {
@@ -693,7 +693,7 @@ final class NewObjectSaveTests: XCTestCase {
         let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Sources/CheICalMCP/EventKit/NewObjectSave.swift")
         XCTAssertEqual(try matches(#"EKEventStore ?(?:\.init ?)?\("#, in: stripped(try String(contentsOf: file, encoding: .utf8))).count, 1)
-        XCTAssertEqual(try matches(#"freshStoreFinds"#, in: code).count, 3, "the definition and the two save sites")
+        XCTAssertEqual(try matches(#"freshStoreFinds"#, in: code).count, 4, "the definition, the two save sites and the check of a create into a named account (#530)")
     }
 
     /// Every outcome reaches stderr as one escaped line: `logNewObjectOutcome` is pinned whole, so
