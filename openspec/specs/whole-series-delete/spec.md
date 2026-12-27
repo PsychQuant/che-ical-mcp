@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change 'idd-561-series-delete-removes-earlier-edited'. Update Purpose after archive.
+How `delete_event` and `delete_events_batch` with span `all` remove a recurring series whose first occurrence was deleted, so that no occurrence edited on its own is left behind.
 
 ## Requirements
 
