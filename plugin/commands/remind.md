@@ -4,6 +4,8 @@ description: Create a reminder from natural language
 allowed-tools:
   - mcp__che-ical-mcp__list_calendars
   - mcp__che-ical-mcp__create_reminder
+  - mcp__plugin_che-ical-mcp_ical__list_calendars
+  - mcp__plugin_che-ical-mcp_ical__create_reminder
 ---
 
 # Quick Reminder Creation

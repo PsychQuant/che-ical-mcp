@@ -132,6 +132,8 @@ final class ArchivedChangesDocsTests: XCTestCase {
         ("idd-628-event-travel-time", ["event-travel-time"], nil),
         // #703: the plugin wrapper installs the pin without the API and does not start an older binary.
         ("idd-703-wrapper-installs-the-pin", ["self-hosted-plugin-marketplace"], nil),
+        // #633: modifies the grant-and-data requirement again (both names of the calendar tools).
+        ("idd-633-both-names", ["event-source-archiving", "plugin-tool-grants"], nil),
     ]
 
     /// The requirements of an archived change that a later change in `changes` modifies. The archive
@@ -220,6 +222,7 @@ final class ArchivedChangesDocsTests: XCTestCase {
             "### Requirement: The skill pre-approves no unscoped shell or file write, and treats what it reads as data",
         ],
         "idd-674-source-snapshots": [
+            "### Requirement: The skill pre-approves no unscoped shell or file write, and treats what it reads as data",
             "### Requirement: The archived source is kept as a snapshot in the project folder",
         ],
         "idd-674-fix1": [

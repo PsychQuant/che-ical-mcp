@@ -22,6 +22,17 @@ allowed-tools:
   - mcp__che-ical-mcp__move_events_batch
   - mcp__che-ical-mcp__delete_events_batch
   - mcp__che-ical-mcp__find_duplicate_events
+  - mcp__plugin_che-ical-mcp_ical__list_calendars
+  - mcp__plugin_che-ical-mcp_ical__create_calendar
+  - mcp__plugin_che-ical-mcp_ical__list_events
+  - mcp__plugin_che-ical-mcp_ical__create_event
+  - mcp__plugin_che-ical-mcp_ical__list_reminders
+  - mcp__plugin_che-ical-mcp_ical__create_reminder
+  - mcp__plugin_che-ical-mcp_ical__search_events
+  - mcp__plugin_che-ical-mcp_ical__list_events_quick
+  - mcp__plugin_che-ical-mcp_ical__create_events_batch
+  - mcp__plugin_che-ical-mcp_ical__check_conflicts
+  - mcp__plugin_che-ical-mcp_ical__find_duplicate_events
 ---
 
 # macOS Calendar & Reminders Management

@@ -8,6 +8,12 @@ allowed-tools:
   - mcp__che-ical-mcp__search_reminders
   - mcp__che-ical-mcp__create_reminder
   - mcp__che-ical-mcp__update_reminder
+  - mcp__plugin_che-ical-mcp_ical__list_calendars
+  - mcp__plugin_che-ical-mcp_ical__create_calendar
+  - mcp__plugin_che-ical-mcp_ical__list_reminders
+  - mcp__plugin_che-ical-mcp_ical__search_reminders
+  - mcp__plugin_che-ical-mcp_ical__create_reminder
+  - mcp__plugin_che-ical-mcp_ical__update_reminder
   - Read
   - Write
   - Edit

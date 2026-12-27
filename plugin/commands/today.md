@@ -4,6 +4,8 @@ description: Show today's calendar events and pending reminders
 allowed-tools:
   - mcp__che-ical-mcp__list_events_quick
   - mcp__che-ical-mcp__list_reminders
+  - mcp__plugin_che-ical-mcp_ical__list_events_quick
+  - mcp__plugin_che-ical-mcp_ical__list_reminders
 ---
 
 # Today's Schedule

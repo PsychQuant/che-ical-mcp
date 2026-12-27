@@ -4,6 +4,8 @@ description: Show this week's calendar overview
 allowed-tools:
   - mcp__che-ical-mcp__list_events_quick
   - mcp__che-ical-mcp__list_reminders
+  - mcp__plugin_che-ical-mcp_ical__list_events_quick
+  - mcp__plugin_che-ical-mcp_ical__list_reminders
 ---
 
 # Weekly Overview

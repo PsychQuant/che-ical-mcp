@@ -72,7 +72,7 @@ final class ArchiveEventSkillDocsTests: XCTestCase {
         XCTAssertEqual(entries.filter { $0.hasPrefix("Bash") }, [Self.finderEntry],
                        "the only Bash entry is the scoped finder command, the root quoted")
         let calendar = ["list_calendars", "list_events", "search_events", "create_event", "update_event",
-                        "check_conflicts", "list_reminders"].map { "mcp__che-ical-mcp__" + $0 }
+                        "check_conflicts", "list_reminders"].flatMap { ["mcp__che-ical-mcp__" + $0, "mcp__plugin_che-ical-mcp_ical__" + $0] }
         XCTAssertEqual(entries.count, calendar.count + 2, "no entry is listed twice")
         XCTAssertEqual(Set(entries), Set(calendar + ["Read", Self.finderEntry]),
                        "only the calendar tools, Read and the scoped finder are pre-approved")
@@ -231,19 +231,21 @@ final class ArchiveEventSkillDocsTests: XCTestCase {
     }
 
     // Not tied to a spec Example: the archive of change `idd-597-archive-event-grants` added one requirement, and
-    // `idd-674-source-snapshots` modified it (a sixth config key, the snapshot files as data). The canonical spec
-    // holds the later text; the earlier archive keeps the text decided then. Neither metadata carries an e-mail.
+    // `idd-674-source-snapshots` modified it (a sixth config key, the snapshot files as data), then
+    // `idd-633-both-names` (both names of the calendar tools). The canonical spec holds the last text; the earlier
+    // archives keep the text decided then. No metadata carries an e-mail.
     func testTheAddedRequirementStandsInTheCanonicalSpecAndTheMetadataCarriesNoEmail() throws {
         let heading = "### Requirement: The skill pre-approves no unscoped shell or file write, and treats what it reads as data"
         let first = try ArchivedChangesDocsTests.archived("idd-597-archive-event-grants")
         let added = ArchivedChangesDocsTests.requirementBlocks(try read(first + "/specs/event-source-archiving/spec.md"))
         XCTAssertEqual(Array(added.keys), [heading])
-        let later = try ArchivedChangesDocsTests.archived("idd-674-source-snapshots")
+        let between = try ArchivedChangesDocsTests.archived("idd-674-source-snapshots")
+        let later = try ArchivedChangesDocsTests.archived("idd-633-both-names")
         let modified = ArchivedChangesDocsTests.requirementBlocks(try read(later + "/specs/event-source-archiving/spec.md"))
         let canonicalText = try read("openspec/specs/event-source-archiving/spec.md")
         assertOnce(heading, in: canonicalText, "the canonical spec")
         XCTAssertEqual(ArchivedChangesDocsTests.requirementBlocks(canonicalText)[heading], modified[heading])
-        for change in [first, later] {
+        for change in [first, between, later] {
             XCTAssertFalse(try read(change + "/.openspec.yaml").contains("@"), "e-mail in the archived metadata")
         }
     }
