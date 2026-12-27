@@ -13,7 +13,7 @@
 // 1s window to write), SIGTERM→SIGKILL escalation, and a 3s hard `waitUntilExit` cap
 // with a force-reap SIGKILL — so a stuck child costs at most ~16.5s per helper call (10 +
 // 0.5s SIGTERM grace + 3 + 1s force-reap + two 1s drain bounds) instead of wedging a CI
-// test step until its cap (#636: 20 minutes for `swift test`, 15 for the Buddhist-locale
+// test step until its cap (#636: 20 minutes for `swift test`, 20 for the Buddhist-locale
 // pass). Most tests make one call; the warmed default-mode test makes two (warm-up +
 // timed spawn), so its worst case is ~33s. A healthy child exits on stdin EOF right after the banner: roughly 0.4-1.0s
 // from spawn to exit on the hosts measured for #233, about 0.02s with the banner
