@@ -78,27 +78,23 @@ enum FirstRemainingOccurrence {
         return editedBefore ? nil : best
     }
 
-    /// The removals of a whole-series delete through the stand-in (#561): each edited occurrence listed
-    /// of the series alone, then the stand-in with everything after it, committed together by the last one.
+    /// A whole-series delete through the stand-in (#561): the stand-in with everything after it, then
+    /// each edited occurrence listed before that and still there. Returns how many could not be removed.
     ///
     /// The delete from the stand-in goes by the slot an occurrence really has, and left an edited one
     /// behind (device, iCloud, 2026-12-27): after a move of the whole series its `/RID=` still names the
     /// slot from before it, so `pick` had taken it for a later occurrence. Nothing EventKit gives shows
-    /// the slot it has now, so none is left to that delete. The candidates are the series' own
-    /// (`seriesOccurrences`), one for each event of `listed`.
-    ///
-    /// When a removal fails, `reset` drops what is pending, so a later call cannot save it, and the
-    /// error goes on. With no edited occurrence nothing is pending, and the store is left as it is.
+    /// the slot it has now, so each is asked for afterwards. Every removal is saved by itself: a removal
+    /// staged without a commit is not used in this store (`NewObjectSaveTests`). The candidates are the
+    /// series' own (`seriesOccurrences`), one for each event of `listed`.
     static func removeThroughStandIn<Event>(_ standIn: Event, listed: [Event], candidates: [Candidate],
-                                            remove: (Event, EKSpan, _ commit: Bool) throws -> Void, reset: () -> Void) throws {
-        let edited = zip(listed, candidates).filter { $1.isDetached }.map(\.0)
-        do {
-            for occurrence in edited { try remove(occurrence, .thisEvent, false) }
-            try remove(standIn, .futureEvents, true)
-        } catch {
-            if !edited.isEmpty { reset() }
-            throw error
+                                            remove: (Event, EKSpan) throws -> Void, remains: (Event) -> Bool) throws -> Int {
+        try remove(standIn, .futureEvents)
+        var left = 0
+        for (occurrence, candidate) in zip(listed, candidates) where candidate.isDetached && remains(occurrence) {
+            do { try remove(occurrence, .thisEvent) } catch { left += 1 }
         }
+        return left
     }
 
     /// #428: the occurrence edited on its own that comes first in the series, when one does: the
@@ -486,15 +482,18 @@ extension EventKitManager {
 
     /// The removal of a whole-series delete: `event` is the series' object, the stand-in for it
     /// (`viaStandIn`, #326), or an event with no rules. #561: through the stand-in, the series is listed
-    /// again for its edited occurrences; when it can no longer be found, nothing is removed.
-    func removeWholeSeries(_ event: EKEvent, id: String, viaStandIn: Bool) throws {
-        guard event.hasRecurrenceRules else { return try eventStore.remove(event, span: .thisEvent) }
-        guard viaStandIn else { return try eventStore.remove(event, span: .futureEvents) }
+    /// for its edited occurrences first; when it can no longer be found, nothing is removed. Returns
+    /// how many edited occurrences are left because their removal failed.
+    func removeWholeSeries(_ event: EKEvent, id: String, viaStandIn: Bool) throws -> Int {
+        guard event.hasRecurrenceRules, viaStandIn else {
+            try eventStore.remove(event, span: event.hasRecurrenceRules ? .futureEvents : .thisEvent)
+            return 0
+        }
         guard let stored = try storedEvent(id: id), let (listed, candidates) = seriesOccurrences(of: stored, id: id) else {
             throw notFoundError(id: id)
         }
-        try FirstRemainingOccurrence.removeThroughStandIn(
+        return try FirstRemainingOccurrence.removeThroughStandIn(
             event, listed: listed, candidates: candidates,
-            remove: { try eventStore.remove($0, span: $1, commit: $2) }, reset: { eventStore.reset() })
+            remove: { try eventStore.remove($0, span: $1) }, remains: { $0.refresh() })
     }
 }
