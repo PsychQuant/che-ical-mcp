@@ -132,6 +132,10 @@ final class ArchivedChangesDocsTests: XCTestCase {
         ("idd-628-event-travel-time", ["event-travel-time"], nil),
         // #703: the plugin wrapper installs the pin without the API and does not start an older binary.
         ("idd-703-wrapper-installs-the-pin", ["self-hosted-plugin-marketplace"], nil),
+        // #634: modifies the grant-and-data requirement again (scoped `Read` entries).
+        ("idd-634-scoped-grants", ["event-source-archiving", "plugin-file-and-shell-grants"], nil),
+        // #634 verify round 1: modifies both requirements of idd-634-scoped-grants.
+        ("idd-634-fix1", ["event-source-archiving", "plugin-file-and-shell-grants"], nil),
     ]
 
     /// The requirements of an archived change that a later change in `changes` modifies. The archive
@@ -219,7 +223,12 @@ final class ArchivedChangesDocsTests: XCTestCase {
         "idd-597-archive-event-grants": [
             "### Requirement: The skill pre-approves no unscoped shell or file write, and treats what it reads as data",
         ],
+        "idd-634-scoped-grants": [
+            "### Requirement: No skill or command of the plugin pre-approves a file or shell tool without a scope",
+            "### Requirement: The skill pre-approves no unscoped shell or file write, and treats what it reads as data",
+        ],
         "idd-674-source-snapshots": [
+            "### Requirement: The skill pre-approves no unscoped shell or file write, and treats what it reads as data",
             "### Requirement: The archived source is kept as a snapshot in the project folder",
         ],
         "idd-674-fix1": [

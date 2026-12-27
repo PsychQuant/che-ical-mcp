@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- **No skill or command pre-approves a file or shell tool without a scope** (#634) — *plugin shell only*: `archive-event` pre-approved `Read` for every file on the machine, `troubleshoot-tcc` every command and file, `check-tcc` every command, and `quota` every file read and write. Each entry now names what the file reads or runs. `archive-event` therefore leaves the read of a source outside the working directories to your own permission settings. The two TCC files diagnose the same install as before, except that `check-tcc` takes a Desktop binary at its usual place before one found elsewhere in Claude's folder; that search is left to your own permission settings.
+
 ## [2.1.0] - 2026-12-27
 
 - **A period of days is no longer written as a timed event** (#743): a week written from Monday 00:00 to Friday 23:59 covered the calendar's week view from morning to night. A new hook refuses such a call to `create_event`, `create_events_batch` or `update_event` before it is written and gives Claude the all-day form. An event of 24 hours or longer that does not cover whole days is refused once and passes when Claude sends the same call again in that session within a day (when the refusal cannot be recorded, the first call passes); shorter events, such as a night shift, are not touched. The hook asks the server's binary (`--check-event-input`), so it works from the first binary that has this option; with an older one it does nothing. The `calendar-management` skill and `/quick-event` say when an event is all-day, and the skill has steps to turn existing ones into all-day events. Claude Desktop has no hooks: see #745.

@@ -2,8 +2,9 @@
 name: troubleshoot-tcc
 description: Diagnose and fix macOS TCC (Calendar/Reminders) permission issues for che-ical-mcp. Use when user reports calendar tools failing silently, "permission denied" errors, missing TCC dialog after reinstall/upgrade, or asks "為什麼 calendar 不能用". Locates the failing install's binary, reads what the server printed at start-up, and follows the grant-attribution reference for whose access macOS looks at and what to do about it.
 allowed-tools:
-  - Bash
-  - Read
+  - Read(~/.claude/plugins/cache/*/che-ical-mcp/**)
+  - Bash("$HOME/bin/CheICalMCP" --print-tcc-path)
+  - Bash("$HOME/Library/Application Support/Claude/Claude Extensions/local.mcpb.che-cheng.che-ical-mcp/server/CheICalMCP" --print-tcc-path)
 ---
 
 # Troubleshoot TCC permissions for che-ical-mcp
@@ -50,10 +51,19 @@ For a server started by Claude Code, read [section 2 of the reference](reference
 
 `--print-tcc-path` (v1.9.0+) prints the binary's path, its bundle identifier, the Calendar and Reminders status and a `TCC attribution` line:
 
+Claude Desktop (`.mcpb` install):
+
 ```bash
-BINARY=<path from Step 1>
-"$BINARY" --print-tcc-path
+"$HOME/Library/Application Support/Claude/Claude Extensions/local.mcpb.che-cheng.che-ical-mcp/server/CheICalMCP" --print-tcc-path
 ```
+
+Claude Code (plugin wrapper install):
+
+```bash
+"$HOME/bin/CheICalMCP" --print-tcc-path
+```
+
+Run the one line of the failing install, exactly as written; when Step 1 found the binary at another path, put that path in. When the search of Step 1 was refused, run the line all the same: a status shows that the install is at its usual place, and `no such file or directory` then leaves open where it is, so say that and do not call it not installed. Those two lines and `Read` of the plugin's installed files (at the default place of Claude Code's plugin cache) are all this skill pre-approves: for every other command and file, the search of Step 1 included, the user's own permission settings decide.
 
 It reports its own start, in the place it is run from, which is not always what the server sees; section 2 of the reference says why its output alone does not show that. The status lines read:
 
@@ -82,6 +92,7 @@ When the banner prints a `[drift] TCC.db … entry pins a code requirement this 
 Only when Step 3's row sends you here. [Section 4 of the reference](references/grant-attribution.md#4-giving-cheicalmcp-its-own-access) says what to read before pressing anything in the setup window, and what each line it prints means.
 
 ```bash
+BINARY=<path from Step 1>
 "$BINARY" --setup
 ```
 

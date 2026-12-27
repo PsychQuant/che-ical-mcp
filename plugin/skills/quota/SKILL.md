@@ -8,9 +8,7 @@ allowed-tools:
   - mcp__che-ical-mcp__search_reminders
   - mcp__che-ical-mcp__create_reminder
   - mcp__che-ical-mcp__update_reminder
-  - Read
-  - Write
-  - Edit
+  - Read(~/.claude/.ical/quotas.yaml)
   - Bash(${CLAUDE_PLUGIN_ROOT}/bin/find-ical-config.sh *)
   - Bash(${CLAUDE_PLUGIN_ROOT}/bin/quota-dates.sh *)
   - Bash(${CLAUDE_PLUGIN_ROOT}/bin/quota-plan.sh *)
@@ -22,7 +20,7 @@ A **quota** is an allowance that resets on a fixed cycle and is lost if it is no
 
 Reminders only, no calendar events: a calendar event cannot be ticked, so it cannot carry "used" versus "not used".
 
-**What runs without asking (closed list):** the three read-only helpers in `bin/`, each run directly by its path as this skill writes it (`${CLAUDE_PLUGIN_ROOT}/bin/quota-plan.sh …`, values written literally, no shell variables or redirections); the reminder tools in the frontmatter; `Read`, `Write` and `Edit`, except on a protected path: `~/.claude`, which holds `quotas.yaml`, always asks before a write. The grant lasts only for the turn that invoked the skill: after the user's next message (a yes included) each of these asks again unless the user's own settings allow it. Every other shell command asks first, the server binary's `--cli` included, and so does `delete_reminder`: a delete always meets the harness's own question after the user's yes.
+**What runs without asking (closed list):** the three read-only helpers in `bin/`, each run directly by its path as this skill writes it (`${CLAUDE_PLUGIN_ROOT}/bin/quota-plan.sh …`, values written literally, no shell variables or redirections); the reminder tools in the frontmatter; `Read` of `~/.claude/.ical/quotas.yaml` (when that file is a symbolic link, the finder prints its target, and the read of a target elsewhere is not pre-approved). A write of that file is not pre-approved: it lies under `~/.claude`, a protected path, where a write asks whatever a skill lists. The grant lasts only for the turn that invoked the skill: after the user's next message (a yes included) each of these asks again unless the user's own settings allow it. Every other shell command asks first, the server binary's `--cli` included, and so does `delete_reminder`: a delete always meets the harness's own question after the user's yes.
 
 **v1 is per-period only.** There is no recurring reminder: a period is never inferred from a series that rolled forward. Every reminder carries its period's key, and a record is written down, not guessed from a date (section 5).
 
@@ -415,7 +413,7 @@ One block, in this order:
 - **A schedule change can wait for a reset.** A reminder whose deadline passed but whose period has not reset under the new dates (the reset moved later, or to another day) blocks the replacement until the user deletes it or its period resets. Moving the reset to another day, each later old reminder blocks the runs between its own due and its reset in turn; the question lists them all, and while waiting no period of the new schedule has a reminder.
 - **Changing a schedule replaces the open reminders.** Text a user wrote below the marker of a deleted reminder goes with it. The table of section 8 step 3 shows every reminder that would be deleted before the user answers. A new period whose key a completed reminder of the same cadence carries is not created again (`used`). After a change of cadence (weekly to monthly or back), a completed reminder of the old cadence uses no new period, even when its key is one of the new dates; so a period used under other keys can still get a reminder. A change of day keeps the cadence: a tick counts wherever its key is still a key, which for two monthly days happens only at a month-end they share (31 to 30: Nov 30), the same reset. A change of time or zone keeps the cycle, so a tick still counts. A completed reminder without a `Cycle:` line counts under whatever cycle the entry has; nothing released writes one. An open reminder is judged by its key alone, so an unticked reminder of the old cycle whose key is the new period 0 is listed as that period's `not used`: a wrong report, nothing is written. For the same reason an old-cycle reminder whose key is a new open period counts as that period's reminder while the replacement waits (`due-passed`); ticked in the meantime, it uses no period, and the replacement creates that period again after the yes.
 - **`per_period_cycle` edited by hand** to another valid cycle makes the planner read `keys-changed`: sync then creates the periods at or below `per_period_through` without asking, including ones the user deleted, and only its report names the stored pair. The field is written by the skill; editing it (like lowering `per_period_through` by hand) discards the record of deletions.
-- **The pre-approval covers one turn.** After the user's next message, the helpers, `Write` and `Edit` ask again unless the user's settings allow them, and a write under `~/.claude` (the declarations file) always asks.
+- **The pre-approval covers one turn.** After the user's next message, the helpers and the read of the declarations file ask again unless the user's settings allow them. The skill pre-approves no write of the declarations file; under `~/.claude` a write asks, and at the target of a symbolic link the path and the permission mode decide.
 - **A date-only due that a source stores as a timed 00:00** reads back with a time, so every run reports the dates changed, and the replacement's create of the same title is `skipped`, which stops it. Measured on iCloud, the form is kept; other sources are not measured. Fix such a reminder by hand (`update_reminder` with the bare date).
 
 ## 14. Worked example (fictional)
