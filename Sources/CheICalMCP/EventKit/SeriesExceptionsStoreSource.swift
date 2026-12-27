@@ -80,9 +80,9 @@ protocol SeriesExceptionsStoreSource {
     func renamedAliases(of recorded: UndoPostState.OccurrenceIDs, in calendar: Calendar) -> [UndoPostState.OccurrenceIDs]
     /// #653: the event identifiers `recorded` has had in this process (`SeriesRecreations.eventIdentifiers`).
     func eventIdentifiers(of recorded: UndoPostState.OccurrenceIDs) -> [String]
-    /// #653: the calendars other than `calendar` that the events under `identifiers` are in now, each once. An
-    /// identifier that is not found, or whose lookup fails, gives none.
-    func otherCalendars(of identifiers: [String], than calendar: Calendar) -> [Calendar]
+    /// #653: the calendars other than `calendar` that the events under `identifiers` are in now, each once, with the
+    /// external identifiers those events have there. An identifier that is not found, or whose lookup fails, gives none.
+    func otherCalendars(of identifiers: [String], than calendar: Calendar) -> [(calendar: Calendar, externalIdentifiers: Set<String>)]
 }
 
 /// The production `SeriesExceptionsStoreSource`: `EventKitManager`'s store, and the manager's own
@@ -223,8 +223,8 @@ final class EventKitSeriesExceptionsStore: SeriesExceptionsStoreSource {
 
     func eventIdentifiers(of recorded: UndoPostState.OccurrenceIDs) -> [String] { readEventIdentifiers(recorded) }
 
-    func otherCalendars(of identifiers: [String], than calendar: EKCalendar) -> [EKCalendar] {
-        let now = Set(identifiers.compactMap { place($0)?.calendarIdentifier }).subtracting([calendar.calendarIdentifier])
-        return now.sorted().compactMap { eventStore.calendar(withIdentifier: $0) }
+    func otherCalendars(of identifiers: [String], than calendar: EKCalendar) -> [(calendar: EKCalendar, externalIdentifiers: Set<String>)] {
+        let places = EventPlace.others(identifiers.compactMap(place), than: calendar.calendarIdentifier)
+        return places.compactMap { found in eventStore.calendar(withIdentifier: found.calendarIdentifier).map { ($0, found.externalIdentifiers) } }
     }
 }

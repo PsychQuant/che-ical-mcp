@@ -370,7 +370,7 @@ extension UndoOperation {
     /// at the slot there. The slot is the time the rule gave it, not the time an occurrence moved on its own is written
     /// back at. The one there may be this occurrence come back or, for a slot that did not follow a move of the whole
     /// series (#660), another one, so the text leaves the choice to the user.
-    static let occurrenceHeldElsewhereNote = "The recurring event it belonged to is in another calendar now and holds this occurrence's original time there, so the occurrence may be in both calendars: check both, and delete the one that should not stay"
+    static let occurrenceHeldElsewhereNote = "The recurring event it belonged to is in another calendar now and holds this occurrence's original time there, so the occurrence may be in both calendars: check both"
 
     /// #285: the undo of an occurrence delete found its slot already held by the recreated series
     /// and wrote nothing. Success: the occurrence is back, and a second copy would be wrong.
@@ -391,7 +391,7 @@ extension UndoOperation {
     /// findings 8/9/12; the text no longer says that about itself, round 5, findings 4/6/11). It
     /// does not point at "this delete", which a batch text cannot, and says an edited occurrence
     /// loses its edit, in the words of the tool descriptions.
-    static let seriesRulesRestoreNote = "Restored from the series rules alone, because its exceptions were not checked when it was deleted: an occurrence deleted on its own earlier comes back, one edited on its own comes back without its edit; undoing the earlier delete of that occurrence afterwards writes nothing when the restored series already holds its slot in that occurrence's calendar"
+    static let seriesRulesRestoreNote = "Restored from the series rules alone, because its exceptions were not checked when it was deleted: an occurrence deleted on its own earlier comes back, one edited on its own comes back without its edit; undoing the earlier delete of that occurrence afterwards writes nothing when the restored series already holds its slot"
 
     /// What the `undo_history` line of a record that recreates a series from its rules adds
     /// (verify round 4, findings 11/15; round 5, findings 1/2/7): the line is read before the undo

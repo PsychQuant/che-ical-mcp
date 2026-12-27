@@ -28,9 +28,15 @@ final class SlotHeldElsewhereTests: XCTestCase {
         return (text, outcome, store.events.count - before)
     }
 
+    /// What the answer has to say, checked apart from the constant that says it: another calendar, the original time,
+    /// maybe both; and no advice to delete, since the one there can be another occurrence.
+    private func saysItIsElsewhere(_ text: String) -> Bool {
+        text.contains("is in another calendar now") && text.contains("original time there") && text.contains("may be in both calendars")
+            && !text.contains("delete the")
+    }
+
     // spectra-scenario: undo-history-discard / A series moved to another calendar holds the slot there / where the series is when the occurrence delete is undone
     func testTheAnswerSaysWhereTheSeriesHoldsTheSlot() throws {
-        let note = UndoOperation.occurrenceHeldElsewhereNote
         // Still in the recorded calendar.
         var (store, home) = try recreated()
         var answer = try undo(occurrence(1), in: store, home: home)
@@ -43,7 +49,7 @@ final class SlotHeldElsewhereTests: XCTestCase {
         answer = try undo(occurrence(1), in: store, home: home)
         XCTAssertEqual(answer.outcome, .occurrenceOneOffSlotElsewhere(notCarriedOver: []))
         XCTAssertEqual(answer.written, 1)
-        XCTAssertTrue(answer.text.hasSuffix(". " + note), answer.text)
+        XCTAssertTrue(saysItIsElsewhere(answer.text), answer.text)
         // In another calendar under a new identifier this server gave it.
         (store, home) = try recreated()
         store.renameSeries("E1", to: "G7", external: "X-G7")
@@ -52,7 +58,7 @@ final class SlotHeldElsewhereTests: XCTestCase {
         answer = try undo(occurrence(1), in: store, home: home)
         XCTAssertEqual(answer.outcome, .occurrenceOneOffSlotElsewhere(notCarriedOver: []))
         XCTAssertEqual(answer.written, 1)
-        XCTAssertTrue(answer.text.hasSuffix(". " + note), answer.text)
+        XCTAssertTrue(saysItIsElsewhere(answer.text), answer.text)
         // In another calendar, the occurrence still deleted there.
         (store, home) = try recreated()
         store.moveSeries("E1", to: "other")
@@ -60,7 +66,7 @@ final class SlotHeldElsewhereTests: XCTestCase {
         answer = try undo(occurrence(1), in: store, home: home)
         XCTAssertEqual(answer.outcome, .occurrenceOneOff(notCarriedOver: []))
         XCTAssertEqual(answer.written, 1)
-        XCTAssertFalse(answer.text.contains(note), answer.text)
+        XCTAssertFalse(saysItIsElsewhere(answer.text), answer.text)
         // Another series there, tied only by the external identifier.
         store = FakeSeriesExceptionsStore()
         store.addSeries(id: "T", calendar: "other", title: "Standup", slots: [slot(0), slot(1)])
@@ -68,7 +74,7 @@ final class SlotHeldElsewhereTests: XCTestCase {
         answer = try undo(occurrence(1), in: store, home: home)
         XCTAssertEqual(answer.outcome, .occurrenceOneOff(notCarriedOver: []))
         XCTAssertEqual(answer.written, 1)
-        XCTAssertFalse(answer.text.contains(note), answer.text)
+        XCTAssertFalse(saysItIsElsewhere(answer.text), answer.text)
     }
 
     /// The names are walked by event identifier: a recreation that kept the UID is one, a series that only shares it is not.
@@ -98,12 +104,27 @@ final class SlotHeldElsewhereTests: XCTestCase {
     func testAnOccurrenceDeletedByItsOwnIdentifierSaysItToo() throws {
         let (store, home) = try recreated()
         store.moveSeries("E1", to: "other")
-        let (text, outcome) = try SeriesExceptionsUndo.undoDeleteEvent(occurrence(1, edited: true), calendar: home, in: store)
+        let undone: (text: String, outcome: UndoEventOutcome?) = try SeriesExceptionsUndo.undoDeleteEvent(occurrence(1, edited: true), calendar: home, in: store)
+        let (text, outcome) = (undone.text, undone.outcome)
         XCTAssertEqual(outcome, .occurrenceOneOffSlotElsewhere(notCarriedOver: []))
-        XCTAssertTrue(text.hasSuffix(". " + UndoOperation.occurrenceHeldElsewhereNote), text)
+        XCTAssertTrue(saysItIsElsewhere(text), text)
         // A split move's source is written, so the copy is looked at as before.
         XCTAssertEqual(MoveByCopyUndo.Restore(text: text, outcome: outcome), .written(text))
         XCTAssertEqual(DeleteUndoFollow.decision(removedID: "S/RID=1", newID: "E2", isOccurrenceRecord: true, outcome: outcome), .none)
+    }
+
+    /// An occurrence there that only the series' UID ties to it (an identifier of its own) holds the slot too, since the
+    /// series was found in that calendar with that UID; under another UID it does not.
+    func testAnOccurrenceTiedByTheUIDItsSeriesHasThereHoldsTheSlot() throws {
+        let rid = "/RID=\(Int(slot(1).timeIntervalSinceReferenceDate))"
+        for (external, held) in [("X-E1" + rid, true), ("X-other" + rid, false)] {
+            let (store, home) = try recreated()
+            store.moveSeries("E1", to: "other")
+            let there = try XCTUnwrap(store.events.first { $0.start == slot(1) })
+            (there.id, there.external, there.detached, there.hasRules) = ("Z", external, true, false)
+            let outcome = try undo(occurrence(1), in: store, home: home).outcome
+            XCTAssertEqual(outcome, held ? .occurrenceOneOffSlotElsewhere(notCarriedOver: []) : .occurrenceOneOff(notCarriedOver: []), external)
+        }
     }
 
     /// No other calendar is listed while the series is in the recorded one, or nowhere.

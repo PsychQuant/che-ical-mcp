@@ -705,5 +705,5 @@ final class RestoreCalendarOnlyStore: SeriesExceptionsStoreSource {
     func recreations(of recorded: UndoPostState.OccurrenceIDs) -> [UndoPostState.OccurrenceIDs] { used("recreations") }
     func renamedAliases(of recorded: UndoPostState.OccurrenceIDs, in calendar: EKCalendar) -> [UndoPostState.OccurrenceIDs] { used("renamedAliases") }
     func eventIdentifiers(of recorded: UndoPostState.OccurrenceIDs) -> [String] { used("eventIdentifiers"); return [] }
-    func otherCalendars(of identifiers: [String], than calendar: EKCalendar) -> [EKCalendar] { used("otherCalendars"); return [] }
+    func otherCalendars(of identifiers: [String], than calendar: EKCalendar) -> [(calendar: EKCalendar, externalIdentifiers: Set<String>)] { used("otherCalendars"); return [] }
 }

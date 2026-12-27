@@ -220,16 +220,16 @@ enum SeriesExceptionsUndo {
     /// #653: whether the recorded series, one an undo recreated from it or one a rename of this server gave it is in
     /// another calendar now and has an occurrence at the recorded slot there. Asked only where the check above found
     /// the slot free in `calendar`, before the occurrence is written: it is written all the same, and the answer says
-    /// so. By event identifier only, along its recreations and renames, since a UID ties events within one calendar. Other
+    /// so. The series is found by event identifier only, along its recreations and renames; the UID it has in the calendar
+    /// it is found in then ties its occurrences there too, as #537 ties them in a calendar it knows the series is in. Other
     /// calendars are listed only when the series is in one.
     static func seriesHoldsSlotElsewhere<Store: SeriesExceptionsStoreSource>(_ origin: OccurrenceOrigin, length: TimeInterval,
                                                                              than calendar: Store.Calendar, in store: Store) -> Bool {
         let identifiers = store.eventIdentifiers(of: origin.series)
-        let byIdentifier = identifiers.map { UndoPostState.OccurrenceIDs(eventIdentifier: $0, externalIdentifier: nil) }
-        guard let first = byIdentifier.first else { return false }
-        let slot = OccurrenceOrigin(series: first, slot: origin.slot, edited: origin.edited)
-        return store.otherCalendars(of: identifiers, than: calendar).contains {
-            OccurrenceSlotGuard.isHeld(slot, recreatedAs: Array(byIdentifier.dropFirst()), by: store.slotHolders(at: origin.slot, length: length, in: $0))
+        return store.otherCalendars(of: identifiers, than: calendar).contains { other in
+            let names = identifiers.map { UndoPostState.OccurrenceIDs(eventIdentifier: $0, externalIdentifier: nil) }
+                + other.externalIdentifiers.map { UndoPostState.OccurrenceIDs(eventIdentifier: nil, externalIdentifier: $0) }
+            return OccurrenceSlotGuard.isHeld(origin.slot, by: store.slotHolders(at: origin.slot, length: length, in: other.calendar), of: names)
         }
     }
 
