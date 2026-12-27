@@ -25,7 +25,7 @@ enum ListedEventEnd {
     }
 
     /// The times the clock skips after `start`, at most 27 hours (the longest day) before `end` or no
-    /// later than the skipped time after it: a listed end can be short by one of them. Looked for from
+    /// later than the skipped time after it, a day at most: a listed end can be short by one of them. Looked for from
     /// the end, as a long event can run over the change back before it.
     static func skipped(start: Date, end: Date, isAllDay: Bool, hasRules: Bool, clock: Clock) -> [TimeInterval] {
         guard !isAllDay, !hasRules else { return [] }
@@ -52,7 +52,8 @@ enum ListedEventEnd {
     /// `corrected` for an event of a store: `stored` looks an event up by its identifier, and an error
     /// of it goes on. One that is in another calendar by now is not used, as the caller listed this one.
     static func corrected(_ listed: EKEvent, stored: (String) throws -> EKEvent?) rethrows -> EKEvent {
-        guard let id = listed.eventIdentifier else { return listed }
+        // An event without an identifier is looked up under none, which finds nothing: no answer for the undo.
+        let id = listed.eventIdentifier ?? ""
         return try corrected(listed, dates: { ($0.startDate, $0.endDate) },
                              skipped: skipped(start: listed.startDate, end: listed.endDate, isAllDay: listed.isAllDay,
                                               hasRules: listed.hasRecurrenceRules, clock: Clock(listed.timeZone ?? .current)),

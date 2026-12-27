@@ -76,7 +76,8 @@ final class AllDayRangeTests: XCTestCase {
     /// store's conversion gives others.
     func testTheManagerWritesTheDaysAfterTheFlag() throws {
         let source = SourceScan.strippingComments(try SourcePins.source("EventKit/EventKitManager.swift"))
-        XCTAssertTrue(source.contains("let onOneOccurrence = (event !== masterEvent && span == .thisEvent) || masterEvent.isDetached"))
+        XCTAssertTrue(source.contains("let onOneOccurrence = masterEvent.isDetached || (masterEvent.hasRecurrenceRules && span == .thisEvent && !applyToAll)"))
+        XCTAssertTrue(source.contains("datePlan.datesToWrite?.start ?? daysAsTimed?.start ?? event.startDate"), "the rule checks read the day written")
         XCTAssertTrue(source.contains("let daysAsTimed = onOneOccurrence ? nil : AllDayRange.daysAsTimed("), "not one occurrence (#570)")
         let flag = try XCTUnwrap(source.range(of: "if let a = isAllDay { event.isAllDay = a }"))
         let after = source[flag.upperBound...]

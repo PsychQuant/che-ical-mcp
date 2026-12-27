@@ -75,8 +75,14 @@ final class ListedEventEndTests: XCTestCase {
         XCTAssertEqual(skipped([]), [])
     }
 
+    /// The undo of a creation asks through a lookup that throws when it finds nothing (`UndoPostStateGuard`).
+    // spectra-scenario: listed-event-end / The lookup gives nothing / what is used when the lookup gives nothing
     func testALookupThatFailsIsNoAnswer() {
         struct Failed: Error {}
+        let shown = (at(3, 13, 22), at(3, 14, 4))
+        let read = try? ListedEventEnd.corrected(shown, dates: { ($0.0, $0.1) }, skipped: [3_600], stored: { throw Failed() })
+        XCTAssertNil(read, "an error goes on; `correctedForReading` then gives the listed event")
+        XCTAssertEqual(ListedEventEnd.corrected(shown, dates: { ($0.0, $0.1) }, skipped: [3_600], stored: { nil }).1, shown.1)
         XCTAssertThrowsError(try ListedEventEnd.corrected((at(3, 13, 22), at(3, 14, 4)), dates: { ($0.0, $0.1) }, skipped: [3_600], stored: { throw Failed() }))
     }
 
@@ -95,6 +101,8 @@ final class ListedEventEndTests: XCTestCase {
         XCTAssertTrue(undo.contains("return differsFromSeries(OccurrenceFace(stored), series: seriesFace)"))
         let event = SourceScan.strippingComments(try SourcePins.source("EventKit/ListedEventEnd.swift"))
         XCTAssertTrue(event.contains("hasRules: listed.hasRecurrenceRules, clock: Clock(listed.timeZone ?? .current)),"))
+        XCTAssertTrue(event.contains("(try? corrected(listed, stored: stored)) ?? listed"))
+        XCTAssertTrue(event.contains("let id = listed.eventIdentifier ?? \"\""))
         XCTAssertTrue(event.contains("sameCalendar($0.calendar?.calendarIdentifier, listed.calendar?.calendarIdentifier) ? $0 : nil"))
     }
 }

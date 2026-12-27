@@ -51,7 +51,7 @@ final class UpdateEventRefusalOrderTests: XCTestCase {
         // Every argument is pinned (#373 verify round 3): the planned start, the planned all-day
         // state, the requested zone, the clear flag, the stored zone and the host calendar.
         // #557: the day is each of the original days, or the planned start when there is none.
-        XCTAssertTrue(text.contains("fordayinoriginalDays.isEmpty?[datePlan.datesToWrite?.start??event.startDate]:originalDays{"
+        XCTAssertTrue(text.contains("fordayinoriginalDays.isEmpty?[plannedStart]:originalDays{"
                                     + "letweekday=WeekdayCheck.weekday(of:day,"
                                     + "resultIsAllDay:datePlan.isAllDay,requested:timezone,clearTimezone:clearTimezone,"
                                     + "stored:event.timeZone,host:Calendar.current)"),

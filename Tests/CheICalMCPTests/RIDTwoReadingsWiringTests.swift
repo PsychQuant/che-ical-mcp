@@ -24,7 +24,7 @@ final class RIDTwoReadingsWiringTests: XCTestCase {
         XCTAssertTrue(flat.contains("occurrenceDate: event.occurrenceDate, isAllDay: event.isAllDay, ownZone: event.timeZone)"))
         XCTAssertTrue(flat.contains("let originalDay = originalDays.first"))
         XCTAssertTrue(flat.contains("rule.frequency == .weekly, originalDays.contains(where: { day in DetachedOccurrenceSpan.refusesRecurrenceDay( originalWeekday: WeekdayCheck.weekday(of: day,"))
-        XCTAssertTrue(flat.contains("for day in originalDays.isEmpty ? [datePlan.datesToWrite?.start ?? event.startDate] : originalDays {"))
+        XCTAssertTrue(flat.contains("for day in originalDays.isEmpty ? [plannedStart] : originalDays {"))
         XCTAssertTrue(flat.contains("for day in originalDays.isEmpty ? [plannedStart] : originalDays {"))
     }
 
