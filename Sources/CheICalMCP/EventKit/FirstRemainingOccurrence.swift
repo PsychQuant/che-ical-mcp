@@ -413,25 +413,25 @@ extension EventKitManager {
     }
 
     /// #647: the text `delete_event` with span 'future' refuses the call through `id` with, as a batch row; nil when it
-    /// goes ahead. `event` is what `id` resolves to. One with rules of its own is refused elsewhere, for want of a date.
+    /// goes ahead. `event` is what `id` resolves to. As there, an object with rules of its own is not asked for its
+    /// `/RID=`: it is removed through the occurrence found for a date, which is checked then.
     func followingDeleteRefusal(_ event: EKEvent, id: String) throws -> String? {
-        guard !event.hasRecurrenceRules else { return nil }
         if let moved = try movedFirstDeleteRefusal(event, id: id) { return FollowingDeleteRefusals.rowText(moved) }
-        return readsTwoWays(event, id: id) ? FollowingDeleteRefusals.rowText(DetachedOccurrenceSpan.floatingFollowingDeleteReason) : nil
+        guard !event.hasRecurrenceRules, readsTwoWays(event, id: id) else { return nil }
+        return FollowingDeleteRefusals.rowText(DetachedOccurrenceSpan.floatingFollowingDeleteReason)
     }
 
     /// #647: those refusals for every identifier with a `/RID=` among `identifiers`, read before the call's first
-    /// removal. An identifier that does not resolve has none: its row says what its own lookup finds. When the check
-    /// itself fails, the row fails with that error, as `delete_event` would. Each identifier asks on its own: which
-    /// occurrence comes first is read from the store, never from the other rows of the call.
-    func followingDeleteRefusals(of identifiers: [String]) -> [String: String] {
-        var refusals: [String: String] = [:]
+    /// removal. An identifier that does not resolve has none: its row says what its own lookup finds. Each identifier
+    /// asks on its own: which occurrence comes first is read from the store, never from the other rows of the call.
+    func followingDeleteRefusals(of identifiers: [String]) -> [String: FollowingDeleteRefusals.Answer] {
+        var refusals: [String: FollowingDeleteRefusals.Answer] = [:]
         for id in Set(identifiers) where id.contains("/RID=") {
             guard let event = try? freshEventWithOrigin(id: id, refuseWhenEditedBefore: false)?.event else { continue }
             do {
-                refusals[id] = try followingDeleteRefusal(event, id: id)
+                refusals[id] = try followingDeleteRefusal(event, id: id).map { .refused($0) }
             } catch {
-                refusals[id] = EventKitErrorSanitizer.writeFailureLog(handler: "deleteEventsBatch", identifier: id, error: error)
+                refusals[id] = .unread(error)
             }
         }
         return refusals

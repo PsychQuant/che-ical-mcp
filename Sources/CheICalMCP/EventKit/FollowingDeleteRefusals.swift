@@ -6,6 +6,13 @@ import Foundation
 /// two ways (#549). The refusals are read before the call's first removal, in the dry run as in the real call, so the
 /// two answer a row alike whatever the rows before it deleted.
 enum FollowingDeleteRefusals {
+    /// What the checks said of one identifier. A check that could not read the store fails the row with that error, as
+    /// `delete_event` fails; the error is logged only when the row is answered with it, not when it is read.
+    enum Answer: Sendable {
+        case refused(String)
+        case unread(any Error)
+    }
+
     /// A refusal of `delete_event` as a row: the other rows may have been deleted.
     static func rowText(_ reason: String) -> String {
         reason.replacingOccurrences(of: "event_id names", with: "This identifier names")
@@ -14,13 +21,13 @@ enum FollowingDeleteRefusals {
             .replacingOccurrences(of: "Nothing was deleted.", with: "This row deleted nothing.")
     }
 
-    /// By date range, the listed rows the real call refuses: it answers a row that an earlier cut reaches first
-    /// (`already_removed`), and a refused row cuts nothing. A row through the series' own identifier is taken to go
-    /// ahead, as the dry run took it before: when the real call refuses that row (an occurrence before it was edited on
-    /// its own, #416), a refusal after it is not shown here.
-    static func refusedRows(_ items: [EventRangeQuery.DeletionItem], refusals: [String: String]) -> [String: String] {
+    /// By date range, the listed rows the dry run shows as refused: the real call answers a row that an earlier cut
+    /// reaches first (`already_removed`), and a refused row cuts nothing. A row without an answer here is taken to go
+    /// ahead. The real call can still refuse or fail it (an occurrence before it was edited on its own, #416; the
+    /// occurrence found for its date reads two ways; it no longer resolves): then an answer after it is not shown.
+    static func refusedRows(_ items: [EventRangeQuery.DeletionItem], refusals: [String: Answer]) -> [String: Answer] {
         var sequence = BatchRowSequence(span: .futureEvents)
-        var refused: [String: String] = [:]
+        var refused: [String: Answer] = [:]
         for item in items {
             guard sequence.before(identifier: item.identifier, listed: item.occurrenceDate, slot: item.slot) == .lookUp else { continue }
             if let refusal = refusals[item.identifier] {

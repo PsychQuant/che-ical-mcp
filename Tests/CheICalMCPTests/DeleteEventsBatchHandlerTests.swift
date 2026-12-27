@@ -53,7 +53,7 @@ private actor BatchDeletionFake: EventBatchDeletionSource {
         return result
     }
 
-    func previewFollowingDeleteRefusals(identifiers: [String]) async throws -> [String: String] { [:] }
+    func previewFollowingDeleteRefusals(identifiers: [String]) async throws -> [String: FollowingDeleteRefusals.Answer] { [:] }
 
     func previewEventDeletion(identifier: String, span: EKSpan, spanAll: Bool, namedInTheCall: Set<String>,
                               goneInTheCall: Set<String>, forecast: BatchDeletionForecastContext?) async throws -> BatchDeletionPreviewRow {
@@ -77,12 +77,13 @@ private actor SeriesModel: EventBatchDeletionSource {
     /// #452 review r1 item 1: false models a source where a span future cut leaves the later edited
     /// occurrences (not seen on iCloud): the coverage assumption fails for them.
     private let cutReachesEditedOccurrences: Bool
-    /// #647: the ids whose `/RID=` reads two ways. The manager reads that from the event; the model is told.
-    private let readsTwoWays: Set<String>
+    /// #647: the ids of the edited occurrences with no time zone of their own, on a Mac at +08:00: the manager's
+    /// predicate says of each whether its `/RID=` reads two ways.
+    private let floating: Set<String>
 
     init(series: String, occurrences: [FirstRemainingOccurrence.Candidate], listed: [BatchDeletionListedEvent] = [],
-         coversWholeSeries: Bool = true, cutReachesEditedOccurrences: Bool = true, readsTwoWays: Set<String> = []) {
-        self.readsTwoWays = readsTwoWays
+         coversWholeSeries: Bool = true, cutReachesEditedOccurrences: Bool = true, floating: Set<String> = []) {
+        self.floating = floating
         self.series = series
         self.occurrences = occurrences
         self.listed = listed
@@ -100,9 +101,12 @@ private actor SeriesModel: EventBatchDeletionSource {
     }
 
     var left: Int { occurrences.count }
+    private static let taipei = TimeZone(identifier: "Asia/Taipei")!
 
     /// #647: what `delete_event` refuses with span `future`, over the occurrences there are when it is asked.
-    func previewFollowingDeleteRefusals(identifiers: [String]) async throws -> [String: String] { followingRefusals(identifiers) }
+    func previewFollowingDeleteRefusals(identifiers: [String]) async throws -> [String: FollowingDeleteRefusals.Answer] {
+        followingRefusals(identifiers).mapValues { .refused($0) }
+    }
 
     private func followingRefusals(_ identifiers: [String]) -> [String: String] {
         var refusals: [String: String] = [:]
@@ -114,7 +118,9 @@ private actor SeriesModel: EventBatchDeletionSource {
             }
             if let moved = DetachedOccurrenceSpan.movedFirstDeleteRefusal(identifier: id, isDetached: true, neighbours: neighbours) {
                 refusals[id] = FollowingDeleteRefusals.rowText(moved)
-            } else if readsTwoWays.contains(id) {
+            } else if DetachedOccurrenceSpan.readsTwoWays(identifier: id, isDetached: true, isAllDay: false,
+                                                          ownZone: floating.contains(id) ? nil : Self.taipei, eventIdentifier: id,
+                                                          externalIdentifier: nil, zone: Self.taipei) {
                 refusals[id] = FollowingDeleteRefusals.rowText(DetachedOccurrenceSpan.floatingFollowingDeleteReason)
             }
         }
@@ -700,16 +706,16 @@ final class DeleteEventsBatchHandlerTests: XCTestCase {
 
     /// What each mode says about the same call on a fresh copy of the series.
     private func dryRunAndRealCall(_ occurrences: [FirstRemainingOccurrence.Candidate], ids: [String], span: String = "all",
-                                   cutReachesEditedOccurrences: Bool = true, readsTwoWays: Set<String> = []) async throws
+                                   cutReachesEditedOccurrences: Bool = true, floating: Set<String> = []) async throws
         -> (dry: [[String: Any]], total: Int?, real: [String: Any], left: Int, dryResponse: [String: Any]) {
         let args: [String: Value] = ["event_ids": .array(ids.map { .string($0) }), "span": .string(span)]
         let dryServer = try await TestServer.make(eventBatchDeletionSource: SeriesModel(
-            series: series, occurrences: occurrences, cutReachesEditedOccurrences: cutReachesEditedOccurrences, readsTwoWays: readsTwoWays))
+            series: series, occurrences: occurrences, cutReachesEditedOccurrences: cutReachesEditedOccurrences, floating: floating))
         var dryArgs = args
         dryArgs["dry_run"] = .bool(true)
         let dry = try object(await dryServer.executeToolCall(name: "delete_events_batch", arguments: dryArgs))
         let model = SeriesModel(series: series, occurrences: occurrences, cutReachesEditedOccurrences: cutReachesEditedOccurrences,
-                                readsTwoWays: readsTwoWays)
+                                floating: floating)
         let realServer = try await TestServer.make(eventBatchDeletionSource: model)
         var realArgs = args
         realArgs["dry_run"] = .bool(false)
@@ -852,7 +858,7 @@ final class DeleteEventsBatchHandlerTests: XCTestCase {
         XCTAssertTrue(refusal.hasSuffix("This row deleted nothing."), refusal)
         // [refused, deleted]: the refused row cuts nothing, the other goes on. [deleted, refused]: refused, not covered.
         for (ids, twoWays, left) in [([ownId(7), ownId(21)], ownId(7), 3), ([ownId(7), ownId(21)], ownId(21), 1)] {
-            let answer = try await dryRunAndRealCall(shape, ids: ids, span: "future", readsTwoWays: [twoWays])
+            let answer = try await dryRunAndRealCall(shape, ids: ids, span: "future", floating: [twoWays])
             XCTAssertEqual(failures(answer.real), [twoWays: refusal])
             for row in answer.dry {
                 XCTAssertEqual(row["error"] as? String, row["event_id"] as? String == twoWays ? refusal : nil, "\(answer.dry)")
@@ -874,7 +880,7 @@ final class DeleteEventsBatchHandlerTests: XCTestCase {
         XCTAssertEqual(failures(first.real), [ownId(0): text])
         XCTAssertEqual(first.left, 3)
         // Span this is not refused.
-        let this = try await dryRunAndRealCall(shape, ids: [ownId(7)], span: "this", readsTwoWays: [ownId(7)])
+        let this = try await dryRunAndRealCall(shape, ids: [ownId(7)], span: "this", floating: [ownId(7)])
         XCTAssertNil(this.dry[0]["error"])
         XCTAssertEqual(this.real["succeeded"] as? Int, 1)
     }
@@ -890,7 +896,7 @@ final class DeleteEventsBatchHandlerTests: XCTestCase {
             }
         }
         func model(_ days: [Double]) -> SeriesModel {
-            SeriesModel(series: series, occurrences: occurrences, listed: listing(days), readsTwoWays: [ownId(7), ownId(21)])
+            SeriesModel(series: series, occurrences: occurrences, listed: listing(days), floating: [ownId(7), ownId(21)])
         }
         // Only edited occurrences listed: both refused, nothing counted, nothing deleted.
         let dry = try await call(model([7, 21]), args(after: base, before: base.addingTimeInterval(30 * day), span: "future", dryRun: true))
@@ -921,7 +927,7 @@ final class DeleteEventsBatchHandlerTests: XCTestCase {
         XCTAssertNil(none["covered_by_earlier_rows"], "\(none)")
         // #647: a refused row is not covered by the one before it, and covers none after it.
         for twoWays in [ownId(7), ownId(21)] {
-            let model = SeriesModel(series: series, occurrences: shape, readsTwoWays: [twoWays])
+            let model = SeriesModel(series: series, occurrences: shape, floating: [twoWays])
             let refused = try object(await TestServer.make(eventBatchDeletionSource: model).executeToolCall(name: "delete_events_batch", arguments: [
                 "event_ids": .array([.string(ownId(7)), .string(ownId(21))]), "span": .string("future"), "dry_run": .bool(true)]))
             XCTAssertNil(refused["covered_by_earlier_rows"], "\(refused)")

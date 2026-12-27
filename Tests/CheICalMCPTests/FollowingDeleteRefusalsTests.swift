@@ -14,15 +14,31 @@ final class FollowingDeleteRefusalsTests: XCTestCase {
     /// The real call answers a row an earlier cut reaches before it looks at the refusals; a refused row cuts nothing.
     func testARangeRowAnEarlierRowRemovesIsNotRefused() {
         let refusals = [rid(7): "why 7", rid(21): "why 21"]
-        XCTAssertEqual(FollowingDeleteRefusals.refusedRows([item("S", 0), item(rid(7), 7), item("S", 14), item(rid(21), 21)], refusals: refusals), [:],
+        XCTAssertEqual(shown([item("S", 0), item(rid(7), 7), item("S", 14), item(rid(21), 21)], refusals), [:],
                        "the series' row from its first occurrence on removes both")
-        XCTAssertEqual(FollowingDeleteRefusals.refusedRows([item(rid(7), 7), item(rid(21), 21)], refusals: refusals), refusals)
-        XCTAssertEqual(FollowingDeleteRefusals.refusedRows([item(rid(7), 7), item("S", 14), item(rid(21), 21)], refusals: refusals), [rid(7): "why 7"],
+        XCTAssertEqual(shown([item(rid(7), 7), item(rid(21), 21)], refusals), refusals)
+        XCTAssertEqual(shown([item(rid(7), 7), item("S", 14), item(rid(21), 21)], refusals), [rid(7): "why 7"],
                        "the refused row cuts nothing; the series' row after it does")
-        XCTAssertEqual(FollowingDeleteRefusals.refusedRows([item(rid(7), 7), item(rid(21), 21)], refusals: [rid(21): "why 21"]), [:],
-                       "an edited occurrence's row that goes ahead removes the later one")
-        XCTAssertEqual(FollowingDeleteRefusals.refusedRows([item(rid(7), 7), item(rid(21, series: "T"), 21)], refusals: [rid(21, series: "T"): "why"]),
+        XCTAssertEqual(shown([item(rid(7), 7), item(rid(21), 21)], [rid(21): "why 21"]), [:],
+                       "a row with no answer is taken to go ahead, and removes the later one")
+        XCTAssertEqual(shown([item(rid(7), 7), item(rid(21, series: "T"), 21)], [rid(21, series: "T"): "why"]),
                        [rid(21, series: "T"): "why"], "another series is not reached")
+    }
+
+    /// A check that could not be made fails its row, and that row cuts nothing either.
+    func testARowWhoseCheckFailedIsShownAndCutsNothing() {
+        struct Unread: Error {}
+        let rows = FollowingDeleteRefusals.refusedRows([item(rid(7), 7), item(rid(21), 21)], refusals: [rid(7): .unread(Unread()), rid(21): .refused("why 21")])
+        guard case .unread(let error)? = rows[rid(7)] else { return XCTFail("\(rows)") }
+        XCTAssertTrue(error is Unread)
+        guard case .refused("why 21")? = rows[rid(21)] else { return XCTFail("\(rows)") }
+        XCTAssertTrue(FollowingDeleteRefusals.refusedRows([item("S", 0), item(rid(7), 7)], refusals: [rid(7): .unread(Unread())]).isEmpty)
+    }
+
+    private func shown(_ items: [EventRangeQuery.DeletionItem], _ refusals: [String: String]) -> [String: String] {
+        FollowingDeleteRefusals.refusedRows(items, refusals: refusals.mapValues { .refused($0) }).compactMapValues {
+            if case .refused(let text) = $0 { return text } else { return nil }
+        }
     }
 
     func testTheRowTextsSayWhatTheRowDid() {
@@ -44,7 +60,8 @@ final class FollowingDeleteRefusalsTests: XCTestCase {
         let steps = ["let followingRefusals = span == .futureEvents ? followingDeleteRefusals(of: items.map(\\.identifier)) : [:]",
                      "for (index, item) in items.enumerated() {",
                      "sequence.before(identifier: item.identifier",
-                     "if let refusal = followingRefusals[item.identifier] { failures.append((item.identifier, refusal)) continue }",
+                     "if case .refused(let refusal)? = followingRefusals[item.identifier] { failures.append((item.identifier, refusal)) continue }",
+                     "if case .unread(let error)? = followingRefusals[item.identifier] { throw error }",
                      "guard let occurrence = findOccurrence(",
                      "if span == .futureEvents, readsTwoWays(occurrence, id: item.identifier) {",
                      "try eventStore.remove(occurrence, span: span)",
@@ -59,7 +76,13 @@ final class FollowingDeleteRefusalsTests: XCTestCase {
         let read = flat(try XCTUnwrap(SourcePins.body(of: "func followingDeleteRefusals(of identifiers: [String])",
                                                       in: try SourcePins.source("EventKit/FirstRemainingOccurrence.swift"))))
         XCTAssertTrue(read.contains("for id in Set(identifiers) where id.contains("), read)
-        XCTAssertEqual(SourcePins.ranges(of: "refusals[id] = try followingDeleteRefusal(event, id: id)", in: read).count, 1, read)
+        XCTAssertEqual(SourcePins.ranges(of: "refusals[id] = try followingDeleteRefusal(event, id: id).map { .refused($0) }", in: read).count, 1, read)
+        XCTAssertFalse(read.contains("writeFailureLog"), "an error is logged when its row is answered: \(read)")
+        // As in deleteEvent: the moved-first refusal whatever the object is, the two readings of an object without rules.
+        let one = flat(try XCTUnwrap(SourcePins.body(of: "func followingDeleteRefusal(_ event: EKEvent, id: String)",
+                                                     in: try SourcePins.source("EventKit/FirstRemainingOccurrence.swift"))))
+        XCTAssertTrue(one.contains("throws -> String? { if let moved = try movedFirstDeleteRefusal(event, id: id) {"), one)
+        XCTAssertTrue(one.contains("guard !event.hasRecurrenceRules, readsTwoWays(event, id: id) else { return nil }"), one)
         let preview = flat(try SourcePins.source("EventBatchDeletionSource.swift"))
         XCTAssertTrue(preview.contains("if !spanAll, span == .futureEvents, identifier.contains("), "asked by event_ids")
         XCTAssertTrue(preview.contains("let refusal = try followingDeleteRefusal(event, id: identifier) { return .refused(refusal) }"))

@@ -2438,11 +2438,12 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
                                        identifier: item.identifier, failures: &failures, coveredCount: &coveredCount) {
                 continue
             }
-            if let refusal = followingRefusals[item.identifier] {
-                failures.append((item.identifier, refusal))
-                continue
-            }
             do {
+                if case .refused(let refusal)? = followingRefusals[item.identifier] {
+                    failures.append((item.identifier, refusal))
+                    continue
+                }
+                if case .unread(let error)? = followingRefusals[item.identifier] { throw error }
                 // #236 (PR #259 round 3, finding 1): refreshed, like deleteEvent.
                 guard let resolvedRow = try freshEventWithOrigin(
                     id: item.identifier, refuseWhenEditedBefore: FirstRemainingOccurrence.refusesEditedBefore(span: span)) else {
