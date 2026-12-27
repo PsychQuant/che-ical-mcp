@@ -191,8 +191,11 @@ jobs:
 
       - name: swift build with the tests
         timeout-minutes: 15
-        # This job shares no files with the other, so it compiles the bundle itself.
-        run: swift build --build-tests
+        # This job shares no files with the other, so it compiles the bundle itself. A cached .build may bring
+        # a test bundle of an earlier run: it goes first, so the bundle found below is the one made here.
+        run: |
+          if [ -d .build ]; then find .build -name '*.xctest' -prune -exec rm -rf {} +; fi
+          swift build --build-tests
 
       - name: swift test under a Buddhist launch locale
         timeout-minutes: 15
@@ -207,7 +210,7 @@ jobs:
         run: |
           BUNDLE=$(find "$(swift build --show-bin-path)" .build/out -maxdepth 4 -name '*.xctest' -print -prune 2>/dev/null | head -n 1)
           if [ -z "$BUNDLE" ]; then
-            echo "No .xctest bundle found under $(swift build --show-bin-path) or .build/out; did the build step above build the tests?" >&2
+            echo "No .xctest bundle found under $(swift build --show-bin-path) or .build/out; did the step swift build with the tests (swift build --build-tests) make one?" >&2
             exit 1
           fi
           echo "Test bundle: $BUNDLE"

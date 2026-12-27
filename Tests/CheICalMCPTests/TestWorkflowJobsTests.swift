@@ -17,6 +17,8 @@ final class TestWorkflowJobsTests: XCTestCase {
             return !line.isEmpty && !line.hasPrefix("#")
         }
         let start = try XCTUnwrap(lines.firstIndex(of: "jobs:"))
+        // Nothing outside the jobs that changes how their commands run (defaults, env).
+        XCTAssertEqual(lines[..<start].filter { !$0.hasPrefix(" ") }, ["name: Test", "on:", "permissions:", "concurrency:"])
         var jobs: [String: [String]] = [:]
         var current = ""
         for line in lines[(start + 1)...] {
@@ -52,6 +54,9 @@ final class TestWorkflowJobsTests: XCTestCase {
         }
     }
 
+    private static let cache = ["        uses: actions/cache@v5", "        with:", "          path: .build",
+                                "          key: ${{ runner.os }}-spm-${{ hashFiles('Package.resolved') }}",
+                                "          restore-keys: |", "            ${{ runner.os }}-spm-"]
     private static let toolchain = ["swift --version", "xcodebuild -version"]
 
     // spectra-scenario: ci-test-workflow / A test script or a Swift pass / what each job runs
@@ -77,7 +82,7 @@ final class TestWorkflowJobsTests: XCTestCase {
         // The Havana step: the zone, and every class with a test that needs such a process.
         XCTAssertEqual(test[3].keys, ["        timeout-minutes: 5", "        env:", "          TZ: America/Havana"])
         let command = try XCTUnwrap(test[3].run.first), prefix = "swift test --skip-build --filter '"
-        XCTAssertTrue(command.hasPrefix(prefix) && command.hasSuffix("'"), command)
+        XCTAssertNotNil(command.range(of: "^\(prefix)[A-Za-z|]+'$", options: .regularExpression), command)
         let classes = Set(command.dropFirst(prefix.count).dropLast().components(separatedBy: "|"))
         let tests = root().appendingPathComponent("Tests/CheICalMCPTests")
         var needing: Set<String> = []
@@ -89,14 +94,14 @@ final class TestWorkflowJobsTests: XCTestCase {
         XCTAssertEqual(needing.subtracting(classes), [], "classes with a test that needs a Havana process and is not run in one")
 
         let buddhist = steps(try XCTUnwrap(jobs["buddhist"])).filter { !$0.run.isEmpty }
-        XCTAssertEqual(buddhist.map(\.run.count), [2, 1, 7], "\(buddhist.map(\.name))")
+        XCTAssertEqual(buddhist.map(\.run.count), [2, 2, 7], "\(buddhist.map(\.name))")
         guard buddhist.count == 3 else { return }
         XCTAssertEqual(buddhist[0].run, Self.toolchain)
-        XCTAssertEqual(buddhist[1].run, ["swift build --build-tests"])
+        XCTAssertEqual(buddhist[1].run, ["if [ -d .build ]; then find .build -name '*.xctest' -prune -exec rm -rf {} +; fi", "swift build --build-tests"])
         XCTAssertEqual(buddhist[2].run, [
             #"BUNDLE=$(find "$(swift build --show-bin-path)" .build/out -maxdepth 4 -name '*.xctest' -print -prune 2>/dev/null | head -n 1)"#,
             #"if [ -z "$BUNDLE" ]; then"#,
-            #"  echo "No .xctest bundle found under $(swift build --show-bin-path) or .build/out; did the build step above build the tests?" >&2"#,
+            #"  echo "No .xctest bundle found under $(swift build --show-bin-path) or .build/out; did the step swift build with the tests (swift build --build-tests) make one?" >&2"#,
             "  exit 1",
             "fi",
             #"echo "Test bundle: $BUNDLE""#,
@@ -112,7 +117,10 @@ final class TestWorkflowJobsTests: XCTestCase {
             XCTAssertEqual(lines.filter { $0.hasPrefix("    timeout-minutes: ") }, ["    timeout-minutes: \(limit)"], job)
             let running = steps(lines).filter { !$0.run.isEmpty }
             XCTAssertEqual(running.map { $0.keys.filter { $0.hasPrefix("        timeout-minutes: ") } }, stepLimits.map { ["        timeout-minutes: \($0)"] }, job)
-            XCTAssertEqual(steps(lines).filter { $0.keys.contains("        uses: actions/cache@v5") }.count, cached ? 1 : 0, job)
+            // The steps that use an action: the checkout, first, and in the two Swift jobs the one cache of .build.
+            let using = steps(lines).filter { $0.run.isEmpty }
+            XCTAssertEqual(steps(lines).first?.keys, ["        uses: actions/checkout@v6"], job)
+            XCTAssertEqual(using.map(\.keys), [["        uses: actions/checkout@v6"]] + (cached ? [Self.cache] : []), job)
             // Nothing that makes a job wait, skips it or lets a failure pass, and no form these tests do not read:
             // outside the blocks of commands, only the keys below.
             let known = ["name:", "runs-on:", "timeout-minutes:", "steps:", "- name:", "uses:", "with:", "env:", "run:"]
