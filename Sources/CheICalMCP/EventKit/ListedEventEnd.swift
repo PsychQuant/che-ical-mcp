@@ -13,11 +13,20 @@ enum ListedEventEnd {
     /// `end` or no later than that time after it (a listed end can be short by it), or nil. Looked for
     /// from the end, as a long event can run over the change back before it.
     static func skipped(start: Date, end: Date, isAllDay: Bool, hasRules: Bool, zone: TimeZone) -> TimeInterval? {
+        guard !isAllDay, !hasRules else { return nil }
         let earliest = end.addingTimeInterval(-27 * 3_600)
-        guard !isAllDay, !hasRules, let change = zone.nextDaylightSavingTimeTransition(after: max(start, earliest.addingTimeInterval(-1))),
-              change >= earliest else { return nil }
-        let skipped = TimeInterval(zone.secondsFromGMT(for: change) - zone.secondsFromGMT(for: change.addingTimeInterval(-1)))
-        return skipped > 0 && change <= end.addingTimeInterval(skipped) ? skipped : nil
+        return changes(after: max(start, earliest.addingTimeInterval(-1)), in: { zone.nextDaylightSavingTimeTransition(after: $0) },
+                       offset: { zone.secondsFromGMT(for: $0) }).first { $0.at >= earliest && $0.at <= end.addingTimeInterval($0.skipped) }?.skipped
+    }
+
+    /// The next two changes after `date` that move the clock forward or back, those forward only. Two,
+    /// as a change back can come first; no zone has three in 27 hours.
+    static func changes(after date: Date, in next: (Date) -> Date?, offset: (Date) -> Int) -> [(at: Date, skipped: TimeInterval)] {
+        guard let first = next(date) else { return [] }
+        return ([first] + [next(first)].compactMap { $0 }).compactMap { change in
+            let skipped = TimeInterval(offset(change) - offset(change.addingTimeInterval(-1)))
+            return skipped > 0 ? (change, skipped) : nil
+        }
     }
 
     /// `listed`, or the event stored under its identifier when that one has the same start and an end
@@ -36,6 +45,9 @@ enum ListedEventEnd {
         return corrected(listed, dates: { ($0.startDate, $0.endDate) },
                          skipped: skipped(start: listed.startDate, end: listed.endDate, isAllDay: listed.isAllDay,
                                           hasRules: listed.hasRecurrenceRules, zone: listed.timeZone ?? .current),
-                         stored: { (try? stored(id)).flatMap { $0.calendar?.calendarIdentifier == listed.calendar?.calendarIdentifier ? $0 : nil } })
+                         stored: { (try? stored(id)).flatMap { sameCalendar($0.calendar?.calendarIdentifier, listed.calendar?.calendarIdentifier) ? $0 : nil } })
     }
+
+    /// Two identifiers that could not be read are not the same calendar.
+    static func sameCalendar(_ one: String?, _ other: String?) -> Bool { one != nil && one == other }
 }

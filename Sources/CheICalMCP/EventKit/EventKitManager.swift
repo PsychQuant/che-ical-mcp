@@ -1431,7 +1431,8 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
             newStart: startDate, newEnd: endDate, requestedAllDay: isAllDay,
             calendar: Calendar.gregorian(in: .current), storedZone: event.timeZone,
             skippedMidnightEndpoint: skippedMidnightEndpoint)
-        let daysAsTimed = AllDayRange.daysAsTimed(
+        // One occurrence of a series (span this, or its own identifier) is saved at other times (#570).
+        let daysAsTimed = event !== masterEvent || masterEvent.isDetached ? nil : AllDayRange.daysAsTimed(
             storedStart: event.startDate, storedEnd: event.endDate, storedAllDay: event.isAllDay,
             newStart: startDate, newEnd: endDate, requestedAllDay: isAllDay,
             calendar: Calendar.gregorian(in: .current), storedZone: event.timeZone)

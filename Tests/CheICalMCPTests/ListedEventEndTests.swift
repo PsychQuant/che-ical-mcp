@@ -52,6 +52,22 @@ final class ListedEventEndTests: XCTestCase {
         }
     }
 
+    func testOnlyAReadIdentifierIsTheSameCalendar() {
+        XCTAssertTrue(ListedEventEnd.sameCalendar("a", "a"))
+        XCTAssertFalse(ListedEventEnd.sameCalendar("a", "b"))
+        XCTAssertFalse(ListedEventEnd.sameCalendar(nil, "a"))
+        XCTAssertFalse(ListedEventEnd.sameCalendar(nil, nil))
+    }
+
+    /// A made-up zone: back an hour at 10:00, forward an hour at 20:00.
+    func testAChangeForwardAfterAChangeBackIsFound() {
+        let back = at(3, 13, 10), forward = at(3, 13, 20)
+        let found = ListedEventEnd.changes(after: at(3, 13, 0), in: { $0 < back ? back : ($0 < forward ? forward : nil) },
+                                           offset: { $0 < back ? 0 : ($0 < forward ? -3_600 : 0) })
+        XCTAssertEqual(found.map(\.at), [forward])
+        XCTAssertEqual(found.map(\.skipped), [3_600])
+    }
+
     /// EventKit cannot be run in a test: the range read of every tool and the listing a series delete
     /// records are read in the source.
     func testTheReadsAndTheUndoRecordUseTheStoredEnd() throws {
@@ -65,6 +81,6 @@ final class ListedEventEndTests: XCTestCase {
         XCTAssertTrue(undo.contains("return differsFromSeries(OccurrenceFace(stored), series: seriesFace)"))
         let event = SourceScan.strippingComments(try SourcePins.source("EventKit/ListedEventEnd.swift"))
         XCTAssertTrue(event.contains("hasRules: listed.hasRecurrenceRules, zone: listed.timeZone ?? .current),"))
-        XCTAssertTrue(event.contains("$0.calendar?.calendarIdentifier == listed.calendar?.calendarIdentifier ? $0 : nil"))
+        XCTAssertTrue(event.contains("sameCalendar($0.calendar?.calendarIdentifier, listed.calendar?.calendarIdentifier) ? $0 : nil"))
     }
 }

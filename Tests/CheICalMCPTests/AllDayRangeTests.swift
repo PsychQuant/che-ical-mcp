@@ -46,6 +46,7 @@ final class AllDayRangeTests: XCTestCase {
         let short = [la(14, 0), la(14, 23, 59, 59)]
         XCTAssertEqual(result(short, short, losAngeles).times, short)
         XCTAssertFalse(result(short, short, losAngeles).written)
+        XCTAssertEqual(result(short, [la(14, 0), la(14, 22, 59, 59)], losAngeles).times, short)
         let skipped = [at(2028, 3, 12, 1, in: havana), at(2028, 3, 13, 0, 59, 59, in: havana)]
         XCTAssertEqual(result(skipped, skipped, havana).times, [at(2028, 3, 12, 1, in: havana), at(2028, 3, 12, 23, 59, 59, in: havana)])
         XCTAssertTrue(result(skipped, skipped, havana).written)
@@ -75,6 +76,7 @@ final class AllDayRangeTests: XCTestCase {
     /// store's conversion gives others.
     func testTheManagerWritesTheDaysAfterTheFlag() throws {
         let source = SourceScan.strippingComments(try SourcePins.source("EventKit/EventKitManager.swift"))
+        XCTAssertTrue(source.contains("let daysAsTimed = event !== masterEvent || masterEvent.isDetached ? nil : AllDayRange.daysAsTimed("), "not one occurrence (#570)")
         let flag = try XCTUnwrap(source.range(of: "if let a = isAllDay { event.isAllDay = a }"))
         let after = source[flag.upperBound...]
         let block = String(after[..<(try XCTUnwrap(after.range(of: "event.url = eventURL")).lowerBound)])
