@@ -170,12 +170,21 @@ final class MultiDayGuardTests: XCTestCase {
         // 38 hours are two days, 35 are one
         try assertPeriod(row("2026-10-26T00:00:00+14:00", "2026-10-27T00:00:00Z", #","timezone":"UTC""#), "2026-10-26", "2026-10-28")
         try assertPeriod(row("2026-10-26T00:00:00+11:00", "2026-10-27T00:00:00Z", #","timezone":"UTC""#), "2026-10-26", "2026-10-27")
+        // midnight in the read zone too: its days come first
+        try assertPeriod(row("2026-10-26T00:00:00+14:00", "2026-10-26T00:00:00-10:00", #","timezone":"Pacific/Honolulu""#), "2026-10-25", "2026-10-26")
         // midnight in the read zone, the shape only on the clocks as written
         try assertPeriod(row("2026-10-26T00:00:00Z", "2026-10-31T00:00:00-01:00", #","timezone":"UTC""#), "2026-10-26", "2026-10-31")
     }
 
     func testAPeriodAtTheStartOfTheCalendar() throws {
         XCTAssertNotNil(try reason(row("0001-01-01T00:00:00+08:00", "0001-01-09T00:00:00+08:00", #","timezone":"UTC""#)))
+    }
+
+    /// Two days less a second, but over a clock change the clocks read 09:00 and 07:59:59: clock times, not a shape.
+    func testTheClocksDecideNotTheLength() throws {
+        let shifted = row("2026-10-24T09:00:00", "2026-10-26T07:59:59", #","timezone":"Europe/Berlin""#)
+        XCTAssertFalse(try XCTUnwrap(try reason(shifted)).contains("->"))
+        XCTAssertNil(try reason(shifted))
     }
 
     // MARK: - Batches
@@ -210,7 +219,6 @@ final class MultiDayGuardTests: XCTestCase {
         try assertPasses("create_events_batch", batch([hour, hour]))
     }
 
-    // spectra-scenario: multi-day-period-guard / The period is sent as an all-day event / five all-day days
     func testTheAllDayFormPasses() throws {
         try assertPasses(row("2026-10-26", "2026-10-31", #","all_day":true"#))
         try assertPasses("update_event", #"{"event_id":"x","all_day":true,"start_time":"2026-10-26","end_time":"2026-10-31"}"#)
@@ -298,9 +306,13 @@ final class MultiDayGuardTests: XCTestCase {
         let held = open(folder.appendingPathComponent(name).path, O_RDWR)   // a lock belongs to the open file, not to the process
         defer { close(held) }
         XCTAssertEqual(flock(held, LOCK_EX), 0)
-        let begin = Date()
-        XCTAssertNil(try reason(long, now: Date().addingTimeInterval(200_000)))
-        XCTAssertLessThan(Date().timeIntervalSince(begin), 5)
+        let raw = Data(#"{"session_id":"s","tool_name":"\#(plugin)create_event","tool_input":\#(long)}"#.utf8)
+        let (path, zone, answered) = (data.path, taipei, expectation(description: "answered without the lock"))
+        DispatchQueue.global().async {
+            XCTAssertNil(MultiDayGuard.answer(to: raw, dataDirectory: path, macZone: zone, now: Date().addingTimeInterval(200_000)))
+            answered.fulfill()
+        }
+        wait(for: [answered], timeout: 5)
     }
 
     func testARecordThatCannotBeReadPasses() throws {
@@ -331,7 +343,6 @@ final class MultiDayGuardTests: XCTestCase {
         XCTAssertNil(try reason(long, directory: filled.path, now: Date().addingTimeInterval(200_000)), "not a record, however old")
     }
 
-    // spectra-scenario: multi-day-period-guard / The record cannot be kept / no data directory
     func testNoDataDirectory() throws {
         let linked = data.appendingPathComponent("linked"), target = data.appendingPathComponent("target")
         let closed = data.appendingPathComponent("closed"), file = data.appendingPathComponent("file")
@@ -354,7 +365,6 @@ final class MultiDayGuardTests: XCTestCase {
 
     // MARK: - What passes
 
-    // spectra-scenario: multi-day-period-guard / An event only crosses midnight / a night shift
     func testANightShift() throws {
         try assertPasses(row("2026-10-26T22:00:00+08:00", "2026-10-27T07:00:00+08:00"))
         try assertPasses(row("2026-10-26T00:00:00", "2026-10-26T23:59:59"))
@@ -364,14 +374,12 @@ final class MultiDayGuardTests: XCTestCase {
         try assertPasses(row("14:00", "15:00"))
     }
 
-    // spectra-scenario: multi-day-period-guard / Only one side is given / an update of the end alone
     func testAnUpdateOfTheEndAlone() throws {
         try assertPasses("update_event", #"{"event_id":"x","end_time":"2026-10-30T23:59:59+08:00"}"#)
         try assertPasses("update_event", #"{"event_id":"x","start_time":"2026-10-26T00:00:00+08:00"}"#)
         try assertPasses("update_event", #"{"event_id":"x","title":"new"}"#)
     }
 
-    // spectra-scenario: multi-day-period-guard / A value names no instant / four values that cannot be read
     func testFourValuesThatCannotBeRead() throws {
         try assertPasses(row("2026-10-26T00:00:00PST", "2026-10-31T00:00:00+08:00"))
         try assertPasses(row("2026-10-26T00:00:00+08:00", "2026-10-31T00:00:00PST"))
@@ -385,7 +393,6 @@ final class MultiDayGuardTests: XCTestCase {
         try assertPasses(row("2026-02-30", "2026-03-05"))
     }
 
-    // spectra-scenario: multi-day-period-guard / The hook cannot read its input / malformed input
     func testMalformedInput() throws {
         let call = #""session_id":"s","tool_name":"\#(plugin)create_event""#
         for raw in ["not json", "", "[]", "null", #"{"tool_input": 3}"#, #"{"tool_input": null}"#,

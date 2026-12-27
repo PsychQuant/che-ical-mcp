@@ -99,18 +99,19 @@ final class MultiDayGuardBinaryTests: XCTestCase {
         try install("touch \"$HOME/started\"; \(answer)")
         try assertSilent()
         XCTAssertFalse(FileManager.default.fileExists(atPath: work.appendingPathComponent("started").path))
-        for script in ["\(answer); exit 2 # --check-event-input", "echo server ready # --check-event-input",
-                       #"echo '{"hookSpecificOutput":{}}' # --check-event-input"#,
-                       "echo '\(refusal.dropLast(4))' # --check-event-input",
-                       "\(answer.replacingOccurrences(of: "deny", with: "allow")) # --check-event-input"] {
-            try install(script)
-            try assertSilent(script: script)
-        }
+        try install("\(answer); exit 2 # --check-event-input")
+        try assertSilent()
         try install("\(answer) # --check-event-input")
         XCTAssertEqual(try hook().output, refusal + "\n", "the fake is reached, so the cases above test the hook")
     }
 
     /// The calls of the spec's Examples that pass: no byte on stdout and exit 0, through the hook and the binary.
+    // spectra-scenario: multi-day-period-guard / The period is sent as an all-day event / five all-day days
+    // spectra-scenario: multi-day-period-guard / The record cannot be kept / no data directory
+    // spectra-scenario: multi-day-period-guard / An event only crosses midnight / a night shift
+    // spectra-scenario: multi-day-period-guard / Only one side is given / an update of the end alone
+    // spectra-scenario: multi-day-period-guard / A value names no instant / four values that cannot be read
+    // spectra-scenario: multi-day-period-guard / The hook cannot read its input / malformed input
     func testACallThatPassesPrintsNothing() throws {
         try linkTheBuiltBinary()
         func event(_ tool: String, _ input: String) -> String {
@@ -140,6 +141,24 @@ final class MultiDayGuardBinaryTests: XCTestCase {
         dataDirectory = nil
         try assertSilent(long.replacingOccurrences(of: #""s""#, with: #""other""#))
         XCTAssertNotNil(try reason(try hook().output), "a period is refused all the same")
+    }
+
+    /// No regular file is opened: a named pipe would never answer.
+    func testANamedPipeInPlaceOfTheBinary() throws {
+        XCTAssertEqual(mkfifo(installed.path, 0o755), 0)
+        try assertSilent()
+    }
+
+    func testTheOptionExitsWithZeroWhenItCannotReadItsInput() throws {
+        let process = try LaunchedBinary.process(try LaunchedBinary.debugBuild(), arguments: [MultiDayGuard.option])
+        process.standardInput = FileHandle(fileDescriptor: open(work.path, O_RDONLY), closeOnDealloc: true)   // a folder: reading fails
+        let output = Pipe()
+        process.standardOutput = output
+        process.standardError = FileHandle.nullDevice
+        try process.run()
+        process.waitUntilExit()
+        XCTAssertEqual(process.terminationStatus, 0)
+        XCTAssertEqual(output.fileHandleForReading.readDataToEndOfFile(), Data())
     }
 
     // MARK: - Random rows

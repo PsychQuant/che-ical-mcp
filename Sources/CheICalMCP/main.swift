@@ -7,7 +7,7 @@ import MCP
 // First of all: no EventKit, no permission, no re-exec, and always exit 0.
 if CommandLine.arguments.dropFirst().first == MultiDayGuard.option {
     let answer = MultiDayGuard.answer(
-        to: FileHandle.standardInput.readDataToEndOfFile(),
+        to: (try? FileHandle.standardInput.readToEnd()) ?? Data(),
         dataDirectory: ProcessInfo.processInfo.environment["CLAUDE_PLUGIN_DATA"],
         macZone: .current,
         now: Date())
