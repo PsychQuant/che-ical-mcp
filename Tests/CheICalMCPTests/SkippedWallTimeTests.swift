@@ -153,9 +153,12 @@ final class SkippedWallTimeTests: XCTestCase {
                 let noon = try XCTUnwrap(calendar.date(byAdding: .day, value: shift, to: gap.instant.addingTimeInterval(9 * 3600)))
                 let other = FlexibleDate.formatter("yyyy-MM-dd", zone: gap.zone).string(from: noon)
                 XCTAssertNotEqual(other, day)
-                for value in [time, String(gap.firstAfter.dropFirst(11))] {
-                    let expected = try XCTUnwrap(FlexibleDate.formatter("yyyy-MM-dd'T'HH:mm:ss", zone: gap.zone).date(from: "\(other)T\(value)"))
-                    XCTAssertEqual(try FlexibleDate.parse(value, defaultTimezone: gap.zone, now: noon, iso: iso), expected, "\(gap.zone.identifier) \(other) \(value)")
+                for full in [time, String(gap.firstAfter.dropFirst(11))] {
+                    let expected = try XCTUnwrap(FlexibleDate.formatter("yyyy-MM-dd'T'HH:mm:ss", zone: gap.zone).date(from: "\(other)T\(full)"))
+                    XCTAssertTrue(full.hasSuffix(":00"), full)
+                    for value in [full, String(full.prefix(5))] {
+                        XCTAssertEqual(try FlexibleDate.parse(value, defaultTimezone: gap.zone, now: noon, iso: iso), expected, "\(gap.zone.identifier) \(other) \(value)")
+                    }
                 }
             }
         }
