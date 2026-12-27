@@ -107,7 +107,7 @@ final class UndoBatchWiringTests: XCTestCase {
         XCTAssertNotNil(Self.offset(of: Self.call("var undoOperations: [UndoOperation] = []"), in: series))
         // #538: the one append builds a whole-event delete record with the identifier read before the removal.
         let seriesRecord = try XCTUnwrap(Self.offset(
-            of: Self.call("let record = UndoOperation.deleteEvent(id: removedID, snapshot: snapshot)"), in: series))
+            of: Self.call("let record = UndoOperation.deleteEvent(id: removedID, snapshot: snapshot.leavingOut(left))"), in: series))
         let seriesAppend = try XCTUnwrap(Self.offset(of: Self.call("undoOperations.append(record)"), in: series))
         XCTAssertLessThan(seriesRecord, seriesAppend)
         // PR #465 verify r1: a row through the first occurrence cannot be undone, so it is kept out
