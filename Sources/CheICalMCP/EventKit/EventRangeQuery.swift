@@ -407,6 +407,6 @@ extension EventKitManager {
                                                  fallbackIdentifier: $0.calendarItemIdentifier,
                                                  start: $0.startDate,
                                                  occurrenceDate: $0.occurrenceDate) }
-        )
+        ).map { ListedEventEnd.corrected($0, stored: storedEvent(id:)) }
     }
 }

@@ -1431,6 +1431,10 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
             newStart: startDate, newEnd: endDate, requestedAllDay: isAllDay,
             calendar: Calendar.gregorian(in: .current), storedZone: event.timeZone,
             skippedMidnightEndpoint: skippedMidnightEndpoint)
+        let daysAsTimed = AllDayRange.daysAsTimed(
+            storedStart: event.startDate, storedEnd: event.endDate, storedAllDay: event.isAllDay,
+            newStart: startDate, newEnd: endDate, requestedAllDay: isAllDay,
+            calendar: Calendar.gregorian(in: .current), storedZone: event.timeZone)
 
         // #190 — resolved-state check: whether all-day came from this request or
         // the stored event, pairing it with a non-nil timezone strips the flag.
@@ -1636,7 +1640,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
                 && DetachedOccurrenceSpan.addressesOneOccurrence(identifier: identifier, isDetached: event.isDetached)
             let storedRule = clearRecurrence ? nil
                 : (detachedWrite ? try seriesObject(ofOccurrence: identifier)?.recurrenceRules : event.recurrenceRules)?.first
-            let plannedStart: Date = datePlan.datesToWrite?.start ?? event.startDate
+            let plannedStart: Date = datePlan.datesToWrite?.start ?? daysAsTimed?.start ?? event.startDate
             let startDayMoves = WeekdayCheck.dayChanges(
                 from: event.startDate, in: WeekdayCheck.zone(resultIsAllDay: event.isAllDay, requested: nil, clearTimezone: false, stored: event.timeZone),
                 to: plannedStart, in: WeekdayCheck.zone(resultIsAllDay: datePlan.isAllDay, requested: timezone, clearTimezone: clearTimezone, stored: event.timeZone),
@@ -1853,6 +1857,11 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         if let n = notes { event.notes = n }
         if let l = location { event.location = l }
         if let a = isAllDay { event.isAllDay = a }
+        // #566: after the flag, as the store's own conversion is only seen then, and only where it is off.
+        if let days = daysAsTimed, event.startDate != days.start || event.endDate != days.end {
+            event.startDate = days.start
+            event.endDate = days.end
+        }
 
         if let urlString = url, let eventURL = URL(string: urlString) {
             event.url = eventURL

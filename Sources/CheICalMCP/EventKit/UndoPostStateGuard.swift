@@ -397,14 +397,17 @@ enum UndoPostState {
         let seriesFace = OccurrenceFace(event)
         let window = seriesScanWindow(of: event)
         let predicate = store.predicateForEvents(withStart: window.start, end: window.end, calendars: [calendar])
-        var count = 0
+        var edited: [EKEvent] = []
         store.enumerateEvents(matching: predicate) { occurrence, _ in
             let ids = OccurrenceIDs(eventIdentifier: occurrence.eventIdentifier,
                                     externalIdentifier: occurrence.calendarItemExternalIdentifier)
-            if occurrence.isDetached, isOccurrence(ids, of: series),
-               differsFromSeries(OccurrenceFace(occurrence), series: seriesFace) { count += 1 }
+            if occurrence.isDetached, isOccurrence(ids, of: series) { edited.append(occurrence) }
         }
-        return count
+        // #566: a listed end that is short by the skipped hour could hide an edit of the length.
+        return edited.filter { occurrence in
+            let stored = ListedEventEnd.corrected(occurrence, stored: { try EventLookup.event(identifier: $0, in: store) })
+            return differsFromSeries(OccurrenceFace(stored), series: seriesFace)
+        }.count
     }
 }
 

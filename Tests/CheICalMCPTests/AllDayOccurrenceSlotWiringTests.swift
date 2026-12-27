@@ -20,7 +20,7 @@ final class AllDayOccurrenceSlotWiringTests: XCTestCase {
     func testTheScanPassesTheFacesItBuilds() throws {
         let source = try SourcePins.source("EventKit/UndoPostStateGuard.swift")
         let scan = try XCTUnwrap(SourcePins.body(of: "static func modifiedOccurrenceCount(of event: EKEvent", in: source))
-        XCTAssertEqual(SourcePins.ranges(of: "differsFromSeries(OccurrenceFace(occurrence), series: seriesFace)", in: scan).count, 1)
+        XCTAssertEqual(SourcePins.ranges(of: "differsFromSeries(OccurrenceFace(stored), series: seriesFace)", in: scan).count, 1)
         let differs = try XCTUnwrap(SourcePins.body(of: "static func differsFromSeries(", in: source))
         // #557: the time-of-day check reads the same flag.
         XCTAssertEqual(SourcePins.ranges(of: "onItsSlot(start: one.startDate, slot: slot, slotFromRID: occurrence.slotFromRID", in: differs).count, 1)
