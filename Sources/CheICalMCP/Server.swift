@@ -3533,7 +3533,8 @@ final class CheICalMCPServer: Sendable {
                 ]
                 if let afterDate = afterDate { response["after_date"] = localDateFormatter.string(from: afterDate) }
                 if let beforeDate = beforeDate { response["before_date"] = localDateFormatter.string(from: beforeDate) }
-                response.merge(searchedFields.merging(calendarFields) { $1 }) { $1 }
+                response.merge(searchedFields) { $1 }
+                response.merge(calendarFields) { $1 }
                 if previewed.count < events.count { response["preview_truncated"] = true }
                 if let callNote { response["undo_note"] = callNote }
                 return try formatJSON(response)
