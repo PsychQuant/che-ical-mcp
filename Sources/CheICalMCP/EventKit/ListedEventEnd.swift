@@ -9,12 +9,13 @@ import Foundation
 /// event looked up by its identifier has the right end, so the store holds it. Occurrences that follow
 /// a rule, events that end on a later day, and the change back in autumn were listed right.
 enum ListedEventEnd {
-    /// The time the clock skips after `start`, when it does so at most a day (of up to 27 hours) before
+    /// The time the clock skips after `start`, when it does so at most 27 hours (the longest day) before
     /// `end` or no later than that time after it (a listed end can be short by it), or nil. Looked for
     /// from the end, as a long event can run over the change back before it.
     static func skipped(start: Date, end: Date, isAllDay: Bool, hasRules: Bool, zone: TimeZone) -> TimeInterval? {
-        guard !isAllDay, !hasRules,
-              let change = zone.nextDaylightSavingTimeTransition(after: max(start, end.addingTimeInterval(-27 * 3_600))) else { return nil }
+        let earliest = end.addingTimeInterval(-27 * 3_600)
+        guard !isAllDay, !hasRules, let change = zone.nextDaylightSavingTimeTransition(after: max(start, earliest.addingTimeInterval(-1))),
+              change >= earliest else { return nil }
         let skipped = TimeInterval(zone.secondsFromGMT(for: change) - zone.secondsFromGMT(for: change.addingTimeInterval(-1)))
         return skipped > 0 && change <= end.addingTimeInterval(skipped) ? skipped : nil
     }
@@ -28,12 +29,13 @@ enum ListedEventEnd {
         return held.start == shown.start && held.end == shown.end.addingTimeInterval(skipped) ? own : listed
     }
 
-    /// `corrected` for an event of a store: `stored` looks an event up by its identifier.
+    /// `corrected` for an event of a store: `stored` looks an event up by its identifier. One that is
+    /// in another calendar by now is not used, as the caller listed this calendar.
     static func corrected(_ listed: EKEvent, stored: (String) throws -> EKEvent?) -> EKEvent {
         guard let id = listed.eventIdentifier else { return listed }
         return corrected(listed, dates: { ($0.startDate, $0.endDate) },
                          skipped: skipped(start: listed.startDate, end: listed.endDate, isAllDay: listed.isAllDay,
                                           hasRules: listed.hasRecurrenceRules, zone: listed.timeZone ?? .current),
-                         stored: { try? stored(id) })
+                         stored: { (try? stored(id)).flatMap { $0.calendar?.calendarIdentifier == listed.calendar?.calendarIdentifier ? $0 : nil } })
     }
 }

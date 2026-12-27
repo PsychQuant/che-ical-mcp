@@ -194,6 +194,13 @@ enum AllDayRange {
         return try? normalize(start: days.start, end: days.end, calendar: calendar)
     }
 
+    /// #566: writes `days` over the times an event shows once the flag made it timed, where they differ.
+    /// `current` is read after the flag, as the store converts the pair only then.
+    static func writeDays(_ days: (start: Date, end: Date)?, over current: (start: Date, end: Date), write: ((start: Date, end: Date)) -> Void) {
+        guard let days, days.start != current.start || days.end != current.end else { return }
+        write(days)
+    }
+
     private static let allDayToTimedHint =
         "Turning an all-day event into a timed one needs start_time and end_time for the timed event."
 

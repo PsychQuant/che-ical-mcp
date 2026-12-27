@@ -1681,7 +1681,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
                 throw EventKitError.occurrenceAddressRefused(reason: DetachedOccurrenceSpan.recurrenceDayReason)
             }
             if let days = daysToValidate, !days.isEmpty {
-                for day in originalDays.isEmpty ? [datePlan.datesToWrite?.start ?? event.startDate] : originalDays {
+                for day in originalDays.isEmpty ? [plannedStart] : originalDays {
                     let weekday = WeekdayCheck.weekday(
                         of: day, resultIsAllDay: datePlan.isAllDay,
                         requested: timezone, clearTimezone: clearTimezone, stored: event.timeZone, host: Calendar.current)
@@ -1858,9 +1858,9 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         if let l = location { event.location = l }
         if let a = isAllDay { event.isAllDay = a }
         // #566: after the flag, as the store's own conversion is only seen then, and only where it is off.
-        if let days = daysAsTimed, event.startDate != days.start || event.endDate != days.end {
-            event.startDate = days.start
-            event.endDate = days.end
+        AllDayRange.writeDays(daysAsTimed, over: (event.startDate, event.endDate)) {
+            event.startDate = $0.start
+            event.endDate = $0.end
         }
 
         if let urlString = url, let eventURL = URL(string: urlString) {

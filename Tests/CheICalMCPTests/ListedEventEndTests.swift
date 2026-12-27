@@ -6,8 +6,8 @@ import XCTest
 final class ListedEventEndTests: XCTestCase {
     private let losAngeles = TimeZone(identifier: "America/Los_Angeles")!
 
-    private func at(_ month: Int, _ day: Int, _ hour: Int, _ minute: Int = 0) -> Date {
-        Calendar.gregorian(in: losAngeles).date(from: DateComponents(year: 2027, month: month, day: day, hour: hour, minute: minute))!
+    private func at(_ month: Int, _ day: Int, _ hour: Int, _ minute: Int = 0, year: Int = 2027) -> Date {
+        Calendar.gregorian(in: losAngeles).date(from: DateComponents(year: year, month: month, day: day, hour: hour, minute: minute))!
     }
 
     // spectra-scenario: listed-event-end / An event can be affected / which listed events are looked up
@@ -19,8 +19,10 @@ final class ListedEventEndTests: XCTestCase {
             ((at(3, 14, 0), at(3, 14, 0, 30)), false, false, false),
             ((at(3, 14, 3), at(3, 14, 10)), false, false, false),
             ((at(11, 6, 22), at(11, 7, 5)), false, false, false),
-            ((at(11, 6, 22).addingTimeInterval(-365 * 86_400), at(3, 14, 4)), false, false, true),
-            ((at(3, 13, 22), at(3, 15, 12)), false, false, false),
+            ((at(10, 31, 22, year: 2026), at(3, 14, 4)), false, false, true),
+            ((at(3, 13, 22), at(3, 15, 6)), false, false, true),
+            ((at(3, 13, 22), at(3, 15, 6).addingTimeInterval(0.5)), false, false, false),
+            ((at(3, 13, 22), at(3, 15, 6, 1)), false, false, false),
             (night, true, false, false),
             (night, false, true, false)
         ]
@@ -56,11 +58,13 @@ final class ListedEventEndTests: XCTestCase {
         let range = SourceScan.strippingComments(try SourcePins.source("EventKit/EventRangeQuery.swift"))
         XCTAssertTrue(range.contains(").map { ListedEventEnd.corrected($0, stored: storedEvent(id:)) }"))
         let record = SourceScan.strippingComments(try SourcePins.source("EventKit/SeriesExceptionsStoreSource.swift"))
-        XCTAssertTrue(record.contains("return listed.map { ListedEventEnd.corrected($0, stored: storedEvent) }"))
+        XCTAssertTrue(record.contains("guard occurrence.isDetached, UndoPostState.isOccurrence(identifiers(of: occurrence), of: series) else { return occurrence }"))
+        XCTAssertTrue(record.contains("return ListedEventEnd.corrected(occurrence, stored: storedEvent)"))
         let undo = SourceScan.strippingComments(try SourcePins.source("EventKit/UndoPostStateGuard.swift"))
         XCTAssertTrue(undo.contains("ListedEventEnd.corrected(occurrence, stored: { try EventLookup.event(identifier: $0, in: store) })"))
         XCTAssertTrue(undo.contains("return differsFromSeries(OccurrenceFace(stored), series: seriesFace)"))
         let event = SourceScan.strippingComments(try SourcePins.source("EventKit/ListedEventEnd.swift"))
         XCTAssertTrue(event.contains("hasRules: listed.hasRecurrenceRules, zone: listed.timeZone ?? .current),"))
+        XCTAssertTrue(event.contains("$0.calendar?.calendarIdentifier == listed.calendar?.calendarIdentifier ? $0 : nil"))
     }
 }

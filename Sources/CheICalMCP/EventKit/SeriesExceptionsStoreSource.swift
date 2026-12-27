@@ -157,8 +157,12 @@ final class EventKitSeriesExceptionsStore: SeriesExceptionsStoreSource {
                                                                            calendars: [calendar])) { occurrence, _ in
             listed.append(occurrence)
         }
-        // #566: an edited occurrence recorded with a short end would come back short on undo.
-        return listed.map { ListedEventEnd.corrected($0, stored: storedEvent) }
+        // #566: an edited occurrence of this series recorded with a short end would come back short on undo.
+        let series = identifiers(of: event)
+        return listed.map { occurrence in
+            guard occurrence.isDetached, UndoPostState.isOccurrence(identifiers(of: occurrence), of: series) else { return occurrence }
+            return ListedEventEnd.corrected(occurrence, stored: storedEvent)
+        }
     }
 
     func makeEvent() -> EKEvent { EKEvent(eventStore: eventStore) }

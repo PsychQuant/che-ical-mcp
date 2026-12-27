@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change 'idd-566-listed-end-over-summer-time'. Update Purpose after archive.
+What the end of a timed event is when EventKit lists it over a change to summer time, for the tools that list events and for the checks and records of undo.
 
 ## Requirements
 

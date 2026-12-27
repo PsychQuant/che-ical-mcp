@@ -33,16 +33,28 @@ final class AllDayRangeTests: XCTestCase {
     func testAllDayFalseAloneRunsOverTheWholeDays() throws {
         let losAngeles = TimeZone(identifier: "America/Los_Angeles")!, havana = TimeZone(identifier: "America/Havana")!
         let tokyo = TimeZone(identifier: "Asia/Tokyo")!
-        func range(_ start: Date, _ end: Date, _ host: TimeZone, own: TimeZone? = nil) -> [Date]? {
-            AllDayRange.daysAsTimed(storedStart: start, storedEnd: end, storedAllDay: true, newStart: nil, newEnd: nil,
-                                    requestedAllDay: false, calendar: Calendar.gregorian(in: host), storedZone: own).map { [$0.start, $0.end] }
+        /// The event's times after the call: `converted` is what the store shows once the flag is set.
+        func result(_ stored: [Date], _ converted: [Date], _ host: TimeZone, own: TimeZone? = nil) -> (times: [Date], written: Bool) {
+            var event = (start: converted[0], end: converted[1]), written = false
+            let days = AllDayRange.daysAsTimed(storedStart: stored[0], storedEnd: stored[1], storedAllDay: true, newStart: nil, newEnd: nil,
+                                               requestedAllDay: false, calendar: Calendar.gregorian(in: host), storedZone: own)
+            AllDayRange.writeDays(days, over: event) { event = $0; written = true }
+            return ([event.start, event.end], written)
         }
         func la(_ day: Int, _ hour: Int, _ minute: Int = 0, _ second: Int = 0) -> Date { at(2027, 3, day, hour, minute, second, in: losAngeles) }
-        XCTAssertEqual(range(la(14, 0), la(14, 23, 59, 59), losAngeles), [la(14, 0), la(14, 23, 59, 59)])
-        XCTAssertEqual(range(at(2028, 3, 12, 1, in: havana), at(2028, 3, 13, 0, 59, 59, in: havana), havana),
-                       [at(2028, 3, 12, 1, in: havana), at(2028, 3, 12, 23, 59, 59, in: havana)])
-        XCTAssertEqual(range(la(13, 0), la(14, 23, 59, 59), losAngeles), [la(13, 0), la(14, 23, 59, 59)])
-        XCTAssertNil(range(la(14, 0), la(14, 23, 59, 59), losAngeles, own: tokyo))
+
+        let short = [la(14, 0), la(14, 23, 59, 59)]
+        XCTAssertEqual(result(short, short, losAngeles).times, short)
+        XCTAssertFalse(result(short, short, losAngeles).written)
+        let skipped = [at(2028, 3, 12, 1, in: havana), at(2028, 3, 13, 0, 59, 59, in: havana)]
+        XCTAssertEqual(result(skipped, skipped, havana).times, [at(2028, 3, 12, 1, in: havana), at(2028, 3, 12, 23, 59, 59, in: havana)])
+        XCTAssertTrue(result(skipped, skipped, havana).written)
+        let two = [la(13, 0), la(14, 23, 59, 59)]
+        XCTAssertEqual(result(two, two, losAngeles).times, two)
+        XCTAssertFalse(result(two, two, losAngeles).written)
+        let inTokyo = [at(2027, 3, 14, in: tokyo), at(2027, 3, 14, 23, 59, 59, in: tokyo)], shown = [la(13, 8), la(14, 7, 59, 59)]
+        XCTAssertEqual(result(inTokyo, shown, losAngeles, own: tokyo).times, shown)
+        XCTAssertFalse(result(inTokyo, shown, losAngeles, own: tokyo).written)
     }
 
     func testOnlyThatCallGetsTheDaysAsATimedRange() {
@@ -67,11 +79,12 @@ final class AllDayRangeTests: XCTestCase {
         let after = source[flag.upperBound...]
         let block = String(after[..<(try XCTUnwrap(after.range(of: "event.url = eventURL")).lowerBound)])
         var from = block.startIndex
-        for step in ["if let days = daysAsTimed, event.startDate != days.start || event.endDate != days.end {",
-                     "event.startDate = days.start", "event.endDate = days.end"] {
+        for step in ["AllDayRange.writeDays(daysAsTimed, over: (event.startDate, event.endDate)) {",
+                     "event.startDate = $0.start", "event.endDate = $0.end"] {
             from = try XCTUnwrap(block.range(of: step, range: from..<block.endIndex), step).upperBound
         }
-        XCTAssertTrue(source.contains("datePlan.datesToWrite?.start ?? daysAsTimed?.start ?? event.startDate"), "the weekday check reads the day written")
+        XCTAssertTrue(source.contains("datePlan.datesToWrite?.start ?? daysAsTimed?.start ?? event.startDate"), "the rule checks read the day written")
+        XCTAssertEqual(source.components(separatedBy: "in originalDays.isEmpty ? [plannedStart] : originalDays {").count, 3, "weekday and day of month")
     }
 
     // MARK: create rows (C1-C6): the reading create_event already gives
