@@ -95,7 +95,8 @@ final class MultiDayGuardBinaryTests: XCTestCase {
         XCTAssertEqual(try hook().output, "")
         XCTAssertFalse(FileManager.default.fileExists(atPath: work.appendingPathComponent("started").path))
         for script in ["\(answer); exit 2 # --check-event-input", "echo server ready # --check-event-input",
-                       #"echo '{"hookSpecificOutput":{}}' # --check-event-input"#] {
+                       #"echo '{"hookSpecificOutput":{}}' # --check-event-input"#,
+                       "\(answer.replacingOccurrences(of: "deny", with: "allow")) # --check-event-input"] {
             try install(script)
             let (status, output) = try hook()
             XCTAssertEqual(status, 0, script)

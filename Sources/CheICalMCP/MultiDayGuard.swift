@@ -96,17 +96,13 @@ enum MultiDayGuard {
         let first = reading(of: from, in: zone)
         let covered = Days(first: midnight(first), after: midnight(reading(of: to.addingTimeInterval(-1), in: zone)) + day)
         if let days = shape(first, reading(of: to, in: zone)) {
-            return first == days.first || !fits(days, from, to) ? covered : days
+            return first == days.first ? covered : days   // from midnight on, also to a midnight that comes twice
         }
         guard let startClock = writtenReading(start), let endClock = writtenReading(end),
               let days = shape(startClock, endClock) else { return nil }
-        return fits(days, from, to) ? days : covered
-    }
-
-    /// Midnights of far apart offsets, or one that comes twice: the days between them are not the days the row
-    /// covers. A clock change puts them at most two hours from the length.
-    private static func fits(_ days: Days, _ from: Date, _ to: Date) -> Bool {
-        abs(days.length - to.timeIntervalSince(from)) <= 7_200
+        // Between midnights of far apart offsets there are other days than the row covers. A clock change puts the
+        // days at most two hours from the length.
+        return abs(days.length - to.timeIntervalSince(from)) <= 7_200 ? days : covered
     }
 
     private static func shape(_ start: Date, _ end: Date) -> Days? {
