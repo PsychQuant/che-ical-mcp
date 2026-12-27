@@ -136,6 +136,8 @@ final class ArchivedChangesDocsTests: XCTestCase {
         ("idd-653-slot-held-in-another-calendar", ["undo-history-discard"], nil),
         // #653 verify round 1: how the occurrence there is recognized, and no advice to delete.
         ("idd-653-fix1", ["undo-history-discard"], nil),
+        // #653 verify round 2: only an event that still repeats counts as the series.
+        ("idd-653-fix2", ["undo-history-discard"], nil),
     ]
 
     /// The requirements of an archived change that a later change in `changes` modifies. The archive
@@ -264,6 +266,10 @@ final class ArchivedChangesDocsTests: XCTestCase {
             "### Requirement: A span future update through an occurrence whose recurrence ID reads two ways is refused",
         ],
         "idd-653-slot-held-in-another-calendar": [
+            "### Requirement: The undo of an occurrence delete says when its series holds the slot in another calendar",
+            "### Requirement: The occurrence slot check follows a series this server renamed",
+        ],
+        "idd-653-fix1": [
             "### Requirement: The undo of an occurrence delete says when its series holds the slot in another calendar",
         ],
     ]
