@@ -93,7 +93,7 @@ struct CommittedReminder {
     /// The identifier after the save when it is not the one the caller passed (a move to a list in
     /// another account), for a response that cannot show the reminder.
     func newIdentifier(passed: String) -> String? {
-        identifier == passed ? nil : identifier
+        identifier.isEmpty || identifier == passed ? nil : identifier
     }
 }
 
@@ -152,15 +152,17 @@ extension EventKitManager {
     /// before the record was applied to it. The write store fetches the reminder again, so the copy is
     /// checked against it before anything is written (`checkSameOccurrence`); it has no default, so
     /// no history arm can leave it out.
+    /// #536: `identifier` is the one the reminder has after the save, also when it could not be read
+    /// back; restoring a list in another account changes it.
     func saveForHistory(_ reminder: EKReminder, handler: String, requested: Set<ReminderFieldCopy.Field> = [],
-                        occurrence: ReminderCompletionSnapshot?) throws -> String {
+                        occurrence: ReminderCompletionSnapshot?) throws -> (note: String, identifier: String) {
         let outcome: ReminderSaveOutcome
         do {
             outcome = try saveExistingReminder(reminder, handler: handler, requested: requested, occurrence: occurrence)
         } catch { throw ExistingReminderSave.historyFailure(error, handler: handler) }
         switch outcome {
-        case .readBack: return ""
-        case .unread: return " The save returned without an error, but this server could not read the reminder back right after it; read it again before relying on it."
+        case .readBack(_, let committed): return ("", committed.identifier)
+        case .unread(let committed): return (" The save returned without an error, but this server could not read the reminder back right after it; read it again before relying on it.", committed.identifier)
         }
     }
 

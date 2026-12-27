@@ -23,7 +23,7 @@ final class UndoKeepLaterEditsWiringTests: XCTestCase {
     func testOnlyUpdateRecordsAreMerged() throws {
         let dispatch = try Self.body("func executeUndoKeepingLaterEdits(", in: Self.file)
         XCTAssertTrue(dispatch.contains("case .updateEvent(_, let old, let saved):"))
-        XCTAssertTrue(dispatch.contains("case .updateReminder(_, let old, let saved):"))
+        XCTAssertTrue(dispatch.contains("case .updateReminder(let recordedID, let old, let saved):"))
         XCTAssertTrue(dispatch.contains("default: return try await executeUndo(operation)"), "every other record undoes as without the flag")
     }
 
@@ -70,8 +70,10 @@ final class UndoKeepLaterEditsWiringTests: XCTestCase {
                          "verifiedHistoryTarget(of: operation, verb: .undo, keepingLaterEdits:",
                          "? try old.resolveList(in: lists, identifier: { $0.calendarIdentifier }, for: .revertUpdate) : nil",
                          "old.applyRestoring(Set(plan.restored), to: reminder, list: list, now: Date())",
-                         "let note = try saveForHistory(reminder, handler:",
-                         "markNeedsRefresh()"], in: arm)
+                         "let save = try saveForHistory(reminder, handler:",
+                         "markNeedsRefresh()",
+                         "let newID = await CalendarUndoManager.shared.followReminder(from: recordedID, to: save.identifier)",
+                         "plan: plan, newID: newID) + save.note"], in: arm)
     }
 
     /// The hook runs where the default comparison runs, after the recurring refusal, and replaces
