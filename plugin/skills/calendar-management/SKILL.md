@@ -46,7 +46,7 @@ Use the user's local timezone. For Taiwan: `+08:00`. An event module's events fo
 create_event(title, calendar_name, all_day: true, start_time: "2026-10-26", end_time: "2026-10-31")   ← Monday 10-26 to Friday 10-30
 ```
 
-- Dates only, no time and no `timezone`; `end_time` is the day after the last day.
+- Dates only, no time and no `timezone` (the server refuses it with `all_day: true`); `end_time` is the day after the last day.
 - An event with clock times that crosses midnight (a night shift, a red-eye flight) stays timed.
 - Several sessions on several days are several events, one for each session.
 
@@ -149,7 +149,7 @@ create_event({
 3. update_event(event_id, all_day: true, start_time: first day, end_time: day after the last day)  → one call per agreed row
 4. list_events(...) again → is_all_day true and the right days
 ```
-Leave out events that really run from one clock time to another, and repeating events: tell the user about those instead.
+Leave out events that really run from one clock time to another, and repeating events (one call changes every occurrence of a series): tell the user about those instead.
 
 ### Calendar Migration
 ```

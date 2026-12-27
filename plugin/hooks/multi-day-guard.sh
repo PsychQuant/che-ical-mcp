@@ -11,8 +11,9 @@ py="$(command -v python3 2>/dev/null)" || exit 0
 if [ "$py" = /usr/bin/python3 ] && ! /usr/bin/xcode-select -p >/dev/null 2>&1; then
   exit 0
 fi
-# -c loads the module inside a catch-all: a file python cannot open would make it exit 2 by itself.
-"$py" -I -c '
+# exec: a timeout that ends the hook ends python too. -c loads the module inside a catch-all and always exits 0:
+# a file python cannot open would make it exit 2 by itself. A failed exec exits 126 or 127, which does not block.
+exec "$py" -I -c '
 import runpy, sys
 try:
     runpy.run_path(sys.argv[1], run_name="__main__")
@@ -20,4 +21,3 @@ except BaseException:
     pass
 sys.exit(0)
 ' "$here/multi_day_guard.py" 2>/dev/null
-exit 0

@@ -40,5 +40,5 @@ User: "Exam week, October 26 to 30"
 ## Important
 
 - Always confirm the calendar to use if user hasn't specified
-- Default event duration: 1 hour if a start time is given without an end; days without a time are all-day
+- Default event duration: 1 hour if not specified
 - Always use local timezone (e.g., +08:00 for Taiwan); a module's events follow the module (a conference's sessions use the conference's zone)

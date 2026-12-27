@@ -16,7 +16,7 @@ Claude Code plugin for macOS Calendar & Reminders management using native EventK
 - **i18n Week Support**: Configurable week start day (Monday/Sunday/Saturday/System)
 - **Per-event timezone**: Each event can carry its own timezone instead of relying on the system default
 - **Day-of-week verification hook** (PreToolUse): catches "Friday 2026-04-26" mismatches before they reach Calendar.app
-- **Multi-day hook** (PreToolUse): a period of days about to be written as a timed event, which would cover the week view, is refused and sent as an all-day event instead (#743)
+- **Multi-day hook** (PreToolUse): a period of days about to be written as a timed event, which would cover the week view, is refused, and the reason tells Claude how to send it as an all-day event (#743)
 - **Flexible date parsing + fuzzy matching**: natural-language date strings + close-match suggestions when calendar / event names don't exactly match
 
 ## Installation
