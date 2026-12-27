@@ -132,11 +132,23 @@ final class ArchivedChangesDocsTests: XCTestCase {
         ("idd-628-event-travel-time", ["event-travel-time"], nil),
         // #703: the plugin wrapper installs the pin without the API and does not start an older binary.
         ("idd-703-wrapper-installs-the-pin", ["self-hosted-plugin-marketplace"], nil),
+        // #605: modifies two requirements of the routing.
+        ("idd-605-calendar-id-everywhere", ["calendar-routing"], nil),
+        // #605: modifies two requirements of the routing.
+        ("idd-605-fix1", ["calendar-routing"], nil),
     ]
 
     /// The requirements of an archived change that a later change in `changes` modifies. The archive
     /// keeps the text that was decided then; the canonical spec is compared with the later delta.
     static let supersededLater: [String: Set<String>] = [
+        "idd-605-calendar-id-everywhere": [
+            "### Requirement: Routing rules are user-defined kinds with a required calendar and includes",
+            "### Requirement: A named calendar that does not exist is reported, never created",
+        ],
+        "add-calendar-routing": [
+            "### Requirement: Routing rules are user-defined kinds with a required calendar and includes",
+            "### Requirement: A named calendar that does not exist is reported, never created",
+        ],
         "idd-695-undo-review-rows": [
             "### Requirement: An edited occurrence's recorded slot is read as an instant, and a whole-series delete forecasts its undo",
         ],
