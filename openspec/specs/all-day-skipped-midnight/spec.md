@@ -26,7 +26,7 @@ The start and end dates of an all-day create, batch create, or update, and date-
 ---
 ### Requirement: An all-day event is read as the days it stands for
 
-The date fields of `list_events`, `list_events_quick`, `search_events`, `check_conflicts`, and `delete_events_batch` dry-run rows, and `update_event` planning when both the stored and resulting event are all-day, SHALL apply the correction in the server process zone (including `TZ=`). Correction applies only when the event has no time zone of its own or its zone matches the process zone, including an equivalent alias. The two shapes are recognized at second precision. In the iCloud shape the start equals a civil day's first instant one second to three hours after midnight. Its raw end is one second before a later civil day's first instant shifted forward by that gap. In the Google shape the day begins at 01:00, the raw start is at 23:00 the evening before, and shifting both raw endpoints forward by one hour places them at the first instant of the first day and the last second of the last day. The correction SHALL return the first and last instants of the inferred range at second precision and keep other pairs as returned. The local output fields still use `display_timezone`, the event's zone, or the process zone according to the tool's formatting rules. Matching and membership use the stored values. The duplicate and similar-event outputs, `occurrence_start` and undo item text also keep those values. Timed dates SHALL use the original pair. When `update_event` makes an all-day event timed with `all_day: false` and neither `start_time` nor `end_time`, the event SHALL run from the first instant of its first day to the last second of its last day in the process zone, unless it has a zone of its own that is not the process zone's. An all-day event stored without length SHALL be refused with that call, as before (#364).
+The date fields of `list_events`, `list_events_quick`, `search_events`, `check_conflicts`, and `delete_events_batch` dry-run rows, and `update_event` planning when both the stored and resulting event are all-day, SHALL apply the correction in the server process zone (including `TZ=`). Correction applies only when the event has no time zone of its own or its zone matches the process zone, including an equivalent alias. The two shapes are recognized at second precision. In the iCloud shape the start equals a civil day's first instant one second to three hours after midnight. Its raw end is one second before a later civil day's first instant shifted forward by that gap. In the Google shape the day begins at 01:00, the raw start is at 23:00 the evening before, and shifting both raw endpoints forward by one hour places them at the first instant of the first day and the last second of the last day. The correction SHALL return the first and last instants of the inferred range at second precision and keep other pairs as returned. The local output fields still use `display_timezone`, the event's zone, or the process zone according to the tool's formatting rules. Matching and membership use the stored values. The duplicate and similar-event outputs, `occurrence_start` and undo item text also keep those values. The correction SHALL NOT apply to timed dates. When `update_event` makes an all-day event timed with `all_day: false` and neither `start_time` nor `end_time`, the event SHALL run from the first instant of its first day to the last second of its last day in the process zone, unless it has a zone of its own that is not the process zone's. An all-day event stored without length SHALL be refused with that call, as before (#364).
 
 #### Scenario: A one-day event on the skipped-midnight day
 
@@ -84,12 +84,12 @@ The date fields of `list_events`, `list_events_quick`, `search_events`, `check_c
 
 ##### Example: the days as a timed range
 
-| All-day event, as stored | Process zone | Timed range |
-|---|---|---|
-| 2027-03-14 (23 hours) | America/Los_Angeles | 03-14 00:00:00 to 03-14 23:59:59 |
-| 2028-03-12, stored as 01:00 to 00:59:59 of the next day | America/Havana | 03-12 01:00:00 to 03-12 23:59:59 |
-| 2027-03-13 and 2027-03-14 | America/Los_Angeles | 03-13 00:00:00 to 03-14 23:59:59 |
-| 2027-03-14, with the zone Asia/Tokyo | America/Los_Angeles | left to the store |
+| All-day event | Process zone | Times after the store's own conversion | Timed range |
+|---|---|---|---|
+| 2027-03-14 (23 hours) | America/Los_Angeles | 03-14 00:00:00 to 03-14 23:59:59 | the same, nothing written |
+| 2028-03-12 | America/Havana | 03-12 01:00:00 to 03-13 00:59:59 | 03-12 01:00:00 to 03-12 23:59:59 |
+| 2027-03-13 and 2027-03-14 | America/Los_Angeles | 03-13 00:00:00 to 03-14 23:59:59 | the same, nothing written |
+| 2027-03-14, with the zone Asia/Tokyo | America/Los_Angeles | 03-13 08:00:00 to 03-14 07:59:59 | the same, nothing written |
 
 ---
 ### Requirement: An occurrence day ends at the start of the following day
