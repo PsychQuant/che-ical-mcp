@@ -53,7 +53,7 @@ final class SeriesRenameWiringTests: XCTestCase {
         let body = try XCTUnwrap(SourcePins.body(of: "func noteSeriesRename(from old: String, to new: String?, event: EKEvent)", in: raw))
         XCTAssertEqual(SourceScan.collapsingWhitespace(body).trimmingCharacters(in: .whitespaces),
                        "func noteSeriesRename(from old: String, to new: String?, event: EKEvent) { seriesRecreations.noteRename(from: old, to: new, externalIdentifier: event.calendarItemExternalIdentifier, calendarIdentifier: event.calendar?.calendarIdentifier, hasRecurrenceRules: event.hasRecurrenceRules, isDetached: event.isDetached) }")
-        assertOnce("aliases: { self.seriesRecreations.aliases(of: $0) }, place: { id in guard let event = try? self.storedEvent(id: id), let calendar = event.calendar else { return nil } return EventPlace(calendarIdentifier: calendar.calendarIdentifier, externalIdentifier: event.calendarItemExternalIdentifier, isOfASeries: Self.isOfASeries(event)) }, eventIdentifiers: { self.seriesRecreations.eventIdentifiers(of: $0) }, recreations: { self.seriesRecreations.recreations(of: $0) }", in: file,
+        assertOnce("aliases: { self.seriesRecreations.aliases(of: $0) }, place: { id in guard let event = try? self.storedEvent(id: id), let calendar = event.calendar else { return nil } return EventPlace(calendarIdentifier: calendar.calendarIdentifier, externalIdentifier: event.calendarItemExternalIdentifier, repeats: event.hasRecurrenceRules) }, eventIdentifiers: { self.seriesRecreations.eventIdentifiers(of: $0) }, recreations: { self.seriesRecreations.recreations(of: $0) }", in: file,
                    "the store reads the same table, and where a renamed series is now (a failed lookup reads as not there)")
     }
 

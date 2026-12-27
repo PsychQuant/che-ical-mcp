@@ -826,14 +826,14 @@ struct SeriesAlias: Equatable {
 struct EventPlace: Equatable {
     let calendarIdentifier: String
     let externalIdentifier: String?
-    /// #653: whether the event is a series or an occurrence of one (rules, detached, or a `/RID=` part). An event that
-    /// no longer repeats holds no slot of the series.
-    var isOfASeries = true
+    /// #653: whether the event reports recurrence rules. One that does not is a one-off event now, or an occurrence
+    /// edited on its own, which does not show that its series is still there.
+    var repeats = true
 
     /// #653: the calendars of `places` other than `calendarIdentifier` that hold the series, each once and in a fixed
     /// order, with the external identifiers found there (each without a `/RID=` part).
     static func others(_ places: [EventPlace], than calendarIdentifier: String) -> [(calendarIdentifier: String, externalIdentifiers: Set<String>)] {
-        let elsewhere = Dictionary(grouping: places.filter { $0.isOfASeries && $0.calendarIdentifier != calendarIdentifier }, by: \.calendarIdentifier)
+        let elsewhere = Dictionary(grouping: places.filter { $0.repeats && $0.calendarIdentifier != calendarIdentifier }, by: \.calendarIdentifier)
         return elsewhere.sorted { $0.key < $1.key }.map { calendar, found in
             (calendar, Set(found.compactMap { OccurrenceOrigin.seriesIDs(eventIdentifier: nil, externalIdentifier: $0.externalIdentifier)?.externalIdentifier }))
         }

@@ -24,15 +24,24 @@ final class SlotHeldElsewhereTests: XCTestCase {
     private func undo(_ snapshot: EventSnapshot, in store: FakeSeriesExceptionsStore, home: String) throws -> (text: String, outcome: UndoEventOutcome, written: Int) {
         let before = store.events.count
         let (text, outcome) = try SeriesExceptionsUndo.undoDeleteOccurrence(snapshot, notCarriedOver: [], calendar: home, in: store)
-        XCTAssertTrue(store.events.dropFirst(before).allSatisfy { $0.calendar == home }, "written in the recorded calendar")
+        for written in store.events.dropFirst(before) {
+            XCTAssertEqual(written.calendar, home, "written in the recorded calendar")
+            XCTAssertEqual(written.start, snapshot.startDate, "at the time it had")
+            XCTAssertFalse(written.hasRules, "as a one-off event")
+        }
         return (text, outcome, store.events.count - before)
     }
 
     /// What the answer has to say, checked apart from the constant that says it: another calendar, the original time,
     /// maybe both; and no advice to delete, since the one there can be another occurrence.
     private func saysItIsElsewhere(_ text: String) -> Bool {
-        text.contains("is in another calendar now") && text.contains("original time there") && text.contains("may be in both calendars")
-            && !text.contains("delete the")
+        text.contains("is in another calendar now") && text.contains("original time there") && text.contains("may be in both calendars: check both")
+            && !text.lowercased().contains("delete the")
+    }
+
+    /// No part of that sentence: no other calendar, no original time there, no two calendars to check.
+    private func saysNothingOfIt(_ text: String) -> Bool {
+        !["another calendar", "original time", "both calendars", "check both"].contains { text.contains($0) }
     }
 
     // spectra-scenario: undo-history-discard / A series moved to another calendar holds the slot there / where the series is when the occurrence delete is undone
@@ -42,7 +51,7 @@ final class SlotHeldElsewhereTests: XCTestCase {
         var answer = try undo(occurrence(1), in: store, home: home)
         XCTAssertEqual(answer.outcome, .occurrenceAlreadyHeld)
         XCTAssertTrue(answer.text.contains("is already restored by its series") && answer.text.contains("nothing was written"), answer.text)
-        XCTAssertFalse(answer.text.contains("another calendar"), answer.text)
+        XCTAssertTrue(saysNothingOfIt(answer.text), answer.text)
         XCTAssertEqual(answer.written, 0)
         // In another calendar, with the slot.
         (store, home) = try recreated()
@@ -67,7 +76,7 @@ final class SlotHeldElsewhereTests: XCTestCase {
         answer = try undo(occurrence(1), in: store, home: home)
         XCTAssertEqual(answer.outcome, .occurrenceOneOff(notCarriedOver: []))
         XCTAssertEqual(answer.written, 1)
-        XCTAssertFalse(answer.text.contains("another calendar") || answer.text.contains("original time") || answer.text.contains("both calendars"), answer.text)
+        XCTAssertTrue(saysNothingOfIt(answer.text), answer.text)
         // Another series there, tied only by the external identifier.
         store = FakeSeriesExceptionsStore()
         store.addSeries(id: "T", calendar: "other", title: "Standup", slots: [slot(0), slot(1)])
@@ -75,7 +84,7 @@ final class SlotHeldElsewhereTests: XCTestCase {
         answer = try undo(occurrence(1), in: store, home: home)
         XCTAssertEqual(answer.outcome, .occurrenceOneOff(notCarriedOver: []))
         XCTAssertEqual(answer.written, 1)
-        XCTAssertFalse(answer.text.contains("another calendar") || answer.text.contains("original time") || answer.text.contains("both calendars"), answer.text)
+        XCTAssertTrue(saysNothingOfIt(answer.text), answer.text)
     }
 
     /// The names are walked by event identifier: a recreation that kept the UID is one, a series that only shares it is not.
@@ -142,6 +151,13 @@ final class SlotHeldElsewhereTests: XCTestCase {
         single.add(.init(id: "S", external: "X-S", calendar: "other", title: "Standup", start: slot(1)))
         XCTAssertEqual(try undo(occurrence(1), in: single, home: "home").outcome, .occurrenceOneOff(notCarriedOver: []))
         XCTAssertEqual(single.log, ["holders", "save Standup"])
+        // Only an occurrence edited on its own is left there, without its series.
+        let left = FakeSeriesExceptionsStore()
+        let edited = FakeSeriesExceptionsStore.Event(id: "S", external: "X-S", calendar: "other", title: "Standup", start: slot(1))
+        edited.detached = true
+        left.add(edited)
+        XCTAssertEqual(try undo(occurrence(1), in: left, home: "home").outcome, .occurrenceOneOff(notCarriedOver: []))
+        XCTAssertEqual(left.log, ["holders", "save Standup"])
     }
 
     func testABatchSaysHowMany() throws {
