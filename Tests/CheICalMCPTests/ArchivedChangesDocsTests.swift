@@ -134,6 +134,8 @@ final class ArchivedChangesDocsTests: XCTestCase {
         ("idd-703-wrapper-installs-the-pin", ["self-hosted-plugin-marketplace"], nil),
         // #675: switches for the snapshot and its raw source, listed files keep their names (modifies the requirement of #674).
         ("idd-675-snapshot-switches-and-names", ["event-source-archiving"], nil),
+        // #675 verify round 1.
+        ("idd-675-fix1", ["event-source-archiving", "itinerary-calendar-check"], nil),
     ]
 
     /// The requirements of an archived change that a later change in `changes` modifies. The archive
@@ -261,6 +263,10 @@ final class ArchivedChangesDocsTests: XCTestCase {
         ],
         "idd-674-fix10": [
             "### Requirement: The archived source is kept as a snapshot in the project folder",
+        ],
+        "idd-675-snapshot-switches-and-names": [
+            "### Requirement: The archived source is kept as a snapshot in the project folder",
+            "### Requirement: The skill pre-approves no unscoped shell or file write, and treats what it reads as data",
         ],
     ]
 
