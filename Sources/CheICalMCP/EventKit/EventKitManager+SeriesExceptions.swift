@@ -22,8 +22,10 @@ extension EventKitManager {
                                       place: { id in
                                           guard let event = try? self.storedEvent(id: id), let calendar = event.calendar else { return nil }
                                           return EventPlace(calendarIdentifier: calendar.calendarIdentifier,
-                                                            externalIdentifier: event.calendarItemExternalIdentifier)
+                                                            externalIdentifier: event.calendarItemExternalIdentifier,
+                                                            repeats: event.hasRecurrenceRules)
                                       },
+                                      eventIdentifiers: { self.seriesRecreations.eventIdentifiers(of: $0) },
                                       recreations: { self.seriesRecreations.recreations(of: $0) })
     }
 

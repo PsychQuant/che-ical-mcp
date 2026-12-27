@@ -48,7 +48,7 @@ enum DeleteUndoFollow {
             // #538 fix 1 (F26): a recreated series under the removed identifier is the series the
             // older records name, so there is nothing to flag or to say.
             return newID == removedID ? .none : .flag(oneOffs: restored.oneOffs)
-        case .occurrenceOneOff?, .occurrenceOneOffSlotUnchecked?, .occurrenceAlreadyHeld?, .editedOccurrenceAlreadyHeld?:
+        case .occurrenceOneOff?, .occurrenceOneOffSlotUnchecked?, .occurrenceOneOffSlotElsewhere?, .occurrenceAlreadyHeld?, .editedOccurrenceAlreadyHeld?:
             return .none
         }
     }

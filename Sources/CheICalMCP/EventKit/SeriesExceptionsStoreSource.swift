@@ -78,6 +78,11 @@ protocol SeriesExceptionsStoreSource {
     /// check of #321 compares them with holders listed in `calendar` (`SeriesAlias.idsForCheck`, which
     /// reads where a renamed series is now).
     func renamedAliases(of recorded: UndoPostState.OccurrenceIDs, in calendar: Calendar) -> [UndoPostState.OccurrenceIDs]
+    /// #653: the event identifiers `recorded` has had in this process (`SeriesRecreations.eventIdentifiers`).
+    func eventIdentifiers(of recorded: UndoPostState.OccurrenceIDs) -> [String]
+    /// #653: the calendars other than `calendar` that the events under `identifiers` are in now, each once, with the
+    /// external identifiers those events have there. An identifier that is not found, or whose lookup fails, gives none.
+    func otherCalendars(of identifiers: [String], than calendar: Calendar) -> [(calendar: Calendar, externalIdentifiers: Set<String>)]
 }
 
 /// The production `SeriesExceptionsStoreSource`: `EventKitManager`'s store, and the manager's own
@@ -96,6 +101,7 @@ final class EventKitSeriesExceptionsStore: SeriesExceptionsStoreSource {
     private let readRecreations: (UndoPostState.OccurrenceIDs) -> [UndoPostState.OccurrenceIDs]
     private let readAliases: (UndoPostState.OccurrenceIDs) -> [SeriesAlias]
     private let place: (String) -> EventPlace?
+    private let readEventIdentifiers: (UndoPostState.OccurrenceIDs) -> [String]
     // Set only on the short-lived store used for a delete capture.
     var observeForForecast: ((SeriesExceptionsPlanner.ObservedOccurrence) -> Void)?
 
@@ -107,6 +113,7 @@ final class EventKitSeriesExceptionsStore: SeriesExceptionsStoreSource {
          noteRecreation: @escaping (UndoPostState.OccurrenceIDs, UndoPostState.OccurrenceIDs) -> Void,
          aliases: @escaping (UndoPostState.OccurrenceIDs) -> [SeriesAlias],
          place: @escaping (String) -> EventPlace?,
+         eventIdentifiers: @escaping (UndoPostState.OccurrenceIDs) -> [String],
          recreations: @escaping (UndoPostState.OccurrenceIDs) -> [UndoPostState.OccurrenceIDs]) {
         self.eventStore = eventStore
         self.readRestoreCalendar = restoreCalendar
@@ -117,6 +124,7 @@ final class EventKitSeriesExceptionsStore: SeriesExceptionsStoreSource {
         self.readRecreations = recreations
         self.readAliases = aliases
         self.place = place
+        self.readEventIdentifiers = eventIdentifiers
     }
 
     func identifiers(of event: EKEvent) -> UndoPostState.OccurrenceIDs {
@@ -211,5 +219,12 @@ final class EventKitSeriesExceptionsStore: SeriesExceptionsStoreSource {
 
     func renamedAliases(of recorded: UndoPostState.OccurrenceIDs, in calendar: EKCalendar) -> [UndoPostState.OccurrenceIDs] {
         readAliases(recorded).map { $0.idsForCheck(listedIn: calendar.calendarIdentifier, place: place) }
+    }
+
+    func eventIdentifiers(of recorded: UndoPostState.OccurrenceIDs) -> [String] { readEventIdentifiers(recorded) }
+
+    func otherCalendars(of identifiers: [String], than calendar: EKCalendar) -> [(calendar: EKCalendar, externalIdentifiers: Set<String>)] {
+        let places = EventPlace.others(identifiers.compactMap(place), than: calendar.calendarIdentifier)
+        return places.compactMap { found in eventStore.calendar(withIdentifier: found.calendarIdentifier).map { ($0, found.externalIdentifiers) } }
     }
 }

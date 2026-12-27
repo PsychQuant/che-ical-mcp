@@ -240,10 +240,17 @@ final class FakeSeriesExceptionsStore: SeriesExceptionsStoreSource {
         recreationLog.aliases(of: recorded).map { $0.idsForCheck(listedIn: calendar, place: place) }
     }
 
+    func eventIdentifiers(of recorded: UndoPostState.OccurrenceIDs) -> [String] { recreationLog.eventIdentifiers(of: recorded) }
+
+    /// #653: the calendars the events `identifiers` are in, `calendar` left out.
+    func otherCalendars(of identifiers: [String], than calendar: String) -> [(calendar: String, externalIdentifiers: Set<String>)] {
+        EventPlace.others(identifiers.compactMap(place), than: calendar).map { ($0.calendarIdentifier, $0.externalIdentifiers) }
+    }
+
     /// #537: where the store holds the event `id` now, with its external identifier.
     func place(_ id: String) -> EventPlace? {
         guard let event = events.first(where: { $0.id == id }), let calendar = event.calendar else { return nil }
-        return EventPlace(calendarIdentifier: calendar, externalIdentifier: event.external)
+        return EventPlace(calendarIdentifier: calendar, externalIdentifier: event.external, repeats: event.hasRules)
     }
 
     /// #537: the store moves every event of the series `id` (its occurrences, and those edited on their

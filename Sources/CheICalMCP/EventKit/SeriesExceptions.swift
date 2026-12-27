@@ -724,6 +724,23 @@ struct SeriesRecreations {
         if renames.count > Self.maxRenames { renames.removeFirst(renames.count - Self.maxRenames) }
     }
 
+    /// #653: every event identifier `series` has had in this process, its own first: along the recreations and the
+    /// renames noted, by event identifier only, each without a `/RID=` part. Used to find where the series is now;
+    /// a series that only shares a UID with it is not one of its names, and a recreation that kept the UID is.
+    func eventIdentifiers(of series: UndoPostState.OccurrenceIDs) -> [String] {
+        func base(_ id: String?) -> String? { OccurrenceOrigin.seriesIDs(eventIdentifier: id, externalIdentifier: nil)?.eventIdentifier }
+        guard let own = base(series.eventIdentifier) else { return [] }
+        var found = [own], next = 0
+        while next < found.count {
+            let id = found[next]
+            next += 1
+            let reached = links.filter { base($0.recorded.eventIdentifier) == id }.map(\.recreated.eventIdentifier)
+                + renames.filter { $0.from == id }.map(\.to.ids.eventIdentifier)
+            for name in reached.compactMap(base) where !found.contains(name) { found.append(name) }
+        }
+        return found
+    }
+
     /// #537: the names `series` has under the renames noted, beyond those `recreations(of:)` gives
     /// (`main`'s walk, untouched, which may also reach a series that only shares a UID). This walk starts
     /// at the series' own event identifier and moves on only by event identifier: along a rename from
@@ -809,6 +826,18 @@ struct SeriesAlias: Equatable {
 struct EventPlace: Equatable {
     let calendarIdentifier: String
     let externalIdentifier: String?
+    /// #653: whether the event reports recurrence rules. One that does not is a one-off event now, or an occurrence
+    /// edited on its own, which does not show that its series is still there.
+    var repeats = true
+
+    /// #653: the calendars of `places` other than `calendarIdentifier` that hold the series, each once and in a fixed
+    /// order, with the external identifiers found there (each without a `/RID=` part).
+    static func others(_ places: [EventPlace], than calendarIdentifier: String) -> [(calendarIdentifier: String, externalIdentifiers: Set<String>)] {
+        let elsewhere = Dictionary(grouping: places.filter { $0.repeats && $0.calendarIdentifier != calendarIdentifier }, by: \.calendarIdentifier)
+        return elsewhere.sorted { $0.key < $1.key }.map { calendar, found in
+            (calendar, Set(found.compactMap { OccurrenceOrigin.seriesIDs(eventIdentifier: nil, externalIdentifier: $0.externalIdentifier)?.externalIdentifier }))
+        }
+    }
 }
 
 /// #537: one rename: the old event identifier and the new name.
@@ -836,10 +865,13 @@ enum OccurrenceSlotGuard {
     /// hide a real second write.
     static func isHeld(_ origin: OccurrenceOrigin, recreatedAs recreated: [UndoPostState.OccurrenceIDs],
                        by holders: [SeriesHolder]) -> Bool {
-        let series = [origin.series] + recreated
-        return holders.contains { holder in
-            UndoPostState.sameInstant(holder.slot, origin.slot)
-                && series.contains { UndoPostState.isOccurrence(holder.ids, of: $0) }
+        isHeld(origin.slot, by: holders, of: [origin.series] + recreated)
+    }
+
+    /// The comparison itself: a holder at `slot` that is an occurrence of a series under one of `names`.
+    static func isHeld(_ slot: Date, by holders: [SeriesHolder], of names: [UndoPostState.OccurrenceIDs]) -> Bool {
+        holders.contains { holder in
+            UndoPostState.sameInstant(holder.slot, slot) && names.contains { UndoPostState.isOccurrence(holder.ids, of: $0) }
         }
     }
 

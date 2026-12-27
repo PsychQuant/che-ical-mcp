@@ -11,7 +11,7 @@ final class CollisionProductionReadsTests: XCTestCase {
         EventKitSeriesExceptionsStore(eventStore: SharedTestStore.store,
                                       restoreCalendar: { _, _ in throw CancellationError() }, storedEvent: { _ in nil },
                                       markNeedsRefresh: {}, refreshIfNeeded: {}, noteRecreation: { _, _ in }, aliases: { _ in [] },
-                                      place: { _ in nil }, recreations: { _ in [] })
+                                      place: { _ in nil }, eventIdentifiers: { _ in [] }, recreations: { _ in [] })
     }
 
     private func series(_ ends: [EKRecurrenceEnd?]) -> EKEvent {

@@ -132,6 +132,18 @@ final class ArchivedChangesDocsTests: XCTestCase {
         ("idd-628-event-travel-time", ["event-travel-time"], nil),
         // #703: the plugin wrapper installs the pin without the API and does not start an older binary.
         ("idd-703-wrapper-installs-the-pin", ["self-hosted-plugin-marketplace"], nil),
+        // #653: the answer names the series' occurrence in another calendar; modifies #537's requirement (what is not covered).
+        ("idd-653-slot-held-in-another-calendar", ["undo-history-discard"], nil),
+        // #653 verify round 1: how the occurrence there is recognized, and no advice to delete.
+        ("idd-653-fix1", ["undo-history-discard"], nil),
+        // #653 verify round 2: only an event that still repeats counts as the series.
+        ("idd-653-fix2", ["undo-history-discard"], nil),
+        // #653 verify round 3: only an event that reports rules counts as the series.
+        ("idd-653-fix3", ["undo-history-discard"], nil),
+        // #653 verify round 4: the condition of the exception named in #537.
+        ("idd-653-fix4", ["undo-history-discard"], nil),
+        // #653 verify round 5: the condition of a Scenario of #537.
+        ("idd-653-fix5", ["undo-history-discard"], nil),
     ]
 
     /// The requirements of an archived change that a later change in `changes` modifies. The archive
@@ -213,6 +225,9 @@ final class ArchivedChangesDocsTests: XCTestCase {
         "idd-660-fix5": [
             "### Requirement: An occurrence's own delete is refused where the slot check cannot decide",
         ],
+        "idd-669-series-rename-guard-low-findings-left-by": [
+            "### Requirement: The occurrence slot check follows a series this server renamed",
+        ],
         "idd-658-fix2": [
             "### Requirement: The occurrence slot check follows a series this server renamed",
         ],
@@ -255,6 +270,23 @@ final class ArchivedChangesDocsTests: XCTestCase {
         "idd-667-floating-refusal-texts-low-findings": [
             "### Requirement: Span future refusals say what the identifier takes",
             "### Requirement: A span future update through an occurrence whose recurrence ID reads two ways is refused",
+        ],
+        "idd-653-slot-held-in-another-calendar": [
+            "### Requirement: The undo of an occurrence delete says when its series holds the slot in another calendar",
+            "### Requirement: The occurrence slot check follows a series this server renamed",
+        ],
+        "idd-653-fix1": [
+            "### Requirement: The undo of an occurrence delete says when its series holds the slot in another calendar",
+        ],
+        "idd-653-fix2": [
+            "### Requirement: The occurrence slot check follows a series this server renamed",
+            "### Requirement: The undo of an occurrence delete says when its series holds the slot in another calendar",
+        ],
+        "idd-653-fix3": [
+            "### Requirement: The occurrence slot check follows a series this server renamed",
+        ],
+        "idd-653-fix4": [
+            "### Requirement: The occurrence slot check follows a series this server renamed",
         ],
     ]
 

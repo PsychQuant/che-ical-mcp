@@ -366,6 +366,12 @@ extension UndoOperation {
     /// is visible and can be deleted, a success that wrote nothing is not.
     static let occurrenceSlotUncheckedNote = "The record does not say which series this occurrence belonged to, so it was not checked whether that series already holds its time again; if the series was restored, check Calendar for a second event at that time"
 
+    /// #653: what the restored-occurrence text adds when its series is in another calendar now and has an occurrence
+    /// at the slot there. The slot is the time the rule gave it, not the time an occurrence moved on its own is written
+    /// back at. The one there may be this occurrence come back or, for a slot that did not follow a move of the whole
+    /// series (#660), another one, so the text leaves the choice to the user.
+    static let occurrenceHeldElsewhereNote = "The recurring event it belonged to is in another calendar now and holds this occurrence's original time there, so the occurrence may be in both calendars: check both"
+
     /// #285: the undo of an occurrence delete found its slot already held by the recreated series
     /// and wrote nothing. Success: the occurrence is back, and a second copy would be wrong.
     /// PR #494 round 1: `edited`, the occurrence had been edited on its own before its delete. The
