@@ -1269,6 +1269,34 @@ Where the check of whether a series holds the slot of a deleted occurrence (#285
 - **WHEN** they are read
 - **THEN** each states the refusal and its two conditions once; the `undo` and `delete_event` descriptions, both READMEs, the CHANGELOG and the rules also state the accepted cost by its property and both examples, the property and each example pinned; the `undo` and `delete_events_batch` descriptions, both READMEs, the CHANGELOG and the rules also state the batch case by its property, its opening and each deciding half (written back, refused, the held answer) and what `discard_id` gives up pinned; the `undo` and `delete_events_batch` descriptions, the manifest, both READMEs, the CHANGELOG and the rules each state once that a batch entry keeps the members not yet undone; the CHANGELOG states the discard-first order; the `delete_event` and `move_events_batch` descriptions, which describe no batch undo, carry no batch-entry clause and no batch sentence; and none carries the withdrawn wording, condition 2's day-grid wording, round 2's stated limits, round 4's case-by-case advice, round 5's closed list of batch causes and round 6's batch wording that presupposed a series' member included
 
+<!-- @trace
+source: idd-679-fix1
+updated: 2026-12-28
+code:
+  - Sources/CheICalMCP/EventKit/StaleSlotCheck.swift
+  - Sources/CheICalMCP/EventKit/SeriesExceptionsUndo.swift
+  - Sources/CheICalMCP/EventKit/EventKitManager+SeriesExceptions.swift
+  - Sources/CheICalMCP/EventKit/EventKitManager.swift
+  - Sources/CheICalMCP/EventKit/UndoBatchRestore.swift
+  - Sources/CheICalMCP/Server.swift
+  - mcpb/manifest.json
+  - README.md
+  - README_zh-TW.md
+  - CHANGELOG.md
+  - .claude/rules/mcp-binary-version-testing.md
+  - Tests/CheICalMCPTests/StaleSlotUndoTests.swift
+  - Tests/CheICalMCPTests/StaleSlotRecreatedTests.swift
+  - Tests/CheICalMCPTests/StaleSlotUndoHandlerTests.swift
+  - Tests/CheICalMCPTests/StaleSlotLimitsTests.swift
+  - Tests/CheICalMCPTests/StaleSlotDocsTests.swift
+  - Tests/CheICalMCPTests/SeriesExceptionsUndoTests.swift
+  - Tests/CheICalMCPTests/SeriesRenameTests.swift
+  - Tests/CheICalMCPTests/UndoBatchRestoreTests.swift
+  - Tests/CheICalMCPTests/ManifestParityTests.swift
+  - Tests/CheICalMCPTests/UndoCalendarMissingTests.swift
+  - Tests/CheICalMCPTests/ArchivedChangesDocsTests.swift
+-->
+
 ---
 ### Requirement: Reminder records follow the identifier a list change gave
 
