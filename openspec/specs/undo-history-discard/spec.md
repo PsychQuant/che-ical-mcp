@@ -949,7 +949,7 @@ Not covered: `update_event` with span `future` from a series' first occurrence a
 
 #### Scenario: A recreated series renamed by a move holds the slot
 
-- **WHEN** one occurrence of a series was deleted, the series was then deleted whole and its undo recreated it from its rules with that slot, a move gave the recreated series new identifiers, and the occurrence delete is undone
+- **WHEN** one occurrence of a series was deleted, the series was then deleted whole and its undo recreated it from its rules with that slot, a move gave the recreated series new identifiers, the series holds that slot in the occurrence's recorded calendar when the undo runs, and the occurrence delete is undone
 - **THEN** the undo writes nothing and says the occurrence is already restored by its series, as it does when no rename happened
 
 ##### Example: A recreated series renamed by a move holds the slot
