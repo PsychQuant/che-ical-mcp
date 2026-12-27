@@ -18,7 +18,7 @@ The plugin SHALL register a `PreToolUse` hook for `create_event`, `create_events
 
 ##### Example: five days from midnight
 
-- **GIVEN** `start_time` `2026-10-26T00:00:00+08:00` and `end_time` `2026-10-30T23:59:59+08:00`
+- **GIVEN** a Mac in `Asia/Taipei`, `start_time` `2026-10-26T00:00:00+08:00` and `end_time` `2026-10-30T23:59:59+08:00`
 - **WHEN** the hook reads the call
 - **THEN** it denies, and the reason holds `all_day: true`, `2026-10-26` and `2026-10-31`
 
@@ -29,7 +29,7 @@ The plugin SHALL register a `PreToolUse` hook for `create_event`, `create_events
 
 ##### Example: five days from 01:45
 
-- **GIVEN** `start_time` `2026-12-21T01:45:00+08:00` and `end_time` `2026-12-26T01:44:59+08:00`
+- **GIVEN** a Mac in `Asia/Taipei`, `start_time` `2026-12-21T01:45:00+08:00` and `end_time` `2026-12-26T01:44:59+08:00`
 - **WHEN** the hook reads the call
 - **THEN** it denies, and the reason holds `2026-12-21` and `2026-12-26`
 
@@ -68,7 +68,7 @@ The plugin SHALL register a `PreToolUse` hook for `create_event`, `create_events
 
 #### Scenario: The two ends are midnights of far apart offsets
 
-- **WHEN** both ends read 00:00 as written, not in the read zone, and no whole day lies between the two dates
+- **WHEN** both ends read 00:00 as written, the read zone shows no whole-day shape, and no whole day lies between the two dates
 - **THEN** the reason gives as many days as the length has, from the first day as written
 
 ##### Example: midnight at +14:00 to midnight at -12:00
@@ -245,7 +245,7 @@ The hook SHALL be a shell script that gives its input to `~/bin/CheICalMCP --che
 
 A row is the input of `create_event` or `update_event`, or one entry of `events` in `create_events_batch`. Its start and end SHALL be read as the server reads them, in the row's `timezone`, else in the time zone of the Mac. (Without `timezone` the server reads an update in the event's own zone, which the hook does not know.) Its length is the time between the two instants.
 
-A row has a whole-day shape when the start reads 00:00 and the end reads 00:00 or 23:59, or when the end's clock reads one second or one minute before the start's clock, midnight in between included. The clock is the one of the read zone; when it shows no such shape and both values carry an offset, it is the one each value is written with. The first day SHALL be the day of the start on that clock, and the number of days SHALL be the length divided by 24 hours, rounded to the nearest whole number. A clock change of a few hours therefore changes no day, and there is always at least one.
+A row has a whole-day shape when the start reads 00:00:00 and the end reads 00:00:00 or a time from 23:59:00 on, or when the end's clock reads one second or one minute before the start's clock, midnight in between included. The clock is the one of the read zone; when it shows no such shape and both values carry an offset, it is the one each value is written with. The first day SHALL be the day of the start on that clock, and the number of days SHALL be the length divided by 24 hours, rounded to the nearest whole number. A clock change of a few hours therefore changes no day, and there is always at least one.
 
 #### Scenario: One period written in two ways
 
