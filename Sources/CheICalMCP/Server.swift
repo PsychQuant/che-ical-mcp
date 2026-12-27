@@ -1345,6 +1345,10 @@ final class CheICalMCPServer: Sendable {
         }
         try InputValidation.validateCalendarTitle(title)
         let color = arguments["color"]?.stringValue
+        // #530: null must not fall back to the default account, which is not what a named one asks for.
+        if case .null? = arguments["calendar_source"] {
+            throw ToolError.invalidParameter("calendar_source must be a string; leave it out for the default account. Nothing was created.")
+        }
 
         let result: CalendarWriteValue
         do {

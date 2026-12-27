@@ -47,21 +47,6 @@ final class CalendarAccountTests: XCTestCase {
         }
     }
 
-    /// spectra-scenario: calendar-resolution / The save reports no error and the calendar is not there / what is answered as created
-    func testWhatIsAnsweredAsCreated() {
-        let rows: [(NewObjectSave.Found?, Bool)] = [(.saved, true), (.differs(["title"]), true), (.absent, false),
-                                                    (.differs(["account"]), false), (.differs(["account", "title"]), false), (nil, false)]
-        for (found, created) in rows {
-            do {
-                try CalendarAccount.confirm(found)
-                XCTAssertTrue(created, "\(String(describing: found))")
-            } catch {
-                XCTAssertFalse(created, "\(String(describing: found))")
-                XCTAssertTrue(error.localizedDescription.contains("Look at list_calendars before trying again"))
-            }
-        }
-    }
-
     /// The kinds and the domain; the answers are tested in `CalendarWriteHandlerTests`.
     func testWhichRefusalsAreAboutTheAccount() throws {
         func explained(_ code: Int, _ kind: EKEntityType, domain: String = EKErrorDomain) -> String? {

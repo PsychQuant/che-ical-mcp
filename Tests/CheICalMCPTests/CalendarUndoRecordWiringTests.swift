@@ -65,9 +65,11 @@ final class CalendarUndoRecordWiringTests: XCTestCase {
         let made = try Self.only("let calendar = EKCalendar(for: entityType, eventStore: eventStore)", in: create)
         let set = try Self.only("if let chosen { calendar.source = chosen } else if entityType == .event {", in: create)
         XCTAssertEqual([chosen, existing, made, set], [chosen, existing, made, set].sorted())
-        let confirm = try Self.only("if account != nil, !result.isDuplicate { try CalendarAccount.confirm(NewObjectSave.freshStoreFinds(NewObjectSave.listCheck(result.calendar))) }", in: body)
-        XCTAssertLessThan(record, confirm)
-        XCTAssertLessThan(confirm, back)
+        // Looked for in the account chosen above, inside `createCalendar`: a create that throws records nothing.
+        XCTAssertEqual(Self.offsets(of: "CalendarAccount.confirm(calendar, in: chosen?.sourceIdentifier)", in: create).count, 2)
+        _ = try Self.only("if chosen != nil, storeDiffers.contains(", in: create)
+        // Also when it throws after a save, the next read asks for a refresh: its answer points at list_calendars.
+        XCTAssertLessThan(try Self.only("if chosen != nil { markNeedsRefresh() }", in: create), try Self.only("storeDiffers = try NewObjectSave.run(", in: create))
         XCTAssertEqual(Self.offsets(of: "CalendarUndoManager.shared.record(", in: body).count, 1)
         // The gate holds only the record: nothing else is skipped for a duplicate.
         let afterGate = body[body.index(body.startIndex, offsetBy: gate)...]

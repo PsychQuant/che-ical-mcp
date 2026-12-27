@@ -127,9 +127,9 @@ final class CalendarWriteHandlerTests: XCTestCase {
         XCTAssertEqual(created.first?.color, "#112233")
     }
 
-    /// #530: the account reaches the write as given; left out or null, the default account is used.
+    /// #530: the account reaches the write as given; left out, the default account is used.
     func testTheAccountReachesTheCreate() async throws {
-        for (value, expected) in [(Value.string("iCloud"), "iCloud"), (.string(""), ""), (.null, nil), (nil, nil)] as [(Value?, String?)] {
+        for (value, expected) in [(Value.string("iCloud"), "iCloud"), (.string(""), ""), (nil, nil)] as [(Value?, String?)] {
             let fake = CalendarWriteFake()
             let server = try await TestServer.make(calendarWriteSource: fake)
             var arguments: [String: Value] = ["title": .string("t"), "type": .string("event")]
@@ -140,7 +140,9 @@ final class CalendarWriteHandlerTests: XCTestCase {
             XCTAssertEqual(created.first?.account, expected)
         }
         let fake = CalendarWriteFake()
-        try await refused("create_calendar", ["title": .string("t"), "type": .string("event"), "calendar_source": .int(1)], "calendar_source must be", fake)
+        for value in [Value.int(1), .null, .array([])] {
+            try await refused("create_calendar", ["title": .string("t"), "type": .string("event"), "calendar_source": value], "calendar_source must be", fake)
+        }
         let created = await fake.created
         XCTAssertTrue(created.isEmpty)
     }
@@ -152,7 +154,7 @@ final class CalendarWriteHandlerTests: XCTestCase {
             let server = try await TestServer.make(calendarWriteSource: CalendarWriteFake(failure: error))
             let result = await server.handleToolCallForTesting(name: "create_calendar", arguments: ["title": .string("t"), "type": .string(type)])
             XCTAssertEqual(result.isError, true)
-            guard case let .text(text, _, _)? = result.content.first else { throw XCTSkip("no text") }
+            guard case let .text(text, _, _)? = result.content.first else { XCTFail("no text"); return "" }
             XCTAssertFalse(text.contains("text of the store"))
             return text
         }
@@ -160,6 +162,21 @@ final class CalendarWriteHandlerTests: XCTestCase {
         XCTAssertTrue(calendar.contains("does not accept a new calendar from an app (eventkit_error_17)"), calendar)
         XCTAssertTrue(list.contains("does not accept a new reminder list from an app (eventkit_error_24)"), list)
         XCTAssertEqual(other, "Error: eventkit_error_1")
+    }
+
+    /// spectra-scenario: calendar-resolution / The save reports no error and the calendar is not there / what is answered as created
+    func testWhatIsAnsweredAsCreated() async throws {
+        let rows: [(NewObjectSave.Found?, Bool)] = [(.saved, true), (.absent, false), (.differs(["account"]), false), (nil, false)]
+        for (found, created) in rows {
+            var failure: Error?
+            do { try CalendarAccount.confirm(found) } catch { failure = error }
+            let server = try await TestServer.make(calendarWriteSource: CalendarWriteFake(failure: failure))
+            let result = await server.handleToolCallForTesting(name: "create_calendar", arguments: ["title": .string("t"), "type": .string("event"), "calendar_source": .string("a")])
+            guard case let .text(text, _, _)? = result.content.first else { XCTFail("no text"); continue }
+            XCTAssertEqual(text.contains(#""action" : "created""#), created, text)
+            XCTAssertEqual(text.contains("Look at list_calendars before trying again"), !created, text)
+            XCTAssertEqual(result.isError ?? false, !created)
+        }
     }
 
     func testADuplicateAnswersSkipped() async throws {

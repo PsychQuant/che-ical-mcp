@@ -27,10 +27,6 @@ extension EventKitManager: CalendarWriteSource {
         if !result.isDuplicate {
             await CalendarUndoManager.shared.record(.calendarOperation(kind: .created, title: result.calendar.title))
         }
-        // #530: a named account may drop what it does not take, or keep it elsewhere, without an error.
-        if account != nil, !result.isDuplicate {
-            try CalendarAccount.confirm(NewObjectSave.freshStoreFinds(NewObjectSave.listCheck(result.calendar)))
-        }
         return CalendarWriteValue(title: result.calendar.title, identifier: result.calendar.calendarIdentifier,
                                   isDuplicate: result.isDuplicate, storeDiffers: result.storeDiffers)
     }

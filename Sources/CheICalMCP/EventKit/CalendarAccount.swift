@@ -29,14 +29,21 @@ enum CalendarAccount {
         all.first { titleOf($0) == title && (account == nil || accountOf($0) == account) }
     }
 
-    /// Whether a new store shows the calendar in the account it was put into, after a save that did not
-    /// throw. Anything else, an unreadable store included, is not answered as created.
+    /// After a save that did not throw: throws unless a new store shows the calendar in the account the
+    /// call chose. A named account may drop what it does not take, or keep it elsewhere, without an
+    /// error. Without a named account nothing is looked at, as before.
+    static func confirm(_ calendar: EKCalendar, in account: String?) throws {
+        guard let account else { return }
+        let id = calendar.calendarIdentifier
+        try confirm(NewObjectSave.freshStoreFinds { store in
+            guard let stored = store.calendar(withIdentifier: id) else { return .absent }
+            return stored.source?.sourceIdentifier == account ? .saved : .differs(["account"])
+        })
+    }
+
+    /// Anything else than the calendar in its account, an unreadable store included, is not a success.
     static func confirm(_ found: NewObjectSave.Found?) throws {
-        switch found {
-        case .saved?: return
-        case .differs(let fields)? where !fields.contains("account"): return
-        default: throw EventKitError.accountCreateUnconfirmed
-        }
+        guard found == .saved else { throw EventKitError.accountCreateUnconfirmed }
     }
 
     /// The explained form of a refusal that is about the account, nil for any other error.

@@ -652,12 +652,12 @@ final class NewObjectSaveTests: XCTestCase {
             let (name, type) = (construction.groups[1], construction.groups[2])
             let body = segment(of: code, at: construction.start)
             XCTAssertEqual(try matches(#"saveCalendar\( ?\#(name) ?,"#, in: body).count, 2, body)
-            XCTAssertEqual(try matches(#"var storeDiffers: ?\[String\] ?= ?\[ ?\] ?if NewObjectSave\.keepsFailedInsert\( ?\#(type) ?\) ?\{ ?storeDiffers = try NewObjectSave\.run\( ?save: ?\{ ?try \w+\.saveCalendar\( ?\#(name) ?, ?commit: ?true ?\) ?\} ?, ?"#
+            XCTAssertEqual(try matches(#"var storeDiffers: ?\[String\] ?= ?\[ ?\] ?if NewObjectSave\.keepsFailedInsert\( ?\#(type) ?\) ?\{ ?storeDiffers = try NewObjectSave\.run\( ?save: ?\{ ?try \w+\.saveCalendar\( ?\#(name) ?, ?commit: ?true ?\) ?\} ?, ?verified: ?\{ ?try CalendarAccount\.confirm\( ?\#(name) ?, ?in: ?chosen\?\.sourceIdentifier ?\) ?\} ?, ?"#
                                        + freshCheck("listCheck", name)
                                        + #" ?, ?onNoAnswer: ?\.keep"#
                                        + #" ?, ?discard: ?\{ ?try \w+\.removeCalendar\( ?\#(name) ?, ?commit: ?false ?\) ?\} ?, ?"#
                                        + report(#""""#, #"\#(name)\.calendarIdentifier"#)
-                                       + #" ?\) ?\} ?else ?\{ ?try \w+\.saveCalendar\( ?\#(name) ?, ?commit: ?true ?\) ?\} ?markNeedsRefresh\( ?\) ?return CreateCalendarResult\( ?calendar: ?\#(name) ?, ?isDuplicate: ?false ?, ?storeDiffers: ?storeDiffers ?\) ?\}"#,
+                                       + #" ?\) ?\} ?else ?\{ ?try \w+\.saveCalendar\( ?\#(name) ?, ?commit: ?true ?\) ?try CalendarAccount\.confirm\( ?\#(name) ?, ?in: ?chosen\?\.sourceIdentifier ?\) ?\} ?if chosen != nil, ?storeDiffers\.contains\( ?"" ?\) ?\{ ?throw EventKitError\.accountCreateUnconfirmed ?\} ?markNeedsRefresh\( ?\) ?return CreateCalendarResult\( ?calendar: ?\#(name) ?, ?isDuplicate: ?false ?, ?storeDiffers: ?storeDiffers ?\) ?\}"#,
                                        in: body).count, 1, body)
         }
         // A list a new store finds after its save threw is created: nothing is caught on the way

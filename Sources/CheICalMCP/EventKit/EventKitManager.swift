@@ -505,16 +505,21 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         // marker, recorded by `writeNewCalendar` after a create that returned, removes nothing either). An event
         // calendar is saved as before: in the failure classes tried, a failed one was not written
         // by a later save (see NewObjectSave).
+        if chosen != nil { markNeedsRefresh() }   // #530: also for a calendar that was saved and then not seen in its account
         var storeDiffers: [String] = []
         if NewObjectSave.keepsFailedInsert(entityType) {
             storeDiffers = try NewObjectSave.run(save: { try eventStore.saveCalendar(calendar, commit: true) },
+                                  verified: { try CalendarAccount.confirm(calendar, in: chosen?.sourceIdentifier) },
                                   committed: { NewObjectSave.freshStoreFinds(NewObjectSave.listCheck(calendar)) },
                                   onNoAnswer: .keep,
                                   discard: { try eventStore.removeCalendar(calendar, commit: false) },
                                   report: { Self.logNewObjectOutcome(handler: "createCalendar", identifier: calendar.calendarIdentifier, $0) })
         } else {
             try eventStore.saveCalendar(calendar, commit: true)
+            try CalendarAccount.confirm(calendar, in: chosen?.sourceIdentifier)
         }
+        // #530: a list whose save threw and that is in another account is not one made in the named account.
+        if chosen != nil, storeDiffers.contains("account") { throw EventKitError.accountCreateUnconfirmed }
         markNeedsRefresh()
         return CreateCalendarResult(calendar: calendar, isDuplicate: false, storeDiffers: storeDiffers)
     }
@@ -4091,7 +4096,7 @@ enum EventKitError: LocalizedError {
     case accountsShareTitle(count: Int)
     /// #530: the store refused a new calendar or list because of the account it was to go into.
     case accountTakesNoNewCalendar(isList: Bool, code: Int)
-    /// #530: the save into a named account did not throw, and a new store does not show the result there.
+    /// #530: after a save into a named account, a new store does not show the calendar there.
     case accountCreateUnconfirmed
     /// #437: `find_duplicate_events` only compares different calendars. A count only.
     /// `canNameMore` is false on a host with fewer than two calendars, where naming more cannot help.
@@ -4308,7 +4313,7 @@ enum EventKitError: LocalizedError {
         case .accountTakesNoNewCalendar(let isList, let code):
             return "This account does not accept a new \(isList ? "reminder list" : "calendar") from an app (eventkit_error_\(code)); the save was refused. Make it on the account's own site or in its own app, or choose another account with calendar_source."
         case .accountCreateUnconfirmed:
-            return "The save reported no error, but the new calendar could not be seen in that account afterwards. It may not exist, or it may be in another account. Look at list_calendars before trying again."
+            return "The new calendar could not be seen in that account after it was saved. It may not exist, or it may be in another account. Look at list_calendars before trying again."
         case .eventNotFound(let id):
             return "Event not found: \(id)"
         case .reminderNotFound(let id):
