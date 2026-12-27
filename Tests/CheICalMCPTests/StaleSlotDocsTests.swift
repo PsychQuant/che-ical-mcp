@@ -158,6 +158,8 @@ final class StaleSlotDocsTests: XCTestCase {
         for surface in surfaces {
             assertOnce(surface.refusal + surface.batchEntry, in: surface.label, surface.text)
             assertAbsent(Self.withdrawn, in: surface.label, surface.text)
+            // #679: a second measurement was made; a released change list keeps its words.
+            if surface.label != "CHANGELOG.md" { assertAbsent(["measured once on iCloud", "measured once, on iCloud", "只在 iCloud 上量過一次", "只在 #560 量過一次"], in: surface.label, surface.text) }
             if surface.batchEntry.isEmpty { assertAbsent(Self.batchClauses, in: surface.label, surface.text) }
         }
     }
