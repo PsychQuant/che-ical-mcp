@@ -55,7 +55,7 @@ The plugin SHALL look for `.claude/.ical/config.yaml` starting in the current wo
 ---
 ### Requirement: Routing rules are user-defined kinds with a required calendar and includes
 
-A `calendar_routing` block SHALL be a list of rules. Each rule SHALL have a `kind` name chosen by the user, a `calendar` naming the destination calendar, and an `includes` value that is a non-empty description of the events the kind covers. A rule SHALL accept an optional `source` naming the account that holds the calendar, for the case where the same calendar name exists in more than one account. The plugin SHALL NOT define a fixed set of kind names. An unknown key SHALL be reported and ignored.
+A `calendar_routing` block SHALL be a list of rules. Each rule SHALL have a `kind` name chosen by the user, a `calendar` naming the destination calendar, and an `includes` value that is a non-empty description of the events the kind covers. A rule SHALL accept an optional `source` naming the account that holds the calendar, for the case where the same calendar name exists in more than one account, and an optional `calendar_id`, the `id` that `list_calendars` returns, for the case where one account holds two calendars of that name. `calendar` SHALL stay required beside a `calendar_id`: it is the name the report shows, and the name the calendar with that `id` must have. The plugin SHALL NOT define a fixed set of kind names. An unknown key SHALL be reported and ignored.
 
 #### Scenario: A valid rule set is read
 
@@ -80,6 +80,14 @@ A `calendar_routing` block SHALL be a list of rules. Each rule SHALL have a `kin
 - **GIVEN** a rule carries a key the plugin does not define, such as `when`
 - **WHEN** an event is created
 - **THEN** the report names the key, the key has no effect, and the rule is otherwise used
+
+#### Scenario: A rule names its calendar by id
+
+- **GIVEN** rule `travel` has `calendar: 旅遊` and a `calendar_id`
+- **WHEN** an event matches `travel`
+- **THEN** the event is created with that `calendar_id`
+
+No executable check: the rule is text the model follows; `CalendarRoutingIDDocsTests` pins the sentences.
 
 ---
 ### Requirement: Events are classified against includes, with no match and multiple matches handled explicitly
@@ -130,7 +138,7 @@ When an event is created through routing, the report SHALL contain the line `Rou
 ---
 ### Requirement: A named calendar that does not exist is reported, never created
 
-When the calendar named by the matched rule does not exist, the plugin SHALL report this and ask the user how to proceed. It SHALL NOT create the calendar. When the rule carries a `source`, the plugin SHALL look for the calendar in that account only.
+When the calendar named by the matched rule does not exist, the plugin SHALL report this and ask the user how to proceed. It SHALL NOT create the calendar. When the rule carries a `source`, the plugin SHALL look for the calendar in that account only. When the rule carries a `calendar_id`, the calendar with that `id` SHALL be used; when no calendar has it, or that calendar's name or account is not the rule's, the plugin SHALL report this and ask, as for a missing calendar, and SHALL NOT fall back to the name. When more than one calendar matches a rule without a `calendar_id`, the plugin SHALL ask which one, and SHALL NOT pick one.
 
 #### Scenario: The calendar is missing
 
@@ -143,6 +151,20 @@ When the calendar named by the matched rule does not exist, the plugin SHALL rep
 - **GIVEN** rule `conference_schedule` names calendar `Conference` with `source: iCloud`, and a calendar named `Conference` also exists in another account
 - **WHEN** an event matches `conference_schedule`
 - **THEN** the event is created in the iCloud calendar
+
+#### Scenario: One account holds two calendars of the name
+
+- **GIVEN** rule `travel` names calendar `旅遊` with no `calendar_id`, and one account holds two calendars titled `旅遊`
+- **WHEN** an event matches `travel`
+- **THEN** the user is asked which calendar, and is told that a `calendar_id` in the rule settles it
+
+#### Scenario: The id of a rule belongs to no calendar
+
+- **GIVEN** rule `travel` has a `calendar_id` that no calendar has
+- **WHEN** an event matches `travel`
+- **THEN** the plugin reports it and asks, and does not use another calendar named `旅遊`
+
+No executable check: the rule is text the model follows; `CalendarRoutingIDDocsTests` pins the sentences.
 
 ---
 ### Requirement: All event-creating entry points share one resolution path
