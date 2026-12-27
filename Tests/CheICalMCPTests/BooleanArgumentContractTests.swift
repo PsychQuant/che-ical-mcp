@@ -10,10 +10,10 @@ import XCTest
 private actor CountingReadFake: ReminderReadSource {
     private(set) var completedFilters: [Bool?] = []
     var calls: Int { completedFilters.count }
-    func listReminderSnapshots(completed: Bool?, calendarName: String?, calendarSource: String?) async throws -> [ReminderReadSnapshot] {
+    func listReminderSnapshots(completed: Bool?, calendarName: String?, calendarSource: String?, calendarID: String?) async throws -> [ReminderReadSnapshot] {
         completedFilters.append(completed); return []
     }
-    func searchReminderSnapshots(keywords: [String], matchMode: String, calendarName: String?, calendarSource: String?, completed: Bool?) async throws -> [ReminderReadSnapshot] {
+    func searchReminderSnapshots(keywords: [String], matchMode: String, calendarName: String?, calendarSource: String?, calendarID: String?, completed: Bool?) async throws -> [ReminderReadSnapshot] {
         completedFilters.append(completed); return []
     }
 }

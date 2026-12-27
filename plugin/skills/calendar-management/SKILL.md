@@ -106,9 +106,9 @@ list_reminders          → See tasks by list or completion status
 If the input matches a module's trigger in `rules/event-modules.md` (today: a conference program or a booking for a stay) and that module is on, build it as the module says instead of the steps below for what the module handles (a program, a stay); other items in the same message, such as a flight, still go through the steps below; otherwise carry on below.
 
 ```
-1. Resolve calendar_name  → name from the user, else the folder's calendar_routing rules (rules/calendar-routing.md), else ask
+1. Resolve the calendar   → name from the user, else the folder's calendar_routing rules (rules/calendar-routing.md), else ask
 2. check_conflicts(start_time, end_time)  → Ensure no overlap
-3. create_event(title, start_time, end_time, calendar_name, location?, alarms_minutes_offsets?)
+3. create_event(title, start_time, end_time, calendar_name, calendar_source? and calendar_id? of the rule, location?, alarms_minutes_offsets?)
 4. Report how the calendar was decided (the `Routed to …` / `Not routed: …` line)
 ```
 
@@ -176,7 +176,7 @@ Available sources: "iCloud", "Google", "Exchange", "CalDAV", "Local"
 
 `find_duplicate_events` is the exception: it takes no `calendar_source`, and refuses one. A name two accounts share reads both calendars, and they count as the two compared. Each side of a pair gives `calendar` and `calendar_source`.
 
-When two calendars of **one account** share a name, `calendar_source` cannot tell them apart and the call is refused with their ids (none when any id is empty, longer than 64 characters, or holds anything but ASCII letters, digits and hyphens; `list_calendars` shows them). Pass `calendar_id` (the `id` from `list_calendars`) to `list_events`, `list_events_quick`, `search_events`, `check_conflicts`, `create_event`, `create_events_batch` (per row) or `update_event`; other tools need one of the two calendars renamed.
+When two calendars of **one account** share a name, `calendar_source` cannot tell them apart and the call is refused with their ids (none when any id is empty, longer than 64 characters, or holds anything but ASCII letters, digits and hyphens; `list_calendars` shows them). Pass `calendar_id` (the `id` from `list_calendars`) in place of `calendar_name`; every tool that takes a `calendar_name` takes it, the reminder tools and `delete_events_batch` included. For the target of `copy_event` and `move_events_batch` it is `target_calendar_id`.
 
 ## Best Practices
 

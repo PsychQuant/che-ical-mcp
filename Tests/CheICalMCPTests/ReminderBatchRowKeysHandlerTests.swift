@@ -51,7 +51,7 @@ final class ReminderBatchRowKeysHandlerTests: XCTestCase {
             let fake = RowFake()
             let response = try await run([row("before"), row("bad", [key: value]), row("after")], fake)
             let message = try error(response, at: 1)
-            XCTAssertTrue(message.hasPrefix("Row 1 accepts only title, notes, due_date, priority, calendar_name, calendar_source, tags and alarms_minutes_offsets"), "\(key): \(message)")
+            XCTAssertTrue(message.hasPrefix("Row 1 accepts only title, notes, due_date, priority, calendar_name, calendar_source, calendar_id, tags and alarms_minutes_offsets"), "\(key): \(message)")
             XCTAssertTrue(message.contains("use create_reminder"), message)
             XCTAssertTrue(message.contains("Nothing was written for this row"), message)
             XCTAssertEqual(response["succeeded"] as? Int, 2, key)

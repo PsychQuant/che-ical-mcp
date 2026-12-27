@@ -7,11 +7,11 @@ private actor CopyFake: EventCopySource {
     enum Failure: Error { case failed }
     let history: CalendarUndoManager
     init(history: CalendarUndoManager) { self.history = history }
-    func copyEventValue(identifier: String, toCalendarName: String, toCalendarSource: String?, deleteOriginal: Bool) async throws -> EventCopyValue {
+    func copyEventValue(identifier: String, toCalendarName: String?, toCalendarSource: String?, toCalendarID: String?, deleteOriginal: Bool) async throws -> EventCopyValue {
         if deleteOriginal {
             // copy_event delete_original goes through the move path (#226).
             let moved = try await moveEventValue(identifier: identifier, occurrenceDate: nil, span: .this,
-                                                 toCalendarName: toCalendarName, toCalendarSource: toCalendarSource)
+                                                 toCalendarName: toCalendarName, toCalendarSource: toCalendarSource, toCalendarID: toCalendarID)
             return EventCopyValue(eventIdentifier: moved.result.eventIdentifier, title: moved.title, move: moved.result)
         }
         if identifier == "save-fail" { throw Failure.failed }
@@ -35,7 +35,7 @@ private actor CopyFake: EventCopySource {
 
     /// #226: the move path. Identifiers select the outcome.
     func moveEventValue(identifier: String, occurrenceDate: Date?, span: EventMovePolicy.Span,
-                        toCalendarName: String, toCalendarSource: String?) async throws -> EventMoveValue {
+                        toCalendarName: String?, toCalendarSource: String?, toCalendarID: String?) async throws -> EventMoveValue {
         moveCalls.append(MoveCall(identifier: identifier, occurrenceDate: occurrenceDate, span: span))
         switch identifier {
         case "save-fail", "delete-fail": throw Failure.failed

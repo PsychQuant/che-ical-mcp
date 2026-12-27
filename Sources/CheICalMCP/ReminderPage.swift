@@ -64,12 +64,12 @@ struct ReminderPageQuery: Sendable {
 }
 
 extension ReminderReadSource {
-    func listReminderPage(completed: Bool?, calendarName: String?, calendarSource: String?, query: ReminderPageQuery) async throws -> ReminderPage {
-        let values = try await listReminderSnapshots(completed: completed, calendarName: calendarName, calendarSource: calendarSource)
+    func listReminderPage(completed: Bool?, calendarName: String?, calendarSource: String?, calendarID: String?, query: ReminderPageQuery) async throws -> ReminderPage {
+        let values = try await listReminderSnapshots(completed: completed, calendarName: calendarName, calendarSource: calendarSource, calendarID: calendarID)
         return query.page(values) { $0 }
     }
-    func searchReminderPage(keywords: [String], matchMode: String, calendarName: String?, calendarSource: String?, completed: Bool?, query: ReminderPageQuery) async throws -> ReminderPage {
-        let values = try await searchReminderSnapshots(keywords: keywords, matchMode: matchMode, calendarName: calendarName, calendarSource: calendarSource, completed: completed)
+    func searchReminderPage(keywords: [String], matchMode: String, calendarName: String?, calendarSource: String?, calendarID: String?, completed: Bool?, query: ReminderPageQuery) async throws -> ReminderPage {
+        let values = try await searchReminderSnapshots(keywords: keywords, matchMode: matchMode, calendarName: calendarName, calendarSource: calendarSource, calendarID: calendarID, completed: completed)
         return query.page(values) { $0 }
     }
 }

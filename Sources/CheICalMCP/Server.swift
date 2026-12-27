@@ -555,7 +555,8 @@ final class CheICalMCPServer: Sendable {
                             "description": .string("Maximum number of reminders to return")
                         ]),
                         "calendar_name": .object(["type": .string("string"), "description": .string("Optional reminder list name")]),
-                        "calendar_source": .object(["type": .string("string"), "description": .string("Calendar source (e.g., 'iCloud', 'Google'). Narrows a name that lists of different accounts share. Lists of one account that share a name are refused: this tool takes no calendar_id, so rename one of them.")])
+                        "calendar_source": .object(["type": .string("string"), "description": .string("Calendar source (e.g., 'iCloud', 'Google'). Narrows a name that lists of different accounts share. Lists of one account that share a name can only be told apart by calendar_id.")]),
+                        "calendar_id": .object(["type": .string("string"), "description": .string("Reminder list id from list_calendars (type='reminder'). Chooses one list even when several share a name and source; it must agree with calendar_name and calendar_source when those are given.")])
                     ])
                 ]),
                 annotations: .init(readOnlyHint: true, destructiveHint: false, openWorldHint: false)
@@ -570,8 +571,9 @@ final class CheICalMCPServer: Sendable {
                         "notes": .object(["type": .string("string"), "description": .string("Optional notes")]),
                         "due_date": .object(["type": .string("string"), "description": .string("Optional due date. A bare date (2026-01-30) makes a date-only reminder, with no time; for a time, ISO8601 with timezone (e.g., 2026-01-30T17:00:00+08:00)")]),
                         "priority": .object(["type": .string("integer"), "description": .string("Priority: 0=none, 1=high, 5=medium, 9=low; an integer from 0 to 9, anything else is refused, not clamped. Omit or JSON null = 0")]),
-                        "calendar_name": .object(["type": .string("string"), "description": .string("Target reminder list name (use list_calendars with type='reminder' to see available options)")]),
-                        "calendar_source": .object(["type": .string("string"), "description": .string("Calendar source (e.g., 'iCloud', 'Google'). Narrows a name that lists of different accounts share. Lists of one account that share a name are refused: this tool takes no calendar_id, so rename one of them.")]),
+                        "calendar_name": .object(["type": .string("string"), "description": .string("Target reminder list name (required unless calendar_id is given; use list_calendars with type='reminder' to see available options)")]),
+                        "calendar_source": .object(["type": .string("string"), "description": .string("Calendar source (e.g., 'iCloud', 'Google'). Narrows a name that lists of different accounts share. Lists of one account that share a name can only be told apart by calendar_id.")]),
+                        "calendar_id": .object(["type": .string("string"), "description": .string("Reminder list id from list_calendars (type='reminder'); required unless calendar_name is given. Chooses one list even when several share a name and source; it must agree with calendar_name and calendar_source when those are given.")]),
                         "recurrence": .object([
                             "type": .string("object"),
                             "description": .string("Recurrence rule. Example: {\"frequency\": \"daily\"} for daily reminder. A key that is not one of this object's properties is refused and nothing is written, so a misspelled bound cannot leave the series open-ended."),
@@ -633,7 +635,7 @@ final class CheICalMCPServer: Sendable {
                             "required": .array([.string("title"), .string("latitude"), .string("longitude"), .string("proximity")])
                         ])
                     ]),
-                    "required": .array([.string("title"), .string("calendar_name")])
+                    "required": .array([.string("title")])
                 ]),
                 annotations: .init(readOnlyHint: false, destructiveHint: false, openWorldHint: false)
             ),
@@ -657,7 +659,8 @@ final class CheICalMCPServer: Sendable {
                         ]),
                         "priority": .object(["type": .string("integer"), "description": .string("New priority: 0=none, 1=high, 5=medium, 9=low; an integer from 0 to 9, anything else is refused before any field is written. Omit or JSON null = left as it is")]),
                         "calendar_name": .object(["type": .string("string"), "description": .string("Move reminder to a different list. A list in another account may give the reminder a new identifier: use the response's id (see id_changed).")]),
-                        "calendar_source": .object(["type": .string("string"), "description": .string("Calendar source (e.g., 'iCloud', 'Google'). Narrows a name that lists of different accounts share. Lists of one account that share a name are refused: this tool takes no calendar_id, so rename one of them.")]),
+                        "calendar_source": .object(["type": .string("string"), "description": .string("Calendar source (e.g., 'iCloud', 'Google'). Narrows a name that lists of different accounts share. Lists of one account that share a name can only be told apart by calendar_id.")]),
+                        "calendar_id": .object(["type": .string("string"), "description": .string("Reminder list id from list_calendars (type='reminder'). Chooses one list even when several share a name and source; it must agree with calendar_name and calendar_source when those are given.")]),
                         "alarms_minutes_offsets": .object([
                             "type": .string("array"),
                             "items": .object(["type": .string("integer")]),
@@ -779,7 +782,8 @@ final class CheICalMCPServer: Sendable {
                         ]),
                         "tag": .object(["type": .string("string"), "description": .string("Filter by tag (without # prefix). Example: \"grocery\"")]),
                         "calendar_name": .object(["type": .string("string"), "description": .string("Optional reminder list name to filter by")]),
-                        "calendar_source": .object(["type": .string("string"), "description": .string("Calendar source (e.g., 'iCloud', 'Google'). Narrows a name that lists of different accounts share. Lists of one account that share a name are refused: this tool takes no calendar_id, so rename one of them.")]),
+                        "calendar_source": .object(["type": .string("string"), "description": .string("Calendar source (e.g., 'iCloud', 'Google'). Narrows a name that lists of different accounts share. Lists of one account that share a name can only be told apart by calendar_id.")]),
+                        "calendar_id": .object(["type": .string("string"), "description": .string("Reminder list id from list_calendars (type='reminder'). Chooses one list even when several share a name and source; it must agree with calendar_name and calendar_source when those are given.")]),
                         "completed": .object(["type": .string("boolean"), "description": .string("Filter: true=completed, false=incomplete, omit or JSON null=all. Must be a JSON boolean; strings and numbers are rejected.")]),
                         "limit": .object([
                             "type": .string("integer"),
@@ -975,11 +979,12 @@ final class CheICalMCPServer: Sendable {
                     "type": .string("object"),
                     "properties": .object([
                         "event_id": .object(["type": .string("string"), "description": .string("The event identifier to copy")]),
-                        "target_calendar": .object(["type": .string("string"), "description": .string("Target calendar name to copy to")]),
-                        "target_calendar_source": .object(["type": .string("string"), "description": .string("Target calendar source (e.g., 'iCloud', 'Google'). Narrows a name that calendars of different accounts share. Calendars of one account that share a name are refused: this tool takes no calendar_id, so rename one of them.")]),
+                        "target_calendar": .object(["type": .string("string"), "description": .string("Target calendar name to copy to (required unless target_calendar_id is given)")]),
+                        "target_calendar_source": .object(["type": .string("string"), "description": .string("Target calendar source (e.g., 'iCloud', 'Google'). Narrows a name that calendars of different accounts share. Calendars of one account that share a name can only be told apart by target_calendar_id.")]),
+                        "target_calendar_id": .object(["type": .string("string"), "description": .string("Target calendar id from list_calendars; required unless target_calendar is given. Chooses one calendar even when several share a name and source; it must agree with target_calendar and target_calendar_source when those are given.")]),
                         "delete_original": .object(["type": .string("boolean"), "description": .string("If true, delete the original event after copying (effectively a move) Must be a JSON boolean; strings and numbers are rejected. Omit or JSON null = default.")])
                     ]),
-                    "required": .array([.string("event_id"), .string("target_calendar")])
+                    "required": .array([.string("event_id")])
                 ]),
                 annotations: .init(readOnlyHint: false, destructiveHint: true, openWorldHint: false)
             ),
@@ -996,8 +1001,9 @@ final class CheICalMCPServer: Sendable {
                             "items": .object(["type": .string("string")]),
                             "description": .string("Array of event IDs to move")
                         ]),
-                        "target_calendar": .object(["type": .string("string"), "description": .string("Target calendar name to move events to")]),
-                        "target_calendar_source": .object(["type": .string("string"), "description": .string("Target calendar source (e.g., 'iCloud', 'Google'). Narrows a name that calendars of different accounts share. Calendars of one account that share a name are refused: this tool takes no calendar_id, so rename one of them.")]),
+                        "target_calendar": .object(["type": .string("string"), "description": .string("Target calendar name to move events to (required unless target_calendar_id is given)")]),
+                        "target_calendar_source": .object(["type": .string("string"), "description": .string("Target calendar source (e.g., 'iCloud', 'Google'). Narrows a name that calendars of different accounts share. Calendars of one account that share a name can only be told apart by target_calendar_id.")]),
+                        "target_calendar_id": .object(["type": .string("string"), "description": .string("Target calendar id from list_calendars; required unless target_calendar is given. Chooses one calendar even when several share a name and source; it must agree with target_calendar and target_calendar_source when those are given.")]),
                         "span": .object([
                             "type": .string("string"),
                             "enum": .array([.string("this"), .string("all")]),
@@ -1009,7 +1015,7 @@ final class CheICalMCPServer: Sendable {
                             "description": .string("Index-aligned with event_ids: the date of the occurrence to move for each recurring event with span 'this' (e.g., '2026-10-21' or '2026-10-21T10:00:00+08:00'): the day the occurrence starts on, in the event's time zone; null for the others. An occurrence that runs past midnight is found by the day it starts on; a date or time on the following day, even a time inside that occurrence, selects the occurrence starting on that following day, if any. Must have the same length as event_ids when given. A value that cannot be read fails the call; a value whose event lookup failed fails that row only.")
                         ])
                     ]),
-                    "required": .array([.string("event_ids"), .string("target_calendar")])
+                    "required": .array([.string("event_ids")])
                 ]),
                 annotations: .init(readOnlyHint: false, destructiveHint: true, openWorldHint: false)
             ),
@@ -1028,11 +1034,15 @@ final class CheICalMCPServer: Sendable {
                         ]),
                         "calendar_name": .object([
                             "type": .string("string"),
-                            "description": .string("Mode 2: Calendar name to delete events from (use with before_date/after_date)")
+                            "description": .string("Mode 2: Calendar name to delete events from (use with before_date/after_date); required in this mode unless calendar_id is given")
                         ]),
                         "calendar_source": .object([
                             "type": .string("string"),
-                            "description": .string("Calendar source (e.g., 'iCloud', 'Google'). Required when multiple calendars share the same name.")
+                            "description": .string("Calendar source (e.g., 'iCloud', 'Google'). Narrows a name that calendars of different accounts share. Calendars of one account that share a name can only be told apart by calendar_id.")
+                        ]),
+                        "calendar_id": .object([
+                            "type": .string("string"),
+                            "description": .string("Mode 2: Calendar id from list_calendars; required in this mode unless calendar_name is given. Chooses one calendar even when several share a name and source; it must agree with calendar_name and calendar_source when those are given.")
                         ]),
                         "before_date": .object([
                             "type": .string("string"),
@@ -1103,8 +1113,9 @@ final class CheICalMCPServer: Sendable {
                                     "notes": .object(["type": .string("string")]),
                                     "due_date": .object(["type": .string("string"), "description": .string("Due date: a bare date (2026-01-30) for a date-only reminder, or ISO8601 with timezone for a time")]),
                                     "priority": .object(["type": .string("integer"), "description": .string("Priority: 0=none, 1=high, 5=medium, 9=low; an integer from 0 to 9, anything else is refused, not clamped. Omit or JSON null = 0")]),
-                                    "calendar_name": .object(["type": .string("string"), "description": .string("Target reminder list name (required)")]),
-                                    "calendar_source": .object(["type": .string("string"), "description": .string("Calendar source (e.g., 'iCloud', 'Google')")]),
+                                    "calendar_name": .object(["type": .string("string"), "description": .string("Target reminder list name (required unless calendar_id is given)")]),
+                                    "calendar_source": .object(["type": .string("string"), "description": .string("Calendar source (e.g., 'iCloud', 'Google'). Narrows a name that lists of different accounts share.")]),
+                                    "calendar_id": .object(["type": .string("string"), "description": .string("Reminder list id from list_calendars (type='reminder'); required unless calendar_name is given. Chooses one list even when several share a name and source; it must agree with calendar_name and calendar_source when those are given.")]),
                                     "tags": .object([
                                         "type": .string("array"),
                                         "items": .object(["type": .string("string")]),
@@ -1116,7 +1127,7 @@ final class CheICalMCPServer: Sendable {
                                         "description": .string("Relative alarms for this reminder, as create_reminder: minutes before the due date (integers from -525600 to 525600, one year), only the relative alarms, refused without a timed due date (date-only included) for that row; alarms_read_back as create_reminder. \(ReminderRelativeAlarms.alarmNoteCondition) \(ReminderRelativeAlarms.alarmDisplayNote)")
                                     ])
                                 ]),
-                                "required": .array([.string("title"), .string("calendar_name")])
+                                "required": .array([.string("title")])
                             ])
                         ])
                     ]),
@@ -1149,7 +1160,8 @@ final class CheICalMCPServer: Sendable {
                     "type": .string("object"),
                     "properties": .object([
                         "calendar_name": .object(["type": .string("string"), "description": .string("Optional: only scan tags from this reminder list")]),
-                        "calendar_source": .object(["type": .string("string"), "description": .string("Calendar source (e.g., 'iCloud', 'Google')")]),
+                        "calendar_source": .object(["type": .string("string"), "description": .string("Calendar source (e.g., 'iCloud', 'Google'). Narrows a name that lists of different accounts share.")]),
+                        "calendar_id": .object(["type": .string("string"), "description": .string("Reminder list id from list_calendars (type='reminder'). Chooses one list even when several share a name and source; it must agree with calendar_name and calendar_source when those are given.")]),
                         "include_completed": .object(["type": .string("boolean"), "description": .string("Include completed reminders (default: false, only scans incomplete) Must be a JSON boolean; strings and numbers are rejected. Omit or JSON null = default.")])
                     ])
                 ]),
@@ -1159,12 +1171,13 @@ final class CheICalMCPServer: Sendable {
             // Cleanup Tool
             Tool(
                 name: "cleanup_completed_reminders",
-                description: "Delete completed reminders in a single call. Rows are deleted on one separate store per call, dropped after a row fails, so a row that fails with a code stays as it was (#459, measured); a row the separate store cannot do answers write_store_lookup_failed, or write_store_busy when the store opened for it sees no data once a row has been deleted; until a row has been deleted, a store that is busy or sees no data refuses the whole call (writeStoreBusy), and nothing is deleted. Intended for periodic cleanup (e.g. daily) without needing an external scheduler. \n\nBLAST RADIUS: without calendar_name, this affects every reminder list across every connected account (iCloud, Google, Exchange, local). Use dry_run=true (default) to preview scope before deleting. \n\nThe call is one undo entry, however many reminders it deleted, and it becomes the newest one: recording it clears the redo history, and only the newest 50 undo entries are kept, so a frequent scheduled cleanup pushes older entries out. One undo recreates every reminder it deleted (up to limit, or every reminder_ids entry), one save at a time within that undo call, each under a new identifier and with what the undo snapshot records (not subtasks). The undo is refused before any reminder is recreated, and its history entry kept whole, when the list of any of its reminders is missing or read-only; giving up that undo with discard_id drops every reminder of the call. If a recreate still fails part-way, the entry keeps only the reminders not yet recreated. \n\nPreview response returns only reminder_id (no titles) to avoid echoing untrusted content; pipe through list_reminders if you need full reminder details. \n\nTwo input modes: (1) FILTER — supply calendar_name/source (or neither) and the handler re-derives the reminder list on every call. Best for automations. (2) BINDING — supply reminder_ids and the handler acts on exactly those IDs. Best for interactive callers who read a preview and want the execute call to match it verbatim. When reminder_ids is supplied, filter parameters (calendar_name, calendar_source, limit) are ignored.",
+                description: "Delete completed reminders in a single call. Rows are deleted on one separate store per call, dropped after a row fails, so a row that fails with a code stays as it was (#459, measured); a row the separate store cannot do answers write_store_lookup_failed, or write_store_busy when the store opened for it sees no data once a row has been deleted; until a row has been deleted, a store that is busy or sees no data refuses the whole call (writeStoreBusy), and nothing is deleted. Intended for periodic cleanup (e.g. daily) without needing an external scheduler. \n\nBLAST RADIUS: without calendar_name and calendar_id, this affects every reminder list across every connected account (iCloud, Google, Exchange, local). Use dry_run=true (default) to preview scope before deleting. \n\nThe call is one undo entry, however many reminders it deleted, and it becomes the newest one: recording it clears the redo history, and only the newest 50 undo entries are kept, so a frequent scheduled cleanup pushes older entries out. One undo recreates every reminder it deleted (up to limit, or every reminder_ids entry), one save at a time within that undo call, each under a new identifier and with what the undo snapshot records (not subtasks). The undo is refused before any reminder is recreated, and its history entry kept whole, when the list of any of its reminders is missing or read-only; giving up that undo with discard_id drops every reminder of the call. If a recreate still fails part-way, the entry keeps only the reminders not yet recreated. \n\nPreview response returns only reminder_id (no titles) to avoid echoing untrusted content; pipe through list_reminders if you need full reminder details. \n\nTwo input modes: (1) FILTER — supply calendar_name or calendar_id, either with calendar_source, or none of them, and the handler re-derives the reminder list on every call. Best for automations. (2) BINDING — supply reminder_ids and the handler acts on exactly those IDs. Best for interactive callers who read a preview and want the execute call to match it verbatim. When reminder_ids is supplied, filter parameters (calendar_name, calendar_source, calendar_id, limit) are ignored.",
                 inputSchema: .object([
                     "type": .string("object"),
                     "properties": .object([
-                        "calendar_name": .object(["type": .string("string"), "description": .string("Optional (filter mode): scope cleanup to this reminder list only. Omit to clean across all lists on all accounts. Ignored when reminder_ids is supplied.")]),
-                        "calendar_source": .object(["type": .string("string"), "description": .string("Calendar source (e.g., 'iCloud', 'Google'). Only meaningful together with calendar_name — narrows a name that lists of different accounts share; lists of one account that share a name are refused (this tool takes no calendar_id, so rename one of them). calendar_source alone (without calendar_name) is rejected because EventKit cannot scope cleanup to 'any calendar from this source'.")]),
+                        "calendar_name": .object(["type": .string("string"), "description": .string("Optional (filter mode): scope cleanup to this reminder list only. Without it and calendar_id, all lists on all accounts are cleaned. Ignored when reminder_ids is supplied.")]),
+                        "calendar_source": .object(["type": .string("string"), "description": .string("Calendar source (e.g., 'iCloud', 'Google'). Only meaningful together with calendar_name or calendar_id — narrows a name that lists of different accounts share; lists of one account that share a name can only be told apart by calendar_id. calendar_source alone (without calendar_name or calendar_id) is rejected because EventKit cannot scope cleanup to 'any calendar from this source'.")]),
+                        "calendar_id": .object(["type": .string("string"), "description": .string("Reminder list id from list_calendars (type='reminder'). Chooses one list even when several share a name and source; it must agree with calendar_name and calendar_source when those are given. Ignored when reminder_ids is supplied.")]),
                         "dry_run": .object(["type": .string("boolean"), "description": .string("Preview deletion without actually deleting (default: true). Set to false to execute deletion. Must be a JSON boolean; strings and numbers are rejected. Omit or JSON null = default.")]),
                         "limit": .object(["type": .string("integer"), "description": .string("Maximum number of reminders to process in this call (default: 1000). If more completed reminders exist, the response includes remaining so callers know to re-invoke. Use to cap blast radius on large backlogs and to avoid multi-MB responses / long-running delete loops. Ignored when reminder_ids is supplied.")]),
                         "reminder_ids": .object([
@@ -1970,9 +1983,7 @@ final class CheICalMCPServer: Sendable {
         // nil — read-only so not destructive, but the API asymmetry is confusing
         // (users who learn from cleanup_completed_reminders that source-alone is
         // rejected reasonably expect the same here).
-        let calendarName = try ReminderCleanup.requireStringIfPresent(arguments, key: "calendar_name")
-        let calendarSource = try ReminderCleanup.requireStringIfPresent(arguments, key: "calendar_source")
-        try ReminderCleanup.rejectSourceWithoutName(name: calendarName, source: calendarSource)
+        let list = try ReminderCleanup.listSelection(arguments)
 
         // The type contract on `completed` is unconditional (BREAKING, see
         // CHANGELOG); validate it before deciding whether `filter` overrides it.
@@ -1990,7 +2001,7 @@ final class CheICalMCPServer: Sendable {
         }
 
         let page = try await reminderReadSource.listReminderPage(
-            completed: completed, calendarName: calendarName, calendarSource: calendarSource,
+            completed: completed, calendarName: list.name, calendarSource: list.source, calendarID: list.id,
             query: ReminderPageQuery(overdueOnly: filterMode == "overdue", sort: sortMode, limit: limit))
         let now = page.referenceDate
         let reminders = page.reminders
@@ -2061,6 +2072,7 @@ final class CheICalMCPServer: Sendable {
         let priority = try InputValidation.reminderPriority(arguments) ?? 0   // #473
         let calendarName = arguments["calendar_name"]?.stringValue
         let calendarSource = arguments["calendar_source"]?.stringValue
+        let calendarID = arguments["calendar_id"]?.stringValue   // #605
 
         let recurrenceRule = try parseRecurrenceRule(from: arguments, forReminder: true)
         let locationTrigger = try parseLocationTrigger(from: arguments)
@@ -2075,6 +2087,7 @@ final class CheICalMCPServer: Sendable {
             priority: priority,
             calendarName: calendarName,
             calendarSource: calendarSource,
+            calendarID: calendarID,
             recurrenceRule: recurrenceRule,
             locationTrigger: locationTrigger,
             alarmOffsets: alarmOffsets
@@ -2158,6 +2171,7 @@ final class CheICalMCPServer: Sendable {
         let priority = try InputValidation.reminderPriority(arguments)   // #473: nil leaves it as it is
         let calendarName = arguments["calendar_name"]?.stringValue
         let calendarSource = arguments["calendar_source"]?.stringValue
+        let calendarID = arguments["calendar_id"]?.stringValue   // #605
 
         let locationTrigger = try parseLocationTrigger(from: arguments)
         let clearLocationTrigger = try InputValidation.requireOptionalBool(arguments, key: "clear_location_trigger") ?? false
@@ -2220,6 +2234,7 @@ final class CheICalMCPServer: Sendable {
             priority: priority,
             calendarName: calendarName,
             calendarSource: calendarSource,
+            calendarID: calendarID,
             locationTrigger: locationTrigger,
             clearLocationTrigger: clearLocationTrigger,
             clearDueDate: clearDueDate,
@@ -2332,17 +2347,15 @@ final class CheICalMCPServer: Sendable {
         // primitive only resolves calendars when calendarName is non-nil, so
         // calendar_source alone was silently widening the search to all lists.
         // Apply the same ReminderCleanup guards for API consistency.
-        let calendarName = try ReminderCleanup.requireStringIfPresent(arguments, key: "calendar_name")
-        let calendarSource = try ReminderCleanup.requireStringIfPresent(arguments, key: "calendar_source")
-        try ReminderCleanup.rejectSourceWithoutName(name: calendarName, source: calendarSource)
+        let list = try ReminderCleanup.listSelection(arguments)
         let completed = try InputValidation.requireOptionalBool(arguments, key: "completed")
         // #107 B1: add limit parameter to align search_reminders with search_events.
         // Uses requireOptionalLimit (cap=10000) — same defense-in-depth as search_events.
         let limit = try InputValidation.requireOptionalLimit(arguments)
 
         let page = try await reminderReadSource.searchReminderPage(
-            keywords: keywords, matchMode: matchMode, calendarName: calendarName,
-            calendarSource: calendarSource, completed: completed,
+            keywords: keywords, matchMode: matchMode, calendarName: list.name,
+            calendarSource: list.source, calendarID: list.id, completed: completed,
             query: ReminderPageQuery(tag: tagFilter, limit: limit))
         let reminders = page.reminders
         let totalCount = page.totalAfterFilter
@@ -2387,7 +2400,7 @@ final class CheICalMCPServer: Sendable {
 
     /// #441: the keys a `create_reminders_batch` row may have; the handler reads exactly these and
     /// refuses a row with any other.
-    static let reminderBatchRowKeys = ["title", "notes", "due_date", "priority", "calendar_name", "calendar_source", "tags", "alarms_minutes_offsets"]
+    static let reminderBatchRowKeys = ["title", "notes", "due_date", "priority", "calendar_name", "calendar_source", "calendar_id", "tags", "alarms_minutes_offsets"]
 
     private func handleCreateRemindersBatch(arguments: [String: Value]) async throws -> String {
         guard let remindersArray = arguments["reminders"]?.arrayValue else {
@@ -2440,6 +2453,7 @@ final class CheICalMCPServer: Sendable {
                     priority: try InputValidation.reminderPriority(reminderDict) ?? 0,   // #473: the row fails alone
                     calendarName: reminderDict["calendar_name"]?.stringValue,
                     calendarSource: reminderDict["calendar_source"]?.stringValue,
+                    calendarID: reminderDict["calendar_id"]?.stringValue,
                     alarmOffsets: batchAlarms
                 ))
                 var entry: [String: Any] = [
@@ -2516,9 +2530,7 @@ final class CheICalMCPServer: Sendable {
 
     private func handleListReminderTags(arguments: [String: Value]) async throws -> String {
         // #29: same scope-invariant enforcement as handleListReminders — see there for rationale.
-        let calendarName = try ReminderCleanup.requireStringIfPresent(arguments, key: "calendar_name")
-        let calendarSource = try ReminderCleanup.requireStringIfPresent(arguments, key: "calendar_source")
-        try ReminderCleanup.rejectSourceWithoutName(name: calendarName, source: calendarSource)
+        let list = try ReminderCleanup.listSelection(arguments)
         let includeCompleted = try InputValidation.requireOptionalBool(arguments, key: "include_completed") ?? false
 
         let completed: Bool? = includeCompleted ? nil : false
@@ -2527,8 +2539,9 @@ final class CheICalMCPServer: Sendable {
         // value copies made inside the manager actor; no raw EKReminder escapes.
         let reminders = try await reminderReadSource.listReminderSnapshots(
             completed: completed,
-            calendarName: calendarName,
-            calendarSource: calendarSource
+            calendarName: list.name,
+            calendarSource: list.source,
+            calendarID: list.id
         )
 
         // Collect all tags with counts
@@ -2596,13 +2609,11 @@ final class CheICalMCPServer: Sendable {
             // `{"calendar_source": 123}` would silently set calendarSource=nil
             // and slip past the F1 guard — widening a destructive tool to all
             // accounts. Reject malformed types at the boundary.
-            let calendarName = try ReminderCleanup.requireStringIfPresent(arguments, key: "calendar_name")
-            let calendarSource = try ReminderCleanup.requireStringIfPresent(arguments, key: "calendar_source")
+            // F1: a calendar_source without a (non-empty) calendar_name or a calendar_id is refused too
+            // (R2-F3 strengthened this to refuse empty and whitespace names).
+            let list = try ReminderCleanup.listSelection(arguments)
             let parsedLimit = try InputValidation.requireIntIfPresent(arguments, key: "limit", default: 1000)
 
-            // F1: reject calendar_source without (non-empty) calendar_name.
-            // R2-F3 strengthened this to reject empty/whitespace names.
-            try ReminderCleanup.rejectSourceWithoutName(name: calendarName, source: calendarSource)
             guard parsedLimit > 0 else {
                 throw ToolError.invalidParameter("limit must be greater than zero")
             }
@@ -2613,8 +2624,9 @@ final class CheICalMCPServer: Sendable {
             // projects [EKReminder] → [String] so the fake doesn't have to
             // fabricate EKReminder instances.
             let completedIdentifiers = try await reminderCleanupSource.listCompletedReminderIdentifiers(
-                calendarName: calendarName,
-                calendarSource: calendarSource
+                calendarName: list.name,
+                calendarSource: list.source,
+                calendarID: list.id
             )
 
             // F2 dedupe.
@@ -3151,23 +3163,21 @@ final class CheICalMCPServer: Sendable {
         guard let eventId = arguments["event_id"]?.stringValue else {
             throw ToolError.invalidParameter("event_id is required")
         }
-        guard let targetCalendar = arguments["target_calendar"]?.stringValue else {
-            throw ToolError.invalidParameter("target_calendar is required")
-        }
-
-        let targetCalendarSource = arguments["target_calendar_source"]?.stringValue
+        let target = try TargetCalendar(arguments)
         let deleteOriginal = try InputValidation.requireOptionalBool(arguments, key: "delete_original") ?? false
 
         let newEvent = try await eventCopySource.copyEventValue(
             identifier: eventId,
-            toCalendarName: targetCalendar,
-            toCalendarSource: targetCalendarSource,
+            toCalendarName: target.name,
+            toCalendarSource: target.source,
+            toCalendarID: target.id,
             deleteOriginal: deleteOriginal
         )
 
         // A move to the event's own calendar writes nothing; report that (verify round 2 #5).
         let action = !deleteOriginal ? "copied" : (newEvent.move?.method == .unchanged ? "unchanged" : "moved")
-        var response: [String: Any] = ["action": action, "title": newEvent.title ?? "", "target_calendar": targetCalendar, "new_id": newEvent.eventIdentifier ?? "unknown"]
+        var response: [String: Any] = ["action": action, "title": newEvent.title ?? "", "new_id": newEvent.eventIdentifier ?? "unknown"]
+        response.merge(target.responseFields) { $1 }
         // #226, #435: a move can change the identifier; say whether it did, how the
         // event was moved, and what a fallback copy did not keep (verify #2).
         if let move = newEvent.move {
@@ -3186,11 +3196,7 @@ final class CheICalMCPServer: Sendable {
         guard let eventIds = arguments["event_ids"]?.arrayValue else {
             throw ToolError.invalidParameter("event_ids array is required")
         }
-        guard let targetCalendar = arguments["target_calendar"]?.stringValue else {
-            throw ToolError.invalidParameter("target_calendar is required")
-        }
-
-        let targetCalendarSource = arguments["target_calendar_source"]?.stringValue
+        let target = try TargetCalendar(arguments)
         // Every entry must be a string: dropping one would shift occurrence_dates onto the wrong
         // event (verify round 2 #3).
         let ids = try eventIds.map { value -> String in
@@ -3247,8 +3253,9 @@ final class CheICalMCPServer: Sendable {
                     identifier: eventId,
                     occurrenceDate: occurrenceDates[index],
                     span: span,
-                    toCalendarName: targetCalendar,
-                    toCalendarSource: targetCalendarSource
+                    toCalendarName: target.name,
+                    toCalendarSource: target.source,
+                    toCalendarID: target.id
                 )
                 let idChanged = moved.result.eventIdentifier != eventId
                 var row: [String: Any] = [
@@ -3275,13 +3282,13 @@ final class CheICalMCPServer: Sendable {
         }
 
         let successCount = results.filter { ($0["success"] as? Bool) == true }.count
-        let response: [String: Any] = [
+        var response: [String: Any] = [
             "total": ids.count,
             "succeeded": successCount,
             "failed": ids.count - successCount,
-            "target_calendar": targetCalendar,
             "results": results
         ]
+        response.merge(target.responseFields) { $1 }
         return try formatJSON(response)
     }
 
@@ -3415,9 +3422,15 @@ final class CheICalMCPServer: Sendable {
                 items: batchItems, spanStr: spanStr, mode: "by_event_ids"
             )
 
-        } else if let calendarName = arguments["calendar_name"]?.stringValue {
-            // Mode 2: Delete by calendar + date range
+        } else if arguments["calendar_name"]?.stringValue != nil || arguments["calendar_id"]?.stringValue != nil {
+            // Mode 2: Delete by calendar (by name, or by id, #605) + date range
+            let calendarName = arguments["calendar_name"]?.stringValue
             let calendarSource = arguments["calendar_source"]?.stringValue
+            let calendarID = arguments["calendar_id"]?.stringValue
+            // #605: the answer repeats the name and the id the call gave.
+            var calendarFields: [String: Any] = [:]
+            if let calendarName { calendarFields["calendar"] = calendarName }
+            if let calendarID { calendarFields["calendar_id"] = calendarID }
             let beforeDate: Date? = try arguments["before_date"]?.stringValue.map { try parseFlexibleDate($0) }
             let afterDate: Date? = try arguments["after_date"]?.stringValue.map { try parseFlexibleDate($0) }
 
@@ -3440,7 +3453,8 @@ final class CheICalMCPServer: Sendable {
                     startDate: searched.start,
                     endDate: searched.end,
                     calendarName: calendarName,
-                    calendarSource: calendarSource
+                    calendarSource: calendarSource,
+                    calendarID: calendarID
                 )
             } catch {
                 throw EventRangeQuery.worded(error, for: .deletion)
@@ -3512,7 +3526,6 @@ final class CheICalMCPServer: Sendable {
                 var response: [String: Any] = [
                     "dry_run": true,
                     "mode": "by_date_range",
-                    "calendar": calendarName,
                     "total": events.count,
                     "deletions": deletions - refusedRows,
                     "events_to_delete": preview,
@@ -3521,6 +3534,7 @@ final class CheICalMCPServer: Sendable {
                 if let afterDate = afterDate { response["after_date"] = localDateFormatter.string(from: afterDate) }
                 if let beforeDate = beforeDate { response["before_date"] = localDateFormatter.string(from: beforeDate) }
                 response.merge(searchedFields) { $1 }
+                response.merge(calendarFields) { $1 }
                 if previewed.count < events.count { response["preview_truncated"] = true }
                 if let callNote { response["undo_note"] = callNote }
                 return try formatJSON(response)
@@ -3528,11 +3542,11 @@ final class CheICalMCPServer: Sendable {
 
             return try await deleteEventsWithSpan(
                 items: batchItems, slots: rowItems.map(\.slot), spanStr: spanStr, mode: "by_date_range",
-                extraFields: searchedFields.merging(["calendar": calendarName]) { $1 }
+                extraFields: searchedFields.merging(calendarFields) { $1 }
             )
 
         } else {
-            throw ToolError.invalidParameter("Either event_ids or calendar_name (with before_date/after_date) is required")
+            throw ToolError.invalidParameter("Either event_ids or calendar_name or calendar_id (with before_date/after_date) is required")
         }
     }
 

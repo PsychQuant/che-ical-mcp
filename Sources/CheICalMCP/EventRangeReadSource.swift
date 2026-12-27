@@ -87,7 +87,7 @@ extension EventKitManager: EventRangeReadSource, CalendarListSource {
     func listEventValues<Info: Sendable>(startDate: Date, endDate: Date, calendarName: String?, calendarSource: String?,
                                          calendarID: String?, pick: EventRowPick<Info>) async throws -> EventRowsPicked<Info> {
         let events = try await listEvents(startDate: startDate, endDate: endDate, calendarName: calendarName,
-                                          calendarSource: calendarSource, calendarID: calendarID, offersID: true)
+                                          calendarSource: calendarSource, calendarID: calendarID)
         return EventRowsPicked.picking(events, pick)
     }
 
@@ -95,15 +95,14 @@ extension EventKitManager: EventRangeReadSource, CalendarListSource {
                                            calendarName: String?, calendarSource: String?, calendarID: String?,
                                            pick: EventRowPick<Info>) async throws -> EventRowsPicked<Info> {
         let events = try await searchEvents(keywords: keywords, matchMode: matchMode, startDate: startDate, endDate: endDate,
-                                            calendarName: calendarName, calendarSource: calendarSource, calendarID: calendarID,
-                                            offersID: true)
+                                            calendarName: calendarName, calendarSource: calendarSource, calendarID: calendarID)
         return EventRowsPicked.picking(events, pick)
     }
 
     func checkConflictValues(startDate: Date, endDate: Date, calendarName: String?, calendarSource: String?,
                              calendarID: String?, excludeEventId: String?) async throws -> [EventReadValue] {
         try await checkConflicts(startDate: startDate, endDate: endDate, calendarName: calendarName,
-                                 calendarSource: calendarSource, calendarID: calendarID, offersID: true,
+                                 calendarSource: calendarSource, calendarID: calendarID,
                                  excludeEventId: excludeEventId)
             .map(EventReadValue.init)
     }

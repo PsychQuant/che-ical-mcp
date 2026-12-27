@@ -11,10 +11,10 @@ private actor RecordingReminderReadFake: ReminderReadSource {
     struct Call: Equatable { let completed: Bool?; let calendarName: String?; let calendarSource: String? }
     private(set) var calls: [Call] = []
     init(_ values: [ReminderReadSnapshot]) { self.values = values }
-    func listReminderSnapshots(completed: Bool?, calendarName: String?, calendarSource: String?) async throws -> [ReminderReadSnapshot] {
+    func listReminderSnapshots(completed: Bool?, calendarName: String?, calendarSource: String?, calendarID: String?) async throws -> [ReminderReadSnapshot] {
         calls.append(Call(completed: completed, calendarName: calendarName, calendarSource: calendarSource)); return values
     }
-    func searchReminderSnapshots(keywords: [String], matchMode: String, calendarName: String?, calendarSource: String?, completed: Bool?) async throws -> [ReminderReadSnapshot] { values }
+    func searchReminderSnapshots(keywords: [String], matchMode: String, calendarName: String?, calendarSource: String?, calendarID: String?, completed: Bool?) async throws -> [ReminderReadSnapshot] { values }
 }
 
 final class ListReminderTagsHandlerTests: XCTestCase {

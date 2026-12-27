@@ -45,7 +45,7 @@ private actor ForecastBatch: EventBatchDeletionSource {
     }
 
     func listEventsForDeletion(startDate: Date, endDate: Date, calendarName: String?,
-                               calendarSource: String?) async throws -> [BatchDeletionListedEvent] { listed }
+                               calendarSource: String?, calendarID: String?) async throws -> [BatchDeletionListedEvent] { listed }
     func deleteEventsBatch(items: [(identifier: String, occurrenceDate: Date?)], span: EKSpan,
                            slots: [Date?]?) async throws -> BatchDeleteResult { result }
     func deleteEventSeriesBatch(identifiers: [String]) async throws -> BatchDeleteResult { result }

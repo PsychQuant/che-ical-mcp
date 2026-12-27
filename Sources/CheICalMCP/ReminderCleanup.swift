@@ -33,9 +33,20 @@ enum ReminderCleanup {
         let nameIsMeaningful = (trimmedName?.isEmpty == false)
         if !nameIsMeaningful && source != nil {
             throw ToolError.invalidParameter(
-                "calendar_source requires a non-empty calendar_name. To clean up a whole account, this tool does not support source-only scoping; omit calendar_source to clean all lists, or specify both."
+                "calendar_source requires a non-empty calendar_name or a calendar_id. To clean up a whole account, this tool does not support source-only scoping; omit calendar_source to clean all lists, or specify both."
             )
         }
+    }
+
+    /// The list a reminder read or the cleanup is limited to: `calendar_name`, `calendar_source` and
+    /// `calendar_id` (#605), each refused when it is not a string. Without an id, a source alone is
+    /// refused (`rejectSourceWithoutName`); an id selects one list, so nothing is widened with it.
+    static func listSelection(_ arguments: [String: Value]) throws -> (name: String?, source: String?, id: String?) {
+        let name = try requireStringIfPresent(arguments, key: "calendar_name")
+        let source = try requireStringIfPresent(arguments, key: "calendar_source")
+        let id = try requireStringIfPresent(arguments, key: "calendar_id")
+        if id == nil { try rejectSourceWithoutName(name: name, source: source) }
+        return (name, source, id)
     }
 
     /// Require a `String?` value for keys where type-coercion via

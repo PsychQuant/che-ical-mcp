@@ -8,10 +8,10 @@ import XCTest
 private actor RecordingReadFake: ReminderReadSource {
     var calls = 0
     var received: [Bool?] = []
-    func listReminderSnapshots(completed: Bool?, calendarName: String?, calendarSource: String?) async throws -> [ReminderReadSnapshot] {
+    func listReminderSnapshots(completed: Bool?, calendarName: String?, calendarSource: String?, calendarID: String?) async throws -> [ReminderReadSnapshot] {
         calls += 1; received.append(completed); return []
     }
-    func searchReminderSnapshots(keywords: [String], matchMode: String, calendarName: String?, calendarSource: String?, completed: Bool?) async throws -> [ReminderReadSnapshot] {
+    func searchReminderSnapshots(keywords: [String], matchMode: String, calendarName: String?, calendarSource: String?, calendarID: String?, completed: Bool?) async throws -> [ReminderReadSnapshot] {
         calls += 1; received.append(completed); return []
     }
 }

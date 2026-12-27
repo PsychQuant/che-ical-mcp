@@ -6,8 +6,8 @@ import XCTest
 private actor ReminderScheduleFake: ReminderReadSource {
     let values: [ReminderReadSnapshot]
     init(_ values: [ReminderReadSnapshot]) { self.values = values }
-    func listReminderSnapshots(completed: Bool?, calendarName: String?, calendarSource: String?) async throws -> [ReminderReadSnapshot] { values }
-    func searchReminderSnapshots(keywords: [String], matchMode: String, calendarName: String?, calendarSource: String?, completed: Bool?) async throws -> [ReminderReadSnapshot] { values }
+    func listReminderSnapshots(completed: Bool?, calendarName: String?, calendarSource: String?, calendarID: String?) async throws -> [ReminderReadSnapshot] { values }
+    func searchReminderSnapshots(keywords: [String], matchMode: String, calendarName: String?, calendarSource: String?, calendarID: String?, completed: Bool?) async throws -> [ReminderReadSnapshot] { values }
 }
 
 /// #231: both reminder read tools report the start date (`start`, `start_date`,

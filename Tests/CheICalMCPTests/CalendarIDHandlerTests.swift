@@ -172,32 +172,25 @@ final class CalendarIDHandlerTests: XCTestCase {
 
     // MARK: the refusal texts
 
-    func testTheRefusalTellsACallerWhoHasCalendarIDToPassIt() {
+    func testTheRefusalTellsTheCallerToPassAnID() {
         let text = EventKitErrorSanitizer.sanitizeForResponse(
-            EventKitError.sameNameCalendars(count: 2, ids: ["A1B2-C3", "D4E5-F6"], offersID: true)).code
+            EventKitError.sameNameCalendars(count: 2, ids: ["A1B2-C3", "D4E5-F6"], arguments: .calendar)).code
         XCTAssertTrue(text.contains("2 calendars"), text)
         XCTAssertTrue(text.contains("Pass calendar_id"), text)
         XCTAssertTrue(text.contains("A1B2-C3") && text.contains("D4E5-F6"), text)
         XCTAssertFalse(text.contains("rename"), text)
     }
 
-    func testTheRefusalTellsACallerWithoutCalendarIDToRename() {
-        let text = EventKitErrorSanitizer.sanitizeForResponse(
-            EventKitError.sameNameCalendars(count: 2, ids: [], offersID: false)).code
-        XCTAssertTrue(text.contains("rename one of the calendars"), text)
-        XCTAssertFalse(text.contains("Pass calendar_id"), text)
-    }
-
     func testTheRefusalListsNoIDsWhenOneIsNotPlain() {
         let ids = CalendarCandidateIDs.listable(["A1B2-C3", "evil\nid"])
         XCTAssertEqual(ids, [])
-        let text = EventKitErrorSanitizer.sanitizeForResponse(EventKitError.sameNameCalendars(count: 2, ids: ids, offersID: true)).code
+        let text = EventKitErrorSanitizer.sanitizeForResponse(EventKitError.sameNameCalendars(count: 2, ids: ids, arguments: .calendar)).code
         XCTAssertFalse(text.contains("Their ids"), text)
         XCTAssertFalse(text.contains("evil"), text)
     }
 
     func testAnIDThatDisagreesWithTheNameIsRefusedInWordsThatEchoNoTitle() {
-        let text = EventKitErrorSanitizer.sanitizeForResponse(EventKitError.calendarIDMismatch).code
+        let text = EventKitErrorSanitizer.sanitizeForResponse(EventKitError.calendarIDMismatch(arguments: .calendar)).code
         XCTAssertTrue(text.contains("calendar_id"), text)
         XCTAssertTrue(text.contains("Nothing was done"), text)
     }

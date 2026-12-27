@@ -20,7 +20,8 @@ protocol EventKitManaging: Sendable {
     /// authorized `EKEventStore`).
     func listCompletedReminderIdentifiers(
         calendarName: String?,
-        calendarSource: String?
+        calendarSource: String?,
+        calendarID: String?
     ) async throws -> [String]
 
     /// See `EventKitManager.deleteRemindersBatch(identifiers:onlyCompleted:)`.
@@ -386,7 +387,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
     ///   - name: Calendar name; nil only when `id` is given
     ///   - source: Optional source name (e.g., "iCloud", "Google", "Exchange")
     ///   - id: Optional `calendar_id` (#604); it wins over the name and source, which must agree with it
-    ///   - offersID: whether the tool taking this lookup has a `calendar_id` argument, which decides the
+    ///   - arguments: the names of the arguments the tool taking this lookup has, which decide the
     ///     remedy a same-name refusal gives
     ///   - entityType: Calendar type (.event or .reminder)
     /// - Returns: The matching calendar
@@ -395,10 +396,10 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         name: String?,
         source: String?,
         id: String? = nil,
-        offersID: Bool = false,
+        arguments: CalendarArguments = .calendar,
         entityType: EKEntityType
     ) throws -> EKCalendar {
-        try resolveCalendar(name: name, source: source, id: id, offersID: offersID, entityType: entityType)
+        try resolveCalendar(name: name, source: source, id: id, arguments: arguments, entityType: entityType)
     }
 
     /// Find calendars by name and optional source (returns array for filtering). #604: it returns the
@@ -414,10 +415,10 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         name: String?,
         source: String?,
         id: String? = nil,
-        offersID: Bool = false,
+        arguments: CalendarArguments = .calendar,
         entityType: EKEntityType
     ) throws -> [EKCalendar] {
-        [try resolveCalendar(name: name, source: source, id: id, offersID: offersID, entityType: entityType)]
+        [try resolveCalendar(name: name, source: source, id: id, arguments: arguments, entityType: entityType)]
     }
 
     /// #604: the one lookup behind `findCalendar` and `findCalendars`, through `CalendarLookup`, so the
@@ -426,11 +427,11 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         name: String?,
         source: String?,
         id: String?,
-        offersID: Bool,
+        arguments: CalendarArguments,
         entityType: EKEntityType
     ) throws -> EKCalendar {
         try CalendarLookup.one(kind: entityType, candidates: { eventStore.calendars(for: $0) }, name: name, source: source,
-                               id: id, offersID: offersID, identifier: { $0.calendarIdentifier }, title: { $0.title },
+                               id: id, arguments: arguments, identifier: { $0.calendarIdentifier }, title: { $0.title },
                                sourceTitle: { $0.source.title })
     }
 
@@ -705,15 +706,14 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         endDate: Date,
         calendarName: String? = nil,
         calendarSource: String? = nil,
-        calendarID: String? = nil,
-        offersID: Bool = false
+        calendarID: String? = nil
     ) async throws -> [EKEvent] {
         try await ensureCalendarAccess()
         refreshIfNeeded()
 
         var calendars: [EKCalendar]?
         if calendarName != nil || calendarID != nil {
-            calendars = try findCalendars(name: calendarName, source: calendarSource, id: calendarID, offersID: offersID, entityType: .event)
+            calendars = try findCalendars(name: calendarName, source: calendarSource, id: calendarID, entityType: .event)
         }
 
         return try events(from: startDate, to: endDate, calendars: calendars)
@@ -788,10 +788,8 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         }
 
         // Resolve calendar first (required for both duplicate check and creation)
-        guard calendarName != nil || calendarID != nil else {
-            throw EventKitError.calendarNameRequired(forType: "events")
-        }
-        let calendar = try findCalendar(name: calendarName, source: calendarSource, id: calendarID, offersID: true, entityType: .event)
+        try CalendarLookup.requireNameOrID(name: calendarName, id: calendarID, creating: "events")
+        let calendar = try findCalendar(name: calendarName, source: calendarSource, id: calendarID, entityType: .event)
 
         // Idempotency: check for existing event with same title + start time on same calendar
         let retryRequest = ExclusionRetryTarget.Request(title: title, start: startDate, host: .current)
@@ -1370,7 +1368,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         // calendar moves the whole series even with span this (device), so one of another account
         // is the cross-account move again; a change of the recurrence rules is series-level too.
         let newCalendar: EKCalendar? = (calendarName != nil || calendarID != nil)
-            ? try findCalendar(name: calendarName, source: calendarSource, id: calendarID, offersID: true, entityType: .event)
+            ? try findCalendar(name: calendarName, source: calendarSource, id: calendarID, entityType: .event)
             : nil
         // #484: read once, here, before any field is assigned (afterwards it is false for every call).
         // The two refusals below and the rewrite of older undo records after the save read this value.
@@ -2301,8 +2299,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         endDate: Date? = nil,
         calendarName: String? = nil,
         calendarSource: String? = nil,
-        calendarID: String? = nil,
-        offersID: Bool = false
+        calendarID: String? = nil
     ) async throws -> [EKEvent] {
         try await ensureCalendarAccess()
         refreshIfNeeded()
@@ -2315,7 +2312,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
 
         var calendars: [EKCalendar]?
         if calendarName != nil || calendarID != nil {
-            calendars = try findCalendars(name: calendarName, source: calendarSource, id: calendarID, offersID: offersID, entityType: .event)
+            calendars = try findCalendars(name: calendarName, source: calendarSource, id: calendarID, entityType: .event)
         }
 
         let allEvents = try events(from: searchStart, to: searchEnd, calendars: calendars)
@@ -2575,7 +2572,6 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         calendarName: String? = nil,
         calendarSource: String? = nil,
         calendarID: String? = nil,
-        offersID: Bool = false,
         excludeEventId: String? = nil
     ) async throws -> [EKEvent] {
         try await ensureCalendarAccess()
@@ -2583,7 +2579,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
 
         var calendars: [EKCalendar]?
         if calendarName != nil || calendarID != nil {
-            calendars = try findCalendars(name: calendarName, source: calendarSource, id: calendarID, offersID: offersID, entityType: .event)
+            calendars = try findCalendars(name: calendarName, source: calendarSource, id: calendarID, entityType: .event)
         }
 
         let events = try self.events(from: startDate, to: endDate, calendars: calendars)
@@ -2605,15 +2601,16 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
     /// not keep (#272), read after the save with the move paths' rule.
     func copyEvent(
         identifier: String,
-        toCalendarName: String,
-        toCalendarSource: String? = nil
+        toCalendarName: String?,
+        toCalendarSource: String? = nil,
+        toCalendarID: String? = nil
     ) async throws -> (event: EKEvent, notCarriedOver: [String]) {
         try await ensureCalendarAccess()
         guard let resolved = try freshEventWithOrigin(id: identifier, refuseWhenEditedBefore: false) else {
             throw notFoundError(id: identifier)
         }
         let sourceEvent = resolved.event
-        let targetCalendar = try writableTargetCalendar(name: toCalendarName, source: toCalendarSource)
+        let targetCalendar = try writableTargetCalendar(name: toCalendarName, source: toCalendarSource, id: toCalendarID)
         // From the stand-in, an occurrence of the series: its absolute alarm dates are the series'
         // (verify round 5), so they move to its start like a split occurrence's (#253 D2).
         let alarms = Self.copyOutAlarms(of: sourceEvent, isSplit: resolved.viaStandIn).alarms
@@ -2646,8 +2643,9 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
     /// on the copy path or not yet resolvable after a move across accounts.
     func moveEventForCopyTool(
         identifier: String,
-        toCalendarName: String,
-        toCalendarSource: String?
+        toCalendarName: String?,
+        toCalendarSource: String?,
+        toCalendarID: String?
     ) async throws -> (result: EventMoveResult, title: String?) {
         try await ensureCalendarAccess()
         guard let sourceEvent = try freshEventWithOrigin(id: identifier, refuseWhenEditedBefore: false)?.event else {
@@ -2659,7 +2657,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
             throw EventKitError.moveRefused(reason: "copy_event cannot move a recurring event; use move_events_batch with span and occurrence_dates.")
         }
         return try await moveEvent(identifier: identifier, occurrenceDate: nil, span: .this,
-                                   toCalendarName: toCalendarName, toCalendarSource: toCalendarSource)
+                                   toCalendarName: toCalendarName, toCalendarSource: toCalendarSource, toCalendarID: toCalendarID)
     }
 
     /// #226: moves an event (or one occurrence) to another calendar. In place first, which
@@ -2669,15 +2667,16 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         identifier: String,
         occurrenceDate: Date?,
         span: EventMovePolicy.Span,
-        toCalendarName: String,
-        toCalendarSource: String?
+        toCalendarName: String?,
+        toCalendarSource: String?,
+        toCalendarID: String?
     ) async throws -> (result: EventMoveResult, title: String?) {
         try await ensureCalendarAccess()
         guard let resolved = try freshEventWithOrigin(id: identifier, refuseWhenEditedBefore: false) else {
             throw notFoundError(id: identifier)
         }
         let master = resolved.event
-        let targetCalendar = try writableTargetCalendar(name: toCalendarName, source: toCalendarSource)
+        let targetCalendar = try writableTargetCalendar(name: toCalendarName, source: toCalendarSource, id: toCalendarID)
         // #426: an occurrence by its own id reads as a one-off (no rules of its own), and a calendar
         // assigned to it moves the whole series (device): it takes the rules of a recurring event.
         let isRecurring = EventMovePolicy.movesAsRecurring(hasRules: master.hasRecurrenceRules, identifier: identifier, isDetached: master.isDetached)
@@ -2803,12 +2802,12 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         return (result, title)
     }
 
-    private func writableTargetCalendar(name: String, source: String?) throws -> EKCalendar {
-        let targetCalendar = try findCalendar(name: name, source: source, entityType: .event)
+    private func writableTargetCalendar(name: String?, source: String?, id: String?) throws -> EKCalendar {
+        let targetCalendar = try findCalendar(name: name, source: source, id: id, arguments: .target, entityType: .event)
         guard targetCalendar.allowsContentModifications else {
-            // #37 verify: `name` is caller-supplied; keep it. The "(read-only)" suffix is
+            // #37 verify: `name` and `id` are caller-supplied; keep them. The "(read-only)" suffix is
             // author-controlled. Do NOT interpolate `targetCalendar.title` (CalendarStore-sourced).
-            throw EventKitError.calendarNotFound(identifier: "\(name) (read-only)")
+            throw EventKitError.calendarNotFound(identifier: "\(name ?? id ?? "") (read-only)")
         }
         return targetCalendar
     }
@@ -2897,43 +2896,44 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
     /// `EKReminder` instances (which require an authorized `EKEventStore`).
     func listCompletedReminderIdentifiers(
         calendarName: String?,
-        calendarSource: String?
+        calendarSource: String?,
+        calendarID: String?
     ) async throws -> [String] {
         let reminders = try await listReminders(
             completed: true,
             calendarName: calendarName,
-            calendarSource: calendarSource
+            calendarSource: calendarSource, calendarID: calendarID
         )
         return reminders.map { $0.calendarItemIdentifier }
     }
 
-    func listReminderPage(completed: Bool?, calendarName: String?, calendarSource: String?, query: ReminderPageQuery) async throws -> ReminderPage {
-        let values = try await listReminders(completed: completed, calendarName: calendarName, calendarSource: calendarSource)
+    func listReminderPage(completed: Bool?, calendarName: String?, calendarSource: String?, calendarID: String?, query: ReminderPageQuery) async throws -> ReminderPage {
+        let values = try await listReminders(completed: completed, calendarName: calendarName, calendarSource: calendarSource, calendarID: calendarID)
         return query.page(values, snapshot: ReminderReadSnapshot.init(from:))
     }
 
-    func searchReminderPage(keywords: [String], matchMode: String, calendarName: String?, calendarSource: String?, completed: Bool?, query: ReminderPageQuery) async throws -> ReminderPage {
-        let values = try await searchReminders(keywords: keywords, matchMode: matchMode, calendarName: calendarName, calendarSource: calendarSource, completed: completed)
+    func searchReminderPage(keywords: [String], matchMode: String, calendarName: String?, calendarSource: String?, calendarID: String?, completed: Bool?, query: ReminderPageQuery) async throws -> ReminderPage {
+        let values = try await searchReminders(keywords: keywords, matchMode: matchMode, calendarName: calendarName, calendarSource: calendarSource, calendarID: calendarID, completed: completed)
         return query.page(values, snapshot: ReminderReadSnapshot.init(from:))
     }
 
-    func listReminderSnapshots(completed: Bool?, calendarName: String?, calendarSource: String?) async throws -> [ReminderReadSnapshot] {
-        let reminders = try await listReminders(completed: completed, calendarName: calendarName, calendarSource: calendarSource)
+    func listReminderSnapshots(completed: Bool?, calendarName: String?, calendarSource: String?, calendarID: String?) async throws -> [ReminderReadSnapshot] {
+        let reminders = try await listReminders(completed: completed, calendarName: calendarName, calendarSource: calendarSource, calendarID: calendarID)
         return reminders.map(ReminderReadSnapshot.init(from:))
     }
 
-    func searchReminderSnapshots(keywords: [String], matchMode: String, calendarName: String?, calendarSource: String?, completed: Bool?) async throws -> [ReminderReadSnapshot] {
-        let reminders = try await searchReminders(keywords: keywords, matchMode: matchMode, calendarName: calendarName, calendarSource: calendarSource, completed: completed)
+    func searchReminderSnapshots(keywords: [String], matchMode: String, calendarName: String?, calendarSource: String?, calendarID: String?, completed: Bool?) async throws -> [ReminderReadSnapshot] {
+        let reminders = try await searchReminders(keywords: keywords, matchMode: matchMode, calendarName: calendarName, calendarSource: calendarSource, calendarID: calendarID, completed: completed)
         return reminders.map(ReminderReadSnapshot.init(from:))
     }
 
-    func listReminders(completed: Bool? = nil, calendarName: String? = nil, calendarSource: String? = nil) async throws -> [EKReminder] {
+    func listReminders(completed: Bool? = nil, calendarName: String? = nil, calendarSource: String? = nil, calendarID: String? = nil) async throws -> [EKReminder] {
         try await ensureReminderAccess()
         refreshIfNeeded()
 
         var calendars: [EKCalendar]?
-        if let name = calendarName {
-            calendars = try findCalendars(name: name, source: calendarSource, entityType: .reminder)
+        if calendarName != nil || calendarID != nil {
+            calendars = try findCalendars(name: calendarName, source: calendarSource, id: calendarID, entityType: .reminder)
         }
 
         let predicate: NSPredicate
@@ -3030,6 +3030,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         priority: Int = 0,
         calendarName: String? = nil,
         calendarSource: String? = nil,
+        calendarID: String? = nil,
         alarmOffsets: [Int]? = nil,
         recurrenceRule: RecurrenceRuleInput? = nil,
         locationTrigger: LocationTriggerInput? = nil
@@ -3039,10 +3040,8 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         try ReminderRelativeAlarms.check(alarmOffsets, due: ReminderRelativeAlarms.dueState(requested: due, clearDue: false, existing: nil))
 
         // Resolve calendar first (required for both duplicate check and creation)
-        guard let name = calendarName else {
-            throw EventKitError.calendarNameRequired(forType: "reminders")
-        }
-        let calendar = try findCalendar(name: name, source: calendarSource, entityType: .reminder)
+        try CalendarLookup.requireNameOrID(name: calendarName, id: calendarID, creating: "reminders")
+        let calendar = try findCalendar(name: calendarName, source: calendarSource, id: calendarID, entityType: .reminder)
 
         // Idempotency: check for existing reminder with same title (+due date) on same list
         if let existing = await findDuplicateReminder(title: title, due: due, calendar: calendar) {
@@ -3168,6 +3167,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         priority: Int? = nil,
         calendarName: String? = nil,
         calendarSource: String? = nil,
+        calendarID: String? = nil,
         locationTrigger: LocationTriggerInput? = nil,
         clearLocationTrigger: Bool = false,
         clearDueDate: Bool = false,
@@ -3187,7 +3187,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
             refresh: { $0.refresh() })
         let request = ReminderUpdateRequest(
             identifier: identifier, title: title, notes: notes, due: due, priority: priority,
-            calendarName: calendarName, calendarSource: calendarSource, locationTrigger: locationTrigger,
+            calendarName: calendarName, calendarSource: calendarSource, calendarID: calendarID, locationTrigger: locationTrigger,
             clearLocationTrigger: clearLocationTrigger, clearDueDate: clearDueDate, realignToDue: realignToDue,
             alarmOffsets: alarmOffsets, recurrenceRule: recurrenceRule, clearRecurrence: clearRecurrence)
         // PR #256 verify round 1: everything that can refuse the call runs before the first write,
@@ -3198,7 +3198,8 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         // #354: the rule checks, on the re-read reminder, before the first write.
         try ReminderRecurrenceWrite.check(request, existingDue: reminder.dueDateComponents,
                                           repeats: reminder.hasRecurrenceRules, isCompleted: reminder.isCompleted)
-        let calendar = try calendarName.map { try findCalendar(name: $0, source: calendarSource, entityType: .reminder) }
+        let calendar = calendarName != nil || calendarID != nil
+            ? try findCalendar(name: calendarName, source: calendarSource, id: calendarID, entityType: .reminder) : nil
 
         // PR #507 round 3: the undo record's old state is what the write store's copy held before this
         // call's fields were written (`CommittedReminder.before`, from the first save; the #237
@@ -3310,14 +3311,15 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         matchMode: String = "any",
         calendarName: String? = nil,
         calendarSource: String? = nil,
+        calendarID: String? = nil,
         completed: Bool? = nil
     ) async throws -> [EKReminder] {
         try await ensureReminderAccess()
         refreshIfNeeded()
 
         var calendars: [EKCalendar]?
-        if let name = calendarName {
-            calendars = try findCalendars(name: name, source: calendarSource, entityType: .reminder)
+        if calendarName != nil || calendarID != nil {
+            calendars = try findCalendars(name: calendarName, source: calendarSource, id: calendarID, entityType: .reminder)
         }
 
         // Build predicate based on completed filter
@@ -4074,11 +4076,11 @@ enum EventKitError: LocalizedError {
     case multipleCalendarsFound(name: String, sources: String)
     /// #604: a name and source that more than one calendar of one account matches; only an `id` tells
     /// them apart. `ids` is empty unless every candidate's `id` is a plain token
-    /// (`CalendarCandidateIDs`). `offersID`: the tool has a `calendar_id` argument.
-    case sameNameCalendars(count: Int, ids: [String], offersID: Bool)
+    /// (`CalendarCandidateIDs`). `arguments`: the names of the tool's own arguments (#605).
+    case sameNameCalendars(count: Int, ids: [String], arguments: CalendarArguments)
     /// #604: a `calendar_id` selected a calendar that the `calendar_name` or `calendar_source` beside it
     /// does not match. Neither argument is ignored.
-    case calendarIDMismatch
+    case calendarIDMismatch(arguments: CalendarArguments)
     /// #437: `find_duplicate_events` only compares different calendars. A count only.
     /// `canNameMore` is false on a host with fewer than two calendars, where naming more cannot help.
     case tooFewCalendarsToCompare(found: Int, canNameMore: Bool)
@@ -4276,22 +4278,20 @@ enum EventKitError: LocalizedError {
             // hint via `list_calendars` tool, which goes through the proper
             // UntrustedContentWrapper path.
             return "Multiple calendars found with name '\(name)'. Please specify calendar_source to disambiguate (use list_calendars to enumerate)."
-        case .sameNameCalendars(let count, let ids, let offersID):
+        case .sameNameCalendars(let count, let ids, let arguments):
             // #604: counts and ids only. Titles and source titles stay out, as for the cases above.
-            var text = "\(count) calendars match and calendar_name and calendar_source cannot tell them apart, so no calendar was chosen and nothing was done."
+            var text = "\(count) calendars match and \(arguments.name) and \(arguments.source) cannot tell them apart, so no calendar was chosen and nothing was done."
             if !ids.isEmpty { text += " Their ids: \(ids.joined(separator: ", "))." }
-            text += offersID
-                ? " Pass calendar_id to choose one (list_calendars shows each id)."
-                : " This tool takes no calendar_id; rename one of the calendars in the Calendar or Reminders app."
+            text += " Pass \(arguments.id) to choose one (list_calendars shows each id)."
             return text
-        case .calendarIDMismatch:
-            return "calendar_id selects a calendar that calendar_name or calendar_source does not match. Pass the id alone, or arguments that agree with it. Nothing was done."
+        case .calendarIDMismatch(let arguments):
+            return "\(arguments.id) selects a calendar that \(arguments.name) or \(arguments.source) does not match. Pass the id alone, or arguments that agree with it. Nothing was done."
         case .eventNotFound(let id):
             return "Event not found: \(id)"
         case .reminderNotFound(let id):
             return "Reminder not found: \(id)"
         case .calendarNameRequired(let type):
-            return "calendar_name is required for creating \(type)\(type == "events" ? " (or calendar_id)" : ""). Use list_calendars to see available options."
+            return "calendar_name is required for creating \(type) (or calendar_id). Use list_calendars to see available options."
         case .invalidTimeRange(let message):
             return "Invalid time range: \(message)"
         case .weekdayMismatch(let startDay, let expectedDays):

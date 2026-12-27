@@ -87,7 +87,7 @@ final class OccurrenceDateZoneTests: XCTestCase {
         let delete = try call(in: "func deleteEvent(identifier: String, span: EKSpan = .thisEvent, occurrenceDate: Date? = nil) async throws -> RulesAloneOnUndo? {", file: manager)
         XCTAssertEqual(SourcePins.ranges(of: "findOccurrence(identifier: identifier, on: date, in: Self.occurrenceZone(of: masterEvent), calendar: masterEvent.calendar)", in: delete).count, 1)
         XCTAssertEqual(delete.components(separatedBy: "findOccurrence(").count - 1, 1)
-        let move = try call(in: "func moveEvent( identifier: String, occurrenceDate: Date?, span: EventMovePolicy.Span, toCalendarName: String, toCalendarSource: String? ) async throws -> (result: EventMoveResult, title: String?) {", file: manager)
+        let move = try call(in: "func moveEvent( identifier: String, occurrenceDate: Date?, span: EventMovePolicy.Span, toCalendarName: String?, toCalendarSource: String?, toCalendarID: String? ) async throws -> (result: EventMoveResult, title: String?) {", file: manager)
         XCTAssertEqual(SourcePins.ranges(of: "findOccurrence(identifier: identifier, on: date, in: Self.occurrenceZone(of: master), calendar: master.calendar)", in: move).count, 1)
         XCTAssertEqual(move.components(separatedBy: "findOccurrence(").count - 1, 1)
     }
