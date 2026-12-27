@@ -139,6 +139,9 @@ final class ArchiveEventSnapshotDocsTests: XCTestCase {
         XCTAssertEqual(keys, ["default_calendar", "source_snapshots", "source_snapshots_raw"], "the config example names every field the skill reads")
     }
 
+    /// The paragraph of the skill on a second reading of a source, whole (#675).
+    static let secondReading = "**Reading the same source again** (a re-paste, a correction, a revised page, also when every change is kept or declined) uses the folder found as above: a reading is appended to the manifest. A file the manifest lists is never renamed or overwritten: the first reading's structured files have the plain names, and a later reading's carry its position in `readings` (`program-2.json`, `program-2.md`), or the next free number when that name is taken. This is for the files a run writes: a name an earlier version gave (with the reading's time) stays as the manifest lists it. The newest version is the structured file of the latest reading that lists one; a later reading that lists none is named in the report. So a run whose manifest write is refused leaves every earlier reading naming the files it named, and the report names the new files that nothing lists. For a partial correction (a message that names only some items) the structured file is that newest version with the named items replaced, so the comparison lists only the named items that changed. When no reading lists one, it holds only the named items and its reading is marked `partial`; a correction built on a `partial` one is `partial` too, until a structured file is written from a reading of the whole source. A first reading, and a reading compared with a `partial` one, report no differences. The report lists what differs between the two. The comparison of two readings is reported only: snapshot files are data anyone can edit, so it never changes what the conference module's section 6 or the lodging module's section 4 decides."
+
     // spec-example: event-source-archiving / a listed file keeps its name
     func testAListedFileKeepsItsName() throws {
         let text = try read(skill)
@@ -146,34 +149,26 @@ final class ArchiveEventSnapshotDocsTests: XCTestCase {
         for gone in ["kept under names that carry their reading's time", "the new ones take the plain names", "the earlier structured files kept"] {
             XCTAssertFalse(text.contains(gone), gone)
         }
-        // Every sentence of the section that speaks of renaming, moving or copying is one of these, whole.
-        let words = #"\b(renam|mov|cop(y|ie)|relocat|transfer|duplicat|swap|shift)[a-z]*\b"#
-        let sentences = try section("Source snapshots").replacingOccurrences(of: "\n", with: " ").components(separatedBy: ". ")
-            .filter { $0.range(of: words, options: [.regularExpression, .caseInsensitive]) != nil }
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-        let known = ["A file the manifest lists is never renamed or overwritten: the first reading's structured files have the plain names",
-                     "(a renamed or moved folder is found this way, and the entry's `snapshot` is corrected)",
-                     "First the resolution: §1, §2 and every question of the module (a mapping table, a rename, a set-level No",
-                     "An event, set or stay still waiting for an answer about which one this source is (the mapping table's answer for the set itself, a rename,",
-                     "A screenshot that is only in the conversation is not a file the skill can copy:"]
-        XCTAssertEqual(sentences.count, known.count, "a sentence that renames, moves or copies: \(sentences)")
-        for one in known { XCTAssertEqual(sentences.filter { $0.contains(one) }.count, 1, one) }
+        // The whole paragraph on a second reading: a sentence added to it, or one changed, turns this red.
+        let start = try XCTUnwrap(text.range(of: "**Reading the same source again**"))
+        let end = try XCTUnwrap(text.range(of: "\n\n", range: start.upperBound..<text.endIndex))
+        XCTAssertEqual(String(text[start.lowerBound..<end.lowerBound]), Self.secondReading)
     }
 
     // spec-example: event-source-archiving / the folder of a replaced event, and of two
     func testTheFolderOfAReplacedEventAndOfTwo() throws {
         let text = try read(skill)
         assertOnce("The state entry's folder comes first. When it does not serve and step 2 finds more than one, the one whose last reading is the newest is used, and the report names the others.", in: text)
-        assertOnce("When the run replaced the event the state entry named (the module made a set's umbrella again), the folder of the replaced event is used, and its manifest's `event_id` becomes the new event's. So the state entry's folder also serves in step 1 when its manifest's `event_id` names an event that is no longer in the calendar, however often the event was made again and whether or not an earlier manifest write was refused.", in: text)
+        assertOnce("When the run replaced the event the state entry named (the module made a set's umbrella again), the folder of the replaced event is used, and its manifest's `event_id` becomes the new event's. So the state entry's folder also serves in step 1, in this run and in every later one, when its manifest's `event_id` names an event that is no longer in the calendar: a refused manifest write leaves the entry's `snapshot` as it was, and the next run that writes a manifest there puts the new id in it.", in: text)
     }
 
     // spec-example: event-source-archiving / the limits of the writes
     // spectra-scenario: itinerary-calendar-check / A raw file of a source snapshot is among the changed files / the check's text on snapshots
     func testTheLimitsOfTheWritesAndTheItineraryCheck() throws {
-        assertOnce("**Limits.** The paths are checked before the writes, and a path replaced by a symbolic link between the two is followed, since the skill writes with the Write tool. A `.gitignore` that is a hard link to a file elsewhere changes there too when `raw/` is added. A screenshot that is only in the conversation is not a file the skill can copy: its reading's `raw` is empty, and the report says so. The manifest is replaced by one write; a run that is cut off during it can leave a file that is not JSON. Such a folder is reported and left as it is, and the run makes a new one. A path in a manifest that leads out of its own folder is reported and not used.", in: try read(skill))
-        assertOnce("and in place of a source snapshot's raw file the snapshot's `_manifest.json` and the structured file it names (below).", in: try read("plugin/skills/itinerary-check/SKILL.md"), "the files the itinerary check reads")
+        assertOnce("**Limits.** The paths are checked before the writes, and a path replaced by a symbolic link between the two is followed, since the skill writes with the Write tool. A `.gitignore` that is a hard link to a file elsewhere changes there too when `raw/` is added. A screenshot that is only in the conversation is not a file the skill can copy: its reading's `raw` is empty, and the report says so. The manifest is replaced by one write; a run that is cut off during it can leave a file that is not JSON. Such a folder is reported and left as it is, and the search goes on as if it were not there: another folder of the event is used when step 2 finds one, and a new one is made only when it finds none. A path in a manifest that leads out of its own folder is reported and not used.", in: try read(skill))
+        assertOnce("and for a file under `raw/<number>/` the `.gitignore` and the `_manifest.json` of the folder that holds `raw/`, and the structured file that manifest names (below).", in: try read("plugin/skills/itinerary-check/SKILL.md"), "the files the itinerary check reads")
         assertOnce("the page's URL without its user name and password, query and fragment, or `none`", in: try read(skill))
-        assertOnce("A raw file of a source snapshot is not read: a file under `raw/<number>/` when the folder that holds `raw/` has a `_manifest.json`, or a `.gitignore` with a line `raw/` (`archive-event` makes both, and the folder stays when the config later turns snapshots off or names another base). It holds the source verbatim, secrets included. In its place the skill reads that `_manifest.json` and the structured file it lists for the latest reading that lists one; a numbered file it does not list is not used. The raw file then counts as read. Without a manifest, or without a structured file in it, the raw file counts as not read, and the report names the snapshot as unfinished.", in: try read("plugin/skills/itinerary-check/SKILL.md"), "the itinerary check")
+        assertOnce("A raw file of a source snapshot is not read: a file under `raw/<number>/` when the folder that holds `raw/` has a `_manifest.json`, or a `.gitignore` with a line `raw/` (`archive-event` makes both, and the folder stays when the config later turns snapshots off or names another base). It holds the source verbatim, secrets included. In its place the skill reads that `_manifest.json` and the `.json` file that the latest reading with a `.json` file in `structured` lists (the `.md` beside it says the same for people to read); a file the manifest does not list is not used. That file's real path must be inside the snapshot's own folder and outside its `raw/`. When it was read, the raw file counts as read. Without a manifest, without such a file, or when it cannot be read, the raw file counts as not read, and the report names the snapshot as unfinished.", in: try read("plugin/skills/itinerary-check/SKILL.md"), "the itinerary check")
     }
 
     // spec-example: event-source-archiving / the body keeps every reading's raw source
@@ -214,7 +209,7 @@ final class ArchiveEventSnapshotDocsTests: XCTestCase {
         let text = try read(skill)
         assertOnce("A snapshot that cannot be written (the user's permission settings refuse the write, nobody can "
                    + "approve it, or the base was refused) is listed as pending in the report while the calendar work "
-                   + "goes on, and the entry gets no `snapshot`.", in: text)
+                   + "goes on, and the entry gets no `snapshot`; one it already has stays.", in: text)
         assertOnce("When a write of the snapshot is refused, the files already written stay; the manifest, written last, "
                    + "lists only those.", in: text)
     }
@@ -268,11 +263,11 @@ final class ArchiveEventSnapshotDocsTests: XCTestCase {
         let stay = try read("plugin/rules/modules/lodging.md")
         let stays = stay.components(separatedBy: "\n").filter { $0.contains("Source:") }
         XCTAssertFalse(stays.isEmpty, "the lodging module shows its source line")
-        let line = try XCTUnwrap(stays.first { $0.hasPrefix("8. `Source:` the source line") }, "the lodging module says what its source line holds")
-        XCTAssertTrue(line.hasPrefix("8. `Source:` the source line: the sender, the message's date **and time**, the subject inside quotation marks"), line)
+        // The example's notes, whole: nothing, a path of any base included, stands after its source line.
+        let example = try XCTUnwrap(stays.first { $0.hasPrefix("- **Create:** `title:") }, "the lodging module's example")
+        let notes = try XCTUnwrap(example.components(separatedBy: "; notes: ").last)
+        XCTAssertTrue(notes.contains("`Cancellation: …`, `Source: …`, then `lodging-module: 123456`. Read back:"), notes)
         for line in stays { XCTAssertFalse(line.lowercased().contains("snapshot"), "no snapshot in a stay's source line: \(line.prefix(200))") }
-        // The one example of the notes keeps its source line short: nothing, a path of any base included, stands after it.
-        XCTAssertEqual(stays.filter { $0.contains("`Source: ") }.map { $0.contains("`Source: …`") }, [true], "the example's source line")
     }
 
     // spec-example: event-source-archiving / the source line names no snapshot
