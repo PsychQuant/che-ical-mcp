@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change 'idd-683-device-check-calendars'. Update Purpose after archive.
+Which calendars and reminder lists a release-gate run may write into and delete, and how its closing count is read (#687).
 
 ## Requirements
 
