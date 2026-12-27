@@ -6,7 +6,7 @@ import Foundation
 /// 2. ISO8601 without an offset: "2026-02-06T14:00:00", read in `defaultTimezone`;
 /// 3. a date: "2026-02-06", 00:00:00 of that day in `defaultTimezone` (the first instant of the
 ///    day when the zone skips that midnight and the caller opts in, #546);
-/// 4. a time: "14:00" or "14:00:00", that time today in `defaultTimezone`.
+/// 4. a time: "14:00" or "14:00:00", that time today in `defaultTimezone`; refused when the clock skips it today (#637).
 /// `defaultTimezone` nil means the host zone.
 ///
 /// #299: the year a caller types is a Gregorian year. Every formatter here is POSIX and
@@ -56,6 +56,14 @@ enum FlexibleDate {
                 dc.minute = minute
                 dc.second = second
                 if let date = cal.date(from: dc) {
+                    // #637: for a time today's clock skips, the calendar answers a later one. A value that is no
+                    // time of day ("24:00", "02:30:x") names none that could be skipped, and is read as before.
+                    let read = cal.dateComponents([.hour, .minute, .second], from: date)
+                    let isTime = components.count == 2 || (components.count == 3 && Int(components[2]) != nil)
+                    if isTime, (0..<24).contains(hour), (0..<60).contains(minute), (0..<60).contains(second),
+                       read.hour != hour || read.minute != minute || read.second != second {
+                        throw skippedWallTime(string, zone: tz, today: formatter("yyyy-MM-dd", zone: tz).string(from: now))
+                    }
                     return date
                 }
             }
@@ -83,8 +91,9 @@ enum FlexibleDate {
     /// #567: a date-time without an offset whose wall time `zone` skips (its clock moves forward over
     /// it). It has no instant there, so it is refused, not moved; the message names the zone the
     /// value was read in, which the caller may not know (the event's zone, `timezone`, or the host's).
-    static func skippedWallTime(_ string: String, zone: TimeZone) -> ToolError {
-        return ToolError.invalidParameter("'\(string)' does not exist in \(zone.identifier): the clock skips that time there (a daylight-saving or other offset change). Send a time outside the skipped interval, or a value with an explicit offset (2026-02-06T14:00:00+08:00)")
+    /// `today` is the date a time alone was read on (#637).
+    static func skippedWallTime(_ string: String, zone: TimeZone, today: String? = nil) -> ToolError {
+        return ToolError.invalidParameter("'\(string)'\(today.map { " (read as today, \($0))" } ?? "") does not exist in \(zone.identifier): the clock skips that time there (a daylight-saving or other offset change). Send a time outside the skipped interval, or a value with an explicit offset (2026-02-06T14:00:00+08:00)")
     }
 
     /// #546: the first instant of the day `string` names, for a day the formatter above cannot read

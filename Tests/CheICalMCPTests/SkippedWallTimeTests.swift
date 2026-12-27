@@ -122,6 +122,54 @@ final class SkippedWallTimeTests: XCTestCase {
         }
     }
 
+    /// The gaps of part of a day: the day Apia skipped whole is never today.
+    private func gapsOfToday() throws -> [Transition] {
+        let found = try gaps().filter { $0.lastBefore.prefix(10) == $0.firstAfter.prefix(10) || $0.firstAfter.hasSuffix("T01:00:00") }
+            .filter { $0.after - $0.before < 86_400 }
+        try XCTSkipIf(found.isEmpty, "this host's zone data has no gap inside a day in the zones tried")
+        return found
+    }
+
+    // spectra-scenario: skipped-wall-time / A time alone that today's clock skips / a time alone around a gap
+    func testATimeAloneInsideTodaysGapIsRefused() throws {
+        for gap in try gapsOfToday() {
+            let day = String(gap.firstAfter.prefix(10))
+            let time = String(gap.middle.dropFirst(11))
+            // Any moment of that day reads the same day: the first instant after the change, and the day's last hour.
+            for now in [gap.instant, gap.instant.addingTimeInterval(20 * 3600)] {
+                for value in [time, String(time.prefix(5))] {
+                    let text = try XCTUnwrap(message { try FlexibleDate.parse(value, defaultTimezone: gap.zone, now: now, iso: iso) },
+                                             "\(gap.zone.identifier) \(value) was accepted")
+                    XCTAssertEqual(text, FlexibleDate.skippedWallTime(value, zone: gap.zone, today: day).localizedDescription)
+                    XCTAssertTrue(text.contains("'\(value)' (read as today, \(day)) does not exist in \(gap.zone.identifier)"), text)
+                }
+                for value in [String(gap.firstAfter.dropFirst(11)), String(gap.firstAfter.dropFirst(11).prefix(5))] {
+                    XCTAssertEqual(try FlexibleDate.parse(value, defaultTimezone: gap.zone, now: now, iso: iso), gap.instant, value)
+                }
+            }
+            // On the calendar day before and the one after, the same time exists.
+            let calendar = Calendar.gregorian(in: gap.zone)
+            for shift in [-1, 1] {
+                let noon = try XCTUnwrap(calendar.date(byAdding: .day, value: shift, to: gap.instant.addingTimeInterval(9 * 3600)))
+                let other = FlexibleDate.formatter("yyyy-MM-dd", zone: gap.zone).string(from: noon)
+                XCTAssertNotEqual(other, day)
+                let expected = try XCTUnwrap(FlexibleDate.formatter("yyyy-MM-dd'T'HH:mm:ss", zone: gap.zone).date(from: "\(other)T\(time)"))
+                XCTAssertEqual(try FlexibleDate.parse(time, defaultTimezone: gap.zone, now: noon, iso: iso), expected, "\(gap.zone.identifier) \(other)")
+            }
+        }
+    }
+
+    /// The last second before a gap that begins after midnight, and a value that is no time of day, are read as before.
+    func testATimeAloneThatIsNotSkippedIsReadAsBefore() throws {
+        let gap = try XCTUnwrap(Self.transition("America/Los_Angeles", forward: true))
+        let read = { try FlexibleDate.parse($0, defaultTimezone: gap.zone, now: gap.instant, iso: self.iso) }
+        XCTAssertEqual(try read(String(gap.lastBefore.dropFirst(11))), gap.instant.addingTimeInterval(-1))
+        let midnight = Calendar.gregorian(in: gap.zone).startOfDay(for: gap.instant)
+        XCTAssertEqual(try read("00:00"), midnight)
+        XCTAssertEqual(try read("24:00"), Calendar.gregorian(in: gap.zone).date(byAdding: .day, value: 1, to: midnight))
+        XCTAssertEqual(try read("02:30:x"), gap.instant.addingTimeInterval(1800), "the seconds are no number: read as before, as 02:30 moved over the gap")
+    }
+
     /// A value that is not a calendar date-time keeps the old refusal in a zone with a gap.
     func testAValueThatIsNotADateTimeKeepsTheOldRefusal() throws {
         for gap in try gaps() {
