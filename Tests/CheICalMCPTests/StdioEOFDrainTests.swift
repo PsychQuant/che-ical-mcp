@@ -105,6 +105,36 @@ final class StdioEOFDrainTests: XCTestCase {
         XCTAssertEqual(ids(run.stdoutLines), ["1"], "stdout: \(run.stdoutLines)")
     }
 
+    // spec-example: edited-occurrence-addressing / the descriptions and the measured routes
+    /// #682: the two descriptions as a client gets them. Every clause of them that says something was not measured, or
+    /// not tested, is one of those below, whatever its wording; none is about a route for such an occurrence.
+    func testTheListedDescriptionsSayNoRouteWasNotMeasured() throws {
+        let run = try run(initialize + "\n" + #"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"# + "\n")
+        try checkRunBounds(run, "initialize, tools/list, then EOF")
+        let answers = run.stdoutLines.compactMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
+        let result = try XCTUnwrap(answers.first { $0["id"] as? Int == 2 }?["result"] as? [String: Any], "\(run.stdoutLines.count) lines")
+        let tools = try XCTUnwrap(result["tools"] as? [[String: Any]])
+        func description(_ tool: String) throws -> String { try XCTUnwrap(tools.first { $0["name"] as? String == tool }?["description"] as? String, tool) }
+        func unmeasured(_ text: String) -> [String] {
+            text.components(separatedBy: CharacterSet(charactersIn: ".;,()")).map { $0.trimmingCharacters(in: .whitespaces) }
+                .filter { $0.range(of: #"(?i)\b(un(measured|tested|verified)|(not|never|nor|no|n't)\b.*\b(measur|test|verif|check|known))"#, options: .regularExpression) != nil }
+        }
+        let update = try description("update_event"), move = try description("move_events_batch")
+        XCTAssertEqual(unmeasured(update), [
+            "and it is not checked or compared", "Exchange was not measured", "Google and Exchange were not measured",
+            "and what it does there was not measured",   // where the digits read as one instant both ways
+            "makes the same save from that occurrence and is not refused by this check", "that was not measured in this shape",   // span 'all'
+            "and deleted_occurrences_note: an occurrence deleted on its own on or after that date was not checked and may have come back with the write",
+            "how its rule end compares with its days was not measured",
+            "one with occurrence_count or no end skips that end check but is still subject to the month-end refusal",
+        ])
+        XCTAssertEqual(unmeasured(move), ["not measured", "or not checkable is not removed"])   // the first: a move to another account (#503)
+        XCTAssertTrue(update.contains("the rule answer gives a route through the series' identifier; the calendar_name answer gives, within one account, move_events_batch with span 'this'"))
+        for added in ["this route has not been measured", "That was never tested", "it is untested", "nobody has measured it, which is not known"] {
+            XCTAssertEqual(unmeasured(move + " " + added).count, 3, added)
+        }
+    }
+
     /// The issue's second shape: three requests and a notification, then EOF. Before the fix two
     /// replies came back instead of three.
     func testEveryRequestReadBeforeEOFIsAnswered() throws {

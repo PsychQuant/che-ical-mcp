@@ -17,9 +17,9 @@ final class MoveRowMeasuredDocsTests: XCTestCase {
     }
 
     func testTheReadmesSayTheMoveWasMeasured() throws {
-        try assertOnce(["and this refusal was not run there. The move works the same in a timed series with no time zone: an occurrence edited in place, one moved to a later or an earlier day and one not edited each moved alone, at the time it had, and the other occurrences stayed (measured on iCloud, #682). The other rows of the call go on."],
+        try assertOnce(["and this refusal was not run there. The move works the same in a timed series with no time zone: an occurrence edited in place, one moved to a later or an earlier day and one not edited each moved alone, at the time it had, and the other occurrences stayed (measured on iCloud between two calendars of one account, #682). The other rows of the call go on."],
                        in: "README.md")
-        try assertOnce(["這個拒絕訊息沒有在那裡跑過。這個搬移在沒有時區的非全天系列上也一樣：原地修改的場次、移到較晚或較早一天的場次、沒修改過的場次，各自單獨搬走、時間不變，其他場次都留著（在 iCloud 上量過，#682）。同一次呼叫的其他列照常執行。"],
+        try assertOnce(["這個拒絕訊息沒有在那裡跑過。這個搬移在沒有時區的非全天系列上也一樣：原地修改的場次、移到較晚或較早一天的場次、沒修改過的場次，各自單獨搬走、時間不變，其他場次都留著（在 iCloud 上、同一個帳號的兩個日曆之間量過，#682）。同一次呼叫的其他列照常執行。"],
                        in: "README_zh-TW.md")
     }
 

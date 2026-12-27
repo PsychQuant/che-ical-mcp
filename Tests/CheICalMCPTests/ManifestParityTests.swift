@@ -972,7 +972,6 @@ final class ManifestParityTests: XCTestCase {
         once("When no occurrence is on that day, the error names the day as a date in the event's time zone, this Mac's for an event with none (#535).", in: delete, "delete_event")
         let move = try descriptions(of: "move_events_batch").declared
         once("to pass in event_ids with the day it starts, read in that occurrence's own time zone, as its occurrence_dates entry.", in: move, "move_events_batch")
-        // spec-example: edited-occurrence-addressing / the descriptions and the measured routes
         XCTAssertFalse(move.contains("that move was not measured"), "#682: measured on iCloud")
         XCTAssertFalse(update.contains("was measured for this shape"), "#682")
         once("the rule answer gives a route through the series' identifier; the calendar_name answer gives, within one account, move_events_batch with span 'this', and across accounts", in: update, "update_event")
