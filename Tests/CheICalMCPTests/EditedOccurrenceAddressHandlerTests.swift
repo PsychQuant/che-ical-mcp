@@ -73,12 +73,12 @@ private actor RefusingMoves: EventCopySource {
     private(set) var moved: [String] = []
     private(set) var asked: [Asked] = []
     init(error: Error) { self.error = error }
-    func copyEventValue(identifier: String, toCalendarName: String, toCalendarSource: String?, deleteOriginal: Bool) async throws -> EventCopyValue {
+    func copyEventValue(identifier: String, toCalendarName: String?, toCalendarSource: String?, toCalendarID: String?, deleteOriginal: Bool) async throws -> EventCopyValue {
         EventCopyValue(eventIdentifier: "copy", title: identifier)
     }
     func eventTimeZone(identifier: String) async throws -> TimeZone? { taipei }
     func moveEventValue(identifier: String, occurrenceDate: Date?, span: EventMovePolicy.Span,
-                        toCalendarName: String, toCalendarSource: String?) async throws -> EventMoveValue {
+                        toCalendarName: String?, toCalendarSource: String?, toCalendarID: String?) async throws -> EventMoveValue {
         asked.append(Asked(identifier: identifier, span: span == .this ? "this" : "all", occurrenceDate: occurrenceDate))
         if identifier == "6F2A:9B1C" { throw error }
         moved.append(identifier)

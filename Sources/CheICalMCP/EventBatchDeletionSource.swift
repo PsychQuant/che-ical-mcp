@@ -90,7 +90,7 @@ enum BatchDeletionPreviewRow: Sendable, Equatable {
 /// recording stay inside the manager.
 protocol EventBatchDeletionSource: Sendable {
     func listEventsForDeletion(startDate: Date, endDate: Date, calendarName: String?,
-                               calendarSource: String?) async throws -> [BatchDeletionListedEvent]
+                               calendarSource: String?, calendarID: String?) async throws -> [BatchDeletionListedEvent]
     func deleteEventsBatch(items: [(identifier: String, occurrenceDate: Date?)], span: EKSpan,
                            slots: [Date?]?) async throws -> BatchDeleteResult
     /// An identifier of one occurrence edited on its own is refused, as a failed row, while another
@@ -109,9 +109,9 @@ extension EventKitManager: EventBatchDeletionSource {
     /// `listEvents`, read as the handler read it before #331: `eventIdentifier`, `startDate`,
     /// `endDate`, `occurrenceDate`.
     func listEventsForDeletion(startDate: Date, endDate: Date, calendarName: String?,
-                               calendarSource: String?) async throws -> [BatchDeletionListedEvent] {
+                               calendarSource: String?, calendarID: String?) async throws -> [BatchDeletionListedEvent] {
         try await listEvents(startDate: startDate, endDate: endDate, calendarName: calendarName,
-                             calendarSource: calendarSource)
+                             calendarSource: calendarSource, calendarID: calendarID)
             .map { BatchDeletionListedEvent(identifier: $0.eventIdentifier, start: $0.startDate,
                                             end: $0.endDate, slot: $0.occurrenceDate,
                                             isDetached: $0.isDetached, isAllDay: $0.isAllDay, timeZone: $0.timeZone) }

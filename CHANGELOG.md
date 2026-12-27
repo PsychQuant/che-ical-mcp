@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Every tool that selects one calendar or reminder list takes its id** (#605): `calendar_id` in the reminder tools (`list_reminders`, `search_reminders`, `list_reminder_tags`, `cleanup_completed_reminders`, `create_reminder`, `update_reminder`, and each row of `create_reminders_batch`) and in `delete_events_batch`; `target_calendar_id` for the target of `copy_event` and `move_events_batch`. With an id the name is not required. An id of another type, an empty one, and one that belongs to no calendar of that kind refuse the call; JSON null counts as not given, as for every argument, except in the reminder reads and the cleanup, which refuse it. The refusal of two calendars of one name now names the arguments of the tool that was called and never asks for a rename.
+
 ### Fixed
 
 - **Older undo records follow a reminder whose list was changed through `update_reminder`** (#536): a list in another account gives the reminder a new identifier, and so does the undo that moves it back (measured 2026-12-27 between iCloud and Exchange, in both directions). The older records kept the old one, so the undo after that answered not found and its entry stayed on top of the history until it was discarded. They now move to the new identifier at the update and at its undo, as an event's do (#484), and the answer of the undo, with or without `keep_later_edits`, gives `(new ID: …)`. After the entry of the update was given up with `discard_id`, the undo of the creation finds the reminder and refuses because its list changed, instead of answering not found. Two overlapping updates of one reminder are not covered.

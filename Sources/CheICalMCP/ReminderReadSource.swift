@@ -3,10 +3,10 @@ import Foundation
 
 /// Only the list/search surface; deliberately separate from cleanup's protocol.
 protocol ReminderReadSource: Sendable {
-    func listReminderPage(completed: Bool?, calendarName: String?, calendarSource: String?, query: ReminderPageQuery) async throws -> ReminderPage
-    func searchReminderPage(keywords: [String], matchMode: String, calendarName: String?, calendarSource: String?, completed: Bool?, query: ReminderPageQuery) async throws -> ReminderPage
-    func listReminderSnapshots(completed: Bool?, calendarName: String?, calendarSource: String?) async throws -> [ReminderReadSnapshot]
-    func searchReminderSnapshots(keywords: [String], matchMode: String, calendarName: String?, calendarSource: String?, completed: Bool?) async throws -> [ReminderReadSnapshot]
+    func listReminderPage(completed: Bool?, calendarName: String?, calendarSource: String?, calendarID: String?, query: ReminderPageQuery) async throws -> ReminderPage
+    func searchReminderPage(keywords: [String], matchMode: String, calendarName: String?, calendarSource: String?, calendarID: String?, completed: Bool?, query: ReminderPageQuery) async throws -> ReminderPage
+    func listReminderSnapshots(completed: Bool?, calendarName: String?, calendarSource: String?, calendarID: String?) async throws -> [ReminderReadSnapshot]
+    func searchReminderSnapshots(keywords: [String], matchMode: String, calendarName: String?, calendarSource: String?, calendarID: String?, completed: Bool?) async throws -> [ReminderReadSnapshot]
 }
 
 /// Value copy made inside the manager actor, before mutable EventKit objects escape.

@@ -22,6 +22,7 @@ calendar_routing:
   - kind: travel
     calendar: 旅遊
     source: iCloud                   # optional: the account, when the same calendar name exists in more than one
+    calendar_id: "<id>"              # optional: the id from list_calendars, when one account holds two calendars of that name
     includes: flights, lodging, transfers (train/bus), sightseeing and private plans around the trip
 
 default_calendar: "行政"             # unchanged: archive-event's first tier only; routing never falls back to it
@@ -30,6 +31,7 @@ default_calendar: "行政"             # unchanged: archive-event's first tier o
 - Kind names are yours. The plugin defines none.
 - `includes` is the closed list of what the kind covers. Match the event against it; do not match by similarity to the kind's name.
 - An entry without `calendar`, or with an empty or missing `includes`, is invalid: report the entry, **ignore the whole `calendar_routing` block**, and keep using the other fields of the file (`default_calendar` still works).
+- `calendar_id` selects the calendar; `calendar` stays required beside it, as the name the report shows and the name that calendar must have.
 - An unknown key (for example `when`) is reported and ignored; the rest of the rule still applies.
 
 ## 3. Classify
@@ -53,7 +55,7 @@ The match is a judgment, so state it: the report names the rule (section 5), and
 
 ## 4. The calendar must exist
 
-Look the calendar up by name in the result of `list_calendars`, whose only argument is `type`; when the rule has a `source`, keep only the entries whose `source` matches it. If it does not exist, say so and ask how to proceed. **Never create a calendar for routing**: routing selects among existing calendars, it does not provision them.
+Look the calendar up by name in the result of `list_calendars`, whose only argument is `type`; when the rule has a `source`, keep only the entries whose `source` matches it. When the rule has a `calendar_id`, take the entry with that `id` and compare its name and `source` with the rule's; when no entry has it, or they differ, say so and ask: do not fall back to the name. Then create the event with that `calendar_id`. If more than one entry is left, ask which one, and say that a `calendar_id` in the rule settles it. If it does not exist, say so and ask how to proceed. **Never create a calendar for routing**: routing selects among existing calendars, it does not provision them.
 
 ## 5. Report
 

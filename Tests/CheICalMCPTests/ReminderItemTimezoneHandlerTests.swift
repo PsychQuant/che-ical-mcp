@@ -6,8 +6,8 @@ import XCTest
 private actor ReminderItemZoneFake: ReminderReadSource {
     let values: [ReminderReadSnapshot]
     init(_ values: [ReminderReadSnapshot]) { self.values = values }
-    func listReminderSnapshots(completed: Bool?, calendarName: String?, calendarSource: String?) async throws -> [ReminderReadSnapshot] { values }
-    func searchReminderSnapshots(keywords: [String], matchMode: String, calendarName: String?, calendarSource: String?, completed: Bool?) async throws -> [ReminderReadSnapshot] { values }
+    func listReminderSnapshots(completed: Bool?, calendarName: String?, calendarSource: String?, calendarID: String?) async throws -> [ReminderReadSnapshot] { values }
+    func searchReminderSnapshots(keywords: [String], matchMode: String, calendarName: String?, calendarSource: String?, calendarID: String?, completed: Bool?) async throws -> [ReminderReadSnapshot] { values }
 }
 
 /// #241: `list_reminders` and `search_reminders` report the reminder's own zone as

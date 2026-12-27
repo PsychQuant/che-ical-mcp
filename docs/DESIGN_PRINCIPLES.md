@@ -77,7 +77,7 @@ When ambiguity is detected:
 Multiple calendars found with name '教學課表'. Please specify calendar_source to disambiguate (use list_calendars to enumerate).
 ```
 
-Calendars of one account that share a name cannot be told apart by `calendar_source`. That refusal gives their count and ids and asks for `calendar_id`, or for a rename where the tool takes no `calendar_id` (#604).
+Calendars of one account that share a name cannot be told apart by `calendar_source`. That refusal gives their count and ids and asks for `calendar_id`, or `target_calendar_id` for the target of a copy or a move (#604, #605).
 
 This error message:
 - States the problem clearly

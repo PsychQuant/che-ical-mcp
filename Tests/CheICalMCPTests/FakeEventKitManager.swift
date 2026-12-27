@@ -63,7 +63,7 @@ actor FakeEventKitManager: EventKitManaging {
 
     func listCompletedReminderIdentifiers(
         calendarName: String?,
-        calendarSource: String?
+        calendarSource: String?, calendarID: String?
     ) async throws -> [String] {
         listCompletedReminderIdentifiersCalls.append(
             ListCall(calendarName: calendarName, calendarSource: calendarSource)

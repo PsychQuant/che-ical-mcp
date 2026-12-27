@@ -131,9 +131,9 @@ final class CalendarResolutionTests: XCTestCase {
     // MARK: - The lookup and its refusals (`CalendarLookup.one`), on calendars of two kinds
 
     private func lookup(events: [Cal], reminders: [Cal] = [], kind: EKEntityType = .event, name: String? = nil,
-                        source: String? = nil, id: String? = nil, offersID: Bool = true) throws -> Cal {
+                        source: String? = nil, id: String? = nil, arguments: CalendarArguments = .calendar) throws -> Cal {
         try CalendarLookup.one(kind: kind, candidates: { $0 == .event ? events : reminders }, name: name, source: source,
-                               id: id, offersID: offersID, identifier: \.id, title: \.title, sourceTitle: \.source)
+                               id: id, arguments: arguments, identifier: \.id, title: \.title, sourceTitle: \.source)
     }
 
     /// The text a caller gets for what `lookup` throws, through the response sanitizer.
@@ -204,52 +204,48 @@ final class CalendarResolutionTests: XCTestCase {
                        "Calendar 'Nope' not found in source 'iCloud'")
     }
 
-    // MARK: - Which call site offers calendar_id
+    // MARK: - The arguments a refusal names
 
     private func count(_ needle: String, in file: String, file testFile: StaticString = #filePath, line: UInt = #line) throws -> Int {
         let code = SourceScan.collapsingWhitespace(SourceScan.strippingComments(try SourcePins.source(file)))
         return SourcePins.ranges(of: needle, in: code).count
     }
 
-    /// spec-example: calendar-resolution / the remedy follows the tool
-    /// The text follows the flag, run here; the flag each lookup passes is pinned in the source, since the
+    // spectra-scenario: calendar-resolution / The refusal names the arguments of the tool / the remedy follows the tool
+    /// The text follows the names, run here; which names a lookup passes is pinned in the source, since the
     /// manager cannot run without a store.
     func testTheExampleOfTheRemedyFollowingTheTool() throws {
         let pair = [Cal(id: "P1", title: "Calendar A"), Cal(id: "P2", title: "Calendar A")]
-        XCTAssertTrue(refusal { try lookup(events: pair, name: "Calendar A", offersID: true) }.contains("Pass calendar_id"))
-        let rename = refusal { try lookup(events: pair, name: "Calendar A", offersID: false) }
-        XCTAssertTrue(rename.contains("rename one of the calendars"), rename)
-        XCTAssertFalse(rename.contains("Pass calendar_id"), rename)
+        let target = refusal { try lookup(events: pair, name: "Calendar A", arguments: .target) }
+        XCTAssertTrue(target.contains("target_calendar and target_calendar_source cannot tell them apart"), target)
+        XCTAssertTrue(target.contains("Pass target_calendar_id"), target)
+        let other = refusal { try lookup(events: pair, name: "Calendar A") }
+        XCTAssertTrue(other.contains("calendar_name and calendar_source cannot tell them apart"), other)
+        XCTAssertTrue(other.contains("Pass calendar_id"), other)
+        for text in [target, other] { XCTAssertFalse(text.contains("rename"), text) }
+        XCTAssertEqual(refusal { try lookup(events: pair, id: "", arguments: .target) }, "Calendar not found: (empty target_calendar_id)")
+        let mismatch = refusal { try lookup(events: pair, name: "Work", id: "P1", arguments: .target) }
+        XCTAssertTrue(mismatch.hasPrefix("target_calendar_id selects a calendar that target_calendar or target_calendar_source does not match"), mismatch)
 
-        let manager = "EventKit/EventKitManager.swift"
-        // create_event and update_event's new calendar are the only literal `true` in the manager.
-        XCTAssertEqual(try count("offersID: true", in: manager), 2)
-        XCTAssertEqual(try count("findCalendar(name: calendarName, source: calendarSource, id: calendarID, offersID: true, entityType: .event)", in: manager), 2)
-        // The three event reads take the flag from their caller, default false.
-        XCTAssertEqual(try count("findCalendars(name: calendarName, source: calendarSource, id: calendarID, offersID: offersID, entityType: .event)", in: manager), 3)
-        XCTAssertEqual(try count("calendarID: String? = nil, offersID: Bool = false", in: manager), 3,
-                       "listEvents, searchEvents and checkConflicts")
-        // Only the three range reads that take a calendar_id pass true.
-        XCTAssertEqual(try count("offersID: true", in: "EventRangeReadSource.swift"), 3)
-        // The batch delete's listing passes nothing, so it is told to rename.
-        XCTAssertEqual(try count("offersID", in: "EventBatchDeletionSource.swift"), 0)
-        XCTAssertEqual(try count("try await listEvents(startDate: startDate, endDate: endDate, calendarName: calendarName, calendarSource: calendarSource)", in: "EventBatchDeletionSource.swift"), 1)
+        // Only the target of copy_event and move_events_batch passes other names than the default.
+        XCTAssertEqual(try count("arguments: .target", in: "EventKit/EventKitManager.swift"), 1)
     }
 
-    /// Verify round 2 (rows 1 and 2): the copy and move targets and the reminder tools get the rename remedy
-    /// through the default `offersID: false` of `findCalendar` and `findCalendars`, and both forward every
-    /// argument to `resolveCalendar`, which forwards them to `CalendarLookup.one`.
-    func testTheLookupsForwardEveryArgumentAndDefaultToTheRenameRemedy() throws {
+    /// `findCalendar` and `findCalendars` forward every argument to `resolveCalendar`, which forwards them
+    /// to `CalendarLookup.one`.
+    func testTheLookupsForwardEveryArgument() throws {
         let manager = "EventKit/EventKitManager.swift"
-        XCTAssertEqual(try count("id: String? = nil, offersID: Bool = false, entityType: EKEntityType ) throws -> EKCalendar {", in: manager), 1)
-        XCTAssertEqual(try count("id: String? = nil, offersID: Bool = false, entityType: EKEntityType ) throws -> [EKCalendar] {", in: manager), 1)
-        XCTAssertEqual(try count("try resolveCalendar(name: name, source: source, id: id, offersID: offersID, entityType: entityType)", in: manager), 2)
-        XCTAssertEqual(try count("try CalendarLookup.one(kind: entityType, candidates: { eventStore.calendars(for: $0) }, name: name, source: source, id: id, offersID: offersID, identifier: { $0.calendarIdentifier }, title: { $0.title }, sourceTitle: { $0.source.title })", in: manager), 1)
+        XCTAssertEqual(try count("id: String? = nil, arguments: CalendarArguments = .calendar, entityType: EKEntityType ) throws -> EKCalendar {", in: manager), 1)
+        XCTAssertEqual(try count("id: String? = nil, arguments: CalendarArguments = .calendar, entityType: EKEntityType ) throws -> [EKCalendar] {", in: manager), 1)
+        XCTAssertEqual(try count("try resolveCalendar(name: name, source: source, id: id, arguments: arguments, entityType: entityType)", in: manager), 2)
+        XCTAssertEqual(try count("try CalendarLookup.one(kind: entityType, candidates: { eventStore.calendars(for: $0) }, name: name, source: source, id: id, arguments: arguments, identifier: { $0.calendarIdentifier }, title: { $0.title }, sourceTitle: { $0.source.title })", in: manager), 1)
+        XCTAssertEqual(try count("findCalendar(name: calendarName, source: calendarSource, id: calendarID, entityType: .event)", in: manager), 2)
+        XCTAssertEqual(try count("findCalendars(name: calendarName, source: calendarSource, id: calendarID, entityType: .event)", in: manager), 3)
     }
 
     /// Review round 3: the three range reads and the #428 recursive update forward `calendarID` as given.
     func testTheReadsAndTheRecursiveUpdateForwardCalendarID() throws {
-        XCTAssertEqual(try count("calendarSource: calendarSource, calendarID: calendarID,", in: "EventRangeReadSource.swift"), 3)
+        XCTAssertEqual(try count("calendarSource: calendarSource, calendarID: calendarID", in: "EventRangeReadSource.swift"), 3)
         XCTAssertEqual(try count("calendarName: calendarName, calendarSource: calendarSource, calendarID: calendarID, isAllDay: isAllDay", in: "EventKit/EventKitManager.swift"), 1)
     }
 

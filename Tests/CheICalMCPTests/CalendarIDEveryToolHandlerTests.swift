@@ -1,0 +1,202 @@
+import EventKit
+import MCP
+import XCTest
+@testable import CheICalMCP
+
+/// #605: the id argument of the tools #604 left without one, from the tool call to the source it reaches.
+/// The recorder refuses every call after noting it, so nothing is read or written.
+final class CalendarIDEveryToolHandlerTests: XCTestCase {
+    private struct Asked: Equatable { let name: String?; let source: String?; let id: String? }
+
+    private actor Recorder: EventKitManaging, ReminderReadSource, EventCopySource, EventBatchDeletionSource, ReminderWriteSource {
+        struct Stop: Error {}
+        private(set) var asked: [Asked] = []
+        private func note(_ name: String?, _ source: String?, _ id: String?) throws -> Never {
+            asked.append(Asked(name: name, source: source, id: id))
+            throw Stop()
+        }
+        func listCompletedReminderIdentifiers(calendarName: String?, calendarSource: String?, calendarID: String?) async throws -> [String] {
+            try note(calendarName, calendarSource, calendarID)
+        }
+        func deleteRemindersBatch(identifiers: [String], onlyCompleted: Bool) async throws -> BatchDeleteResult { throw Stop() }
+        func listReminderPage(completed: Bool?, calendarName: String?, calendarSource: String?, calendarID: String?, query: ReminderPageQuery) async throws -> ReminderPage {
+            try note(calendarName, calendarSource, calendarID)
+        }
+        func searchReminderPage(keywords: [String], matchMode: String, calendarName: String?, calendarSource: String?, calendarID: String?, completed: Bool?,
+                                query: ReminderPageQuery) async throws -> ReminderPage {
+            try note(calendarName, calendarSource, calendarID)
+        }
+        func listReminderSnapshots(completed: Bool?, calendarName: String?, calendarSource: String?, calendarID: String?) async throws -> [ReminderReadSnapshot] {
+            try note(calendarName, calendarSource, calendarID)
+        }
+        func searchReminderSnapshots(keywords: [String], matchMode: String, calendarName: String?, calendarSource: String?, calendarID: String?,
+                                     completed: Bool?) async throws -> [ReminderReadSnapshot] { throw Stop() }
+        func createReminder(_ request: ReminderCreateRequest) async throws -> EventKitManager.CreateReminderResult {
+            try note(request.calendarName, request.calendarSource, request.calendarID)
+        }
+        func updateReminder(_ request: ReminderUpdateRequest) async throws -> ReminderUpdateResult {
+            try note(request.calendarName, request.calendarSource, request.calendarID)
+        }
+        func getReminder(identifier: String) async throws -> ReminderWriteSnapshot { throw Stop() }
+        func listEventsForDeletion(startDate: Date, endDate: Date, calendarName: String?, calendarSource: String?,
+                                   calendarID: String?) async throws -> [BatchDeletionListedEvent] {
+            try note(calendarName, calendarSource, calendarID)
+        }
+        func deleteEventsBatch(items: [(identifier: String, occurrenceDate: Date?)], span: EKSpan, slots: [Date?]?) async throws -> BatchDeleteResult { throw Stop() }
+        func deleteEventSeriesBatch(identifiers: [String]) async throws -> BatchDeleteResult { throw Stop() }
+        func previewEventDeletion(identifier: String, span: EKSpan, spanAll: Bool, namedInTheCall: Set<String>, goneInTheCall: Set<String>,
+                                  forecast: BatchDeletionForecastContext?) async throws -> BatchDeletionPreviewRow { throw Stop() }
+        func copyEventValue(identifier: String, toCalendarName: String?, toCalendarSource: String?, toCalendarID: String?, deleteOriginal: Bool) async throws -> EventCopyValue {
+            try note(toCalendarName, toCalendarSource, toCalendarID)
+        }
+        func moveEventValue(identifier: String, occurrenceDate: Date?, span: EventMovePolicy.Span, toCalendarName: String?, toCalendarSource: String?,
+                            toCalendarID: String?) async throws -> EventMoveValue {
+            try note(toCalendarName, toCalendarSource, toCalendarID)
+        }
+        func eventTimeZone(identifier: String) async throws -> TimeZone? { nil }
+    }
+
+    /// Runs one tool on a recorder: what its source was asked for, and the reply.
+    private func run(_ tool: String, _ arguments: [String: Value]) async throws -> (asked: [Asked], reply: String, isError: Bool) {
+        let recorder = Recorder()
+        let server = try await TestServer.make(reminderCleanupSource: recorder, reminderReadSource: recorder, eventCopySource: recorder,
+                                               eventBatchDeletionSource: recorder, reminderWriteSource: recorder)
+        let result = await server.handleToolCallForTesting(name: tool, arguments: arguments)
+        guard case .text(let text, _, _) = try XCTUnwrap(result.content.first) else { XCTFail("text expected"); return ([], "", true) }
+        return (await recorder.asked, text, result.isError ?? false)
+    }
+
+    /// The least a call of each tool needs besides the calendar.
+    private static let tools: [(tool: String, prefix: String, arguments: [String: Value])] = [
+        ("list_reminders", "", [:]), ("search_reminders", "", ["keyword": .string("x")]), ("list_reminder_tags", "", [:]),
+        ("cleanup_completed_reminders", "", [:]), ("create_reminder", "", ["title": .string("t")]),
+        ("update_reminder", "", ["reminder_id": .string("r")]),
+        ("delete_events_batch", "", ["after_date": .string("2027-04-10"), "before_date": .string("2027-04-11")]),
+        ("copy_event", "target_", ["event_id": .string("e")]), ("move_events_batch", "target_", ["event_ids": .array([.string("e")])])
+    ]
+    private static func key(_ prefix: String, _ name: String) -> String { prefix.isEmpty ? "calendar_" + name : name == "name" ? "target_calendar" : "target_calendar_" + name }
+
+    // spectra-scenario: calendar-resolution / Every tool hands the id to its lookup / the id reaches the lookup of each tool
+    func testEveryToolHandsItsIDToItsSource() async throws {
+        let alone = [Asked(name: nil, source: nil, id: "A1B2-C3")]
+        for row in Self.tools {
+            let answer = try await run(row.tool, row.arguments.merging([Self.key(row.prefix, "id"): .string("A1B2-C3")]) { $1 })
+            XCTAssertEqual(answer.asked, alone, "\(row.tool): \(answer.reply)")
+        }
+        let batch = try await run("create_reminders_batch", ["reminders": .array([.object(["title": .string("t"), "calendar_id": .string("A1B2-C3")])])])
+        XCTAssertEqual(batch.asked, alone, batch.reply)
+    }
+
+    /// The name and the source go along, so the lookup compares them with the calendar the id selects.
+    func testTheNameAndTheSourceReachTheSourceBesideTheID() async throws {
+        for row in Self.tools {
+            let answer = try await run(row.tool, row.arguments.merging([
+                Self.key(row.prefix, "name"): .string("Work"), Self.key(row.prefix, "source"): .string("iCloud"), Self.key(row.prefix, "id"): .string("A1B2-C3")]) { $1 })
+            XCTAssertEqual(answer.asked, [Asked(name: "Work", source: "iCloud", id: "A1B2-C3")], "\(row.tool): \(answer.reply)")
+        }
+    }
+
+    // spectra-scenario: calendar-resolution / A wrong id never widens a call / ids that are refused
+    func testAnIDThatSelectsNothingDoesNotWidenADeletion() async throws {
+        for row in Self.tools where ["cleanup_completed_reminders", "delete_events_batch"].contains(row.tool) {
+            let number = try await run(row.tool, row.arguments.merging(["calendar_id": .int(5)]) { $1 })
+            XCTAssertTrue(number.isError, number.reply)
+            XCTAssertTrue(number.reply.contains("calendar_id"), number.reply)
+            XCTAssertEqual(number.asked, [], row.tool)
+            let empty = try await run(row.tool, row.arguments.merging(["calendar_id": .string("")]) { $1 })
+            XCTAssertEqual(empty.asked, [Asked(name: nil, source: nil, id: "")], "\(row.tool): the lookup is given the empty id, not nothing")
+        }
+        for kind in [EKEntityType.event, .reminder] {
+            XCTAssertThrowsError(try CalendarLookup.one(kind: kind, candidates: { _ in ["a"] }, name: nil, source: nil, id: "", arguments: .calendar,
+                                                        identifier: { $0 }, title: { $0 }, sourceTitle: { $0 })) { error in
+                XCTAssertEqual(EventKitErrorSanitizer.sanitizeForResponse(error).code, "Calendar not found: (empty calendar_id)")
+            }
+        }
+        // JSON null counts as not given: the cleanup refuses it, and the batch deletion has then no calendar unless it is named.
+        let cleanup = try await run("cleanup_completed_reminders", ["calendar_id": .null])
+        XCTAssertTrue(cleanup.isError)
+        XCTAssertEqual(cleanup.asked, [])
+        let range: [String: Value] = ["after_date": .string("2027-04-10"), "before_date": .string("2027-04-11"), "calendar_id": .null]
+        let unnamed = try await run("delete_events_batch", range)
+        XCTAssertTrue(unnamed.isError)
+        XCTAssertEqual(unnamed.asked, [])
+        let named = try await run("delete_events_batch", range.merging(["calendar_name": .string("Work")]) { $1 })
+        XCTAssertEqual(named.asked, [Asked(name: "Work", source: nil, id: nil)])
+    }
+
+    /// A source alone is refused as before; beside an id it is compared, not refused.
+    func testASourceAloneIsStillRefusedByTheReminderReads() async throws {
+        for tool in ["list_reminders", "list_reminder_tags", "cleanup_completed_reminders"] {
+            let alone = try await run(tool, ["calendar_source": .string("iCloud")])
+            XCTAssertTrue(alone.isError)
+            XCTAssertEqual(alone.asked, [], tool)
+            let beside = try await run(tool, ["calendar_source": .string("iCloud"), "calendar_id": .string("A1")])
+            XCTAssertEqual(beside.asked, [Asked(name: nil, source: "iCloud", id: "A1")], tool)
+        }
+    }
+
+    // spectra-scenario: calendar-resolution / A target named by its id alone / the answer and the target
+    func testTheAnswerRepeatsTheTargetTheCallGave() async throws {
+        for (name, id) in [("Work", nil), (nil, "A1B2-C3"), ("Work", "A1B2-C3"), (nil, nil)] as [(String?, String?)] {
+            var target: [String: Value] = [:]
+            if let name { target["target_calendar"] = .string(name) }
+            if let id { target["target_calendar_id"] = .string(id) }
+            let move = try await run("move_events_batch", target.merging(["event_ids": .array([.string("e")])]) { $1 })
+            let copyServer = try await TestServer.make(eventCopySource: Copies())
+            let copy = await copyServer.handleToolCallForTesting(name: "copy_event", arguments: target.merging(["event_id": .string("e")]) { $1 })
+            guard case .text(let copied, _, _) = try XCTUnwrap(copy.content.first) else { return XCTFail("text expected") }
+            for reply in [move.reply, copied] {
+                guard name != nil || id != nil else {
+                    XCTAssertTrue(reply.contains("target_calendar or target_calendar_id is required"), reply)
+                    continue
+                }
+                let fields = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(reply.utf8)) as? [String: Any], reply)
+                XCTAssertEqual(fields["target_calendar"] as? String, name)
+                XCTAssertEqual(fields["target_calendar_id"] as? String, id)
+                XCTAssertEqual(fields.keys.contains("target_calendar"), name != nil, reply)
+                XCTAssertEqual(fields.keys.contains("target_calendar_id"), id != nil, reply)
+            }
+        }
+    }
+
+    private struct Copies: EventCopySource {
+        func copyEventValue(identifier: String, toCalendarName: String?, toCalendarSource: String?, toCalendarID: String?, deleteOriginal: Bool) async throws -> EventCopyValue {
+            EventCopyValue(eventIdentifier: "new", title: "t")
+        }
+        func moveEventValue(identifier: String, occurrenceDate: Date?, span: EventMovePolicy.Span, toCalendarName: String?, toCalendarSource: String?,
+                            toCalendarID: String?) async throws -> EventMoveValue { throw ToolError.invalidParameter("not used") }
+        func eventTimeZone(identifier: String) async throws -> TimeZone? { nil }
+    }
+
+    /// The schemas declare the id, and require no name any more.
+    func testTheSchemasTakeTheIDInPlaceOfTheName() throws {
+        let tools = CheICalMCPServer.defineTools()
+        for row in Self.tools {
+            let schema = try XCTUnwrap(tools.first { $0.name == row.tool }?.inputSchema.objectValue, row.tool)
+            XCTAssertEqual(schema["properties"]?.objectValue?[Self.key(row.prefix, "id")]?.objectValue?["type"]?.stringValue, "string", row.tool)
+            let required = schema["required"]?.arrayValue?.compactMap(\.stringValue) ?? []
+            XCTAssertFalse(required.contains(Self.key(row.prefix, "name")), row.tool)
+        }
+        let batch = try XCTUnwrap(tools.first { $0.name == "create_reminders_batch" }?.inputSchema.objectValue)
+        let item = batch["properties"]?.objectValue?["reminders"]?.objectValue?["items"]?.objectValue
+        XCTAssertNotNil(item?["properties"]?.objectValue?["calendar_id"])
+        XCTAssertEqual(item?["required"]?.arrayValue?.compactMap(\.stringValue), ["title"])
+        XCTAssertFalse(tools.contains { "\($0)".contains("takes no calendar_id") })
+    }
+
+    /// The manager cannot run without a store: each lookup gets the id, and a target is refused in the target's words.
+    func testTheManagerHandsTheIDToItsLookups() throws {
+        func count(_ needle: String, in file: String) throws -> Int {
+            SourcePins.ranges(of: needle, in: SourceScan.collapsingWhitespace(SourceScan.strippingComments(try SourcePins.source(file)))).count
+        }
+        let manager = "EventKit/EventKitManager.swift"
+        XCTAssertEqual(try count("findCalendars(name: calendarName, source: calendarSource, id: calendarID, entityType: .reminder)", in: manager), 2)
+        XCTAssertEqual(try count("findCalendar(name: calendarName, source: calendarSource, id: calendarID, entityType: .reminder)", in: manager), 2)
+        XCTAssertEqual(try count("if calendarName != nil || calendarID != nil { calendars = try findCalendars(", in: manager), 5, "three event reads and two reminder reads")
+        XCTAssertEqual(try count("findCalendar(name: name, source: source, id: id, arguments: .target, entityType: .event)", in: manager), 1)
+        XCTAssertEqual(try count("writableTargetCalendar(name: toCalendarName, source: toCalendarSource, id: toCalendarID)", in: manager), 2)
+        XCTAssertEqual(try count("calendarName: calendarName, calendarSource: calendarSource, calendarID: calendarID", in: "EventBatchDeletionSource.swift"), 1)
+        XCTAssertEqual(try count("toCalendarName: toCalendarName, toCalendarSource: toCalendarSource, toCalendarID: toCalendarID", in: "EventCopySource.swift"), 3)
+        XCTAssertEqual(try count("calendarSource: request.calendarSource, calendarID: request.calendarID", in: "ReminderWriteSource.swift"), 2)
+    }
+}

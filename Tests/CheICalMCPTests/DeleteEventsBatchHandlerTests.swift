@@ -35,7 +35,7 @@ private actor BatchDeletionFake: EventBatchDeletionSource {
     }
 
     func listEventsForDeletion(startDate: Date, endDate: Date, calendarName: String?,
-                               calendarSource: String?) async throws -> [BatchDeletionListedEvent] {
+                               calendarSource: String?, calendarID: String?) async throws -> [BatchDeletionListedEvent] {
         listCalls.append(ListCall(start: startDate, end: endDate, calendarName: calendarName, calendarSource: calendarSource))
         if let listError { throw listError }
         return listed
@@ -158,7 +158,7 @@ private actor SeriesModel: EventBatchDeletionSource {
     }
 
     func listEventsForDeletion(startDate: Date, endDate: Date, calendarName: String?,
-                               calendarSource: String?) async throws -> [BatchDeletionListedEvent] { listed }
+                               calendarSource: String?, calendarID: String?) async throws -> [BatchDeletionListedEvent] { listed }
 
     /// The manager's loop with span `this` / `future` (#452), through the same `BatchRowSequence` calls
     /// and `settle`: the ids that resolve before the call, then each row asked first, looked up, and

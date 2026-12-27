@@ -8,6 +8,8 @@ struct ReminderCreateRequest: Sendable {
     var priority = 0
     var calendarName: String? = nil
     var calendarSource: String? = nil
+    /// #605: `calendar_id`, which wins over the name and source and must agree with them.
+    var calendarID: String? = nil
     var recurrenceRule: RecurrenceRuleInput? = nil
     var locationTrigger: LocationTriggerInput? = nil
     /// #333: relative alarms, minutes before the due date (`alarms_minutes_offsets`).
@@ -22,6 +24,8 @@ struct ReminderUpdateRequest: Sendable {
     var priority: Int? = nil
     var calendarName: String? = nil
     var calendarSource: String? = nil
+    /// #605: `calendar_id`, which wins over the name and source and must agree with them.
+    var calendarID: String? = nil
     var locationTrigger: LocationTriggerInput? = nil
     var clearLocationTrigger = false
     var clearDueDate = false
@@ -58,13 +62,13 @@ extension EventKitManager: ReminderWriteSource {
     func createReminder(_ request: ReminderCreateRequest) async throws -> CreateReminderResult {
         try await createReminder(title: request.title, notes: request.notes, due: request.due,
                                  priority: request.priority, calendarName: request.calendarName,
-                                 calendarSource: request.calendarSource, alarmOffsets: request.alarmOffsets,
+                                 calendarSource: request.calendarSource, calendarID: request.calendarID, alarmOffsets: request.alarmOffsets,
                                  recurrenceRule: request.recurrenceRule, locationTrigger: request.locationTrigger)
     }
     func updateReminder(_ request: ReminderUpdateRequest) async throws -> ReminderUpdateResult {
         try await updateReminder(identifier: request.identifier, title: request.title, notes: request.notes,
                                  due: request.due, priority: request.priority,
-                                 calendarName: request.calendarName, calendarSource: request.calendarSource,
+                                 calendarName: request.calendarName, calendarSource: request.calendarSource, calendarID: request.calendarID,
                                  locationTrigger: request.locationTrigger, clearLocationTrigger: request.clearLocationTrigger,
                                  clearDueDate: request.clearDueDate, realignToDue: request.realignToDue,
                                  alarmOffsets: request.alarmOffsets,

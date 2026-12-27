@@ -32,7 +32,7 @@ actor DispatchProbe: EventKitManaging, ReminderReadSource, EventCopySource, Even
     }
 
     // EventKitManaging
-    func listCompletedReminderIdentifiers(calendarName: String?, calendarSource: String?) async throws -> [String] {
+    func listCompletedReminderIdentifiers(calendarName: String?, calendarSource: String?, calendarID: String?) async throws -> [String] {
         try reach("listCompletedReminderIdentifiers")
     }
     func deleteRemindersBatch(identifiers: [String], onlyCompleted: Bool) async throws -> BatchDeleteResult {
@@ -40,27 +40,27 @@ actor DispatchProbe: EventKitManaging, ReminderReadSource, EventCopySource, Even
     }
 
     // ReminderReadSource
-    func listReminderPage(completed: Bool?, calendarName: String?, calendarSource: String?, query: ReminderPageQuery) async throws -> ReminderPage {
+    func listReminderPage(completed: Bool?, calendarName: String?, calendarSource: String?, calendarID: String?, query: ReminderPageQuery) async throws -> ReminderPage {
         try reach("listReminderPage")
     }
-    func searchReminderPage(keywords: [String], matchMode: String, calendarName: String?, calendarSource: String?, completed: Bool?,
+    func searchReminderPage(keywords: [String], matchMode: String, calendarName: String?, calendarSource: String?, calendarID: String?, completed: Bool?,
                             query: ReminderPageQuery) async throws -> ReminderPage {
         try reach("searchReminderPage")
     }
-    func listReminderSnapshots(completed: Bool?, calendarName: String?, calendarSource: String?) async throws -> [ReminderReadSnapshot] {
+    func listReminderSnapshots(completed: Bool?, calendarName: String?, calendarSource: String?, calendarID: String?) async throws -> [ReminderReadSnapshot] {
         try reach("listReminderSnapshots")
     }
-    func searchReminderSnapshots(keywords: [String], matchMode: String, calendarName: String?, calendarSource: String?,
+    func searchReminderSnapshots(keywords: [String], matchMode: String, calendarName: String?, calendarSource: String?, calendarID: String?,
                                  completed: Bool?) async throws -> [ReminderReadSnapshot] {
         try reach("searchReminderSnapshots")
     }
 
     // EventCopySource
-    func copyEventValue(identifier: String, toCalendarName: String, toCalendarSource: String?, deleteOriginal: Bool) async throws -> EventCopyValue {
+    func copyEventValue(identifier: String, toCalendarName: String?, toCalendarSource: String?, toCalendarID: String?, deleteOriginal: Bool) async throws -> EventCopyValue {
         try reach("copyEventValue")
     }
     func moveEventValue(identifier: String, occurrenceDate: Date?, span: EventMovePolicy.Span,
-                        toCalendarName: String, toCalendarSource: String?) async throws -> EventMoveValue {
+                        toCalendarName: String?, toCalendarSource: String?, toCalendarID: String?) async throws -> EventMoveValue {
         try reach("moveEventValue")
     }
     func eventTimeZone(identifier: String) async throws -> TimeZone? { try reach("eventTimeZone") }
@@ -86,7 +86,7 @@ actor DispatchProbe: EventKitManaging, ReminderReadSource, EventCopySource, Even
 
     // EventBatchDeletionSource
     func listEventsForDeletion(startDate: Date, endDate: Date, calendarName: String?,
-                               calendarSource: String?) async throws -> [BatchDeletionListedEvent] {
+                               calendarSource: String?, calendarID: String?) async throws -> [BatchDeletionListedEvent] {
         try reach("listEventsForDeletion")
     }
     func deleteEventsBatch(items: [(identifier: String, occurrenceDate: Date?)], span: EKSpan,
