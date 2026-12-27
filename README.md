@@ -15,7 +15,7 @@
 
 Needs macOS 15. On macOS 14, the plugin installs v1.25.0 by itself; for the other two ways, take the files of [v1.25.0](https://github.com/PsychQuant/che-ical-mcp/releases/tag/v1.25.0) instead of the latest.
 
-**Claude Code** — register this repo as a marketplace, then install the plugin. The plugin bundles the `/today`, `/week`, `/quick-event`, `/remind` slash commands and a PreToolUse hook that verifies day-of-week on every event write:
+**Claude Code** — register this repo as a marketplace, then install the plugin. The plugin bundles the `/today`, `/week`, `/quick-event`, `/remind` slash commands and two PreToolUse hooks: one verifies day-of-week on every event write, the other keeps a period of days from being written as a timed event:
 
 ```bash
 claude plugin marketplace add PsychQuant/che-ical-mcp
@@ -636,7 +636,7 @@ What to read in that run before pressing anything, and what to do in the window:
 
 ## Technical Details
 
-- **Current Version**: v2.0.0
+- **Current Version**: v2.1.0
 - **Framework**: [MCP Swift SDK](https://github.com/modelcontextprotocol/swift-sdk) 1.x, through [che-mcp-kit-swift](https://github.com/PsychQuant/che-mcp-kit-swift)
 - **MCP versions**: 2026-07-28, and 2024-11-05 to 2025-11-25
 - **Calendar API**: EventKit (native macOS framework)
@@ -650,6 +650,7 @@ What to read in that run before pressing anything, and what to do in the window:
 
 | Version | Changes |
 |---------|---------|
+| v2.1.0 | **A period of days is no longer written as a timed event** (#743): a new hook of the Claude Code plugin refuses a create or update of 24 hours or longer without `all_day: true` before it is written and gives Claude the all-day form. A long event with clock times is refused once and passes when Claude sends the same call again. The binary has a new option for it, `--check-event-input`; the tools are unchanged. |
 | v2.0.0 | **macOS 15 is required; an idle server no longer wakes up; MCP 2026-07-28** (#727): swift-sdk 1.x and the Swift 6 language mode. v1.25.0 is the last version for macOS 14, and the plugin keeps macOS 14 there. Messages that break the protocol get the error codes of the specification. Text that starts like a data URL is written as it is. `archive-event` finds a mapped single event again (#715). |
 | v1.25.0 | **Travel time and free/busy on events; same-name calendars refused, `calendar_id` chooses one**: `create_event`, `create_events_batch` and `update_event` take `travel_time_minutes` (#628) and `availability` (#657), and event reads return both. Two calendars of one name in one account are refused instead of read together, and seven event tools take `calendar_id` (#604, breaking). The plugin wrapper installs the pinned binary from its fixed address and does not start an older one (#703, breaking). `archive-event` keeps a snapshot of each archived source (#674). |
 | v1.24.0 | **Undo does more and refuses where it cannot tell; texts about access link to one reference**: `undo` restores a whole-series update on iCloud (#263), can keep later edits (#265, opt-in) and can restore part of a refused batch (#287); the undo of a whole-series delete brings back edited occurrences it used to lose (#560, #665) and counts them right (#659). Two data-loss fixes in `update_event` on a series (#503, #509). **Breaking (behavior)**: writes and undos that read an edited occurrence's `/RID=` are refused where its two readings could disagree (#549, #550, #557, #569, #660), one timed occurrence is not made all-day on its own (#564), a date-only `recurrence.end_date` includes that day (#584), and `similar_events_errors` of `create_events_batch` is a list (#591). The binary's texts about missing access say what the run read and link to the grant-attribution reference instead of giving steps (#671, #672). `--setup` opens a window that requests nothing until a Grant button is clicked (#622, #625). See `CHANGELOG.md` for every entry. |

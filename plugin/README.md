@@ -145,9 +145,12 @@ This plugin requires macOS permissions:
 
 ## Version
 
-Plugin version: 2.0.0 (matches MCP server version)
+Plugin version: 2.1.0 (matches MCP server version)
 
 ### Changelog
+
+**2.1.0** (2026-12-27)
+- A period of days is no longer written as a timed event (#743): a new hook refuses the call before the write and gives Claude the all-day form. A long event with clock times is refused once and passes when Claude sends the same call again.
 
 **2.0.0** (2026-12-26)
 - **BREAKING — macOS 15 is required** (#727). On macOS 14 the wrapper installs v1.25.0, the last version that runs there.
