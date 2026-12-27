@@ -93,7 +93,7 @@ struct CommittedReminder {
     /// The identifier after the save when it is not the one the caller passed (a move to a list in
     /// another account), for a response that cannot show the reminder.
     func newIdentifier(passed: String) -> String? {
-        identifier == passed ? nil : identifier
+        identifier.isEmpty || identifier == passed ? nil : identifier
     }
 }
 

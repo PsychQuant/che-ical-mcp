@@ -3261,10 +3261,9 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         // round 1: off the object the save left behind, which a cross-account move replaces).
         let savedID = saved.calendarItemIdentifier
         // #536: a list in another account gave the reminder a new identifier (measured between iCloud and
-        // Exchange, both ways); older records of it follow, before this update's own is added.
-        await CalendarUndoManager.shared.followReminder(from: identifier, to: savedID)
-        await CalendarUndoManager.shared.record(.updateReminder(id: savedID, oldSnapshot: baseline ?? cachedBefore,
-                                                                saved: postWriteSnapshot(reminderID: savedID, saved: saved)))
+        // Exchange, both ways); older records of it follow.
+        await CalendarUndoManager.shared.recordReminderUpdate(named: identifier, id: savedID, oldSnapshot: baseline ?? cachedBefore,
+                                                              saved: postWriteSnapshot(reminderID: savedID, saved: saved))
         return result
     }
 
@@ -3272,8 +3271,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
     /// with the identifier the save gave it when that is not the one passed (round 3 LOW).
     func recordUnreadUpdate(_ committed: CommittedReminder, oldSnapshot: ReminderSnapshot, passed: String) async throws -> Never {
         markNeedsRefresh()
-        await CalendarUndoManager.shared.followReminder(from: passed, to: committed.identifier)   // #536
-        await CalendarUndoManager.shared.record(.updateReminder(id: committed.identifier, oldSnapshot: oldSnapshot, saved: committed.snapshot))
+        await CalendarUndoManager.shared.recordReminderUpdate(named: passed, id: committed.identifier, oldSnapshot: oldSnapshot, saved: committed.snapshot)
         throw EventKitError.writeStoreReadBackFailed(kind: "reminder", undo: .recorded, newIdentifier: committed.newIdentifier(passed: passed))
     }
 

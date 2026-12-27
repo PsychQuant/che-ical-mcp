@@ -19,11 +19,8 @@ final class ReminderListChangeFollowTests: XCTestCase {
         let history = CalendarUndoManager()
         await history.record(.createReminder(id: "A", title: "Rent", created: reminder("Rent")))
         await history.record(.createReminder(id: "other", title: "Other", created: reminder("Other")))
-        // update_reminder: saved under B, then its own record.
-        let moved = await history.followReminder(from: "A", to: "B")
-        XCTAssertEqual(moved, "B")
-        await history.record(.updateReminder(id: "B", oldSnapshot: reminder("Rent"), saved: reminder("Rent")))
-        // Its undo: the record is on the redo stack when the save answers C.
+        await history.recordReminderUpdate(named: "A", id: "B", oldSnapshot: reminder("Rent"), saved: reminder("Rent"))
+        // Its undo: the record is on the redo stack when the save gives C.
         let popped = await history.popUndo()
         XCTAssertEqual(try named(popped), "B")
         let restored = await history.followReminder(from: "B", to: "C")
@@ -45,10 +42,10 @@ final class ReminderListChangeFollowTests: XCTestCase {
 
     /// spectra-scenario: undo-history-discard / A reminder update that keeps the identifier / the same and an empty identifier
     func testTheSameAndAnEmptyIdentifierMoveNothing() async throws {
-        for new in ["A", ""] {
+        for (old, new) in [("A", "A"), ("A", ""), ("", "B")] {
             let history = CalendarUndoManager()
             await history.record(.createReminder(id: "A", title: "Rent", created: reminder("Rent")))
-            let followed = await history.followReminder(from: "A", to: new)
+            let followed = await history.followReminder(from: old, to: new)
             XCTAssertNil(followed)
             let top = await history.popUndo()
             XCTAssertEqual(try named(top), "A")
@@ -66,7 +63,20 @@ final class ReminderListChangeFollowTests: XCTestCase {
                        "Undone: restored reminder 'Rent' in list; kept the later edits to title (new ID: NEW-1)")
     }
 
-    /// The update (read back or not) moves the older records before its own is added; the undo arm moves
+    /// An unread save's error names a new identifier only when there is one.
+    func testAnUnreadSaveNamesNoEmptyIdentifier() {
+        let snapshot = reminder("Rent")
+        let completion = ReminderCompletionSnapshot(id: "A", title: "Rent", calendarID: "c", sourceID: "s", isCompleted: false,
+                                                    hasRecurrence: false, due: nil, rules: [], completionDate: nil)
+        func named(_ id: String) -> String? {
+            CommittedReminder(identifier: id, snapshot: snapshot, completion: completion, before: snapshot, completionBefore: completion).newIdentifier(passed: "A")
+        }
+        XCTAssertEqual(named("B"), "B")
+        XCTAssertNil(named("A"))
+        XCTAssertNil(named(""))
+    }
+
+    /// The update (read back or not) moves the older records and adds its own in one call; the undo arm moves
     /// them after the save, from the record's identifier to the one the save gave.
     func testTheWritesCallIt() throws {
         let code = SourcePins.code(try SourcePins.source("EventKit/EventKitManager.swift"))
@@ -75,12 +85,10 @@ final class ReminderListChangeFollowTests: XCTestCase {
             XCTAssertEqual(SourcePins.ranges(of: needle, in: text).count, 1, needle)
             return try XCTUnwrap(text.range(of: needle), needle).lowerBound
         }
-        let update = try body("func updateReminder(")
-        XCTAssertLessThan(try at("followReminder(from: identifier, to: savedID)", in: update), try at("record(.updateReminder(id: savedID", in: update))
-        let unread = try body("func recordUnreadUpdate(")
-        XCTAssertLessThan(try at("followReminder(from: passed, to: committed.identifier)", in: unread),
-                          try at("record(.updateReminder(id: committed.identifier", in: unread))
+        _ = try at("recordReminderUpdate(named: identifier, id: savedID,", in: try body("func updateReminder("))
+        _ = try at("recordReminderUpdate(named: passed, id: committed.identifier,", in: try body("func recordUnreadUpdate("))
+        XCTAssertEqual(SourcePins.ranges(of: ".record(.updateReminder(", in: code).count, 0, "no update is recorded without it")
         XCTAssertEqual(SourcePins.ranges(of: ".followReminder(from: recordedID, to: save.identifier)", in: code).count, 1, "the undo arm")
-        XCTAssertEqual(SourcePins.ranges(of: ".followReminder(", in: code).count, 3)
+        XCTAssertEqual(SourcePins.ranges(of: ".followReminder(", in: code).count, 1)
     }
 }

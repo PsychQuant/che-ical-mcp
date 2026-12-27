@@ -802,6 +802,13 @@ actor CalendarUndoManager {
         return followed
     }
 
+    /// #536: records an `update_reminder` that left the reminder `named` under `id`. One call, so that no
+    /// other write's records come between the older records' move and this one.
+    func recordReminderUpdate(named: String, id: String, oldSnapshot: ReminderSnapshot, saved: ReminderSnapshot) {
+        followReminder(from: named, to: id)
+        record(.updateReminder(id: id, oldSnapshot: oldSnapshot, saved: saved))
+    }
+
     /// #538: flags every entry on both stacks that names `seriesID` (`eventIdentifiersNamed`; delete
     /// records name none) and whose undo can answer the not-followed text (#538 fix 1, R3: a kind with
     /// a `notFollowedTitle`, so not a recurring update's marker, a batch nor a move by copy, #559), and
