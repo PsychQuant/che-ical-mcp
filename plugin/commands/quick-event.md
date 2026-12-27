@@ -7,6 +7,11 @@ allowed-tools:
   - mcp__che-ical-mcp__create_event
   - mcp__che-ical-mcp__search_events
   - mcp__che-ical-mcp__list_events
+  - mcp__plugin_che-ical-mcp_ical__list_calendars
+  - mcp__plugin_che-ical-mcp_ical__check_conflicts
+  - mcp__plugin_che-ical-mcp_ical__create_event
+  - mcp__plugin_che-ical-mcp_ical__search_events
+  - mcp__plugin_che-ical-mcp_ical__list_events
 ---
 
 # Quick Event Creation

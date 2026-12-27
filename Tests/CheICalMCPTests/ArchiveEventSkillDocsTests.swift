@@ -72,7 +72,7 @@ final class ArchiveEventSkillDocsTests: XCTestCase {
         XCTAssertEqual(entries.filter { $0.hasPrefix("Bash") }, [Self.finderEntry],
                        "the only Bash entry is the scoped finder command, the root quoted")
         let calendar = ["list_calendars", "list_events", "search_events", "create_event", "update_event",
-                        "check_conflicts", "list_reminders"].map { "mcp__che-ical-mcp__" + $0 }
+                        "check_conflicts", "list_reminders"].flatMap { ["mcp__che-ical-mcp__" + $0, "mcp__plugin_che-ical-mcp_ical__" + $0] }
         XCTAssertEqual(entries.count, calendar.count + 2, "no entry is listed twice")
         XCTAssertEqual(Set(entries), Set(calendar + ["Read", Self.finderEntry]),
                        "only the calendar tools, Read and the scoped finder are pre-approved")

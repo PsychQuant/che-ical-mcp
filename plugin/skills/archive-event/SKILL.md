@@ -9,6 +9,13 @@ allowed-tools:
   - mcp__che-ical-mcp__update_event
   - mcp__che-ical-mcp__check_conflicts
   - mcp__che-ical-mcp__list_reminders
+  - mcp__plugin_che-ical-mcp_ical__list_calendars
+  - mcp__plugin_che-ical-mcp_ical__list_events
+  - mcp__plugin_che-ical-mcp_ical__search_events
+  - mcp__plugin_che-ical-mcp_ical__create_event
+  - mcp__plugin_che-ical-mcp_ical__update_event
+  - mcp__plugin_che-ical-mcp_ical__check_conflicts
+  - mcp__plugin_che-ical-mcp_ical__list_reminders
   - Read
   - Bash(bash "${CLAUDE_PLUGIN_ROOT}"/bin/find-ical-config.sh *)
 ---
