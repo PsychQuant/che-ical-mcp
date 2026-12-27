@@ -8,7 +8,7 @@ How `delete_event` and `delete_events_batch` with span `all` remove a recurring 
 
 ### Requirement: A whole-series delete removes the occurrences its first removal leaves
 
-When `delete_event` with span `all`, or a row of `delete_events_batch` with span `all`, deletes a recurring series from its earliest unedited occurrence because the series' first occurrence was deleted, it SHALL list the series, remove the earliest unedited occurrence with everything after it, and then remove each listed occurrence that is still there. When the series can no longer be found, or nothing of it is listed, the delete SHALL remove nothing and fail. When the first removal fails, the delete SHALL fail with that error and remove nothing else. When occurrences could not be removed, the delete SHALL be recorded for undo without them and SHALL fail, or its row SHALL count as failed, with a message that gives their number.
+When `delete_event` with span `all`, or a row of `delete_events_batch` with span `all`, deletes a recurring series from its earliest unedited occurrence because the series' first occurrence was deleted, it SHALL list the series, remove the earliest unedited occurrence with everything after it, and then remove each listed occurrence that is still there and was edited on its own or has the series' own identifier. An unedited event listed under another identifier SHALL NOT be removed by this step. When the series can no longer be found, or nothing of it is listed, the delete SHALL remove nothing and fail. When the first removal fails, the delete SHALL fail with that error and remove nothing else. When occurrences could not be removed, the delete SHALL be recorded for undo without them and SHALL fail, or its row SHALL count as failed, with a message that gives their number.
 
 #### Scenario: The series was moved after an occurrence was edited
 
@@ -27,6 +27,7 @@ The earliest unedited occurrence starts on day 10. Whether an occurrence is stil
 | unedited | day 11 | none | yes | yes |
 | edited | day 12 | day 12 | no | no |
 | edited | day 13 | day 14 | yes | yes |
+| unedited, under another identifier | day 14 | none | yes | no |
 
 #### Scenario: Nothing is listed
 
