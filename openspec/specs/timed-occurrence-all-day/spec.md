@@ -37,7 +37,7 @@ Measured on iCloud, host Asia/Taipei (2026-11-22): the call answered `updated` a
 ---
 ### Requirement: An occurrence made timed has the times asked for
 
-After `update_event` with span `this` saves an occurrence of an all-day series as a timed one, and the occurrence was not edited on its own before, the server SHALL read the occurrence again by the identifier it has after the save. When it shows another start or end than the call planned, the server SHALL write the planned start and end once more and read the written occurrence again, by the identifier it has then. An event that is read and is not an occurrence edited on its own SHALL NOT be written. When the occurrence cannot be read, what is read is not an occurrence of its own, that write fails, or the times are still others, the call SHALL fail with a message that says the occurrence was saved and may be at other times. The first save SHALL be recorded in the undo history in every case.
+After `update_event` with span `this` saves an occurrence of an all-day series as a timed one, and the occurrence was not edited on its own before, the server SHALL read the occurrence again by the identifier it has after the save. When it shows another start or end than the call planned, the server SHALL write the planned start and end once more and read the written occurrence again, by the identifier it has then. An event that is read SHALL NOT be written when it has another identifier than the one asked for, or is not an occurrence edited on its own. A successful call SHALL answer with the occurrence it read last. When the occurrence cannot be read, what is read is another event or not an occurrence of its own, that write fails, or the times are still others, the call SHALL fail with a message that says the occurrence was saved and may be at other times. The first save SHALL be recorded in the undo history in every case.
 
 #### Scenario: Which saves are looked at again
 
@@ -74,6 +74,8 @@ The call planned 10:00 to 11:00.
 | 18:00 to 19:00 | succeeds | not found | failure |
 | not found | none | not read | failure |
 | the whole series | none | not read | failure |
+| an event with another identifier | none | not read | failure |
+| 18:00 to 19:00 | succeeds, and the occurrence has a new identifier | 10:00 to 11:00, under the new identifier | success, with the new identifier |
 
 ##### Example: the message of the failure
 
