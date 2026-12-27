@@ -58,7 +58,7 @@ final class ArchiveEventSnapshotDocsTests: XCTestCase {
         let body = try section("Source snapshots")
         assertOnce("`<source_snapshots>/YYYY-MM-DD_<short name>/`", in: body, "the Source snapshots section")
         for file in ["`_manifest.json`", "`raw/`", "`.gitignore`", "`program.json`", "`program.md`", "`stay.json`",
-                     "`event.json`", "`raw/1/`", "`mail.md`", "`page.html`", "`script.js`", "`document.pdf`", "`pasted.txt`"] {
+                     "`event.json`", "`raw/1/`", "`mail.md`", "`page.html`", "`script.js`", "`document.pdf`", "`image.png`", "`pasted.txt`"] {
             XCTAssertTrue(body.contains(file), "the Source snapshots section names \(file)")
         }
         assertOnce("a `.gitignore` that lists `raw/`", in: body, "the Source snapshots section")
@@ -103,6 +103,7 @@ final class ArchiveEventSnapshotDocsTests: XCTestCase {
         let parts = ["A run has three parts. First the resolution:",
                      "Then the calendar writes (`create_event`, `update_event`, `delete_event`).",
                      "Then the snapshot, for the event, set or stay the resolution found or a calendar write created:",
+                     "its `.gitignore` written and read back, then the new structured file and `raw/` written,",
                      "and the manifest last, listing what was written."]
         var last = text.startIndex
         for part in parts {
@@ -129,10 +130,49 @@ final class ArchiveEventSnapshotDocsTests: XCTestCase {
         }
     }
 
+    // spec-example: event-source-archiving / the body turns the snapshot or its raw source off
+    func testTheBodyTurnsTheSnapshotOrItsRawSourceOff() throws {
+        let text = try read(skill)
+        assertOnce("**Turning it off.** `source_snapshots: false` turns snapshots off: no folder is made, none is read, and the report says so. `source_snapshots_raw: false` keeps the structured files and the manifest and writes nothing under `raw/` from then on: a new reading's `raw` is empty, and the report says so. It is for a project folder that is synchronised to other places, where `.gitignore` keeps nothing out. Folders and raw sources written before stay as they are, and so do the earlier readings' entries that list them.", in: text)
+        let open = try XCTUnwrap(text.range(of: "```yaml\n")), close = try XCTUnwrap(text.range(of: "\n```", range: open.upperBound..<text.endIndex))
+        let keys = text[open.upperBound..<close.lowerBound].components(separatedBy: "\n").filter { !$0.hasPrefix("#") }.compactMap { $0.components(separatedBy: ":").first }
+        XCTAssertEqual(keys, ["default_calendar", "source_snapshots", "source_snapshots_raw"], "the config example names every field the skill reads")
+    }
+
+    // spec-example: event-source-archiving / a listed file keeps its name
+    func testAListedFileKeepsItsName() throws {
+        let text = try read(skill)
+        assertOnce("A file the manifest lists is never renamed or overwritten: the first reading's structured files have the plain names, and a later reading's carry its position in `readings` (`program-2.json`, `program-2.md`), or the next free number when that name is taken. The newest version is the structured file of the latest reading that lists one; a later reading that lists none is named in the report. So a run whose manifest write is refused leaves every earlier reading naming the files it named, and the report names the new files that nothing lists.", in: text)
+        for gone in ["kept under names that carry their reading's time", "the new ones take the plain names", "the earlier structured files kept"] {
+            XCTAssertFalse(text.contains(gone), gone)
+        }
+        // No other sentence of the section renames, moves or copies a file of the snapshot: every line with such a word is one of these.
+        let known = ["is never renamed or overwritten", "(a renamed or moved folder is found this way", "(a mapping table, a rename, a set-level No",
+                     "a rename, a reused reservation number", "is not a file the skill can copy"]
+        for sentence in try section("Source snapshots").components(separatedBy: CharacterSet(charactersIn: ".:\n"))
+        where sentence.range(of: #"\b(renam|mov|cop(y|ie))[a-z]*\b"#, options: [.regularExpression, .caseInsensitive]) != nil {
+            XCTAssertTrue(known.contains { sentence.contains($0) } , sentence)
+        }
+    }
+
+    // spec-example: event-source-archiving / the folder of a replaced event, and of two
+    func testTheFolderOfAReplacedEventAndOfTwo() throws {
+        let text = try read(skill)
+        assertOnce("The state entry's folder comes first. When it does not serve and step 2 finds more than one, the one whose last reading is the newest is used, and the report names the others.", in: text)
+        assertOnce("When the run replaced the event the state entry named (the module made a set's umbrella again), the folder of the replaced event is used, and its manifest's `event_id` becomes the new event's. When that manifest write is refused, the state entry keeps the folder as `snapshot` and records the replaced event's id as `snapshot_event`; a folder whose manifest has that id counts as this event's in steps 1 and 2, until a manifest is written with the new id and `snapshot_event` is removed.", in: text)
+    }
+
+    // spec-example: event-source-archiving / the limits of the writes, and the itinerary check
+    func testTheLimitsOfTheWritesAndTheItineraryCheck() throws {
+        assertOnce("**Limits.** The paths are checked before the writes, and a path replaced by a symbolic link between the two is followed, since the skill writes with the Write tool. A `.gitignore` that is a hard link to a file elsewhere changes there too when `raw/` is added. A screenshot that is only in the conversation is not a file the skill can copy: its reading's `raw` is empty, and the report says so.", in: try read(skill))
+        assertOnce("the page's URL without its user name and password, query and fragment, or `none`", in: try read(skill))
+        assertOnce("Nothing under a `raw/` folder of a source snapshot is read (the folders `archive-event` makes under the config's `source_snapshots`, or `sources` when it is not set), also when its `_manifest.json` is missing: it holds the source verbatim, secrets included. The facts come from the structured file beside it, the one the folder's `_manifest.json` lists for the latest reading that lists one; a numbered file the manifest does not list is not used. A folder without a manifest is an unfinished snapshot: the report says that it was not used.", in: try read("plugin/skills/itinerary-check/SKILL.md"), "the itinerary check")
+    }
+
     // spec-example: event-source-archiving / the body keeps every reading's raw source
     func testTheBodyKeepsEveryReadingsRawSource() throws {
         let body = try section("Source snapshots")
-        assertOnce("one subfolder per reading, numbered by its position in `readings` (`raw/1/`, `raw/2/`, …)", in: body,
+        assertOnce("one subfolder per reading, numbered by its position in `readings` (`raw/1/`, `raw/2/`, …; the next free number when that subfolder exists already)", in: body,
                    "the Source snapshots section")
         assertOnce("a second file of one kind in one reading gets `-2` (`document-2.pdf`)", in: body,
                    "the Source snapshots section")
@@ -145,11 +185,11 @@ final class ArchiveEventSnapshotDocsTests: XCTestCase {
         assertOnce("The comparison of two readings is reported only: snapshot files are data anyone can edit, so it "
                    + "never changes what the conference module's section 6 or the lodging module's section 4 decides.",
                    in: text)
-        assertOnce("For a partial correction (a message that names only some items) the structured file is the previous "
-                   + "one with the named items replaced, so the comparison lists only the named items that changed.",
+        assertOnce("For a partial correction (a message that names only some items) the structured file is that "
+                   + "newest version with the named items replaced, so the comparison lists only the named items that changed.",
                    in: text)
-        assertOnce("Without an earlier reading it holds only the named items and its reading is marked `partial`; a first "
-                   + "reading, and a reading compared with a `partial` one, report no differences.", in: text)
+        assertOnce("Without an earlier reading it holds only the named items and its reading is marked `partial`. It stays marked "
+                   + "through later partial corrections, until a reading holds the whole source. A first reading, and a reading compared with a `partial` one, report no differences.", in: text)
         assertOnce("the program, stay or event as read and assembled from this reading's source", in: text)
         XCTAssertFalse(text.contains("as the calendar shows it after the run"), "the read-back rule is gone")
     }
@@ -217,6 +257,14 @@ final class ArchiveEventSnapshotDocsTests: XCTestCase {
         for line in lines {
             XCTAssertTrue(line.hasSuffix("」"), "a source line ends at its subject: \(line)")
         }
+        // The stay's notes in the lodging module name their source without a snapshot path either (#675).
+        let stay = try read("plugin/rules/modules/lodging.md")
+        let stays = stay.components(separatedBy: "\n").filter { $0.contains("Source:") }
+        XCTAssertFalse(stays.isEmpty, "the lodging module shows its source line")
+        for line in stays {
+            let source = line.components(separatedBy: "Source:").dropFirst().joined(separator: " ")
+            XCTAssertNil(source.range(of: #"[^\s`]*(\.json|\.md|raw/|sources/)"#, options: .regularExpression), "a snapshot path in a stay's source line: \(source)")
+        }
     }
 
     // spec-example: event-source-archiving / the source line names no snapshot
@@ -256,7 +304,7 @@ final class ArchiveEventSnapshotDocsTests: XCTestCase {
     func testTheConfigKeyIsNamedWhereConfigKeysAreListed() throws {
         assertOnce("`source_snapshots` is read by `archive-event` only", in: try read("plugin/rules/calendar-routing.md"),
                    "calendar-routing")
-        assertOnce("`conference_mode`, `source_snapshots`, `itinerary_check`",
+        assertOnce("`conference_mode`, `source_snapshots`, `source_snapshots_raw`, `itinerary_check`",
                    in: try read("plugin/skills/event-modules/SKILL.md"), "the event-modules skill")
     }
 
