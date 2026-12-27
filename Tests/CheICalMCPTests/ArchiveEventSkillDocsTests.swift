@@ -96,7 +96,7 @@ final class ArchiveEventSkillDocsTests: XCTestCase {
                        "**What runs without asking (closed list):** the calendar tools in the frontmatter, `Read` of this plugin's own installed files "
                        + "(at the default place of Claude Code's plugin cache) and of `~/.claude/.ical/config.yaml`, and one shell command, the config finder,",
                        "No other file outside the working directories is pre-approved",
-                       "A config the finder printed whose read is refused is not absent: say so, and ask which calendar to use before creating or updating anything; when nobody can answer, write nothing and report it.",
+                       "A config the finder printed whose read is refused is not absent: say so, and ask which calendar to use before creating or updating anything; when nobody can answer, write nothing and report it. Write no source snapshot either until the user says where",
                        "Every other shell command and every file write, the writes of `state/archives.json` and of a source "
                        + "snapshot included, is left to the user's own permission settings, as it would be without this skill.",
                        "is left to the user's own permission settings",

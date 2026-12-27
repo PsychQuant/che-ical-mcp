@@ -14,7 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-- **No skill or command pre-approves a file or shell tool without a scope** (#634) — *plugin shell only*: `archive-event` pre-approved `Read` for every file on the machine, `troubleshoot-tcc` every command and file, `check-tcc` every command, and `quota` every file read and write. Each entry now names what the file reads or runs. `archive-event` therefore leaves the read of a source outside the working directories to your own permission settings. `check-tcc` runs the diagnostic of both installs instead of the first one it finds.
+- **No skill or command pre-approves a file or shell tool without a scope** (#634) — *plugin shell only*: `archive-event` pre-approved `Read` for every file on the machine, `troubleshoot-tcc` every command and file, `check-tcc` every command, and `quota` every file read and write. Each entry now names what the file reads or runs. `archive-event` therefore leaves the read of a source outside the working directories to your own permission settings. The two TCC files diagnose the same install as before, except that `check-tcc` takes a Desktop binary at its usual place before one found elsewhere in Claude's folder; that search is left to your own permission settings.
 
 ## [2.1.0] - 2026-12-27
 

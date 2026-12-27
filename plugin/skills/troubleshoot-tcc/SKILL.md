@@ -27,9 +27,29 @@ User-reported symptoms that map to TCC issues:
 
 ## Diagnostic flow (5 steps)
 
-### Step 1: Identify the failing host + its binary
+### Step 1: Identify the failing host + locate its binary
 
-There are **two independent installs**, each with its own binary path. First ask: which host is failing? Then run that install's line, exactly as written: the skill pre-approves these two commands and `Read` of the plugin's installed files (at the default place of Claude Code's plugin cache), so anything else (`--setup`, reading a log, a query of `TCC.db`) is left to the user's own permission settings.
+There are **two independent installs**, each with its own binary path. First ask: which host is failing?
+
+```bash
+# Claude Desktop (.mcpb install)
+find ~/Library/Application\ Support/Claude -name CheICalMCP 2>/dev/null | head -1
+
+# Claude Code (plugin wrapper install)
+ls ~/bin/CheICalMCP 2>/dev/null
+```
+
+Expected: Desktop → a path under `local.mcpb.che-cheng.che-ical-mcp/server/CheICalMCP`; Claude Code → `~/bin/CheICalMCP`.
+
+If the relevant one is empty → not installed. Send user to https://github.com/PsychQuant/che-ical-mcp/releases/latest (macOS 14: https://github.com/PsychQuant/che-ical-mcp/releases/tag/v1.25.0)
+
+### Step 2: Read what the failing server printed at start-up
+
+Find the server's stderr and read the lines of one start. Where the stderr is, and how to tell one start from the next, is in [section 3 of the reference](references/grant-attribution.md#3-reading-the-servers-stderr).
+
+For a server started by Claude Code, read [section 2 of the reference](references/grant-attribution.md#2-what-the-printed-lines-cannot-tell-and-what-to-collect) first: this repository does not record where that stderr is kept.
+
+`--print-tcc-path` (v1.9.0+) prints the binary's path, its bundle identifier, the Calendar and Reminders status and a `TCC attribution` line:
 
 Claude Desktop (`.mcpb` install):
 
@@ -43,15 +63,7 @@ Claude Code (plugin wrapper install):
 "$HOME/bin/CheICalMCP" --print-tcc-path
 ```
 
-`no such file or directory` → that install is not at its usual place. That does not yet mean it is not installed. For Desktop, look for it with `find ~/Library/Application\ Support/Claude -name CheICalMCP`; for either, the client's MCP configuration names the path of a server set up by hand. Run the binary found there with `--print-tcc-path`. Found nowhere → not installed. Send user to https://github.com/PsychQuant/che-ical-mcp/releases/latest (macOS 14: https://github.com/PsychQuant/che-ical-mcp/releases/tag/v1.25.0)
-
-### Step 2: Read what the failing server printed at start-up
-
-Find the server's stderr and read the lines of one start. Where the stderr is, and how to tell one start from the next, is in [section 3 of the reference](references/grant-attribution.md#3-reading-the-servers-stderr).
-
-For a server started by Claude Code, read [section 2 of the reference](references/grant-attribution.md#2-what-the-printed-lines-cannot-tell-and-what-to-collect) first: this repository does not record where that stderr is kept.
-
-`--print-tcc-path` (v1.9.0+), the command of Step 1, prints the binary's path, its bundle identifier, the Calendar and Reminders status and a `TCC attribution` line.
+Run the one line of the failing install, exactly as written; when Step 1 found the binary at another path, put that path in. When the search of Step 1 was refused, run the line all the same: a status shows that the install is at its usual place, and `no such file or directory` then leaves open where it is, so say that and do not call it not installed. Those two lines and `Read` of the plugin's installed files (at the default place of Claude Code's plugin cache) are all this skill pre-approves: for every other command and file, the search of Step 1 included, the user's own permission settings decide.
 
 It reports its own start, in the place it is run from, which is not always what the server sees; section 2 of the reference says why its output alone does not show that. The status lines read:
 
@@ -80,7 +92,7 @@ When the banner prints a `[drift] TCC.db … entry pins a code requirement this 
 Only when Step 3's row sends you here. [Section 4 of the reference](references/grant-attribution.md#4-giving-cheicalmcp-its-own-access) says what to read before pressing anything in the setup window, and what each line it prints means.
 
 ```bash
-BINARY=<the binary's path that Step 1 printed>
+BINARY=<path from Step 1>
 "$BINARY" --setup
 ```
 
