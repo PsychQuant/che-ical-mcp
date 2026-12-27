@@ -69,6 +69,28 @@ final class SkippedWallTimeTests: XCTestCase {
     }
 
     // spec-example: skipped-wall-time / refusals and readings around a gap
+    /// The whole table of the Example, in one place; the tests below look at each row in more zones.
+    func testTheTableOfTheExample() throws {
+        let zone = try XCTUnwrap(TimeZone(identifier: "America/Los_Angeles"))
+        for (value, expected) in [
+            ("2028-03-12T02:30:00", nil),
+            ("2028-03-12T01:59:59", "2028-03-12T09:59:59Z"),
+            ("2028-03-12T03:00:00", "2028-03-12T10:00:00Z"),
+            ("2028-03-12T02:30:00-08:00", "2028-03-12T10:30:00Z")] as [(String, String?)] {
+            if let expected {
+                XCTAssertEqual(try FlexibleDate.parse(value, defaultTimezone: zone, iso: iso), iso.date(from: expected), value)
+            } else {
+                let text = try XCTUnwrap(message { try FlexibleDate.parse(value, defaultTimezone: zone, iso: iso) }, value)
+                XCTAssertTrue(text.contains("'\(value)' does not exist in America/Los_Angeles"), text)
+                XCTAssertFalse(text.contains("is not a valid date"), text)
+            }
+        }
+        for value in ["2026-02-30T10:00:00", "2028-03-12T24:00:00"] {
+            let text = try XCTUnwrap(message { try FlexibleDate.parse(value, defaultTimezone: zone, iso: iso) }, value)
+            XCTAssertTrue(text.contains("'\(value)' is not a valid date"), text)
+        }
+    }
+
     func testAWallTimeInsideAGapIsRefusedAsNotExistingInItsZone() throws {
         for gap in try gaps() {
             let value = gap.middle
@@ -88,7 +110,17 @@ final class SkippedWallTimeTests: XCTestCase {
         XCTAssertTrue(text.contains("'2001-04-01T02:30:00' does not exist in America/Los_Angeles"), text)
         XCTAssertTrue(text.contains("the clock skips that time there (a daylight-saving or other offset change)"), text)
         XCTAssertTrue(text.contains("outside the skipped interval"), text)
-        XCTAssertTrue(text.contains("explicit offset (2026-02-06T14:00:00+08:00)"), text)
+        XCTAssertTrue(text.contains("A value with an explicit offset (2026-02-06T14:00:00+08:00) is read too, and is another local time there."), text)
+        let havana = try XCTUnwrap(TimeZone(identifier: "America/Havana"))
+        let day = try XCTUnwrap(SkippedMidnightDateTests.skippedMidnight(in: havana)).day
+        for (time, named) in [("00:00:00", true), ("00:30:00", false)] {
+            // Said only where the caller takes the date alone, and then the date alone is read.
+            for dateAlone in [true, false] {
+                let said = try XCTUnwrap(message { try FlexibleDate.parse("\(day)T\(time)", defaultTimezone: havana, iso: iso, allowSkippedMidnight: dateAlone) })
+                XCTAssertEqual(said.hasSuffix(" For the whole day, send the date alone (\(day))."), named && dateAlone, said)
+            }
+            XCTAssertNoThrow(try FlexibleDate.parse(day, defaultTimezone: havana, iso: iso, allowSkippedMidnight: true))
+        }
     }
 
     /// The instants on both sides of the gap are read as before (the zone's own formatter).

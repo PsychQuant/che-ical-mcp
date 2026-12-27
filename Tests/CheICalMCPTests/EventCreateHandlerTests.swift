@@ -59,13 +59,56 @@ final class EventCreateHandlerTests: XCTestCase {
             _ = try await server.executeToolCall(name: "create_event", arguments: timed)
             XCTFail("Expected the date-only endpoint to be refused")
         } catch {
-            XCTAssertTrue(error.localizedDescription.contains("is not a valid date"))
+            XCTAssertTrue(error.localizedDescription.contains("'2028-03-12' has no 00:00 in America/Havana"), error.localizedDescription)
         }
         let batch = try object(await server.executeToolCall(name: "create_events_batch",
                                                            arguments: ["events": .array([.object(timed)])]))
         let rows = try XCTUnwrap(batch["results"] as? [[String: Any]])
         XCTAssertEqual(rows.first?["success"] as? Bool, false)
-        XCTAssertTrue((rows.first?["error"] as? String)?.contains("is not a valid date") == true)
+        XCTAssertTrue((rows.first?["error"] as? String)?.contains("'2028-03-12' has no 00:00 in America/Havana") == true)
+        let creates = await fake.creates
+        XCTAssertTrue(creates.isEmpty)
+    }
+
+    // spectra-scenario: skipped-wall-time / A date alone where an instant is needed / a date alone whose midnight is skipped
+    func testAQueryBoundAndALastDaySayWhatToSend() async throws {
+        try TestZones.requireHavanaProcess()
+        let fake = FakeEventWriteSource()
+        let server = try await TestServer.make(eventWriteSource: fake)
+        let series: [String: Value] = [
+            "title": .string("Daily"), "calendar_name": .string("Work"), "start_time": .string("2028-03-11T10:00:00"),
+            "end_time": .string("2028-03-11T11:00:00"),
+            "recurrence": .object(["frequency": .string("daily"), "end_date": .string("2028-03-12")])]
+        for (tool, arguments, end) in [
+            ("list_events", ["start_date": .string("2028-03-12"), "end_date": .string("2028-03-13")] as [String: Value], "its first one is 2028-03-12T01:00:00"),
+            ("create_event", series, "its last one is 2028-03-12T23:59:59")] {
+            do {
+                _ = try await server.executeToolCall(name: tool, arguments: arguments)
+                XCTFail("Expected \(tool) to refuse the date")
+            } catch {
+                XCTAssertTrue(error.localizedDescription.contains("'2028-03-12' has no 00:00 in America/Havana"), error.localizedDescription)
+                XCTAssertTrue(error.localizedDescription.hasSuffix(end), error.localizedDescription)
+            }
+        }
+        let creates = await fake.creates
+        XCTAssertTrue(creates.isEmpty)
+    }
+
+    /// #638: with no `timezone` in the call, the refusals name the zone of this process, which they were read in.
+    func testWithoutATimezoneTheRefusalNamesTheZoneOfTheProcess() async throws {
+        try TestZones.requireHavanaProcess()
+        let fake = FakeEventWriteSource()
+        let server = try await TestServer.make(eventWriteSource: fake)
+        for (start, expected) in [("2028-03-12T00:30:00", "'2028-03-12T00:30:00' does not exist in America/Havana"),
+                                  ("2028-03-12", "'2028-03-12' has no 00:00 in America/Havana")] {
+            do {
+                _ = try await server.executeToolCall(name: "create_event", arguments: [
+                    "title": .string("Gap"), "start_time": .string(start), "end_time": .string("2028-03-12T02:00:00")])
+                XCTFail("Expected \(start) to be refused")
+            } catch {
+                XCTAssertTrue(error.localizedDescription.contains(expected), error.localizedDescription)
+            }
+        }
         let creates = await fake.creates
         XCTAssertTrue(creates.isEmpty)
     }

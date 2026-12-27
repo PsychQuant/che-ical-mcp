@@ -155,4 +155,25 @@ final class EventUpdateHandlerTests: XCTestCase {
                                               "start_time": .string("2027-04-10"), "end_time": .string("2027-04-12")])
         XCTAssertNil(plain["warnings"])
     }
+
+    /// #638: `update_event` may still refuse a date alone (an all-day event stored in another zone), so its refusal of a
+    /// skipped midnight does not say to send one; `create_event`, which takes it, does.
+    func testOnlyAnInputThatTakesTheDateAloneSaysToSendIt() async throws {
+        try TestZones.requireHavanaProcess()
+        let server = try await TestServer.make()
+        for (tool, arguments, named) in [
+            ("update_event", ["event_id": .string("E"), "start_time": .string("2028-03-12T00:00:00")] as [String: Value], false),
+            ("update_event", ["event_id": .string("E"), "all_day": .bool(true), "start_time": .string("2028-03-12T00:00:00")], false),
+            ("create_event", ["title": .string("Day"), "calendar_name": .string("Work"), "all_day": .bool(true),
+                              "start_time": .string("2028-03-12T00:00:00"), "end_time": .string("2028-03-13")], true)] {
+            do {
+                _ = try await server.executeToolCall(name: tool, arguments: arguments)
+                XCTFail("Expected \(tool) to refuse the time")
+            } catch {
+                let text = error.localizedDescription
+                XCTAssertTrue(text.contains("'2028-03-12T00:00:00' does not exist in America/Havana"), text)
+                XCTAssertEqual(text.contains("send the date alone (2028-03-12)"), named, "\(tool): \(text)")
+            }
+        }
+    }
 }

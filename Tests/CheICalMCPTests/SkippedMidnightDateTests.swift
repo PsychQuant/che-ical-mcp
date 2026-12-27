@@ -114,6 +114,35 @@ final class SkippedMidnightDateTests: XCTestCase {
         XCTAssertThrowsError(try FlexibleDate.parse(gap.day, defaultTimezone: zone, iso: iso))
     }
 
+    // spectra-scenario: skipped-wall-time / A date alone where an instant is needed / a date alone whose midnight is skipped
+    func testTheRefusalSaysTheMidnightDoesNotExistAndWhatToSend() throws {
+        for (zone, day, start) in try zonesWithASkippedMidnight() {
+            XCTAssertThrowsError(try FlexibleDate.parse(day, defaultTimezone: zone, iso: iso)) {
+                let text = $0.localizedDescription
+                XCTAssertEqual(text, FlexibleDate.skippedMidnight(day, zone: zone, firstInstant: start).localizedDescription)
+                XCTAssertTrue(text.contains("'\(day)' has no 00:00 in \(zone.identifier)"), text)
+                XCTAssertFalse(text.contains("is not a valid date"), text)
+                // What it says to send is read, as the first instant of the day.
+                let sent = String(text.suffix(19))
+                XCTAssertEqual(try? FlexibleDate.parse(sent, defaultTimezone: zone, iso: iso), start, sent)
+            }
+            XCTAssertThrowsError(try FlexibleDate.parse(day, defaultTimezone: zone, iso: iso, namesLastDay: true)) {
+                let text = $0.localizedDescription
+                XCTAssertTrue(text.hasSuffix("its last one is \(day)T23:59:59"), text)
+                XCTAssertEqual(try? FlexibleDate.parse("\(day)T23:59:59", defaultTimezone: zone, iso: iso), FlexibleDate.endOfDay(ofDateOnly: day, in: zone))
+            }
+            XCTAssertEqual(try FlexibleDate.parse(day, defaultTimezone: zone, iso: iso, allowSkippedMidnight: true), start)
+            let year = String(day.prefix(4))
+            XCTAssertThrowsError(try FlexibleDate.parse("\(year)-02-30", defaultTimezone: zone, iso: iso)) {
+                XCTAssertEqual($0.localizedDescription, FlexibleDate.invalidDate("\(year)-02-30").localizedDescription)
+            }
+        }
+        let apia = try XCTUnwrap(TimeZone(identifier: "Pacific/Apia"))
+        XCTAssertThrowsError(try FlexibleDate.parse("2011-12-30", defaultTimezone: apia, iso: iso)) {
+            XCTAssertEqual($0.localizedDescription, FlexibleDate.invalidDate("2011-12-30").localizedDescription)
+        }
+    }
+
     /// A form the date-only formatter refuses for its shape is refused the same way on that day.
     func testAMalformedValueIsStillRefused() throws {
         for (zone, day, _) in try zonesWithASkippedMidnight() {
