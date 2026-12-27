@@ -1171,7 +1171,7 @@ final class CheICalMCPServer: Sendable {
             // Cleanup Tool
             Tool(
                 name: "cleanup_completed_reminders",
-                description: "Delete completed reminders in a single call. Rows are deleted on one separate store per call, dropped after a row fails, so a row that fails with a code stays as it was (#459, measured); a row the separate store cannot do answers write_store_lookup_failed, or write_store_busy when the store opened for it sees no data once a row has been deleted; until a row has been deleted, a store that is busy or sees no data refuses the whole call (writeStoreBusy), and nothing is deleted. Intended for periodic cleanup (e.g. daily) without needing an external scheduler. \n\nBLAST RADIUS: without calendar_name and calendar_id, this affects every reminder list across every connected account (iCloud, Google, Exchange, local). Use dry_run=true (default) to preview scope before deleting. \n\nThe call is one undo entry, however many reminders it deleted, and it becomes the newest one: recording it clears the redo history, and only the newest 50 undo entries are kept, so a frequent scheduled cleanup pushes older entries out. One undo recreates every reminder it deleted (up to limit, or every reminder_ids entry), one save at a time within that undo call, each under a new identifier and with what the undo snapshot records (not subtasks). The undo is refused before any reminder is recreated, and its history entry kept whole, when the list of any of its reminders is missing or read-only; giving up that undo with discard_id drops every reminder of the call. If a recreate still fails part-way, the entry keeps only the reminders not yet recreated. \n\nPreview response returns only reminder_id (no titles) to avoid echoing untrusted content; pipe through list_reminders if you need full reminder details. \n\nTwo input modes: (1) FILTER — supply calendar_name/source (or neither) and the handler re-derives the reminder list on every call. Best for automations. (2) BINDING — supply reminder_ids and the handler acts on exactly those IDs. Best for interactive callers who read a preview and want the execute call to match it verbatim. When reminder_ids is supplied, filter parameters (calendar_name, calendar_source, limit) are ignored.",
+                description: "Delete completed reminders in a single call. Rows are deleted on one separate store per call, dropped after a row fails, so a row that fails with a code stays as it was (#459, measured); a row the separate store cannot do answers write_store_lookup_failed, or write_store_busy when the store opened for it sees no data once a row has been deleted; until a row has been deleted, a store that is busy or sees no data refuses the whole call (writeStoreBusy), and nothing is deleted. Intended for periodic cleanup (e.g. daily) without needing an external scheduler. \n\nBLAST RADIUS: without calendar_name and calendar_id, this affects every reminder list across every connected account (iCloud, Google, Exchange, local). Use dry_run=true (default) to preview scope before deleting. \n\nThe call is one undo entry, however many reminders it deleted, and it becomes the newest one: recording it clears the redo history, and only the newest 50 undo entries are kept, so a frequent scheduled cleanup pushes older entries out. One undo recreates every reminder it deleted (up to limit, or every reminder_ids entry), one save at a time within that undo call, each under a new identifier and with what the undo snapshot records (not subtasks). The undo is refused before any reminder is recreated, and its history entry kept whole, when the list of any of its reminders is missing or read-only; giving up that undo with discard_id drops every reminder of the call. If a recreate still fails part-way, the entry keeps only the reminders not yet recreated. \n\nPreview response returns only reminder_id (no titles) to avoid echoing untrusted content; pipe through list_reminders if you need full reminder details. \n\nTwo input modes: (1) FILTER — supply calendar_name, calendar_source or calendar_id (or none) and the handler re-derives the reminder list on every call. Best for automations. (2) BINDING — supply reminder_ids and the handler acts on exactly those IDs. Best for interactive callers who read a preview and want the execute call to match it verbatim. When reminder_ids is supplied, filter parameters (calendar_name, calendar_source, calendar_id, limit) are ignored.",
                 inputSchema: .object([
                     "type": .string("object"),
                     "properties": .object([
@@ -3427,6 +3427,10 @@ final class CheICalMCPServer: Sendable {
             let calendarName = arguments["calendar_name"]?.stringValue
             let calendarSource = arguments["calendar_source"]?.stringValue
             let calendarID = arguments["calendar_id"]?.stringValue
+            // #605: the answer repeats the name and the id the call gave.
+            var calendarFields: [String: Any] = [:]
+            if let calendarName { calendarFields["calendar"] = calendarName }
+            if let calendarID { calendarFields["calendar_id"] = calendarID }
             let beforeDate: Date? = try arguments["before_date"]?.stringValue.map { try parseFlexibleDate($0) }
             let afterDate: Date? = try arguments["after_date"]?.stringValue.map { try parseFlexibleDate($0) }
 
@@ -3522,7 +3526,6 @@ final class CheICalMCPServer: Sendable {
                 var response: [String: Any] = [
                     "dry_run": true,
                     "mode": "by_date_range",
-                    "calendar": calendarName,
                     "total": events.count,
                     "deletions": deletions - refusedRows,
                     "events_to_delete": preview,
@@ -3530,7 +3533,7 @@ final class CheICalMCPServer: Sendable {
                 ]
                 if let afterDate = afterDate { response["after_date"] = localDateFormatter.string(from: afterDate) }
                 if let beforeDate = beforeDate { response["before_date"] = localDateFormatter.string(from: beforeDate) }
-                response.merge(searchedFields) { $1 }
+                response.merge(searchedFields.merging(calendarFields) { $1 }) { $1 }
                 if previewed.count < events.count { response["preview_truncated"] = true }
                 if let callNote { response["undo_note"] = callNote }
                 return try formatJSON(response)
@@ -3538,7 +3541,7 @@ final class CheICalMCPServer: Sendable {
 
             return try await deleteEventsWithSpan(
                 items: batchItems, slots: rowItems.map(\.slot), spanStr: spanStr, mode: "by_date_range",
-                extraFields: searchedFields.merging(["calendar": calendarName]) { $1 }
+                extraFields: searchedFields.merging(calendarFields) { $1 }
             )
 
         } else {

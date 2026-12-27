@@ -4,15 +4,22 @@ import XCTest
 @testable import CheICalMCP
 
 /// #605: the id argument of the tools #604 left without one, from the tool call to the source it reaches.
-/// The recorder refuses every call after noting it, so nothing is read or written.
+/// The recorder notes what a source is asked for and runs the lookup the manager runs (`CalendarLookup.one`)
+/// on calendars of its own, so a refusal comes back through the tool; past the lookup it stops, so nothing
+/// is read or written.
 final class CalendarIDEveryToolHandlerTests: XCTestCase {
     private struct Asked: Equatable { let name: String?; let source: String?; let id: String? }
 
     private actor Recorder: EventKitManaging, ReminderReadSource, EventCopySource, EventBatchDeletionSource, ReminderWriteSource {
         struct Stop: Error {}
         private(set) var asked: [Asked] = []
-        private func note(_ name: String?, _ source: String?, _ id: String?) throws -> Never {
+        private(set) var selected: [String] = []
+
+        /// Two calendars of one name in one account, as event calendars and as reminder lists.
+        private func note(_ name: String?, _ source: String?, _ id: String?, _ arguments: CalendarArguments = .calendar) throws -> Never {
             asked.append(Asked(name: name, source: source, id: id))
+            selected.append(try CalendarLookup.one(kind: .event, candidates: { _ in ["A1B2-C3", "D4E5-F6"] }, name: name, source: source, id: id,
+                                                   arguments: arguments, identifier: { $0 }, title: { _ in "Work" }, sourceTitle: { _ in "iCloud" }))
             throw Stop()
         }
         func listCompletedReminderIdentifiers(calendarName: String?, calendarSource: String?, calendarID: String?) async throws -> [String] {
@@ -47,23 +54,23 @@ final class CalendarIDEveryToolHandlerTests: XCTestCase {
         func previewEventDeletion(identifier: String, span: EKSpan, spanAll: Bool, namedInTheCall: Set<String>, goneInTheCall: Set<String>,
                                   forecast: BatchDeletionForecastContext?) async throws -> BatchDeletionPreviewRow { throw Stop() }
         func copyEventValue(identifier: String, toCalendarName: String?, toCalendarSource: String?, toCalendarID: String?, deleteOriginal: Bool) async throws -> EventCopyValue {
-            try note(toCalendarName, toCalendarSource, toCalendarID)
+            try note(toCalendarName, toCalendarSource, toCalendarID, .target)
         }
         func moveEventValue(identifier: String, occurrenceDate: Date?, span: EventMovePolicy.Span, toCalendarName: String?, toCalendarSource: String?,
                             toCalendarID: String?) async throws -> EventMoveValue {
-            try note(toCalendarName, toCalendarSource, toCalendarID)
+            try note(toCalendarName, toCalendarSource, toCalendarID, .target)
         }
         func eventTimeZone(identifier: String) async throws -> TimeZone? { nil }
     }
 
     /// Runs one tool on a recorder: what its source was asked for, and the reply.
-    private func run(_ tool: String, _ arguments: [String: Value]) async throws -> (asked: [Asked], reply: String, isError: Bool) {
+    private func run(_ tool: String, _ arguments: [String: Value]) async throws -> (asked: [Asked], selected: [String], reply: String, isError: Bool) {
         let recorder = Recorder()
         let server = try await TestServer.make(reminderCleanupSource: recorder, reminderReadSource: recorder, eventCopySource: recorder,
                                                eventBatchDeletionSource: recorder, reminderWriteSource: recorder)
         let result = await server.handleToolCallForTesting(name: tool, arguments: arguments)
-        guard case .text(let text, _, _) = try XCTUnwrap(result.content.first) else { XCTFail("text expected"); return ([], "", true) }
-        return (await recorder.asked, text, result.isError ?? false)
+        guard case .text(let text, _, _) = try XCTUnwrap(result.content.first) else { XCTFail("text expected"); return ([], [], "", true) }
+        return (await recorder.asked, await recorder.selected, text, result.isError ?? false)
     }
 
     /// The least a call of each tool needs besides the calendar.
@@ -82,9 +89,11 @@ final class CalendarIDEveryToolHandlerTests: XCTestCase {
         for row in Self.tools {
             let answer = try await run(row.tool, row.arguments.merging([Self.key(row.prefix, "id"): .string("A1B2-C3")]) { $1 })
             XCTAssertEqual(answer.asked, alone, "\(row.tool): \(answer.reply)")
+            XCTAssertEqual(answer.selected, ["A1B2-C3"], row.tool)
         }
         let batch = try await run("create_reminders_batch", ["reminders": .array([.object(["title": .string("t"), "calendar_id": .string("A1B2-C3")])])])
         XCTAssertEqual(batch.asked, alone, batch.reply)
+        XCTAssertEqual(batch.selected, ["A1B2-C3"])
     }
 
     /// The name and the source go along, so the lookup compares them with the calendar the id selects.
@@ -99,17 +108,18 @@ final class CalendarIDEveryToolHandlerTests: XCTestCase {
     // spectra-scenario: calendar-resolution / A wrong id never widens a call / ids that are refused
     func testAnIDThatSelectsNothingDoesNotWidenADeletion() async throws {
         for row in Self.tools where ["cleanup_completed_reminders", "delete_events_batch"].contains(row.tool) {
-            let number = try await run(row.tool, row.arguments.merging(["calendar_id": .int(5)]) { $1 })
-            XCTAssertTrue(number.isError, number.reply)
-            XCTAssertTrue(number.reply.contains("calendar_id"), number.reply)
-            XCTAssertEqual(number.asked, [], row.tool)
-            let empty = try await run(row.tool, row.arguments.merging(["calendar_id": .string("")]) { $1 })
-            XCTAssertEqual(empty.asked, [Asked(name: nil, source: nil, id: "")], "\(row.tool): the lookup is given the empty id, not nothing")
-        }
-        for kind in [EKEntityType.event, .reminder] {
-            XCTAssertThrowsError(try CalendarLookup.one(kind: kind, candidates: { _ in ["a"] }, name: nil, source: nil, id: "", arguments: .calendar,
-                                                        identifier: { $0 }, title: { $0 }, sourceTitle: { $0 })) { error in
-                XCTAssertEqual(EventKitErrorSanitizer.sanitizeForResponse(error).code, "Calendar not found: (empty calendar_id)")
+            // With a name beside it too: a wrong id is not left out in favour of the name.
+            for beside in [[:], ["calendar_name": .string("Work")]] as [[String: Value]] {
+                let number = try await run(row.tool, row.arguments.merging(beside) { $1 }.merging(["calendar_id": .int(5)]) { $1 })
+                XCTAssertTrue(number.isError, number.reply)
+                XCTAssertTrue(number.reply.contains("calendar_id must be a string"), number.reply)
+                XCTAssertEqual(number.asked, [], row.tool)
+            }
+            for (id, shown) in [("", "(empty calendar_id)"), ("NOPE", "NOPE")] {
+                let unknown = try await run(row.tool, row.arguments.merging(["calendar_id": .string(id)]) { $1 })
+                XCTAssertEqual(unknown.asked, [Asked(name: nil, source: nil, id: id)], "\(row.tool): the lookup is given the id, not nothing")
+                XCTAssertEqual(unknown.selected, [], row.tool)
+                XCTAssertTrue(unknown.reply.contains("Calendar not found: \(shown)"), unknown.reply)
             }
         }
         // JSON null counts as not given: the cleanup refuses it, and the batch deletion has then no calendar unless it is named.
@@ -122,6 +132,77 @@ final class CalendarIDEveryToolHandlerTests: XCTestCase {
         XCTAssertEqual(unnamed.asked, [])
         let named = try await run("delete_events_batch", range.merging(["calendar_name": .string("Work")]) { $1 })
         XCTAssertEqual(named.asked, [Asked(name: "Work", source: nil, id: nil)])
+    }
+
+    // spectra-scenario: calendar-resolution / The arguments that select a calendar are checked / arguments that are refused
+    func testArgumentsOfAnotherTypeAndMissingOnesAreRefused() async throws {
+        // Another type, in the call and in a row, whatever stands beside it.
+        for row in Self.tools {
+            for name in ["name", "source", "id"] {
+                var arguments = row.arguments.merging([Self.key(row.prefix, "name"): .string("Work"), Self.key(row.prefix, "id"): .string("A1B2-C3")]) { $1 }
+                arguments[Self.key(row.prefix, name)] = .int(5)
+                let answer = try await run(row.tool, arguments)
+                XCTAssertTrue(answer.reply.contains("\(Self.key(row.prefix, name)) must be a string"), "\(row.tool): \(answer.reply)")
+                XCTAssertEqual(answer.asked, [], row.tool)
+            }
+        }
+        let batch = try await run("create_reminders_batch", ["reminders": .array([
+            .object(["title": .string("t"), "calendar_name": .string("Work"), "calendar_id": .int(5)]),
+            .object(["title": .string("u"), "calendar_id": .string("A1B2-C3")])])])
+        XCTAssertTrue(batch.reply.contains("Row 0: calendar_id must be a string"), batch.reply)
+        XCTAssertEqual(batch.asked, [Asked(name: nil, source: nil, id: "A1B2-C3")], "the other row goes on")
+        // JSON null: refused by the reminder reads and the cleanup, not given for the others.
+        for row in Self.tools {
+            let answer = try await run(row.tool, row.arguments.merging([Self.key(row.prefix, "name"): .string("Work"), Self.key(row.prefix, "id"): .null]) { $1 })
+            let refuses = ["list_reminders", "search_reminders", "list_reminder_tags", "cleanup_completed_reminders"].contains(row.tool)
+            XCTAssertEqual(answer.asked, refuses ? [] : [Asked(name: "Work", source: nil, id: nil)], "\(row.tool): \(answer.reply)")
+        }
+        // Neither the name nor the id.
+        for (tool, arguments) in [("copy_event", ["event_id": .string("e")]), ("move_events_batch", ["event_ids": .array([.string("e")])])] as [(String, [String: Value])] {
+            let answer = try await run(tool, arguments)
+            XCTAssertTrue(answer.reply.contains("target_calendar or target_calendar_id is required"), answer.reply)
+            XCTAssertEqual(answer.asked, [])
+        }
+        let manager = SourceScan.collapsingWhitespace(try SourcePins.source("EventKit/EventKitManager.swift"))
+        XCTAssertEqual(SourcePins.ranges(of: "guard calendarName != nil || calendarID != nil else { throw EventKitError.calendarNameRequired(forType: \"reminders\") }", in: manager).count, 1)
+    }
+
+    // spectra-scenario: calendar-resolution / The refusal names the arguments of the tool / the remedy follows the tool
+    func testTheRefusalOfTwoCalendarsNamesTheToolsArguments() async throws {
+        for row in Self.tools {
+            let answer = try await run(row.tool, row.arguments.merging([Self.key(row.prefix, "name"): .string("Work")]) { $1 })
+            XCTAssertTrue(answer.reply.contains("2 calendars match and \(Self.key(row.prefix, "name")) and \(Self.key(row.prefix, "source")) cannot tell them apart"), "\(row.tool): \(answer.reply)")
+            XCTAssertTrue(answer.reply.contains("Pass \(Self.key(row.prefix, "id")) to choose one"), "\(row.tool): \(answer.reply)")
+            XCTAssertEqual(answer.selected, [], row.tool)
+        }
+    }
+
+    /// The answer of a deletion by date range repeats the name and the id the call gave.
+    func testTheBatchDeletionAnswersWithTheCalendarTheCallNamed() async throws {
+        let empty = EmptyRange()
+        for (name, id) in [("Work", nil), (nil, "A1"), ("Work", "A1")] as [(String?, String?)] {
+            for dryRun in [true, false] {
+                var arguments: [String: Value] = ["after_date": .string("2027-04-10"), "before_date": .string("2027-04-11"), "dry_run": .bool(dryRun)]
+                if let name { arguments["calendar_name"] = .string(name) }
+                if let id { arguments["calendar_id"] = .string(id) }
+                let raw = try await TestServer.make(eventBatchDeletionSource: empty).executeToolCall(name: "delete_events_batch", arguments: arguments)
+                let fields = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any], raw)
+                XCTAssertEqual(fields["calendar"] as? String, name, raw)
+                XCTAssertEqual(fields["calendar_id"] as? String, id, raw)
+                XCTAssertEqual(fields.keys.contains("calendar"), name != nil, raw)
+                XCTAssertEqual(fields.keys.contains("calendar_id"), id != nil, raw)
+            }
+        }
+    }
+
+    private struct EmptyRange: EventBatchDeletionSource {
+        func listEventsForDeletion(startDate: Date, endDate: Date, calendarName: String?, calendarSource: String?, calendarID: String?) async throws -> [BatchDeletionListedEvent] { [] }
+        func deleteEventsBatch(items: [(identifier: String, occurrenceDate: Date?)], span: EKSpan, slots: [Date?]?) async throws -> BatchDeleteResult {
+            BatchDeleteResult(successCount: 0, failedCount: 0, failures: [])
+        }
+        func deleteEventSeriesBatch(identifiers: [String]) async throws -> BatchDeleteResult { BatchDeleteResult(successCount: 0, failedCount: 0, failures: []) }
+        func previewEventDeletion(identifier: String, span: EKSpan, spanAll: Bool, namedInTheCall: Set<String>, goneInTheCall: Set<String>,
+                                  forecast: BatchDeletionForecastContext?) async throws -> BatchDeletionPreviewRow { .refused("not used") }
     }
 
     /// A source alone is refused as before; beside an id it is compared, not refused.

@@ -55,7 +55,7 @@ The match is a judgment, so state it: the report names the rule (section 5), and
 
 ## 4. The calendar must exist
 
-Look the calendar up by name in the result of `list_calendars`, whose only argument is `type`; when the rule has a `source`, keep only the entries whose `source` matches it. When the rule has a `calendar_id`, take the entry with that `id` and compare its name and `source` with the rule's; when no entry has it, or they differ, say so and ask: do not fall back to the name. Then create the event with that `calendar_id`. If more than one entry is left, ask which one, and say that a `calendar_id` in the rule settles it. If it does not exist, say so and ask how to proceed. **Never create a calendar for routing**: routing selects among existing calendars, it does not provision them.
+Look the calendar up by name in the result of `list_calendars` with `type: "event"` (its only argument): a reminder list is not a destination, whatever its name or `id`. When the rule has a `source`, keep only the entries whose `source` matches it; a rule without one is not compared by account. When the rule has a `calendar_id`, take the entry with that `id`; its name must be the rule's, and its `source` too when the rule has one. When no entry has the `id`, or it does not match, say so and ask: do not fall back to the name. Then create the event with that `calendar_id`. If more than one entry is left, ask which one, and say that a `calendar_id` in the rule settles it. If it does not exist, say so and ask how to proceed. **Never create a calendar for routing**: routing selects among existing calendars, it does not provision them.
 
 ## 5. Report
 

@@ -211,7 +211,6 @@ final class CalendarResolutionTests: XCTestCase {
         return SourcePins.ranges(of: needle, in: code).count
     }
 
-    // spectra-scenario: calendar-resolution / The refusal names the arguments of the tool / the remedy follows the tool
     /// The text follows the names, run here; which names a lookup passes is pinned in the source, since the
     /// manager cannot run without a store.
     func testTheExampleOfTheRemedyFollowingTheTool() throws {
