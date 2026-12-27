@@ -24,7 +24,7 @@ The plugin SHALL register a `PreToolUse` hook for `create_event`, `create_events
 
 #### Scenario: A week is sent with a shifted start
 
-- **WHEN** the start is not at midnight and the length is a whole number of days less one second
+- **WHEN** the start is not at midnight and the end reads one second before the start's clock, days later
 - **THEN** the hook denies the call
 
 ##### Example: five days from 01:45
@@ -68,7 +68,7 @@ The plugin SHALL register a `PreToolUse` hook for `create_event`, `create_events
 
 #### Scenario: The two ends are midnights of far apart offsets
 
-- **WHEN** both ends read 00:00 as written and no whole day lies between the two dates
+- **WHEN** both ends read 00:00 as written, not in the read zone, and no whole day lies between the two dates
 - **THEN** the reason gives as many days as the length has, from the first day as written
 
 ##### Example: midnight at +14:00 to midnight at -12:00
@@ -216,11 +216,11 @@ The `calendar-management` skill and the `/quick-event` command SHALL say that a 
 ---
 ### Requirement: The hook asks the server's binary
 
-The hook SHALL be a shell script that gives its input to `~/bin/CheICalMCP --check-event-input` and prints the answer when it is a refusal and nothing otherwise, so the dates are read by the parser the server itself uses. The option SHALL read no calendar and ask for no permission, and SHALL exit 0. The hook SHALL exit 0 in every case, and SHALL let the call pass when the binary is missing, is an older one without the option, or fails.
+The hook SHALL be a shell script that gives its input to `~/bin/CheICalMCP --check-event-input` and prints its answer, so the dates are read by the parser the server itself uses. The option SHALL read no calendar and ask for no permission, and SHALL exit 0. What the binary prints with exit 0 is complete: the refusal, or nothing. The hook SHALL exit 0 in every case, and SHALL let the call pass when the binary is missing or no regular file, is an older one without the option, or fails.
 
 #### Scenario: The binary cannot answer
 
-- **WHEN** the binary is missing, does not know the option, ends with an error, or answers something that is no refusal
+- **WHEN** the binary is missing, is no regular file, does not know the option, or ends with an error
 - **THEN** the hook prints nothing and exits 0
 
 ##### Example: a missing binary, an older one and one that ends with status 2
