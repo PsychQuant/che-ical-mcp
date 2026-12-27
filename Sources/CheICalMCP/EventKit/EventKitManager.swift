@@ -3275,8 +3275,10 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         // Same reason as update_event (#246): the identifier the reminder has after the save (PR #507
         // round 1: off the object the save left behind, which a cross-account move replaces).
         let savedID = saved.calendarItemIdentifier
-        await CalendarUndoManager.shared.record(.updateReminder(id: savedID, oldSnapshot: baseline ?? cachedBefore,
-                                                                saved: postWriteSnapshot(reminderID: savedID, saved: saved)))
+        // #536: a list in another account gave the reminder a new identifier (measured between iCloud and
+        // Exchange, both ways); older records of it follow.
+        await CalendarUndoManager.shared.recordReminderUpdate(named: identifier, id: savedID, oldSnapshot: baseline ?? cachedBefore,
+                                                              saved: postWriteSnapshot(reminderID: savedID, saved: saved))
         return result
     }
 
@@ -3284,7 +3286,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
     /// with the identifier the save gave it when that is not the one passed (round 3 LOW).
     func recordUnreadUpdate(_ committed: CommittedReminder, oldSnapshot: ReminderSnapshot, passed: String) async throws -> Never {
         markNeedsRefresh()
-        await CalendarUndoManager.shared.record(.updateReminder(id: committed.identifier, oldSnapshot: oldSnapshot, saved: committed.snapshot))
+        await CalendarUndoManager.shared.recordReminderUpdate(named: passed, id: committed.identifier, oldSnapshot: oldSnapshot, saved: committed.snapshot)
         throw EventKitError.writeStoreReadBackFailed(kind: "reminder", undo: .recorded, newIdentifier: committed.newIdentifier(passed: passed))
     }
 
@@ -3712,22 +3714,24 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         case .deleteReminder(let removedID, let snapshot):
             return Self.restoredReminderMessage(try await restoreDeletedReminder(snapshot, removedID: removedID))
 
-        case .updateReminder(_, let oldSnapshot, _):
+        case .updateReminder(let recordedID, let oldSnapshot, _):
             // Undo update = restore old values
             // PR #507 round 5: the verified reminder's identity, before the record is applied to it; the
             // write store's copy must still be at it (a repeating reminder completed elsewhere is not).
             var occurrence: ReminderCompletionSnapshot?
             let reminder = try await applyReminderSnapshot(oldSnapshot, for: .revertUpdate,
                 into: { let verified = try await verifiedReminder(of: operation, verb: .undo); occurrence = ReminderCompletionSnapshot(from: verified); return verified })
-            let note = try saveForHistory(reminder, handler: "undo", occurrence: occurrence)
+            let save = try saveForHistory(reminder, handler: "undo", occurrence: occurrence)
             markNeedsRefresh()
-            return "Undone: restored reminder '\(undoVisibleTitle(oldSnapshot.title))' to previous state" + note
+            // #536: restoring a list in another account gives a new identifier again; as for an event (#484).
+            let newID = await CalendarUndoManager.shared.followReminder(from: recordedID, to: save.identifier)
+            return EventUpdateRecord.updateUndoneText(kind: .reminder, title: oldSnapshot.title, newID: newID) + save.note
 
         case .completeReminder(_, let wasCompleted, _, _, let title, _, _):
             let reminder = try await verifiedReminder(of: operation, verb: .undo)
             let occurrence = ReminderCompletionSnapshot(from: reminder)   // PR #507 round 5
             try apply(operation.completionWrite(undo: true, now: Date()), to: reminder)
-            let note = try saveForHistory(reminder, handler: "undo", requested: ReminderCompletionWrite.requestedFields, occurrence: occurrence)
+            let note = try saveForHistory(reminder, handler: "undo", requested: ReminderCompletionWrite.requestedFields, occurrence: occurrence).note
             markNeedsRefresh()
             return "Undone: set reminder '\(undoVisibleTitle(title))' completion to \(wasCompleted)" + note
 
@@ -3898,7 +3902,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
             let reminder = try await verifiedReminder(of: operation, verb: .redo)
             let occurrence = ReminderCompletionSnapshot(from: reminder)   // PR #507 round 5
             try apply(operation.completionWrite(undo: false, now: Date()), to: reminder)
-            let note = try saveForHistory(reminder, handler: "redo", requested: ReminderCompletionWrite.requestedFields, occurrence: occurrence)
+            let note = try saveForHistory(reminder, handler: "redo", requested: ReminderCompletionWrite.requestedFields, occurrence: occurrence).note
             markNeedsRefresh()
             return "Redone: set reminder '\(undoVisibleTitle(title))' completion to \(requestedCompleted)" + note
 

@@ -13,8 +13,8 @@ extension EventKitManager {
         switch operation {
         case .updateEvent(_, let old, let saved):
             return try await undoUpdatedEventKeepingLaterEdits(operation, old: old, saved: saved)
-        case .updateReminder(_, let old, let saved):
-            return try await undoUpdatedReminderKeepingLaterEdits(operation, old: old, saved: saved)
+        case .updateReminder(let recordedID, let old, let saved):
+            return try await undoUpdatedReminderKeepingLaterEdits(operation, recordedID: recordedID, old: old, saved: saved)
         default: return try await executeUndo(operation)
         }
     }
@@ -66,7 +66,7 @@ extension EventKitManager {
         return UndoKeepLaterEdits.undoneMessage(kind: .event, title: event.title ?? old.title, plan: plan, newID: newID)
     }
 
-    private func undoUpdatedReminderKeepingLaterEdits(_ operation: UndoOperation, old: ReminderSnapshot,
+    private func undoUpdatedReminderKeepingLaterEdits(_ operation: UndoOperation, recordedID: String, old: ReminderSnapshot,
                                                       saved: ReminderSnapshot) async throws -> String {
         let changedByUpdate = UndoKeepLaterEdits.changedByUpdate(old: old, saved: saved)
         guard !changedByUpdate.isEmpty else { return try await executeUndo(operation) }
@@ -87,8 +87,10 @@ extension EventKitManager {
         // PR #507 round 5: the verified reminder's identity, before the merge is applied to it.
         let occurrence = ReminderCompletionSnapshot(from: reminder)
         old.applyRestoring(Set(plan.restored), to: reminder, list: list, now: Date())
-        let note = try saveForHistory(reminder, handler: "undo", occurrence: occurrence)
+        let save = try saveForHistory(reminder, handler: "undo", occurrence: occurrence)
         markNeedsRefresh()
-        return UndoKeepLaterEdits.undoneMessage(kind: .reminder, title: reminder.title ?? old.title, plan: plan) + note
+        // #536: a restored list can give the reminder a new identifier, as in the default arm.
+        let newID = await CalendarUndoManager.shared.followReminder(from: recordedID, to: save.identifier)
+        return UndoKeepLaterEdits.undoneMessage(kind: .reminder, title: reminder.title ?? old.title, plan: plan, newID: newID) + save.note
     }
 }

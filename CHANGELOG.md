@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **A refusal by the account itself is explained** (#530): `create_calendar` answered `eventkit_error_17` or `eventkit_error_24` when the account takes no new calendar or list. It now says that this account does not accept one, that the save was refused, and what to do instead. Measured 2026-12-27 on the accounts of one Mac: iCloud and one Exchange account take both, another Exchange account takes lists only, and a Google account and two other CalDAV accounts refuse both.
 
+### Fixed
+
+- **Older undo records follow a reminder whose list was changed through `update_reminder`** (#536): a list in another account gives the reminder a new identifier, and so does the undo that moves it back (measured 2026-12-27 between iCloud and Exchange, in both directions). The older records kept the old one, so the undo after that answered not found and its entry stayed on top of the history until it was discarded. They now move to the new identifier at the update and at its undo, as an event's do (#484), and the answer of the undo, with or without `keep_later_edits`, gives `(new ID: …)`. After the entry of the update was given up with `discard_id`, the undo of the creation finds the reminder and refuses because its list changed, instead of answering not found. Two overlapping updates of one reminder are not covered.
+
 ## [2.1.0] - 2026-12-27
 
 ### Added

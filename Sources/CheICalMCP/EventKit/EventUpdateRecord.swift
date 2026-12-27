@@ -40,8 +40,9 @@ enum EventUpdateRecord {
 
     /// #484: the answer of a one-off update's undo; it ends with the new identifier when the
     /// restore gave one, in the words the move's undo uses.
-    static func updateUndoneText(title: String, newID: String?) -> String {
-        "Undone: restored event '\(undoVisibleTitle(title))' to previous state" + newIdentifierSuffix(newID)
+    /// #536: `kind` is `reminder` for a one-off or repeating reminder.
+    static func updateUndoneText(kind: UndoPostState.Kind = .event, title: String, newID: String?) -> String {
+        "Undone: restored \(kind.rawValue) '\(undoVisibleTitle(title))' to previous state" + newIdentifierSuffix(newID)
     }
 
     static func newIdentifierSuffix(_ id: String?) -> String {

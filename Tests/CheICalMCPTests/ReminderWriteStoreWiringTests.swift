@@ -135,7 +135,7 @@ final class ReminderWriteStoreWiringTests: XCTestCase {
         XCTAssertTrue(manager.contains("var saved = reminder nonisolated(unsafe) var unread: CommittedReminder? let requested = ReminderUpdateWrite.requestedFields(request)"), "update_reminder")
         XCTAssertTrue(manager.contains("reload: { saved.refresh() }, rollback: { saved.rollback() }, current: { saved })"))
         XCTAssertTrue(manager.contains("reminder: ReminderWriteSnapshot(from: saved), dateSync: dateSync"))
-        XCTAssertTrue(manager.contains("let savedID = saved.calendarItemIdentifier await CalendarUndoManager.shared.record(.updateReminder(id: savedID, oldSnapshot: baseline ?? cachedBefore, saved: postWriteSnapshot(reminderID: savedID, saved: saved)))"))
+        XCTAssertTrue(manager.contains("let savedID = saved.calendarItemIdentifier await CalendarUndoManager.shared.recordReminderUpdate(named: identifier, id: savedID, oldSnapshot: baseline ?? cachedBefore, saved: postWriteSnapshot(reminderID: savedID, saved: saved))"))
         let write = SourceScan.collapsingWhitespace(SourceScan.strippingComments(try SourcePins.source("EventKit/ReminderUpdateWrite.swift")))
         XCTAssertTrue(write.contains("return ReminderDateSync.confirmSaved(current?() ?? reminder, report: dateSync,"))
     }
@@ -149,13 +149,13 @@ final class ReminderWriteStoreWiringTests: XCTestCase {
         XCTAssertTrue(manager.contains("} catch { guard let committed = unread else { throw error } try await recordUnreadUpdate(committed, oldSnapshot: baseline ?? cachedBefore, passed: identifier) }"))
         XCTAssertTrue(manager.contains("if let committed = unread { try await recordUnreadUpdate(committed, oldSnapshot: baseline ?? cachedBefore, passed: identifier) }"))
         let record = SourceScan.collapsingWhitespace(try XCTUnwrap(SourcePins.body(of: "func recordUnreadUpdate(_ committed: CommittedReminder, oldSnapshot: ReminderSnapshot, passed: String) async throws -> Never {", in: try SourcePins.source("EventKit/EventKitManager.swift"))))
-        XCTAssertTrue(record.contains("await CalendarUndoManager.shared.record(.updateReminder(id: committed.identifier, oldSnapshot: oldSnapshot, saved: committed.snapshot)) throw EventKitError.writeStoreReadBackFailed(kind: , undo: .recorded, newIdentifier: committed.newIdentifier(passed: passed))"), record)
+        XCTAssertTrue(record.contains("await CalendarUndoManager.shared.recordReminderUpdate(named: passed, id: committed.identifier, oldSnapshot: oldSnapshot, saved: committed.snapshot) throw EventKitError.writeStoreReadBackFailed(kind: , undo: .recorded, newIdentifier: committed.newIdentifier(passed: passed))"), record)
         let completion = SourceScan.collapsingWhitespace(SourceScan.strippingComments(try SourcePins.source("EventKit/EventKitManager+ReminderCompletion.swift")))
         XCTAssertTrue(completion.contains("} catch let unread as UnreadSaveError { markNeedsRefresh() await CalendarUndoManager.shared.record(.forCompletion(before: unread.committed.completionBefore, requestedCompleted: completed, savedTitle: unread.committed.completion.title,"))
         XCTAssertTrue(completion.contains("throw EventKitError.writeStoreReadBackFailed(kind: \"reminder\", undo: .recorded, newIdentifier: unread.committed.newIdentifier(passed: identifier))"))
         let history = SourceScan.collapsingWhitespace(try XCTUnwrap(SourcePins.body(of: "func saveForHistory(_ reminder: EKReminder, handler: String, requested: Set<ReminderFieldCopy.Field> = [],", in: try SourcePins.source("EventKit/ExistingReminderSave.swift"))))
         // String literals are stripped by the pin reader: both cases return, neither throws.
-        XCTAssertTrue(history.contains("{ case .readBack: return case .unread: return } }"), history)
+        XCTAssertTrue(history.contains("{ case .readBack(_, let committed): return ( , committed.identifier) case .unread(let committed): return ( , committed.identifier) } }"), history)
     }
 
     /// PR #507 round 3 MEDIUM 2: the undo record's old state is the write store's copy before the
