@@ -61,6 +61,7 @@ final class MultiDayGuardDocsTests: XCTestCase {
 
         let command = try read("plugin/commands/quick-event.md")
         assertOnce("A period of days without clock times is an all-day event: `all_day: true`, date-only values, `end_time` the day after the last day", in: command)
+        assertOnce("For an event with clock times, always use the local timezone (e.g., +08:00 for Taiwan); an all-day event takes dates only, with no offset and no `timezone`.", in: command)
         assertOnce(#"→ Create: all_day=true, start_time="2026-10-26", end_time="2026-10-31""#, in: command)
     }
 

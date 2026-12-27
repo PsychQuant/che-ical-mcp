@@ -41,4 +41,4 @@ User: "Exam week, October 26 to 30"
 
 - Always confirm the calendar to use if user hasn't specified
 - Default event duration: 1 hour if not specified
-- Always use local timezone (e.g., +08:00 for Taiwan); a module's events follow the module (a conference's sessions use the conference's zone)
+- For an event with clock times, always use the local timezone (e.g., +08:00 for Taiwan); an all-day event takes dates only, with no offset and no `timezone`. A module's events follow the module (a conference's sessions use the conference's zone)
