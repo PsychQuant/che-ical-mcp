@@ -186,10 +186,11 @@ foreign=$(printf 'a%.0s' $(seq 64))
 mkdir -p "$TMP/taken/multi-day-guard/$record" "$TMP/filled/multi-day-guard"
 echo keep >"$TMP/taken/multi-day-guard/$foreign"; touch -t 202001010000 "$TMP/taken/multi-day-guard/$foreign"
 echo x >"$TMP/filled/multi-day-guard/$record"
+pipe=$(printf 'b%.0s' $(seq 64)); mkfifo "$TMP/taken/multi-day-guard/$pipe"; touch -t 202001010000 "$TMP/taken/multi-day-guard/$pipe"
 export CLAUDE_PLUGIN_DATA="$TMP/taken"
 call create_event "$LONG" long
 passes "a folder at the record's name: the event passes"
-if [ -d "$TMP/taken/multi-day-guard/$record" ] && [ "$(cat "$TMP/taken/multi-day-guard/$foreign" 2>/dev/null)" = keep ]
+if [ -d "$TMP/taken/multi-day-guard/$record" ] && [ "$(cat "$TMP/taken/multi-day-guard/$foreign" 2>/dev/null)" = keep ] && [ -p "$TMP/taken/multi-day-guard/$pipe" ]
 then ok "the folder and the old file with content are still there"
 else bad "the folder and the old file with content are still there"; fi
 call create_event "$(span 2026-10-26T09:00:00+08:00 2026-10-28T11:00:00+08:00)" long

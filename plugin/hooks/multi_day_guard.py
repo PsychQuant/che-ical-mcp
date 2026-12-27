@@ -114,12 +114,12 @@ def is_record(name, folder):
     return stat.S_ISREG(info.st_mode) and info.st_size == 0
 
 
-def refused_before(call, session):
-    """True when this session was refused this very call within a day. False when it was not, and the refusal
-    is recorded now. None when it cannot be recorded."""
+def first_refusal(call, session):
+    """True when the refusal of this very call in this session is recorded now, so the call is refused. False when
+    it was recorded within a day, or cannot be recorded: the call passes."""
     base = os.environ.get("CLAUDE_PLUGIN_DATA", "")
     if not os.path.isabs(base) or not isinstance(session, str) or not session:
-        return None
+        return False
     path = os.path.join(base, "multi-day-guard")
     name = hashlib.sha256(json.dumps([session, call], sort_keys=True).encode()).hexdigest()
     try:
@@ -127,19 +127,17 @@ def refused_before(call, session):
         # Every step below goes through this one descriptor; a link in the folder's place is not opened.
         folder = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     except OSError:
-        return None
+        return False
     try:
         oldest = time.time() - RECORD_SECONDS
         for entry in os.listdir(folder):
             if is_record(entry, folder) and os.stat(entry, dir_fd=folder, follow_symlinks=False).st_mtime < oldest:
                 os.unlink(entry, dir_fd=folder)
-        try:
-            os.close(os.open(name, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600, dir_fd=folder))
-        except FileExistsError:
-            return True if is_record(name, folder) else None
-        return False
+        # Fails when the name exists: the record of an earlier refusal, or something else that has its name.
+        os.close(os.open(name, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600, dir_fd=folder))
+        return True
     except OSError:
-        return None
+        return False
     finally:
         os.close(folder)
 
@@ -204,7 +202,7 @@ def main():
             periods.append((index, row, days))
         elif is_long:
             longs.append((index, row, None))
-    if not periods and (not longs or refused_before([tool, call], data.get("session_id")) is not False):
+    if not periods and not (longs and first_refusal([tool, call], data.get("session_id"))):
         return
     print(json.dumps({"hookSpecificOutput": {
         "hookEventName": "PreToolUse",
