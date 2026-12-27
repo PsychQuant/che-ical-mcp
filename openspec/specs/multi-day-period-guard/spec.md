@@ -69,7 +69,7 @@ The plugin SHALL register a `PreToolUse` hook for `create_event`, `create_events
 #### Scenario: The two ends are midnights of far apart offsets
 
 - **WHEN** both ends read 00:00 as written, the read zone shows no whole-day shape, and no whole day lies between the two dates
-- **THEN** the reason gives as many days as the length has, from the first day as written
+- **THEN** the first day and the number of days are the ones of "How the hook reads a row"
 
 ##### Example: midnight at +14:00 to midnight at -12:00
 
@@ -80,7 +80,7 @@ The plugin SHALL register a `PreToolUse` hook for `create_event`, `create_events
 #### Scenario: Rows of any offsets and zones
 
 - **WHEN** a batch holds rows of random lengths, offsets and zones
-- **THEN** the days in the reason are as many as the length of each named row has, rounded
+- **THEN** in each named row the first day and the number of days are the ones of "How the hook reads a row"
 
 ##### Example: two thousand random rows
 
@@ -260,8 +260,8 @@ A row has a whole-day shape when the start reads 00:00:00 and the end reads 00:0
 
 #### Scenario: The clock is set back at the end
 
-- **WHEN** the clock of the read zone is set back within the row
-- **THEN** the days in the reason are the ones between the two dates
+- **WHEN** the clock of the read zone is set back within a row of a whole-day shape
+- **THEN** the first day and the number of days follow the rule above, as for any other row
 
 ##### Example: midnight at +14:00 to the second midnight in Havana
 
