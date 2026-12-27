@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **Older undo records follow a reminder whose list was changed through `update_reminder`** (#536): a list in another account gives the reminder a new identifier, and so does the undo that moves it back (measured 2026-12-27 between iCloud and Exchange, in both directions). The older records kept the old one, so the undo after that answered not found and its entry stayed on top of the history until it was discarded. They now move to the new identifier at the update and at its undo, as an event's do (#484), and the answer of the undo, with or without `keep_later_edits`, gives `(new ID: …)`. After the entry of the update was given up with `discard_id`, the undo of the creation finds the reminder and refuses because its list changed, instead of answering not found. Two overlapping updates of one reminder are not covered.
-- **Release checks: one rule for the throwaway calendars** (#687, #683, #688): a run writes into and deletes only the calendars and lists it created, and its closing count, which deletes nothing, says what each one left is. The clean-up of the #537 gate and rows 13 and 14 of the #544 gate say what to do for every outcome of the step before. No change in the server.
+- **Release checks: one rule for the throwaway calendars** (#687, #683, #688): a run deletes only the calendars and lists it created and writes only into those and into one the user made for the check; its closing count deletes nothing and says what each one left is. The #537 gate has no clean-up of its own any more, and the readings of the #544 and #578 retry rows have one range and one comparison. No change in the server.
 
 ## [2.1.0] - 2026-12-27
 

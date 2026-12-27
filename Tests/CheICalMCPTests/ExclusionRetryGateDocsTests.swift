@@ -10,11 +10,10 @@ final class ExclusionRetryGateDocsTests: XCTestCase {
         try String(contentsOf: Self.root.appendingPathComponent(path), encoding: .utf8)
     }
 
-    // spec-example: device-check-calendars / the range of a retry row and a difference between its readings
     func testTheGateCarriesTheTwoRowsLeftByTheVerify() throws {
         let text = try read(".claude/rules/mcp-binary-version-testing.md")
         for phrase in ["重做下面十三列（第 5 列已移除）",
-                       "兩次要相同；第 14 列至多四次重試，各自一組，怎麼比照那一列分類的（1）。",
+                       "第 1 到 13 列的兩次要相同；第 14 列至多四次重試，各自一組，怎麼比照那一列分類的（1）。",
                        "形狀 O（第 13 列，#591，沒量過）：同標題、每週一 10:00、共三場的舊系列，用 span `this` 刪掉第一場，再用 span `this` 只改第二場的 `notes`。",
                        "13. 以第二場那天為開始、每週、共四場、排除第三週：預期回「沒有檢查」的錯誤，什麼都不寫。",
                        "回應分不出是哪一個原因",
@@ -157,5 +156,30 @@ final class ExclusionRetryGateDocsTests: XCTestCase {
         let end = tests.range(of: "\n    func ", range: start.upperBound..<tests.endIndex)?.lowerBound ?? tests.endIndex
         let body = String(tests[start.lowerBound..<end])
         XCTAssertEqual(body.components(separatedBy: "series: Lookup(facts(firstStart: requested.addingTimeInterval(0.5))).read),\n                       .series(id: \"S\", zone: nil))").count - 1, 1)
+    }
+
+    // spec-example: device-check-calendars / the range of a retry row and a difference between its readings
+    func testEachRetrySectionHasItsSentencesOnce() throws {
+        let text = try read(".claude/rules/mcp-binary-version-testing.md")
+        func section(_ start: String) throws -> String {
+            let from = try XCTUnwrap(text.range(of: start), start)
+            let to = text.range(of: "\n## ", range: from.upperBound..<text.endIndex)?.lowerBound ?? text.endIndex
+            return String(text[from.lowerBound..<to])
+        }
+        let retry = try section("## Release gate：重試的比對是系列被單獨修改過的第一個場次（#544）")
+        let create = try section("## Release gate：重複系列的重試與被單獨修改過的第一個場次（#578）")
+        let ofRetry = ["第 1 到 13 列的兩次要相同；第 14 列至多四次重試，各自一組，怎麼比照那一列分類的（1）。第 1 到 13 列的範圍是形狀裡最早一場前七天的 00:00，到形狀建好的系列與請求的系列裡最晚一場後七天的 00:00（請求不帶重複規則時只看建好的系列）",
+                       "（1）有寫入（包括建出新的系列）：回應的 `action` 是 `created`，或重試前後的 `list_events` 場次數不同，或有場次的標題、開始、結束或識別碼不同：擋 tag。只有其他欄位不同時，再讀一次：第二次讀到的與重試前相同，就是讀取的落差，記下是哪一欄，回報到 #591，照下面的類別繼續對照；仍然不同，就當成有寫入：擋 tag。",
+                       "回報時識別碼只寫形狀：`<series id>`（舊系列的識別碼）、`<series id>/RID=…`、`unknown` 或其他。",
+                       "`/RID=` 的數字與開始時間是要量的值，照實寫。"]
+        let ofCreate = ["（只列那個拋棄式日曆，範圍的取法同 #544 一節的第 1 到 13 列，兩次要相同）"]
+        for (sentences, own, other) in [(ofRetry, retry, create), (ofCreate, create, retry)] {
+            for sentence in sentences {
+                XCTAssertEqual(own.components(separatedBy: sentence).count - 1, 1, sentence)
+                XCTAssertFalse(other.contains(sentence), sentence)
+                XCTAssertEqual(text.components(separatedBy: sentence).count - 1, 1, sentence)
+            }
+        }
+        XCTAssertFalse(retry.contains("只列那個拋棄式日曆），兩次要相同"), "row 14 is not under the equality of rows 1 to 13")
     }
 }
