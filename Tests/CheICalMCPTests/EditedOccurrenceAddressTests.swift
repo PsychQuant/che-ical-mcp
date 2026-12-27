@@ -565,6 +565,9 @@ final class EditedOccurrenceAddressTests: XCTestCase {
             let floating = text(.moveRow, found, floating: true, host: taipei)
             XCTAssertEqual(floating, text(.moveRow, found, host: taipei))
             XCTAssertTrue(floating.hasSuffix(" Nothing was moved."), floating)
+            if found.count == 2 {
+                XCTAssertEqual(floating, "More than one occurrence of this series that was edited on its own starts on 2026-12-21: \(dec21) (starts at 2026-12-21T10:00:00+08:00); \(dec14) (starts at 2026-12-21T15:00:00+08:00). The series' identifier and a day do not address an occurrence edited on its own: pass the identifier of the one you mean in event_ids, with its occurrence_dates entry set to the day it starts, read in that occurrence's own time zone. Nothing was moved.")
+            }
             for call in [Address.Call.update(futureSpan: false), .update(futureSpan: true), .delete(futureSpan: false), .delete(futureSpan: true), .moveRow] {
                 let words = text(call, found, floating: true, host: taipei)
                 XCTAssertFalse(words.contains("this move was not measured") || words.contains("neither was measured"), words)

@@ -96,6 +96,39 @@ The search SHALL run only after the lookup resolved nothing, and before anything
 - **WHEN** the five texts are built for each one alone and for both
 - **THEN** the only date in each is `2026-12-21`, and `2026-12-14` is in none
 
+
+<!-- @trace
+source: idd-docs-verify-leftovers
+updated: 2026-11-18
+code:
+  - README_zh-TW.md
+  - README.md
+  - CHANGELOG.md
+-->
+
+
+<!-- @trace
+source: idd-574-docs-leftovers
+updated: 2026-12-03
+code:
+  - Sources/CheICalMCP/EventKit/UndoManager.swift
+  - README_zh-TW.md
+  - Sources/CheICalMCP/EventKit/EditedOccurrenceAddress.swift
+  - Tests/CheICalMCPTests/DeleteUndoFollowHistoryTests.swift
+  - Tests/CheICalMCPTests/ManifestParityTests.swift
+  - README.md
+  - Sources/CheICalMCP/EventKit/DetachedOccurrenceSpan.swift
+  - scripts/build-mcpb.sh
+  - Sources/CheICalMCP/EventKit/MoveByCopyUndo.swift
+  - CHANGELOG.md
+  - mcpb/manifest.json
+  - Sources/CheICalMCP/Server.swift
+  - Tests/CheICalMCPTests/DeleteUndoFollowHandlerTests.swift
+  - Tests/CheICalMCPTests/ReleaseProcedureDocsTests.swift
+  - Tests/CheICalMCPTests/EditedOccurrenceAddressTests.swift
+  - Tests/CheICalMCPTests/EditedOccurrenceAddressWiringTests.swift
+-->
+
 ---
 ### Requirement: Several edited occurrences are all listed
 
@@ -177,6 +210,39 @@ In a timed series with no time zone, the delete refusal SHALL say that the delet
 - **GIVEN** the same series and occurrence, requested by 2026-12-26
 - **WHEN** the span `future` update text is built
 - **THEN** it is the text built for a series in `Asia/Taipei` with the same occurrence and day, except that `In a timed series with no time zone, that call is refused for a timed occurrence with no time zone of its own when the occurrence that call would save carries /RID= digits at the end of its identifier or external identifier and those digits, read as an instant and as its original wall-clock time written as UTC, give two different instants on this Mac, which is so wherever the wall-clock time those digits give occurs once on this Mac, not skipped or repeated by a daylight-saving change, at an offset from UTC that is not 0 (#550); without such digits this check does not refuse it. To change that occurrence only, use update_event with span 'this' through its identifier; where the store reports that occurrence as edited on its own, span 'this' there refuses a recurrence rule or clear_recurrence, making that timed occurrence all-day (#564), and a calendar_name other than its current calendar, each with an answer of its own, and this text does not repeat the routes the answers for a rule and for a calendar_name give: the first goes through the series' identifier, and the second, within one account, copies that occurrence out of the series as a single event (across accounts it gives routes for the whole series). To change the series, or the part of it from an occurrence on, use Calendar. Where the two readings are one instant, as at offset 0 outside a daylight-saving change, this check does not refuse that call, and what that call does there was not measured.` follows the measured rows, the sentence of #550 follows it, and the text then ends `Nothing was written.` with no `For the rest:`; the text of an all-day series does not hold that passage
+
+
+<!-- @trace
+source: idd-docs-verify-leftovers
+updated: 2026-11-18
+code:
+  - README_zh-TW.md
+  - README.md
+  - CHANGELOG.md
+-->
+
+
+<!-- @trace
+source: idd-574-docs-leftovers
+updated: 2026-12-03
+code:
+  - Sources/CheICalMCP/EventKit/UndoManager.swift
+  - README_zh-TW.md
+  - Sources/CheICalMCP/EventKit/EditedOccurrenceAddress.swift
+  - Tests/CheICalMCPTests/DeleteUndoFollowHistoryTests.swift
+  - Tests/CheICalMCPTests/ManifestParityTests.swift
+  - README.md
+  - Sources/CheICalMCP/EventKit/DetachedOccurrenceSpan.swift
+  - scripts/build-mcpb.sh
+  - Sources/CheICalMCP/EventKit/MoveByCopyUndo.swift
+  - CHANGELOG.md
+  - mcpb/manifest.json
+  - Sources/CheICalMCP/Server.swift
+  - Tests/CheICalMCPTests/DeleteUndoFollowHandlerTests.swift
+  - Tests/CheICalMCPTests/ReleaseProcedureDocsTests.swift
+  - Tests/CheICalMCPTests/EditedOccurrenceAddressTests.swift
+  - Tests/CheICalMCPTests/EditedOccurrenceAddressWiringTests.swift
+-->
 
 ---
 ### Requirement: Move row names event_ids and the start day
