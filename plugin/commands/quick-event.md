@@ -20,7 +20,7 @@ If the input matches a module's trigger in [`rules/event-modules.md`](../rules/e
 1. **Parse input**: Extract title, date, time, duration, location from user's request
 2. **Choose the calendar**: if the user named one, use it. Otherwise resolve it as [`rules/calendar-routing.md`](../rules/calendar-routing.md) says (a folder's `calendar_routing` rules); when no rule applies, show the available calendars and ask. This command does not read `default_calendar`.
 3. **Check conflicts**: Verify the time slot is available
-4. **Create event**: Use `create_event` with proper ISO8601 datetime format
+4. **Create event**: Use `create_event` with proper ISO8601 datetime format. A period of days without clock times is an all-day event: `all_day: true`, date-only values, `end_time` the day after the last day
 5. **Report** how the calendar was decided (the `Routed to …` or `Not routed: …` line from the rule)
 
 ## Examples
@@ -33,8 +33,12 @@ User: "Dentist on Friday 10am at 123 Main St"
 → Parse: title="Dentist", date=Friday, start=10:00, location="123 Main St"
 → Create with location parameter
 
+User: "Exam week, October 26 to 30"
+→ Parse: title="Exam week", days without a time
+→ Create: all_day=true, start_time="2026-10-26", end_time="2026-10-31"
+
 ## Important
 
 - Always confirm the calendar to use if user hasn't specified
-- Default event duration: 1 hour if not specified
+- Default event duration: 1 hour if a start time is given without an end; days without a time are all-day
 - Always use local timezone (e.g., +08:00 for Taiwan); a module's events follow the module (a conference's sessions use the conference's zone)

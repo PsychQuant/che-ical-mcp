@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- **A period of days is no longer written as a timed event** (#743) — *plugin shell only*: a week written from Monday 00:00 to Friday 23:59 covered the calendar's week view from morning to night. A new hook refuses such a call to `create_event`, `create_events_batch` or `update_event` before it is written and gives Claude the all-day form. An event of 24 hours or longer with clock times is refused once and passes when the same call is sent again; shorter events, such as a night shift, are not touched. The `calendar-management` skill and `/quick-event` say when an event is all-day, and the skill has steps to turn existing ones into all-day events. Claude Desktop has no hooks: see #745.
+
 ## [2.0.0] - 2026-12-26
 
 - **BREAKING — macOS 15 is required; macOS 14 stays at v1.25.0** (#727): the wrapper and the session-start check read the system version and, on macOS 14, install v1.25.0, the last version that runs there, whatever the plugin's version.
