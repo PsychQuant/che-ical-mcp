@@ -11,4 +11,4 @@
 
 ## 3. 驗證
 
-- [ ] 3.1 完整 `swift test` 0 失敗，`scripts/tests/` 的 hook 測試全過，`spectra validate` 沒有錯誤；驗證：指令輸出
+- [x] 3.1 完整 `swift test` 0 失敗，`scripts/tests/` 的 hook 測試全過，`spectra validate` 沒有錯誤；驗證：指令輸出
