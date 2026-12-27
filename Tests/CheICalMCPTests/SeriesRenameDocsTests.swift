@@ -202,7 +202,7 @@ final class SeriesRenameDocsTests: XCTestCase {
                         "`require_empty` 再刪，記在本機，私下交給維護者；這個日曆照留下的處理，見本節最後一段。",
                         // #669 verify round 2: step 3 matches the `--cli` answer's `message`, and says what to do on any other error.
                         "被拒絕時（回應的 `message` 以「Refusing to delete the calendar:",
-                        "以及回應是其他錯誤時\n   （`--cli` 的錯誤回應是 `{\"error\":true,\"message\":\"…\"}`，`message` 是別的文字，例如沒有權限的說明），都不要再刪，也不要拿掉",
+                        "以及回應是其他錯誤時\n   （`--cli` 的錯誤回應是 `{\"error\":true,\"message\":\"…\"}`，`message` 是別的文字，例如沒有權限的說明）或沒有回應時，都不要再刪，也不要拿掉",
                         // #669: what the main sequence may put into the public issue (verify round 1: both builds, the
                         // true/false observations, and refusals by check, not by message).
                         "搬移或搬回被拒絕時，記下訊息（寫進 #537 的只照本節最後一段），這一步不算數。",
@@ -212,7 +212,7 @@ final class SeriesRenameDocsTests: XCTestCase {
                        in: ".claude/rules/mcp-binary-version-testing.md")
         let gate = try section(of: ".claude/rules/mcp-binary-version-testing.md",
                                from: "## Release gate：搬移讓系列換了 identifier 之後，單一場次刪除的復原仍認得它（#537）",
-                               to: ["記在本機的日曆不在這裡再刪，查核時不算。"])
+                               to: ["那裡留下的日曆不再刪，查核時照那一節屬於 (a)。"])
         for old in ["本 server 若仍把它讀成在 GA", "列出 holder 時只在本 server 寫過之後才要求刷新", "「undo 之前沒有要求刷新」",
                     "所以不要求刷新，列出 holder 也不要求", "其他回應或讀回記下來回報到 #537", "做在第 a 步記下的同一個來源",
                     "本 server 上次刷新之後寫過或試著寫過",

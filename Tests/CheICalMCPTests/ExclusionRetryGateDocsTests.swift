@@ -10,10 +10,11 @@ final class ExclusionRetryGateDocsTests: XCTestCase {
         try String(contentsOf: Self.root.appendingPathComponent(path), encoding: .utf8)
     }
 
+    // spec-example: device-check-calendars / the range of a retry row and a difference between its readings
     func testTheGateCarriesTheTwoRowsLeftByTheVerify() throws {
         let text = try read(".claude/rules/mcp-binary-version-testing.md")
         for phrase in ["重做下面十三列（第 5 列已移除）",
-                       "第 14 列至多四次重試，各自一組。",
+                       "兩次要相同；第 14 列至多四次重試，各自一組，怎麼比照那一列分類的（1）。",
                        "形狀 O（第 13 列，#591，沒量過）：同標題、每週一 10:00、共三場的舊系列，用 span `this` 刪掉第一場，再用 span `this` 只改第二場的 `notes`。",
                        "13. 以第二場那天為開始、每週、共四場、排除第三週：預期回「沒有檢查」的錯誤，什麼都不寫。",
                        "回應分不出是哪一個原因",
@@ -22,9 +23,9 @@ final class ExclusionRetryGateDocsTests: XCTestCase {
                        "只有它同時有重複規則、標題等於請求的標題、而第一個時段",
                        "才會回 `skipped`，`id` 是舊系列的識別碼",
                        "兩種回應都不寫入。回 `skipped` 是缺陷",
-                       "所以回 `skipped` 時這個版本不打 tag，回報到 #591 與 #544。回報時識別碼只寫形狀，照第 14 列的寫法。",
+                       "所以回 `skipped` 時這個版本不打 tag，回報到 #591 與 #544。回報時識別碼只寫形狀：`<series id>`（舊系列的識別碼）、`<series id>/RID=…`、`unknown` 或其他。",
                        "第 1 到 13 列的範圍是形狀裡最早一場前七天的 00:00，到形狀建好的系列與請求的系列裡最晚一場後七天的 00:00（請求不帶重複規則時只看建好的系列），兩次相同。",
-                       "（只列那個拋棄式日曆，範圍的取法同 #544 一節的第 1 到 13 列）",
+                       "（只列那個拋棄式日曆，範圍的取法同 #544 一節的第 1 到 13 列，兩次要相同）",
                        "（PR #582 之前的 `main`（`65722b27`）：推得，沒有量過。它不讀 `/RID=` 前面那段識別碼，只看比對到的事件自己有沒有重複規則。",
                        "沒有時回衝突，指名比對到的事件的識別碼與第一個排除日；有時在比對到的事件自己的識別碼下查排除的那一週",
                        "`main` 回衝突，所以這條路上回 `skipped` 是 PR #582 帶進來的",
@@ -42,7 +43,7 @@ final class ExclusionRetryGateDocsTests: XCTestCase {
                        "每次 `--cli` 之前先 `unset TZ`，在同一個 shell 跑 `date`，確認印出的是新的系統時區",
                        "只在 `--cli` 的 process 帶 `TZ=` 不算",
                        "每個時區各用一個新的、名稱含 `#544` 的拋棄式日曆（讀回不符而重做時再用一個），重做形狀 D 的建立與第 10、11 列，做完依 id 刪掉。",
-                       "每次重試各自有一組前後的 `list_events`，每一次都和第 14 列寫的讀回用同一個呼叫（同一個 `calendar_name`、同一個 `start_date` 與 `end_date`、同一個 `detail_level`），兩次要相同；各次不共用一組。",
+                       "每次重試各自有一組前後的 `list_events`，每一次都和第 14 列寫的讀回用同一個呼叫（同一個 `calendar_name`、同一個 `start_date` 與 `end_date`、同一個 `detail_level`）；兩次怎麼比，照第 14 列分類的（1）；各次不共用一組。",
                        "兩個時區至多四次重試（讀回兩次都不符的時區不做重試）",
                        "以及改第一場 `notes` 那次 `update_event` 的 `occurrence_date`，只寫日期",
                        "14. 兩個時區各自：第 10 列的重試回 `skipped`，`id` 是系列的識別碼（下面讀回那裡定義的 `<shared id>`）；第 11 列回衝突",
