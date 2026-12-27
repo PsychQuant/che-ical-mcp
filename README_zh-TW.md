@@ -15,7 +15,7 @@
 
 需要 macOS 15。在 macOS 14 上，plugin 會自動安裝 v1.25.0；另外兩種方式請改用 [v1.25.0](https://github.com/PsychQuant/che-ical-mcp/releases/tag/v1.25.0) 的檔案，不要用最新版。
 
-**Claude Code** — 先把這個 repo 註冊成 marketplace，再安裝 plugin。Plugin 內含 `/today`、`/week`、`/quick-event`、`/remind` slash 指令，以及一個在每次寫入事件時自動核對星期幾的 PreToolUse hook：
+**Claude Code** — 先把這個 repo 註冊成 marketplace，再安裝 plugin。Plugin 內含 `/today`、`/week`、`/quick-event`、`/remind` slash 指令，以及兩個 PreToolUse hook：一個在每次寫入事件時核對星期幾，另一個不讓一段日子被寫成有時間的事件：
 
 ```bash
 claude plugin marketplace add PsychQuant/che-ical-mcp
@@ -587,7 +587,7 @@ macOS TCC（透明度、同意與控制）的隱私權限是**依應用程式**�
 
 ## 技術細節
 
-- **目前版本**：v2.0.0
+- **目前版本**：v2.1.0
 - **框架**：[MCP Swift SDK](https://github.com/modelcontextprotocol/swift-sdk) 1.x，經由 [che-mcp-kit-swift](https://github.com/PsychQuant/che-mcp-kit-swift)
 - **MCP 版本**：2026-07-28，以及 2024-11-05 到 2025-11-25
 - **行事曆 API**：EventKit（原生 macOS 框架）
@@ -601,6 +601,7 @@ macOS TCC（透明度、同意與控制）的隱私權限是**依應用程式**�
 
 | 版本 | 變更 |
 |------|------|
+| v2.1.0 | **一段日子不再被寫成有時間的事件**（#743）：Claude Code plugin 新增一個 hook，24 小時以上、沒有 `all_day: true` 的建立或修改會在寫入前被擋下，並告訴 Claude 怎麼改成全天事件。有真實時刻的長事件只擋一次，Claude 原樣重送就放行。binary 為此新增 `--check-event-input` 選項，工具沒有改。 |
 | v2.0.0 | **需要 macOS 15；閒置的伺服器不再被喚醒；支援 MCP 2026-07-28**（#727）：改用 swift-sdk 1.x 與 Swift 6 語言模式。v1.25.0 是最後一個支援 macOS 14 的版本，plugin 會讓 macOS 14 留在那一版。違反協定的訊息改回規格訂的錯誤碼。開頭像 data URL 的文字會照原樣寫入。`archive-event` 又找得到已對應的單次事件（#715）。 |
 | v1.25.0 | **事件的交通時間與忙碌狀態；同名日曆改為拒絕，`calendar_id` 指定其中一個**：`create_event`、`create_events_batch`、`update_event` 可帶 `travel_time_minutes`（#628）與 `availability`（#657），事件讀取也會回傳兩者。同一帳號下兩個同名日曆會被拒絕，不再一起讀；七個事件工具可帶 `calendar_id`（#604，破壞性變更）。外掛 wrapper 從固定位址安裝指定版本的 binary，不啟動較舊的版本（#703，破壞性變更）。`archive-event` 會保留每個歸檔來源的快照（#674）。 |
 | v1.24.0 | **undo 能做的更多、判斷不了就拒絕；授權相關文字改連到單一說明文件**：`undo` 可還原 iCloud 上的整串修改（#263）、可保留之後的編輯（#265，需明確指定）、可還原被拒絕批次中能還原的部分（#287）；整串刪除的 undo 會帶回先前會遺失的單獨修改場次（#560、#665），計數也正確（#659）。修正 `update_event` 對系列的兩個資料遺失問題（#503、#509）。**行為上的 Breaking**：讀取單獨修改場次 `/RID=` 的寫入與 undo，在兩種讀法可能不一致時拒絕（#549、#550、#557、#569、#660）；單一有時間的場次不會單獨改成全天（#564）；只寫日期的 `recurrence.end_date` 包含當天（#584）；`create_events_batch` 的 `similar_events_errors` 改為陣列（#591）。binary 關於缺少存取權的文字只陳述這次讀到的內容，並連到 grant-attribution 說明文件，不再給步驟（#671、#672）。`--setup` 開啟的視窗在按下 Grant 之前不送出任何請求（#622、#625）。完整條目見 `CHANGELOG.md`。 |
