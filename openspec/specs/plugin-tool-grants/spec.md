@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change 'idd-633-both-names'. Update Purpose after archive.
+Which calendar tools the skills and commands of the plugin pre-approve, under the names Claude Code gives them for a server the user registered and for the server the plugin brings.
 
 ## Requirements
 
