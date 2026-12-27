@@ -30,7 +30,7 @@ This skill guides you through effective use of che-ical-mcp for calendar and tas
 
 ## Date/Time Format
 
-**CRITICAL**: Always use ISO8601 format with timezone for all date/time parameters:
+**CRITICAL**: Always use ISO8601 format with timezone for a date with a clock time (an all-day event takes dates only, see below):
 ```
 2026-01-18T14:00:00+08:00  (correct)
 2026-01-18 14:00           (wrong - will fail)
@@ -48,9 +48,8 @@ create_event(title, calendar_name, all_day: true, start_time: "2026-10-26", end_
 
 - Dates only, no time and no `timezone` (the server refuses it with `all_day: true`); `end_time` is the day after the last day.
 - An event with clock times that crosses midnight (a night shift, a red-eye flight) stays timed.
-- Several sessions on several days are several events, one for each session.
 
-**When the hook refuses a call** (#743, Claude Code only): a hook checks `create_event`, `create_events_batch` and `update_event`, and refuses a timed event of 24 hours or longer before it is written. Send the all-day form it gives, after checking that its dates are the days the user meant. For an event with clock times it also offers a second try with the same call: use it only when the user gave those times and the event runs without a break; do not change the times to get past the hook.
+**When the hook refuses a call** (#743, Claude Code only): a hook checks `create_event`, `create_events_batch` and `update_event`, and refuses a timed event of 24 hours or longer before it is written. Send the all-day form it gives, after checking that its dates are the days the user meant. For an event with clock times it offers two more ways. Several separate sessions are one event for each, or a recurring event when they repeat. An event that runs without a break, with times the user gave, passes when the same call is sent again unchanged in the same session within a day. Do not change the times to get past the hook.
 
 ## Tool Categories
 
@@ -144,12 +143,12 @@ create_event({
 
 ### Turn Multi-Day Timed Events into All-Day Events
 ```
-1. list_events(calendar_name, start_date, end_date)  → rows with is_all_day false whose end is 24 hours or more after the start
+1. list_events(calendar_name, start_date, end_date)  → rows with is_all_day false that touch more than one day, whatever their length
 2. Show the user each row: title, start and end now, and the first and last day it would have; change nothing until the user agrees
 3. update_event(event_id, all_day: true, start_time: first day, end_time: day after the last day)  → one call per agreed row
 4. list_events(...) again → is_all_day true and the right days
 ```
-Leave out events that really run from one clock time to another, and repeating events (one call changes every occurrence of a series): tell the user about those instead.
+Leave out events that really run from one clock time to another (a night shift, a red-eye flight), and repeating events (one call changes every occurrence of a series): tell the user about those instead.
 
 ### Calendar Migration
 ```

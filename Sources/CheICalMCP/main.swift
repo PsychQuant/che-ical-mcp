@@ -3,6 +3,18 @@ import CheMCPKit
 import Foundation
 import MCP
 
+// #743 — the plugin's PreToolUse hook asks whether an event call would write a period of days as a timed event.
+// First of all: no EventKit, no permission, no re-exec, and always exit 0.
+if CommandLine.arguments.dropFirst().first == MultiDayGuard.option {
+    let answer = MultiDayGuard.answer(
+        to: FileHandle.standardInput.readDataToEndOfFile(),
+        dataDirectory: ProcessInfo.processInfo.environment["CLAUDE_PLUGIN_DATA"],
+        macZone: .current,
+        now: Date())
+    if let answer { print(answer) }
+    exit(0)
+}
+
 // #343 — before any dispatch, re-exec in place as our own responsible process, so macOS
 // charges Calendar and Reminders access to CheICalMCP (which carries the purpose strings)
 // instead of to the host. Under the Claude Code daemon the host is either the app that

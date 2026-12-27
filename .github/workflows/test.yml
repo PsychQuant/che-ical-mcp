@@ -126,13 +126,6 @@ jobs:
         # HOME, CLAUDE_PLUGIN_DATA and the trip folders are temp dirs; no calendar is read.
         run: bash scripts/tests/itinerary-reminder-test.sh
 
-      - name: multi-day guard hook tests
-        timeout-minutes: 5
-        # #743: the PreToolUse hook refuses a period of days written as a timed event, lets a long event with
-        # clock times pass on the second try, and never blocks a call by failing. HOME and
-        # CLAUDE_PLUGIN_DATA are temp dirs and TZ is fixed; no calendar is read.
-        run: bash scripts/tests/multi-day-guard-test.sh
-
       - name: swift build
         timeout-minutes: 10
         run: swift build

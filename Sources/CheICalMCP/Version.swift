@@ -50,6 +50,10 @@ enum AppVersion {
                            and install it at the current binary's path. Use
                            when an existing install needs to upgrade — wrapper
                            auto-download covers fresh-install only (#49).
+          --check-event-input
+                           For the plugin's hook (#743): read the hook's JSON from
+                           stdin and print a refusal when an event call would write
+                           a period of days as a timed event. Reads no calendar.
           --cli <tool>     Run a tool directly without MCP server.
                            Pass arguments as --key value pairs, or pipe JSON via stdin.
 
