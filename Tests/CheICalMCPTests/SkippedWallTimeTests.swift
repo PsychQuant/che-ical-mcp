@@ -69,6 +69,27 @@ final class SkippedWallTimeTests: XCTestCase {
     }
 
     // spec-example: skipped-wall-time / refusals and readings around a gap
+    /// The whole table of the Example, in one place; the tests below look at each row in more zones.
+    func testTheTableOfTheExample() throws {
+        let zone = try XCTUnwrap(TimeZone(identifier: "America/Los_Angeles"))
+        for (value, expected) in [
+            ("2028-03-12T02:30:00", nil),
+            ("2028-03-12T01:59:59", "2028-03-12T09:59:59Z"),
+            ("2028-03-12T03:00:00", "2028-03-12T10:00:00Z"),
+            ("2028-03-12T02:30:00-08:00", "2028-03-12T10:30:00Z")] as [(String, String?)] {
+            if let expected {
+                XCTAssertEqual(try FlexibleDate.parse(value, defaultTimezone: zone, iso: iso), iso.date(from: expected), value)
+            } else {
+                XCTAssertEqual(message { try FlexibleDate.parse(value, defaultTimezone: zone, iso: iso) },
+                               FlexibleDate.skippedWallTime(value, zone: zone).localizedDescription, value)
+            }
+        }
+        for value in ["2026-02-30T10:00:00", "2028-03-12T24:00:00"] {
+            XCTAssertEqual(message { try FlexibleDate.parse(value, defaultTimezone: zone, iso: iso) },
+                           FlexibleDate.invalidDate(value).localizedDescription, value)
+        }
+    }
+
     func testAWallTimeInsideAGapIsRefusedAsNotExistingInItsZone() throws {
         for gap in try gaps() {
             let value = gap.middle
@@ -101,7 +122,6 @@ final class SkippedWallTimeTests: XCTestCase {
         }
     }
 
-    // spec-example: skipped-wall-time / refusals and readings around a gap
     /// The instants on both sides of the gap are read as before (the zone's own formatter).
     func testTheTimesAroundAGapAreReadAsBefore() throws {
         for gap in try gaps() {
@@ -121,7 +141,6 @@ final class SkippedWallTimeTests: XCTestCase {
         XCTAssertEqual(try FlexibleDate.parse(value, defaultTimezone: fallBack.zone, iso: iso), before)
     }
 
-    // spec-example: skipped-wall-time / refusals and readings around a gap
     /// The remedy the message gives: the same wall time with an explicit offset is read.
     func testTheSkippedWallTimeWithAnOffsetIsRead() throws {
         for gap in try gaps() {
@@ -134,7 +153,6 @@ final class SkippedWallTimeTests: XCTestCase {
         }
     }
 
-    // spec-example: skipped-wall-time / refusals and readings around a gap
     /// A value that is not a calendar date-time keeps the old refusal in a zone with a gap.
     func testAValueThatIsNotADateTimeKeepsTheOldRefusal() throws {
         for gap in try gaps() {
