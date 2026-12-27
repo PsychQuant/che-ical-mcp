@@ -126,7 +126,7 @@ final class SkippedWallTimeTests: XCTestCase {
     private func gapsOfToday() throws -> [Transition] {
         let found = try gaps().filter { $0.lastBefore.prefix(10) == $0.firstAfter.prefix(10) || $0.firstAfter.hasSuffix("T01:00:00") }
             .filter { $0.after - $0.before < 86_400 }
-        try XCTSkipIf(found.isEmpty, "this host's zone data has no gap inside a day in the zones tried")
+        XCTAssertTrue(Set(found.map(\.zone.identifier)).isSuperset(of: ["America/Los_Angeles", "America/Havana"]), "the example's two zones")
         return found
     }
 
@@ -137,7 +137,7 @@ final class SkippedWallTimeTests: XCTestCase {
             let time = String(gap.middle.dropFirst(11))
             // Any moment of that day reads the same day: the first instant after the change, and the day's last hour.
             for now in [gap.instant, gap.instant.addingTimeInterval(20 * 3600)] {
-                for value in [time, String(time.prefix(5))] {
+                for value in [time, String(time.prefix(5)), time.prefix(5) + ":+0", time.prefix(5) + ":000"] {
                     let text = try XCTUnwrap(message { try FlexibleDate.parse(value, defaultTimezone: gap.zone, now: now, iso: iso) },
                                              "\(gap.zone.identifier) \(value) was accepted")
                     XCTAssertEqual(text, FlexibleDate.skippedWallTime(value, zone: gap.zone, today: day).localizedDescription)
@@ -153,8 +153,10 @@ final class SkippedWallTimeTests: XCTestCase {
                 let noon = try XCTUnwrap(calendar.date(byAdding: .day, value: shift, to: gap.instant.addingTimeInterval(9 * 3600)))
                 let other = FlexibleDate.formatter("yyyy-MM-dd", zone: gap.zone).string(from: noon)
                 XCTAssertNotEqual(other, day)
-                let expected = try XCTUnwrap(FlexibleDate.formatter("yyyy-MM-dd'T'HH:mm:ss", zone: gap.zone).date(from: "\(other)T\(time)"))
-                XCTAssertEqual(try FlexibleDate.parse(time, defaultTimezone: gap.zone, now: noon, iso: iso), expected, "\(gap.zone.identifier) \(other)")
+                for value in [time, String(gap.firstAfter.dropFirst(11))] {
+                    let expected = try XCTUnwrap(FlexibleDate.formatter("yyyy-MM-dd'T'HH:mm:ss", zone: gap.zone).date(from: "\(other)T\(value)"))
+                    XCTAssertEqual(try FlexibleDate.parse(value, defaultTimezone: gap.zone, now: noon, iso: iso), expected, "\(gap.zone.identifier) \(other) \(value)")
+                }
             }
         }
     }
