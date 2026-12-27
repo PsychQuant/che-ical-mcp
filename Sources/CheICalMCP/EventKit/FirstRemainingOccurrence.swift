@@ -421,13 +421,13 @@ extension EventKitManager {
         return FollowingDeleteRefusals.rowText(DetachedOccurrenceSpan.floatingFollowingDeleteReason)
     }
 
-    /// #647: those refusals for every identifier with a `/RID=` among `identifiers`, read before the call's first
-    /// removal. An identifier that resolves to nothing has none: its row says what its own lookup finds. A lookup or a
+    /// #647: those refusals for every one of `identifiers`, read before the call's first removal. The event found
+    /// decides, not the identifier given: an occurrence can carry its `/RID=` in its external identifier alone. An identifier that resolves to nothing has none: its row says what its own lookup finds. A lookup or a
     /// check that fails is kept as such, and its row fails with it. Each identifier
     /// asks on its own: which occurrence comes first is read from the store, never from the other rows of the call.
     func followingDeleteRefusals(of identifiers: [String]) -> [String: FollowingDeleteRefusals.Answer] {
         var refusals: [String: FollowingDeleteRefusals.Answer] = [:]
-        for id in Set(identifiers) where id.contains("/RID=") {
+        for id in Set(identifiers) {
             do {
                 guard let event = try freshEventWithOrigin(id: id, refuseWhenEditedBefore: false)?.event else { continue }
                 refusals[id] = try followingDeleteRefusal(event, id: id).map { .refused($0) }

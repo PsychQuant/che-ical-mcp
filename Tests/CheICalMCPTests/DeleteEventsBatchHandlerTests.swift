@@ -860,6 +860,7 @@ final class DeleteEventsBatchHandlerTests: XCTestCase {
         for (ids, twoWays, left) in [([ownId(7), ownId(21)], ownId(7), 3), ([ownId(7), ownId(21)], ownId(21), 1)] {
             let answer = try await dryRunAndRealCall(shape, ids: ids, span: "future", floating: [twoWays])
             XCTAssertEqual(failures(answer.real), [twoWays: refusal])
+            XCTAssertEqual(answer.dry.compactMap { $0["event_id"] as? String }, ids, "the dry run answers every row")
             for row in answer.dry {
                 XCTAssertEqual(row["error"] as? String, row["event_id"] as? String == twoWays ? refusal : nil, "\(answer.dry)")
                 XCTAssertNil(row["covered_by_earlier_row"], "\(answer.dry)")
@@ -908,6 +909,7 @@ final class DeleteEventsBatchHandlerTests: XCTestCase {
         let dry = try await call(model([7, 21]), args(after: base, before: base.addingTimeInterval(30 * day), span: "future", dryRun: true))
         XCTAssertEqual(dry["deletions"] as? Int, 0, "\(dry)")
         let rows = try XCTUnwrap(dry["events_to_delete"] as? [[String: Any]])
+        XCTAssertEqual(rows.compactMap { $0["event_id"] as? String }, [ownId(7), ownId(21)])
         XCTAssertEqual(rows.filter { ($0["error"] as? String)?.hasSuffix("This row deleted nothing.") == true }.count, 2, "\(rows)")
         let refused = model([7, 21])
         let real = try await call(refused, args(after: base, before: base.addingTimeInterval(30 * day), span: "future", dryRun: false))

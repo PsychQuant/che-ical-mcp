@@ -16,7 +16,7 @@ final class FloatingFollowingDeleteDocsTests: XCTestCase {
         try assertOnce(["it also says that `delete_event` refuses that delete for a timed occurrence with no time zone of its own when the occurrence that delete would remove carries `/RID=` digits at the end of its identifier or external identifier that give two different instants on this Mac",
                         "Without such digits it does not refuse the delete either.",
                         "Where the two readings are one instant, as at offset 0 outside a daylight-saving change, this check does not refuse the delete, and what the delete does there was not measured.",
-                        "`delete_events_batch` with span `future` through such an identifier refuses that row in the same cases, by `event_ids` or by date range, in the dry run too (#647).",
+                        "`delete_events_batch` with span `future` through such an identifier refuses that row in the same cases, by `event_ids` or by date range, in the dry run too (#647); by date range the dry run takes the rows it shows no refusal for as going ahead, so it shows no refusal after one that the real call then refuses or fails, nor one that is only found on the occurrence of the row's date.",
                         "and names `delete_event` with span `this` for that occurrence only and Calendar for the series or the part of it from an occurrence on."],
                        in: "README.md")
         try assertOnce(["`delete_event` 會拒絕這個刪除（#549",
@@ -24,7 +24,7 @@ final class FloatingFollowingDeleteDocsTests: XCTestCase {
                         "訊息還會說：場次是計時事件、本身沒有時區，要刪的場次在識別碼或外部識別碼結尾有 `/RID=` 數字，而那些數字在這台 Mac 上讀成兩個不同的瞬間時",
                         "沒有那些數字時，這個檢查也不拒絕這個刪除。",
                         "兩種讀法是同一個瞬間時（例如時差是 0、又不在夏令時間切換時），這個檢查不拒絕這個刪除，刪除在那裡的結果沒有量過。",
-                        "`delete_events_batch` 經這種 ID 的 span `future`（依 `event_ids` 或依日期範圍）在相同情況下會拒絕那一列，預演也一樣（#647）。",
+                        "`delete_events_batch` 經這種 ID 的 span `future`（依 `event_ids` 或依日期範圍）在相同情況下會拒絕那一列，預演也一樣（#647）；依日期範圍的預演把沒有顯示拒絕的列都當成會刪除，所以這種列在真的刪除時被拒絕或失敗的話，它之後的拒絕不會顯示，只有找到那一列日期的場次才看得出來的拒絕也不會顯示。",
                         "並改指用 `delete_event` 的 span `this` 只刪那個場次；整個系列或從某一場起的部分請用行事曆 App。"],
                        in: "README_zh-TW.md")
         for readme in ["README.md", "README_zh-TW.md"] {

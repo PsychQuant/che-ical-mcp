@@ -17,7 +17,7 @@ enum FollowingDeleteRefusals {
     static func rowText(_ reason: String) -> String {
         reason.replacingOccurrences(of: "event_id names", with: "This identifier names")
             .replacingOccurrences(of: "Use span 'this' with occurrence_date for single occurrences.",
-                                  with: "Use delete_event with span 'this' for single occurrences.")
+                                  with: "Use delete_event with span 'this' for single occurrences (with occurrence_date where the identifier names a recurring event).")
             .replacingOccurrences(of: "Nothing was deleted.", with: "This row deleted nothing.")
     }
 

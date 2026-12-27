@@ -42,13 +42,15 @@ final class FollowingDeleteRefusalsTests: XCTestCase {
     }
 
     func testTheRowTextsSayWhatTheRowDid() {
+        XCTAssertTrue(FollowingDeleteRefusals.rowText(DetachedOccurrenceSpan.movedFirstDeleteReason)
+            .contains("Use delete_event with span 'this' for single occurrences (with occurrence_date where the identifier names a recurring event)."))
         for reason in [DetachedOccurrenceSpan.floatingFollowingDeleteReason, DetachedOccurrenceSpan.movedFirstDeleteReason] {
             XCTAssertTrue(reason.hasSuffix("Nothing was deleted."), reason)
             let text = FollowingDeleteRefusals.rowText(reason)
             XCTAssertTrue(text.hasSuffix("This row deleted nothing."), text)
             XCTAssertFalse(text.contains("Nothing was deleted."), text)
             XCTAssertFalse(text.contains("event_id"), text)
-            XCTAssertFalse(text.contains("occurrence_date"), "delete_events_batch has no such parameter: \(text)")
+            XCTAssertFalse(text.contains("span 'this' with occurrence_date"), "delete_events_batch has no such parameter: \(text)")
         }
     }
 
@@ -75,7 +77,7 @@ final class FollowingDeleteRefusalsTests: XCTestCase {
         // Every identifier asks on its own, whatever else the call names.
         let read = flat(try XCTUnwrap(SourcePins.body(of: "func followingDeleteRefusals(of identifiers: [String])",
                                                       in: try SourcePins.source("EventKit/FirstRemainingOccurrence.swift"))))
-        XCTAssertTrue(read.contains("for id in Set(identifiers) where id.contains("), read)
+        XCTAssertTrue(read.contains("for id in Set(identifiers) {"), "an identifier without a /RID= too: \(read)")
         XCTAssertEqual(SourcePins.ranges(of: "refusals[id] = try followingDeleteRefusal(event, id: id).map { .refused($0) }", in: read).count, 1, read)
         XCTAssertTrue(read.contains("do { guard let event = try freshEventWithOrigin(id: id, refuseWhenEditedBefore: false)?.event else { continue }"), read)
         XCTAssertTrue(read.contains("} catch { refusals[id] = .unread(error) }"), "a failed lookup fails its row too: \(read)")
@@ -86,7 +88,7 @@ final class FollowingDeleteRefusalsTests: XCTestCase {
         XCTAssertTrue(one.contains("throws -> String? { if let moved = try movedFirstDeleteRefusal(event, id: id) {"), one)
         XCTAssertTrue(one.contains("guard !event.hasRecurrenceRules, readsTwoWays(event, id: id) else { return nil }"), one)
         let preview = flat(try SourcePins.source("EventBatchDeletionSource.swift"))
-        XCTAssertTrue(preview.contains("if !spanAll, span == .futureEvents, identifier.contains("), "asked by event_ids")
+        XCTAssertTrue(preview.contains("if !spanAll, span == .futureEvents, let refusal = try followingDeleteRefusal("), "asked by event_ids, of every identifier")
         XCTAssertTrue(preview.contains("let refusal = try followingDeleteRefusal(event, id: identifier) { return .refused(refusal) } if !spanAll, event.hasRecurrenceRules { return .refused(Self.batchOccurrenceDateRequired) }"),
                       "asked before the date is asked for, as in the real call")
         XCTAssertTrue(preview.contains("try await ensureCalendarAccess() return followingDeleteRefusals(of: identifiers)"))
