@@ -116,13 +116,13 @@ Each row of `list_calendars` SHALL carry `entity_types`, a list holding one name
 ---
 ### Requirement: create_calendar can name the account
 
-`create_calendar` SHALL accept an optional `calendar_source`, the account's title as `list_calendars` returns it in `source`. Without it, and with JSON null, which counts as left out, the calendar or list SHALL go into the default account, as before. With it, the account SHALL be the one whose title equals the value, or, when none does, the one whose title equals it ignoring case. When several accounts match, those that hold no calendar of the requested kind SHALL be left out, and when that does not leave one account the call SHALL be refused. A value that matches no account SHALL be refused, and the empty string SHALL be refused also when an account has an empty title. Each of these refusals SHALL happen before anything is written and SHALL contain no account title except the caller's own value.
+`create_calendar` SHALL accept an optional `calendar_source`, the account's title as `list_calendars` returns it in `source`. Without it the calendar or list SHALL go into the default account, as before. A value that is not a string, JSON null included, SHALL be refused, so that a missing value does not become a write into the default account. With it, the account SHALL be the one whose title equals the value, or, when none does, the one whose title equals it ignoring case. When several accounts match, those that hold no calendar of the requested kind SHALL be left out, and when that does not leave one account the call SHALL be refused. A value that matches no account SHALL be refused, and the empty string SHALL be refused also when an account has an empty title. Each of these refusals SHALL happen before anything is written and SHALL contain no account title except the caller's own value.
 
 With `calendar_source`, a calendar of the same title and kind SHALL count as already existing only when it is in the chosen account.
 
 When the store refuses the new calendar because the account takes no new calendars or no calendars of that kind, the answer SHALL say that this account does not accept it and that the save was refused, with the EventKit error code. When it cannot be checked whether a refused reminder list was saved, the answer SHALL stay the one that says so, with the same code.
 
-When a save into a named account reports no error, the answer SHALL be "created" only when a new store shows the calendar in that account. Otherwise it SHALL say that the calendar could not be seen there and to look at `list_calendars` before trying again.
+When a save into a named account reports no error, the answer SHALL be "created" only when a new store, read after the save, shows the calendar in the account chosen at the start of the call. Otherwise it SHALL say that the calendar could not be seen there and to look at `list_calendars` before trying again, and no undo entry SHALL be recorded. A reminder list whose save reported an error and which a new store then shows as saved SHALL be answered as created without a second look, unless that store shows it in another account, which SHALL be answered like a calendar that could not be seen.
 
 #### Scenario: The account is chosen by its title
 
@@ -179,7 +179,6 @@ When a save into a named account reports no error, the answer SHALL be "created"
 | A new store shows | Answered as created |
 |---|---|
 | the calendar as saved | yes |
-| the calendar with another title | yes |
 | no calendar | no |
 | the calendar in another account | no |
 | nothing readable | no |
