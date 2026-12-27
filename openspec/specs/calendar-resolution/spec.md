@@ -116,11 +116,13 @@ Each row of `list_calendars` SHALL carry `entity_types`, a list holding one name
 ---
 ### Requirement: create_calendar can name the account
 
-`create_calendar` SHALL accept an optional `calendar_source`, the account's title as `list_calendars` returns it in `source`. Without it the calendar or list SHALL go into the default account, as before. With it, the account SHALL be the one whose title equals the value, or, when none does, the one whose title equals it ignoring case. When several accounts match, those that hold no calendar of the requested kind SHALL be left out, and when that does not leave one account the call SHALL be refused. A value that matches no account, the empty string included, SHALL be refused. Each of these refusals SHALL happen before anything is written and SHALL contain no account title except the caller's own value.
+`create_calendar` SHALL accept an optional `calendar_source`, the account's title as `list_calendars` returns it in `source`. Without it, and with JSON null, which counts as left out, the calendar or list SHALL go into the default account, as before. With it, the account SHALL be the one whose title equals the value, or, when none does, the one whose title equals it ignoring case. When several accounts match, those that hold no calendar of the requested kind SHALL be left out, and when that does not leave one account the call SHALL be refused. A value that matches no account SHALL be refused, and the empty string SHALL be refused also when an account has an empty title. Each of these refusals SHALL happen before anything is written and SHALL contain no account title except the caller's own value.
 
 With `calendar_source`, a calendar of the same title and kind SHALL count as already existing only when it is in the chosen account.
 
-When the store refuses the new calendar because the account takes no new calendars or no calendars of that kind, the answer SHALL say that this account does not accept it and that nothing was created, with the EventKit error code.
+When the store refuses the new calendar because the account takes no new calendars or no calendars of that kind, the answer SHALL say that this account does not accept it and that the save was refused, with the EventKit error code. When it cannot be checked whether a refused reminder list was saved, the answer SHALL stay the one that says so, with the same code.
+
+When a save into a named account reports no error, the answer SHALL be "created" only when a new store shows the calendar in that account. Otherwise it SHALL say that the calendar could not be seen there and to look at `list_calendars` before trying again.
 
 #### Scenario: The account is chosen by its title
 
@@ -136,6 +138,7 @@ When the store refuses the new calendar because the account takes no new calenda
 | work yes, Work yes | Work | Work |
 | iCloud yes, Google yes | Exchange | refused, no account matches |
 | iCloud yes | (empty) | refused, no account matches |
+| iCloud yes, (empty title) yes | (empty) | refused, no account matches |
 | Google yes, Google no | Google | the one that holds a calendar of the kind |
 | Google yes, Google yes | Google | refused, 2 accounts match |
 | Google no, Google no | Google | refused, 2 accounts match |
@@ -156,7 +159,7 @@ When the store refuses the new calendar because the account takes no new calenda
 #### Scenario: The account takes no new calendar
 
 - **WHEN** the save is refused with an EventKit error that says the account takes no new calendar or none of that kind
-- **THEN** the answer says so and that nothing was created
+- **THEN** the answer says so, and any other error is answered as before
 
 ##### Example: which refusals are explained
 
@@ -165,3 +168,18 @@ When the store refuses the new calendar because the account takes no new calenda
 | 17 (the account allows no calendar to be added) | event | this account does not accept a new calendar, eventkit_error_17 |
 | 24 (the account allows no reminders) | reminder | this account does not accept a new reminder list, eventkit_error_24 |
 | 1 (no calendar) | reminder | unchanged |
+
+#### Scenario: The save reports no error and the calendar is not there
+
+- **WHEN** `create_calendar` names an account and the save reports no error
+- **THEN** the answer is "created" only when a new store shows the calendar in that account
+
+##### Example: what is answered as created
+
+| A new store shows | Answered as created |
+|---|---|
+| the calendar as saved | yes |
+| the calendar with another title | yes |
+| no calendar | no |
+| the calendar in another account | no |
+| nothing readable | no |
