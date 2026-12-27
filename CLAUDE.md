@@ -78,7 +78,7 @@ This convention is **per-handler doc**, not a refactor: existing 30+ handlers co
 
 ## Startup Banner CLI Skip List (#122 + #130)
 
-The TCC drift detector startup banner (#122) intentionally **does NOT** run for these CLI side-channels: `--version`, `--help`, `--setup`, `--print-tcc-path`, `--self-update`, `--cli`. All of them exit before reaching the MCP server default branch where `emitStartupBanner()` lives.
+The TCC drift detector startup banner (#122) intentionally **does NOT** run for these CLI side-channels: `--version`, `--help`, `--setup`, `--print-tcc-path`, `--self-update`, `--cli`. All of them exit before reaching the MCP server default branch where `emitStartupBanner()` lives. `--check-event-input` (#743) exits before all of them, as the first statement of `main.swift`: it answers the plugin's hook and touches neither EventKit nor the re-exec of #343.
 
 **`--setup` deserves explicit justification** (#130 — surfaced as Codex M5 finding in `idd-verify #122`): the Strategy Lock comment on #122 included `--setup` running drift check at start as Acceptance Criterion #7, but the Plan tier (and shipped implementation) silently retracted it. **The retraction is intentional and stands**:
 
