@@ -2009,11 +2009,12 @@ undo 是 stateful，`--cli` 走不到（見上表），所以**出 #560 的那�
        往前移七天的場次留在原地，`/RID=` 也不變，它原本屬於的那一天搬移之後是空的。undo 那一半沒有在裝置上量過，這一步就是量它。
    (c) 先單獨刪掉一個沒改過的場次、再搬整個系列（#679）。已經量過的只有搬移：2026-12-28 在 iCloud 用 `--cli`、每週與每日的系列各一次，用的是拿掉 #503 檢查的
        本機 build（這個 server 會拒絕改動刪過場次的系列的時間），每次讀取都只列那個拋棄式日曆；搬移之後每一場都在，刪掉的那一天也有場次。
-       還沒量過的是 undo 的回答，這裡只用每日的系列（一個週期是一天）。以下每次 `list_events` 都帶 `calendar_name` A 與同一段涵蓋整個系列的日期，並記下每一場的標題與開始：
+       還沒量過的是 undo 的回答，這裡只用每日的系列（一個週期是一天）。以下每次 `list_events` 都帶 `calendar_name` A、同一段涵蓋整個系列的日期與
+       `detail_level: "standard"`，並在本機記下每一場的 `id`、`title`、`start_date` 與 `is_recurring`：
        在 A 另建每日的系列 → `--cli` 的 `list_events`（基準）→ session：`delete_event` 用系列 id、span `this`、`occurrence_date` 為第三場的日期 →
        `--cli` 的 `list_events`：只少了第三場 → 使用者在行事曆 App 把第一場移到下一天、選套用到整個系列 → `--cli` 的 `list_events`：場次數與基準相同，
-       每一場都比基準晚一天，第三場原本的那一天有場次 → session 的 `list_events` 要與它相同 → `undo`：要回 `is already restored by its series` →
-       `--cli` 的 `list_events`：與 undo 之前逐筆相同，沒有多一筆。
+       每一場都比基準晚一天，第三場原本的那一天有場次 → session 的 `list_events` 要與它相同 → 系列的 `id` 與基準不同時，停在這裡，只回報「系列的 ID 換了」：
+       復原認不認得新的 ID 是另一件事（#537）→ `undo`：要回 `is already restored by its series` → `--cli` 的 `list_events`：四個欄位都與 undo 之前逐筆相同，沒有多一筆。
    (a) 到 (c) 的結果與這裡不同時，連同「跟著／沒跟著」「等於／不等於」回報到 #679。
 7. 以自己的 id 和系列一起刪掉的場次（`delete_events_batch`，`recreateDeletedEvent` 那條路）：在 A 另建同樣的系列並做第 1 步 → session：先
    `list_events`（`calendar_name` A）→ `delete_events_batch` 的 `event_ids` 帶 `[改過標題那一場自己的 id, 系列 id]`、span `all`、`dry_run: false`

@@ -163,4 +163,35 @@ final class StaleSlotDocsTests: XCTestCase {
             if surface.batchEntry.isEmpty { assertAbsent(Self.batchClauses, in: surface.label, surface.text) }
         }
     }
+
+    /// #679: verify rounds 1 to 3 each found a place that told the two shapes without a condition of the requirement, or
+    /// with the undo as something measured on a device. So they give the evidence and leave the conditions to it.
+    // spec-example: undo-history-discard / #679 the places that tell the two shapes
+    func testThePlacesThatTellTheTwoShapesGiveTheirEvidence() throws {
+        func part(_ path: String, from start: String, to end: String) throws -> String {
+            let whole = try text(path)
+            let first = try XCTUnwrap(whole.range(of: start), "\(path): \(start)")
+            let last = try XCTUnwrap(whole.range(of: end, range: first.upperBound..<whole.endIndex), "\(path): \(end)")
+            return whole[first.lowerBound..<last.lowerBound].replacingOccurrences(of: "///", with: " ")
+                .split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        }
+        let limits = "Tests/CheICalMCPTests/StaleSlotLimitsTests.swift"
+        for (place, phrases) in [
+            (try part("CHANGELOG.md", from: "- **Docs: what a whole-series move does", to: "\n"),
+             ["the move was measured on iCloud", "was run on in-memory stores only", "is in the requirement \"An occurrence's own delete is refused where the slot check cannot decide\""]),
+            (try part("Sources/CheICalMCP/EventKit/StaleSlotCheck.swift", from: "/// Two shapes next to the refusal (#679)", to: "enum StaleSlotCheck"),
+             ["The move was measured on iCloud (2026-12-28)", "the undo after it was run on in-memory stores only", "follows from the two conditions"]),
+            (try part(limits, from: "/// #679: the state after the move", to: "// spec-example"),
+             ["the state after the move was measured on iCloud", "the undo was run only here", "its slot is held"]),
+            (try part(limits, from: "/// #679, the known limit", to: "// spec-example"),
+             ["The state after the move was measured on iCloud", "the undo was run only here", "The recorded slot is held and a plain occurrence starts at its start"]),
+        ] {
+            for phrase in phrases { XCTAssertTrue(place.contains(phrase), "\(phrase) | \(place)") }
+            // How rounds 1 to 3 told a part of the conditions.
+            for old in ["so where", "is refused where nothing", "the recorded time", "at the recorded slot", "is right where"] {
+                XCTAssertFalse(place.contains(old), "\(old) | \(place)")
+            }
+        }
+    }
+
 }

@@ -55,14 +55,13 @@ import Foundation
 /// (c) the recorded slot not held: #321's check writes the occurrence back as a one-off event, as on `main`;
 /// (d) a record without an origin: written back with the note that the slot was not checked, as on `main`.
 ///
-/// Two shapes next to the refusal (#679); the move was measured on iCloud (2026-12-28), the undo after it was not. An
-/// occurrence that had not been edited on its own, deleted on its own, and the whole series then moved by one period
-/// (weekly and daily): the deletion does not go with the series and does not stay, every occurrence is there after the
-/// move, so the held answer of (b) is right where one of them is at the recorded slot (the first one's slot is before
-/// the moved series: (c)). An occurrence moved back by one period on its own and the whole series then moved one
-/// period later: the occurrence stays where it was, and the day it belongs to is empty. Where its recorded slot is held
-/// and a plain occurrence starts at its start, the held answer of (a) is wrong. That is a known limit: nothing in the
-/// record tells it from an occurrence that came back.
+/// Two shapes next to the refusal (#679). The move was measured on iCloud (2026-12-28); the undo after it was run on
+/// in-memory stores only (`StaleSlotLimitsTests`). A deletion of an occurrence that had not been edited on its own does
+/// not go with a later move of the whole series by one period, and every occurrence is there after it. An occurrence
+/// moved back by one period on its own, before the series is moved one period later, stays where it was, and the day
+/// it belongs to is empty. Which of (a) to (c) or the refusal applies follows from the two conditions as for any other
+/// record; that (a) can then give the held answer for an occurrence that is not back is a known limit, since nothing in
+/// the record tells the two apart.
 enum StaleSlotCheck {
     /// Condition 2, negated: a plain occurrence of the series, under any of its names, starts at the
     /// record's start.

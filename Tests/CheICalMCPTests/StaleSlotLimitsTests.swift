@@ -193,8 +193,9 @@ final class StaleSlotLimitsTests: XCTestCase {
         }
     }
 
-    /// #679, measured on iCloud: a deletion on its own does not go with a whole-series move, every occurrence is there
-    /// afterwards. The record is not of an edited occurrence, so the answer is the held one, and it is right.
+    /// #679: the state after the move was measured on iCloud (a deletion on its own does not go with a whole-series move,
+    /// every occurrence is there afterwards); it is built in memory here, and the undo was run only here. The record is
+    /// not of an edited occurrence and its slot is held, so the answer is the held one, and it is right.
     // spec-example: undo-history-discard / #679 a deletion before a whole-series move is answered as already restored
     func testADeletionBeforeAWholeSeriesMoveIsAnsweredAsAlreadyRestored() throws {
         for zone in zones {
@@ -210,8 +211,9 @@ final class StaleSlotLimitsTests: XCTestCase {
         }
     }
 
-    /// #679, measured on iCloud, the known limit: an occurrence moved back one period on its own (its `/RID=` keeps
-    /// the third slot, its start is the second), then the series moved one period later. A plain occurrence starts at
+    /// #679, the known limit: an occurrence moved back one period on its own (its `/RID=` keeps the third slot, its start
+    /// is the second), then the series moved one period later. The state after the move was measured on iCloud; it is
+    /// built in memory here, and the undo was run only here. The recorded slot is held and a plain occurrence starts at
     /// its start, so the answer is the held one although the day the occurrence belongs to is empty.
     // spec-example: undo-history-discard / #679 an occurrence moved back before a whole-series move is answered as already restored, a known limit
     func testAnOccurrenceMovedBackBeforeAWholeSeriesMoveIsAnsweredAsAlreadyRestored() throws {
