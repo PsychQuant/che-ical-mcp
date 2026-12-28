@@ -84,7 +84,7 @@ code:
 ---
 ### Requirement: The wrapper starts the server only with a binary that is not older than the plugin's pin
 
-The plugin's wrapper SHALL take the version in `plugin.json` as the pin. When the installed binary reports a version older than the pin, the wrapper SHALL download the pinned release's `CheICalMCP` asset from `https://github.com/<repo>/releases/download/v<pin>/CheICalMCP`. With a pin, it SHALL look up the newest release only after that address answered HTTP 404 without a redirect, and SHALL read it from the redirect of `https://github.com/<repo>/releases/latest`. Every lookup and download SHALL start at `github.com` (the parts of an asset go to the address it redirects to), and the wrapper SHALL NOT address one to `api.github.com`. A response with a text content type SHALL count as a failed download. When the server supports byte ranges, the asset SHALL be downloaded in parts at once; a failed part SHALL lead to one plain download. An asset SHALL NOT be installed unless its SHA-256 is the one published as `CheICalMCP.sha256`. The wrapper SHALL ignore `~/.curlrc`. The download SHALL run in a background process that a signal to the wrapper does not end. The wrapper SHALL wait up to 20 seconds for a download, its own or the one another wrapper's live lock stands for, and SHALL decide again when another's lock becomes free in that time. A download that has not ended by then SHALL count as a release that could not be installed here.
+The plugin's wrapper SHALL take the version in `plugin.json` as the pin. When the installed binary reports a version older than the pin, the wrapper SHALL download the pinned release's `CheICalMCP` asset from `https://github.com/<repo>/releases/download/v<pin>/CheICalMCP`. With a pin, it SHALL look up the newest release only after that address answered HTTP 404 without a redirect, and SHALL read it from the redirect of `https://github.com/<repo>/releases/latest`. Every lookup and download SHALL start at `github.com` (the parts of an asset go to the address it redirects to), and the wrapper SHALL NOT address one to `api.github.com`. A response with a text content type SHALL count as a failed download. When the server supports byte ranges, the asset SHALL be downloaded in parts at once; a failed part SHALL lead to one plain download. An asset SHALL NOT be installed unless its SHA-256 is the one published as `CheICalMCP.sha256`. It SHALL NOT be installed, nor run for its version, unless every architecture of the file is validly signed with a Developer ID Application certificate, issued by Apple, of the project's team, the team `--self-update` checks (#704). The wrapper SHALL ask `/usr/bin/codesign` by that path, not the first `codesign` on `PATH`. A file that is not counts as a failed download, for the pinned release and for the newest one. The wrapper SHALL ignore `~/.curlrc`. The download SHALL run in a background process that a signal to the wrapper does not end. The wrapper SHALL wait up to 20 seconds for a download, its own or the one another wrapper's live lock stands for, and SHALL decide again when another's lock becomes free in that time. A download that has not ended by then SHALL count as a release that could not be installed here.
 
 After the download section, when the installed binary still reports a version older than the pin, the wrapper SHALL NOT start it and SHALL end with exit status 1 and a line on standard error that names the pinned version, the installed version and the cause. There are two exceptions, in which the installed binary is started with a warning: the pinned asset's address answered HTTP 404 without a redirect (no release, or no such asset, under the pinned tag yet), and the pinned release was downloaded before and its asset reports an older version or no version.
 
@@ -100,6 +100,23 @@ A binary that reports a version newer than the pin SHALL be started without a do
 - **GIVEN** a pin of 1.23.0, an installed binary that reports 1.22.0, a release v1.23.0, and a download that fails with no HTTP response
 - **WHEN** the wrapper runs
 - **THEN** it exits 1, prints nothing on standard output, and standard error has "the plugin wants v1.23.0", "reports v1.22.0", "the download of release v1.23.0 failed (HTTP status 000, curl exit 7)" and "The older binary is not started"; the next run, with the download working, installs 1.23.0 and starts it
+
+#### Scenario: The downloaded file is not signed by the project
+
+- **WHEN** the downloaded file has its published checksum and is not signed with the project's Developer ID
+- **THEN** it is not run and not installed, and the message names the signature as the cause
+
+##### Example: a file without the project's signature is not installed
+
+- **GIVEN** a pin of 1.23.0, an installed binary that reports 1.22.0, a release v1.23.0, and a signature check that refuses the file
+- **WHEN** the wrapper runs
+- **THEN** it exits 1, does not run the downloaded file even for its version, starts nothing, leaves the installed file, and names the signature; the next run with a signed file installs 1.23.0; without an installed binary, an unsigned newest release is not installed either
+
+##### Example: the signature asked for names the project's team
+
+- **GIVEN** a download of a release
+- **WHEN** the wrapper asks `codesign`
+- **THEN** it asks `/usr/bin/codesign` once about the downloaded file, strictly and for every architecture, with the requirement as one argument, for a Developer ID Application certificate of the team in `KitConfiguration.swift`; the real `codesign` refuses an unsigned file and `/bin/ls` for that requirement
 
 #### Scenario: The pinned tag has no release yet
 
@@ -133,6 +150,7 @@ A binary that reports a version newer than the pin SHALL be started without a do
 - **GIVEN** a pin of 1.23.0, an installed binary that reports 1.22.0, and an asset that takes 30 seconds to download
 - **WHEN** the wrapper runs, and runs again after the download has ended
 - **THEN** the first run exits 1 and says the download goes on in the background, the second starts the binary that reports 1.23.0, and the asset was downloaded once
+
 
 <!-- @trace
 source: idd-703-wrapper-installs-the-pin
