@@ -432,7 +432,7 @@ The refusal SHALL name #550 and what it measured, SHALL name `update_event` with
 ---
 ### Requirement: One occurrence of a series is told from a one-off event in one way
 
-An event an identifier resolves to SHALL count as one occurrence of a series when the calendar reports it as detached or the identifier carries `/RID=`, whichever holds (#710). This one test SHALL decide, for an occurrence addressed by its own identifier: the refusals of `update_event` for one occurrence (another account, another calendar, a change of the recurrence, all-day on a timed one), whether the undo record of an update is that of an occurrence of a series, whether the undo record of a delete is that of an occurrence, and whether the undo of an update or a move of a one-off event finds an occurrence and writes nothing. An event with neither SHALL be treated as before.
+An event an identifier resolves to SHALL count as one occurrence of a series when the calendar reports it as detached or the identifier carries `/RID=`, whichever holds (#710). This one test SHALL decide, for an occurrence addressed by its own identifier: the refusals of `update_event` for one occurrence (another account, another calendar, a change of the recurrence, all-day on a timed one), whether the undo record of an update is that of an occurrence of a series, whether the undo record of a delete is that of an occurrence, and whether the undo of an update or a move of a one-off event finds an occurrence and writes nothing. The identifier SHALL be the one the event was found by, not the one it reads back: the caller's, or for an undo the record's. The kind of an update's undo record SHALL be decided after the save, from what the calendar reports then. The refusal of a change of the recurrence SHALL name the address that was used: for an identifier with `/RID=`, the occurrence's own identifier and the series it is of, also when an `occurrence_date` came with it. An event with neither SHALL be treated as before.
 
 #### Scenario: An occurrence with a recurrence part that is not reported as detached
 
@@ -449,4 +449,16 @@ An event an identifier resolves to SHALL count as one occurrence of a series whe
 
 - **GIVEN** the source of `updateEvent`, of the undo guard and of the delete records
 - **WHEN** it is read
-- **THEN** the six decisions of `updateEvent` take one value made from the test, and the guard and the two delete records call it
+- **THEN** the six decisions of `updateEvent` are made from the test, the last one after the save, each call compared whole; the guard and the two delete records call it, the latter with the identifier the event was found by
+
+##### Example: the delete record asks with the identifier the caller gave
+
+- **GIVEN** an event without a rule of its own that is not reported as detached and reads back no `/RID=`
+- **WHEN** the record of its delete is made for the identifier `S/RID=1000`, and for `S`
+- **THEN** the first is the record of an occurrence, the second that of a whole event
+
+##### Example: the refusal of a rule change names the address that was used
+
+- **GIVEN** `S/RID=1000`, reported as detached and not, and `S`
+- **WHEN** a rule change is refused
+- **THEN** the refusal names the occurrence's own identifier and the series `S` for the first both times, and the series' identifier for `S`
