@@ -191,7 +191,7 @@ final class CheICalMCPServer: Sendable {
                         ]),
                         "color": .object([
                             "type": .string("string"),
-                            "description": .string("Optional hex color code, six digits (e.g., '#FF5733'); anything else is refused")
+                            "description": .string("Optional hex color code, six digits with or without # (e.g., '#FF5733'); anything else is refused")
                         ])
                     ]),
                     "required": .array([.string("title"), .string("type")])
@@ -233,7 +233,7 @@ final class CheICalMCPServer: Sendable {
                         ]),
                         "color": .object([
                             "type": .string("string"),
-                            "description": .string("New hex color code, six digits (e.g., '#FF5733'); anything else is refused")
+                            "description": .string("New hex color code, six digits with or without # (e.g., '#FF5733'); anything else is refused")
                         ])
                     ]),
                     "required": .array([.string("id")])
