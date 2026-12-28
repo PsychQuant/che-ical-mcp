@@ -151,10 +151,10 @@ A document outside the source that speaks of Calendar or Reminders access SHALL 
 
 - The SSH sections of both READMEs SHALL give one thing to try, access for CheICalMCP made at the Mac itself, SHALL say that it was not measured whether macOS accepts it over SSH (#382), and SHALL NOT recommend Full Disk Access for `sshd` or a local start of the server.
 - The first-use lines SHALL say that the first calendar call and the first reminder call can each make macOS ask, and that a refused call's error links to what to do. They SHALL NOT promise a prompt for both services at once.
-- The `.mcpb` guide, the `/check-tcc` command and the `troubleshoot-tcc` skill SHALL name a binary by its install's path and SHALL NOT take the first one a search finds. The command and the skill SHALL ask which client fails when the user has not said it, SHALL run nothing for another client, SHALL ask the user for the binary of a server written into a configuration by hand (its `command` can be a program that starts it), and SHALL go on only when the file can be run and answers `--version` with `CheICalMCP`. The guide and the skill SHALL test success with the tool call that failed, not with a record of the TCC database, and the guide SHALL say what to do when the error does not name the process.
+- The `.mcpb` guide, the `/check-tcc` command and the `troubleshoot-tcc` skill SHALL name a binary by its install's path and SHALL NOT take the first one a search finds. The command and the skill SHALL ask which server fails when the user has not said it or the client has more than one, SHALL run nothing for another server, SHALL ask the user for the binary of a server written into a configuration by hand (its `command` can be a program that starts it) and put it in single quotes, SHALL write the whole path in each command and not a variable, and SHALL call an installation missing only when there is no file at its place. The guide and the skill SHALL test success with one more call of the tool that failed, and of no other tool, not with a record of the TCC database, SHALL NOT send the reader through the same steps again when that call is refused but to collect and report, and the guide SHALL say what to do when the error does not name the process.
 - The launchd section SHALL name the conditions under which CheICalMCP asks for nothing as the code has them: a parent process that is `launchd`, no login session at the screen, and, except in `--setup`, the variable `CI`.
 - The bundle's privacy text SHALL say of the prompts, and of a refused call, what the first-use lines say. The guide's steps SHALL be for every refused call, whether or not macOS asked.
-- The plugin's rule on access errors SHALL test a repair by the tool call that failed, not by `--print-tcc-path`, once the access has changed, whoever changed it. A call that still fails SHALL be treated as a possible bug and reported with the user's own content replaced by placeholders, filed on the public page only after the user has seen the text and agreed.
+- The plugin's rule on access errors SHALL test a repair by the tool call that failed, not by `--print-tcc-path`, once the access has changed, whoever changed it; the call made by the skill SHALL count as that test, so that a write is not made twice. A call that still fails SHALL be treated as a possible bug and reported with everything that is the user's own replaced by placeholders, filed on the public page only after the user has seen the text and agreed.
 
 #### Scenario: A user is refused over SSH
 
@@ -177,7 +177,7 @@ A document outside the source that speaks of Calendar or Reminders access SHALL 
 
 - **GIVEN** `mcpb/README.md`, `plugin/commands/check-tcc.md` and `plugin/skills/troubleshoot-tcc/SKILL.md`
 - **WHEN** they are read
-- **THEN** the commands of each file, all of them, are the ones written in the test, so none searches for a binary or queries the TCC database, and the guide and the skill end with the tool call that failed
+- **THEN** the command blocks and the rows with a command of each file, all of them, are the ones written in the test, so none searches for a binary or queries the TCC database, and the guide and the skill end with one more call of the tool that failed
 
 ##### Example: the retry after an access error
 
