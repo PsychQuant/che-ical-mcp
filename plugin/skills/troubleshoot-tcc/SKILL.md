@@ -44,9 +44,9 @@ For a server started by Claude Code, read [section 2 of the reference](reference
 |---|---|
 | Claude Desktop, from the `.mcpb` | `"$HOME/Library/Application Support/Claude/Claude Extensions/local.mcpb.che-cheng.che-ical-mcp/server/CheICalMCP" --print-tcc-path` |
 | Claude Code, from the plugin | `"$HOME/bin/CheICalMCP" --print-tcc-path` |
-| Written into a client's configuration by hand | Ask the user for the path of the `CheICalMCP` file itself: the configuration's `command` can be a program that starts it. Put that path in single quotes, with each `'` in it written as `'\''`, then `--print-tcc-path` |
+| Written into a client's configuration by hand | Ask the user for the whole path, from `/` on, of the `CheICalMCP` file that this server starts: the configuration's `command` can be a program that starts it. Put that path in single quotes, with each `'` in it written as `'\''`, then `--print-tcc-path` |
 
-The output starts with `CheICalMCP TCC diagnostic info` and gives the path it ran from. When it does not, stop: that file is not the server's binary. When the shell says that there is no such file, the server is not installed at that place: send the user to https://github.com/PsychQuant/che-ical-mcp/releases/latest (macOS 14: https://github.com/PsychQuant/che-ical-mcp/releases/tag/v1.25.0). Any other failure is not a missing installation: report it with its message.
+First run `ls -l` on that path. Only when `ls` says that there is no such file is the server not installed at that place: send the user to https://github.com/PsychQuant/che-ical-mcp/releases/latest (macOS 14: https://github.com/PsychQuant/che-ical-mcp/releases/tag/v1.25.0). When the file is there, run the command. Its output starts with `CheICalMCP TCC diagnostic info` and gives the path it ran from under `Binary path`. When it does not, read no status from it and report what the shell printed: the run failed, or the file is another program.
 
 It reports its own start, in the place it is run from, which is not always what the server sees; section 2 of the reference says why its output alone does not show that. The status lines read:
 
@@ -74,9 +74,9 @@ When the banner prints a `[drift] TCC.db … entry pins a code requirement this 
 
 Only when Step 3's row sends you here. [Section 4 of the reference](references/grant-attribution.md#4-giving-cheicalmcp-its-own-access) says what to read before pressing anything in the setup window, and what each line it prints means.
 
-The command is the one of Step 2 with `--setup` in the place of `--print-tcc-path`.
+The command is the path that Step 2's output gave under `Binary path`, in single quotes, then `--setup`. (`$HOME` can be another folder in another shell.)
 
-Over SSH, or anywhere without a GUI session (a launchd daemon), no macOS prompt can appear: `--setup` reports each entity's status and requests nothing there. Tell the user to run it in `Terminal.app` on the Mac itself.
+Where there is no login session at the screen (a launchd daemon, or an SSH session without one), `--setup` reports each entity's status and requests nothing. Tell the user to run it in `Terminal.app` on the Mac itself.
 
 ## Checklists per install
 
@@ -86,7 +86,7 @@ After any change, restart the client (for Claude Desktop, quit with Cmd+Q; closi
 
 ## Verifying the fix worked
 
-Call the tool that failed once more, with the same arguments, unless that was already done after the change. When it works, stop: a second call would write a second time. No call of a tool that did not fail is needed. A record in the TCC database and the lines of `--print-tcc-path` are no proof: a record can read as granted and still be refused at use ([#154](https://github.com/PsychQuant/che-ical-mcp/issues/154)). When the call is still refused, do not go through the steps again: collect and report as step 5 of the plugin's rule on access errors says.
+Once something about the access has changed, call the tool that failed once more, with the same arguments, unless that call was already made after the change, by the user or by you. When it works, stop: a second call would write a second time. No call of a tool that did not fail is needed. A record in the TCC database and the lines of `--print-tcc-path` are no proof: a record can read as granted and still be refused at use ([#154](https://github.com/PsychQuant/che-ical-mcp/issues/154)). When the call is still refused, do not go through the steps again: collect and report as step 5 of the plugin's rule on access errors says.
 
 ## Why not just retry the failing tool?
 

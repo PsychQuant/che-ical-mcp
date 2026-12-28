@@ -106,7 +106,7 @@ Which grant macOS checks, and what to click or switch on: [grant-attribution](ht
 
 ### Verifying the fix worked
 
-After Step 4, call the tool that failed once more, and only that one. The setup window's **Both granted** is a status, not a proof: a record can read as granted and still be refused at use ([#154](https://github.com/PsychQuant/che-ical-mcp/issues/154)). If the call is still refused, do not go through the steps again: collect what [section 2 of grant-attribution](https://github.com/PsychQuant/che-ical-mcp/blob/main/plugin/skills/troubleshoot-tcc/references/grant-attribution.md#2-what-the-printed-lines-cannot-tell-and-what-to-collect) lists and report it.
+After Step 4, or after another change that section 3 of the reference named and a restart, call the tool that failed once more, and only that one. When that call was already made after the change, do not make it again: a call that writes would write twice. The setup window's **Both granted** is a status, not a proof: a record can read as granted and still be refused at use ([#154](https://github.com/PsychQuant/che-ical-mcp/issues/154)). If the call is still refused, do not go through the steps again: collect what [section 2 of grant-attribution](https://github.com/PsychQuant/che-ical-mcp/blob/main/plugin/skills/troubleshoot-tcc/references/grant-attribution.md#2-what-the-printed-lines-cannot-tell-and-what-to-collect) lists and report it.
 
 ## See also
 
