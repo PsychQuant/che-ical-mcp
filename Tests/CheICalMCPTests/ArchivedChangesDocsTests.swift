@@ -138,6 +138,8 @@ final class ArchivedChangesDocsTests: XCTestCase {
         ("idd-710-fix1", ["edited-occurrence-addressing"], nil),
         // #710 verify round 2: what the refusal of a rule change says.
         ("idd-710-fix2", ["edited-occurrence-addressing"], nil),
+        // #710 verify round 3: the third source of the identifier.
+        ("idd-710-fix3", ["edited-occurrence-addressing"], nil),
     ]
 
     /// The requirements of an archived change that a later change in `changes` modifies. The archive
@@ -266,6 +268,9 @@ final class ArchivedChangesDocsTests: XCTestCase {
             "### Requirement: One occurrence of a series is told from a one-off event in one way",
         ],
         "idd-710-fix1": [
+            "### Requirement: One occurrence of a series is told from a one-off event in one way",
+        ],
+        "idd-710-fix2": [
             "### Requirement: One occurrence of a series is told from a one-off event in one way",
         ],
     ]
