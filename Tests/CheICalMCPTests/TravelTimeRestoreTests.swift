@@ -44,46 +44,49 @@ final class TravelTimeRestoreTests: XCTestCase {
         }
     }
 
-    /// Both restores note what they write, and only what they write.
-    func testBothRestoresNoteWhatTheyWrite() async throws {
-        let snapshot = EventSnapshot(from: try event(30)), calendar = EKCalendar(for: .event, eventStore: SharedTestStore.store)
-        for restore in [{ (event: EKEvent) in snapshot.apply(to: event, calendar: calendar) },
-                        { (event: EKEvent) in snapshot.applyRestoring(["travel_time"], to: event, calendar: calendar) }] {
-            let changed = TravelTimeRestoreLog(), same = TravelTimeRestoreLog()
-            let without = try event(0), with = try event(30)
-            TravelTimeRestoreLog.$current.withValue(changed) { restore(without) }
-            TravelTimeRestoreLog.$current.withValue(same) { restore(with) }
-            XCTAssertEqual(EventTravelTime.seconds(of: without), 1800, "written back")
-            // an event that was never saved does not refresh, so it reads as not confirmed
-            XCTAssertEqual(changed.unconfirmed(), [1800])
-            XCTAssertEqual(same.unconfirmed(), [], "nothing was written")
+    /// Both restores note what the event is to have: written, or there before the save. No travel time that stays none is
+    /// not noted. An event that was never saved does not refresh, so each one noted reads as not back.
+    func testBothRestoresNoteWhatTheEventIsToHave() async throws {
+        let calendar = EKCalendar(for: .event, eventStore: SharedTestStore.store)
+        for (recorded, held, noted) in [(30.0, 0.0, [1800.0]), (30, 30, [1800]), (0, 30, [0]), (0, 0, [])] {
+            let snapshot = EventSnapshot(from: try event(recorded))
+            for restore in [{ (event: EKEvent) in snapshot.apply(to: event, calendar: calendar) },
+                            { (event: EKEvent) in snapshot.applyRestoring(["travel_time"], to: event, calendar: calendar) }] {
+                let log = TravelTimeRestoreLog(), target = try event(held)
+                TravelTimeRestoreLog.$current.withValue(log) { restore(target) }
+                XCTAssertEqual(EventTravelTime.seconds(of: target), recorded * 60)
+                XCTAssertEqual(log.unconfirmed(), noted, "\(recorded) onto \(held)")
+            }
         }
     }
 
     // spec-example: event-travel-time / a batch restored in part
     func testABatchRestoredInPart() async throws {
-        let members = ["K", "R"].map { UndoOperation.deleteEvent(id: $0, snapshot: UndoSnapshotFixtures.event(title: $0)) }
-        func titles(_ operations: [UndoOperation]) -> [String] {
-            operations.map { if case .deleteEvent(_, let snapshot) = $0 { return snapshot.title } else { return "?" } }
+        let kept = try event(45), back = try event(45)
+        kept.title = "Kept"; back.title = "Back"
+        let members = [("K", kept), ("R", back)].map { UndoOperation.deleteEvent(id: $0, snapshot: EventSnapshot(from: $1)) }
+        func ids(_ operations: [UndoOperation]) -> [String] {
+            operations.map { if case .deleteEvent(let id, let snapshot) = $0 { return "\(id) \(snapshot.title)" } else { return "?" } }
         }
-        let split = UndoBatchPartialRestore.split(members) { $0.itemTitle == "K" ? .missing : nil }
+        let split = UndoBatchPartialRestore.split(members) { $0.itemTitle == "Kept" ? .missing : nil }
         do {
             _ = try await TravelTimeRestoreLog.reporting {
                 let (message, kept) = try await UndoBatchPartialRestore.run(
                     members, restoreAvailable: true,
                     verify: { throw UndoRestoreDestinationMissingError(findings: split.findings, total: 2) }, split: { split },
                     runMembers: { restored in
-                        XCTAssertEqual(titles(restored), ["R"])
-                        TravelTimeRestoreLog.current?.wrote(2700) { nil }
+                        // the restore itself, onto a new event that no store saves, so nothing reads back
+                        for case .deleteEvent(_, let snapshot) in restored {
+                            snapshot.apply(to: EKEvent(eventStore: SharedTestStore.store), calendar: EKCalendar(for: .event, eventStore: SharedTestStore.store))
+                        }
                         return "Undone batch (1 operation)"
                     })
                 return try UndoBatchPartialRestore.answer(message, kept: kept)
             }
             XCTFail("the partial restore arrives as this error")
         } catch let answer as UndoBatchKeptUnavailable {
-            XCTAssertEqual(titles(answer.kept), ["K"]); XCTAssertEqual(titles(answer.restored), ["R"])
-            XCTAssertEqual(answer.message, UndoBatchPartialRestore.keptMessage(restored: "Undone batch (1 operation)", kept: split)
-                + " The restored event's travel time (45 minutes) did not read back after the save, so it may not be restored: check it in Calendar.")
+            XCTAssertEqual(ids(answer.kept), ["K Kept"]); XCTAssertEqual(ids(answer.restored), ["R Back"])
+            XCTAssertEqual(answer.message, "Undone batch (1 operation). 1 item of this batch was not restored, because the calendar or list each would be recreated in is missing or read-only: 1 event in a calendar that is not available: 'Kept'. This history entry was kept with only that item, under the same id; run undo again once their calendar or list is back (with restore_available set to true if only some of them can be restored then). A calendar or list that was deleted, or whose account was removed, does not come back. Giving up this undo with discard_id drops only that item and cannot be reversed: ask the user first; if they agree, read undo_history and call undo with discard_id set to its id. The restored event's travel time (45 minutes) did not read back after the save, so it may not be restored: check it in Calendar.")
         }
     }
 
@@ -127,8 +130,7 @@ final class TravelTimeRestoreTests: XCTestCase {
         XCTAssertEqual(changed.answer, restored + "was changed after the move (title), so it was left in the calendar it was moved to, " + both + check)
         XCTAssertEqual(changed.removed, 0)
         let gone = try await undo(copy: nil, reads: 0)
-        XCTAssertEqual(gone.answer, MoveByCopyUndo.message(restore: .written("Undone: restored event 'Visit' (new ID: N)"), title: "Visit", copyID: "COPY", copy: .notFound) + check)
-        XCTAssertTrue(gone.answer.hasPrefix(restored + "was not found under its recorded identifier ("), gone.answer)
+        XCTAssertEqual(gone.answer, restored + "was not found under its recorded identifier (deleted, given a new identifier by its account, or, made a series, recreated by the undo of its delete as a new series whose occurrences edited on their own came back as separate events), so nothing was removed; if it is still in the calendar it was moved to, the event is in both calendars: remove the copy there if it should go." + used + check)
         XCTAssertEqual(gone.removed, 0)
         let back = try await undo(copy: try event(30), reads: 1800)
         XCTAssertEqual(back.answer, "Undone: restored event 'Visit' (new ID: N). The copy the move made was removed from the calendar it was moved to.")
@@ -155,10 +157,8 @@ final class TravelTimeRestoreTests: XCTestCase {
         let giveUp = "ask the user whether to give up this undo; if they agree, read undo_history and call undo with discard_id set to its id."
         XCTAssertEqual(try refusal(title: "Visit", minutes: 0), "Cannot undo: the travel time of the event 'Visit' could not be read after this operation, so undo cannot tell whether it was changed since, and writing it back (30 minutes) could overwrite a later change. Nothing else differs from what the operation left. Nothing was written and this history entry was kept. keep_later_edits refuses for the same reason. To go on, " + giveUp)
         let both = try XCTUnwrap(try refusal(title: "Later", minutes: 0))
-        XCTAssertEqual(both, UndoTargetChangedError(verb: .undo, kind: .event, title: "Visit", changedFields: ["title"]).message
-            + " The update changed: travel_time. Changed after it: title. The travel time could not be read after the update, so undo cannot tell whether it was changed since: changing the other fields back is not enough, and keep_later_edits refuses for the same reason.")
-        XCTAssertTrue(both.hasPrefix("Cannot undo: the event 'Visit' was changed after this operation (title), "), both)
-        XCTAssertEqual(both.components(separatedBy: "keep_later_edits").count, 2, "named once, as refusing")
+        XCTAssertEqual(both, "Cannot undo: the event 'Visit' was changed after this operation (title), in another app, by the calendar server, or by a later operation of this server that has no entry in the undo history now (for example one whose entry was given up with discard_id). Undoing now would overwrite or delete that change, so nothing was written and this history entry was kept; ask the user whether to change it back and run undo again, or to give up this undo; if they agree to give it up, read undo_history and call undo with discard_id set to its id. A change made back through this server is recorded as an entry of its own above this one, and the next undo takes that entry first: give it up with discard_id, then run undo again; a change made back in another app records nothing here."
+            + " The travel time could not be read after the update, so undo cannot tell whether the update or a later edit changed it. Besides it, the update changed: none of the fields undo restores. Changed after it: title. Changing these back is not enough, and keep_later_edits refuses for the same reason.")
         XCTAssertNil(try refusal(title: "Visit", minutes: 30), "already at the value undo writes")
     }
 

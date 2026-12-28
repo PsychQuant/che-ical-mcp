@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **An undo says when a travel time did not come back** (#714): it is written back through an undocumented field, and a write that did not take was not reported. The answer now names the minutes, also when `restore_available` restores part of a batch, and the undo of a move that made a copy then keeps the copy and says to look at it before removing it. When an update's travel time could not be read after its save, the refusal of its undo says that, instead of naming it among the later changes. An undo of several events that stops part-way does not report this for the ones it had restored.
+- **An undo says when a travel time did not come back** (#714): it is written back through an undocumented field, and a write that did not take was not reported. The answer now names the minutes, also when `restore_available` restores part of a batch, and the undo of a move that made a copy then keeps the copy and says to look at it before removing it. When an update's travel time could not be read after its save, the refusal of its undo says that, instead of naming it among the changes. An undo of several events that stops part-way does not report this for the ones it had restored.
 
 ### Fixed
 

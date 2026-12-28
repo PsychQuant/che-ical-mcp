@@ -282,7 +282,8 @@ extension UndoOperation {
                 return UndoKeepLaterEdits.refusalNote(changedByUpdate: updated, changedElsewhere: changedElsewhere, groups: UndoKeepLaterEdits.eventGroups)
             }
             let seen = changedElsewhere.filter { $0 != "travel_time" }
-            return "The update changed: \(updated.joined(separator: ", ")). Changed after it: \(seen.joined(separator: ", ")). The travel time could not be read after the update, so undo cannot tell whether it was changed since: changing the other fields back is not enough, and keep_later_edits refuses for the same reason."
+            let known = updated.filter { $0 != "travel_time" }
+            return "The travel time could not be read after the update, so undo cannot tell whether the update or a later edit changed it. Besides it, the update changed: \(known.isEmpty ? "none of the fields undo restores" : known.joined(separator: ", ")). Changed after it: \(seen.joined(separator: ", ")). Changing these back is not enough, and keep_later_edits refuses for the same reason."
         case .updateReminder(_, let old, let saved):
             return UndoKeepLaterEdits.refusalNote(changedByUpdate: UndoKeepLaterEdits.changedByUpdate(old: old, saved: saved),
                                                   changedElsewhere: changedElsewhere, groups: UndoKeepLaterEdits.reminderGroups)

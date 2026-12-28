@@ -23,7 +23,8 @@ final class TravelTimeRestoreLog: @unchecked Sendable {
     private let lock = NSLock()
     private var entries: [Entry] = []
 
-    /// `seconds` was to be written to an event; `read` gives what the event holds, nil when it cannot be read.
+    /// An event is to have `seconds`; `read` gives what it holds, nil when it cannot be read. What the write itself
+    /// answered is not kept: the value read after the save says whether the travel time is there.
     func wrote(_ seconds: Double, read: @escaping () -> Double?) {
         lock.withLock { entries.append(Entry(seconds: seconds, read: read)) }
     }
@@ -74,10 +75,12 @@ final class TravelTimeRestoreLog: @unchecked Sendable {
 }
 
 extension EventTravelTime {
-    /// Writes `seconds` as part of an undo and notes it for the answer.
+    /// Writes `seconds` as part of an undo when the event does not have it, and notes it for the answer. A value the event
+    /// has before the save is noted too, since the save can lose it; only no travel time that stays none is not.
     static func restore(_ seconds: Double, to event: EKEvent) {
-        guard self.seconds(of: event) != seconds else { return }
-        write(seconds, to: event)
+        let differs = self.seconds(of: event) != seconds
+        guard differs || seconds != 0 else { return }
+        if differs { write(seconds, to: event) }
         TravelTimeRestoreLog.current?.wrote(seconds) { event.refresh() ? Self.seconds(of: event) : nil }
     }
 }
