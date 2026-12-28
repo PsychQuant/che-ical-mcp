@@ -134,6 +134,8 @@ final class ArchivedChangesDocsTests: XCTestCase {
         ("idd-703-wrapper-installs-the-pin", ["self-hosted-plugin-marketplace"], nil),
         // #714: what an undo says about a travel time.
         ("idd-714-travel-time-undo", ["event-travel-time"], nil),
+        // #714 verify round 1: a restored travel time is read once.
+        ("idd-714-fix1", ["event-travel-time"], nil),
     ]
 
     /// The requirements of an archived change that a later change in `changes` modifies. The archive
@@ -259,6 +261,9 @@ final class ArchivedChangesDocsTests: XCTestCase {
             "### Requirement: A span future update through an occurrence whose recurrence ID reads two ways is refused",
         ],
         "idd-628-event-travel-time": [
+            "### Requirement: Undo and copies keep the travel time",
+        ],
+        "idd-714-travel-time-undo": [
             "### Requirement: Undo and copies keep the travel time",
         ],
     ]
