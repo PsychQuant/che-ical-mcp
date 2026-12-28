@@ -134,6 +134,8 @@ final class ArchivedChangesDocsTests: XCTestCase {
         ("idd-703-wrapper-installs-the-pin", ["self-hosted-plugin-marketplace"], nil),
         // #728: the permissions of every workflow are written in a test.
         ("idd-728-workflow-permissions", ["workflow-permissions"], nil),
+        // #728 verify round 2: the workflows are read by a YAML parser.
+        ("idd-728-fix2", ["workflow-permissions"], nil),
     ]
 
     /// The requirements of an archived change that a later change in `changes` modifies. The archive
@@ -257,6 +259,9 @@ final class ArchivedChangesDocsTests: XCTestCase {
         "idd-667-floating-refusal-texts-low-findings": [
             "### Requirement: Span future refusals say what the identifier takes",
             "### Requirement: A span future update through an occurrence whose recurrence ID reads two ways is refused",
+        ],
+        "idd-728-workflow-permissions": [
+            "### Requirement: The permissions of every workflow are written in a test",
         ],
     ]
 
