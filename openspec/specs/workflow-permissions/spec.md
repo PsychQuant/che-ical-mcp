@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change 'idd-728-workflow-permissions'. Update Purpose after archive.
+How a change of what the token of a GitHub workflow may do is noticed (#709, #728).
 
 ## Requirements
 
