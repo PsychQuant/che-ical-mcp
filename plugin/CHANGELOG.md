@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- **The plugin's wrapper checks who signed a downloaded binary** (#704) — *plugin shell only*: before it runs or installs one, the file must be signed with the Developer ID certificate of the team that publishes the releases. The checksum comes from the same release as the file, so it does not tell when both were replaced. A file that fails counts as a failed download: the installed binary is left as it is, and one older than the plugin is not started, except in the two cases of #703 (the pinned release does not exist yet, or its file reports an older version or none).
+
 ## [2.1.0] - 2026-12-27
 
 - **A period of days is no longer written as a timed event** (#743): a week written from Monday 00:00 to Friday 23:59 covered the calendar's week view from morning to night. A new hook refuses such a call to `create_event`, `create_events_batch` or `update_event` before it is written and gives Claude the all-day form. An event of 24 hours or longer that does not cover whole days is refused once and passes when Claude sends the same call again in that session within a day (when the refusal cannot be recorded, the first call passes); shorter events, such as a night shift, are not touched. The hook asks the server's binary (`--check-event-input`), so it works from the first binary that has this option; with an older one it does nothing. The `calendar-management` skill and `/quick-event` say when an event is all-day, and the skill has steps to turn existing ones into all-day events. Claude Desktop has no hooks: see #745.
