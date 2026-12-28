@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **BREAKING (behavior): a date-only `end_date` includes that day on `list_events`, `search_events` and `find_duplicate_events`** (#786): `end_date` given as `YYYY-MM-DD` was read as 00:00 of that day, so the events of the last day were left out with no note, and the same day as `start_date` and `end_date` was an empty range. The range now ends at the last second of that day in this Mac's zone, as a date-only `recurrence.end_date` does since #584; `searched_range` of `search_events` shows it. A day whose midnight the zone skips is taken as an end too; as a `start_date` it is still refused. A call that sent the day after the last one it wanted now gets that day as well: send the last day itself, or an end with a time, which is read as before. `before_date` and `after_date` of `delete_events_batch`, `check_conflicts` and `list_events_quick` are unchanged.
+
 ### Fixed
 
 - **Older undo records follow a reminder whose list was changed through `update_reminder`** (#536): a list in another account gives the reminder a new identifier, and so does the undo that moves it back (measured 2026-12-27 between iCloud and Exchange, in both directions). The older records kept the old one, so the undo after that answered not found and its entry stayed on top of the history until it was discarded. They now move to the new identifier at the update and at its undo, as an event's do (#484), and the answer of the undo, with or without `keep_later_edits`, gives `(new ID: …)`. After the entry of the update was given up with `discard_id`, the undo of the creation finds the reminder and refuses because its list changed, instead of answering not found. Two overlapping updates of one reminder are not covered.

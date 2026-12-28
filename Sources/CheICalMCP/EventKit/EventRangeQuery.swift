@@ -32,7 +32,9 @@ enum EventRangeQuery {
     /// #332 (PR #430 verify): the longest range that still counts as narrow, a day past the cut. A
     /// range is measured in elapsed time and given in wall-clock dates, so four calendar years
     /// across a clock change are 1461 days and an hour: the default search (`defaultSearchRange`)
-    /// and a caller's four-year range must not fall under the wide rules for that hour.
+    /// and a caller's four-year range must not fall under the wide rules for that hour. #786: a date-only
+    /// end includes its day, so four years to the same date take up this day, and across a clock change
+    /// they pass it by that hour; an end with a time does not.
     static let wideRangeDays = previousCutDays + 1
 
     /// The most deletions one `delete_events_batch` by date range may make over a range wider than

@@ -254,7 +254,7 @@ final class CheICalMCPServer: Sendable {
                         ]),
                         "end_date": .object([
                             "type": .string("string"),
-                            "description": .string("End date (e.g., 2026-01-30T23:59:59+08:00 or 2026-01-30)")
+                            "description": .string("End date (e.g., 2026-01-30T23:59:59+08:00 or 2026-01-30). A date only (YYYY-MM-DD) includes that whole day in this Mac's time zone; a value with a time ends at that time (#786)")
                         ]),
                         "calendar_name": .object([
                             "type": .string("string"),
@@ -811,7 +811,7 @@ final class CheICalMCPServer: Sendable {
                             "description": .string("'any' = OR (matches if ANY keyword found, default), 'all' = AND (matches only if ALL keywords found)")
                         ]),
                         "start_date": .object(["type": .string("string"), "description": .string("Optional start date in ISO8601 format with timezone (e.g., 2026-01-01T00:00:00+08:00)")]),
-                        "end_date": .object(["type": .string("string"), "description": .string("Optional end date in ISO8601 format with timezone (e.g., 2026-12-31T23:59:59+08:00)")]),
+                        "end_date": .object(["type": .string("string"), "description": .string("Optional end date in ISO8601 format with timezone (e.g., 2026-12-31T23:59:59+08:00). A date only (YYYY-MM-DD) includes that whole day in this Mac's time zone; a value with a time ends at that time (#786)")]),
                         "calendar_name": .object(["type": .string("string"), "description": .string("Optional calendar name to filter by")]),
                         "calendar_source": .object(["type": .string("string"), "description": .string("Calendar source (e.g., 'iCloud', 'Google'). Narrows a name that calendars of different accounts share. Calendars of one account that share a name can only be told apart by calendar_id.")]),
                         "calendar_id": .object(["type": .string("string"), "description": .string("Calendar id from list_calendars. Chooses one calendar even when several share a name and source; it must agree with calendar_name and calendar_source when those are given.")]),
@@ -1074,7 +1074,7 @@ final class CheICalMCPServer: Sendable {
                         ]),
                         "end_date": .object([
                             "type": .string("string"),
-                            "description": .string("End date in ISO8601 format with timezone (e.g., 2026-12-31T23:59:59+08:00)")
+                            "description": .string("End date in ISO8601 format with timezone (e.g., 2026-12-31T23:59:59+08:00). A date only (YYYY-MM-DD) includes that whole day in this Mac's time zone; a value with a time ends at that time (#786)")
                         ]),
                         "tolerance_minutes": .object([
                             "type": .string("integer"),
@@ -1385,7 +1385,7 @@ final class CheICalMCPServer: Sendable {
         guard let endStr = arguments["end_date"]?.stringValue else {
             throw ToolError.invalidParameter("end_date is required")
         }
-        let endDate = try parseFlexibleDate(endStr)
+        let endDate = try parseRangeEnd(endStr)   // #786
 
         let calendarName = arguments["calendar_name"]?.stringValue
         let calendarSource = arguments["calendar_source"]?.stringValue
@@ -2716,7 +2716,7 @@ final class CheICalMCPServer: Sendable {
 
         let matchMode = arguments["match_mode"]?.stringValue ?? "any"
         let userStartDate: Date? = try arguments["start_date"]?.stringValue.map { try parseFlexibleDate($0) }
-        let userEndDate: Date? = try arguments["end_date"]?.stringValue.map { try parseFlexibleDate($0) }
+        let userEndDate: Date? = try arguments["end_date"]?.stringValue.map { try parseRangeEnd($0) }   // #786
         let calendarName = arguments["calendar_name"]?.stringValue
         let calendarSource = arguments["calendar_source"]?.stringValue
         let calendarID = arguments["calendar_id"]?.stringValue   // #604
@@ -3651,7 +3651,7 @@ final class CheICalMCPServer: Sendable {
         guard let endStr = arguments["end_date"]?.stringValue else {
             throw ToolError.invalidParameter("end_date is required")
         }
-        let endDate = try parseFlexibleDate(endStr)
+        let endDate = try parseRangeEnd(endStr)   // #786
 
         // #437 verify: the other tools' `calendar_name` and `calendar_source`, and `calendars`, which
         // an older calendar-management skill wrote and a cached plugin may still send. This tool
@@ -3808,6 +3808,11 @@ final class CheICalMCPServer: Sendable {
     private func parseFlexibleDate(_ string: String, defaultTimezone: TimeZone? = nil,
                                    allowSkippedMidnight: Bool = false) throws -> Date {
         try FlexibleDate.parse(string, defaultTimezone: defaultTimezone, iso: dateFormatter, allowSkippedMidnight: allowSkippedMidnight)
+    }
+
+    /// #786: the `end_date` of an event read. A bare date includes that day in the system timezone.
+    private func parseRangeEnd(_ string: String) throws -> Date {
+        try FlexibleDate.parseRangeEnd(string, in: .current, iso: dateFormatter)
     }
 
     /// #267: a reminder `due_date`. A bare `YYYY-MM-DD` is a date-only reminder; anything else is

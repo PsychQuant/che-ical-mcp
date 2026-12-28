@@ -68,12 +68,21 @@ enum FlexibleDate {
     /// of the next day minus one second, so a day whose next midnight is skipped still ends at its own
     /// 23:59:59. nil for any other form, or for a date that does not exist (the spelling is checked as
     /// `firstInstant(ofDay:in:)` checks it). A date-only `recurrence.end_date` is stored as this, so
-    /// the occurrence on that day is in the series at any time of day.
+    /// the occurrence on that day is in the series at any time of day. #786: also the end of an event
+    /// read (`parseRangeEnd`).
     static func endOfDay(ofDateOnly string: String, in zone: TimeZone) -> Date? {
         guard let start = firstInstant(ofDay: string, in: zone) else { return nil }
         let calendar = Calendar.gregorian(in: zone)
         guard let laterNoon = calendar.date(byAdding: .hour, value: 36, to: start) else { return nil }
         return calendar.startOfDay(for: laterNoon).addingTimeInterval(-1)
+    }
+
+    /// #786: the `end_date` of an event read (`list_events`, `search_events`, `find_duplicate_events`).
+    /// A plain `YYYY-MM-DD` ends the range at the last second of that day in `zone`, so the day is
+    /// read; any other form is the instant it names. A day whose midnight `zone` skips has a last
+    /// second too, so it is taken here.
+    static func parseRangeEnd(_ string: String, in zone: TimeZone, now: Date = Date(), iso: ISO8601DateFormatter) throws -> Date {
+        try endOfDay(ofDateOnly: string, in: zone) ?? parse(string, defaultTimezone: zone, now: now, iso: iso)
     }
 
     static func invalidDate(_ string: String) -> ToolError {
