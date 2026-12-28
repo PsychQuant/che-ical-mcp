@@ -691,13 +691,14 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
     /// so for an all-day create only an all-day event starting at the same instant matches.
     /// Round 2: a timed create matches only a timed event, since every all-day event on that day
     /// overlaps the window too.
+    /// #781: and only one that starts within 30 seconds of the requested start. The window read also
+    /// returns an event that started earlier and is still running, or ends, at that start.
     static func isCreateDuplicate(
         title: String, start: Date, isAllDay: Bool,
         candidateTitle: String?, candidateStart: Date?, candidateAllDay: Bool
     ) -> Bool {
-        guard candidateTitle == title else { return false }
-        guard isAllDay else { return !candidateAllDay }
-        return candidateAllDay && candidateStart == start
+        guard candidateTitle == title, candidateAllDay == isAllDay, let candidateStart else { return false }
+        return isAllDay ? candidateStart == start : abs(candidateStart.timeIntervalSince(start)) <= 30
     }
 
     func listEvents(

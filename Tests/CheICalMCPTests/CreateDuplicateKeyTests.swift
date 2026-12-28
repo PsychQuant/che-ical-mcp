@@ -4,7 +4,8 @@ import XCTest
 /// #364 verify round 1: create_event's idempotency check searches events overlapping a minute
 /// around the start. After all-day normalization the start is midnight, so a same-titled all-day
 /// event on the PREVIOUS day (ending 23:59:59) overlaps that window. For an all-day create the
-/// match must be an all-day event that starts on the same day; a timed create keeps the title rule.
+/// match must be an all-day event that starts on the same day; a timed create matches a timed event whose
+/// own start is within 30 seconds of the requested one (#781).
 final class CreateDuplicateKeyTests: XCTestCase {
     private let cal = Calendar.gregorian(in: TimeZone(identifier: "Asia/Taipei")!)
     private func day(_ d: Int, _ h: Int = 0) -> Date {
@@ -36,6 +37,35 @@ final class CreateDuplicateKeyTests: XCTestCase {
         XCTAssertFalse(EventKitManager.isCreateDuplicate(
             title: "Sync", start: day(11, 9), isAllDay: false,
             candidateTitle: "Other", candidateStart: day(11, 9), candidateAllDay: false))
+    }
+
+    /// #781: the window read returns every event that overlaps it, so a same-titled event still running
+    /// at the requested start, or ending exactly there, was taken as the one asked for and nothing was made.
+    func testATimedCreateDoesNotMatchAnEarlierEventThatOverlapsItsStart() {
+        for earlier in [day(11, 8), day(11, 0), day(10, 23), day(11, 9).addingTimeInterval(-31)] {
+            XCTAssertFalse(EventKitManager.isCreateDuplicate(
+                title: "Focus", start: day(11, 9), isAllDay: false,
+                candidateTitle: "Focus", candidateStart: earlier, candidateAllDay: false), "\(earlier)")
+        }
+    }
+
+    /// #781: the documented key is title plus start ± 30 s, on both sides and with both ends in.
+    func testATimedCreateMatchesAStartWithinThirtySeconds() {
+        for (offset, matches) in [(-31.0, false), (-30, true), (-1, true), (0, true), (1, true), (30, true), (31, false)] {
+            XCTAssertEqual(EventKitManager.isCreateDuplicate(
+                title: "Focus", start: day(11, 9), isAllDay: false,
+                candidateTitle: "Focus", candidateStart: day(11, 9).addingTimeInterval(offset), candidateAllDay: false),
+                matches, "\(offset)")
+        }
+    }
+
+    /// #781: an event whose start cannot be read is not proven to be the one asked for.
+    func testACandidateWithoutAStartIsNotADuplicate() {
+        for allDay in [false, true] {
+            XCTAssertFalse(EventKitManager.isCreateDuplicate(
+                title: "Focus", start: day(11), isAllDay: allDay,
+                candidateTitle: "Focus", candidateStart: nil, candidateAllDay: allDay))
+        }
     }
 
     /// #364 verify round 2: a timed create used to match a same-titled ALL-DAY event that covers
