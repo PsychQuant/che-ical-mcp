@@ -20,39 +20,90 @@ final class WorkflowPermissionsTests: XCTestCase {
             .sorted { $0.lastPathComponent < $1.lastPathComponent }
     }
 
-    /// The indented lines under the top-level `permissions:` key, comments and blank lines left out; nil when the
-    /// workflow has no such key at the start of a line.
-    private func topLevelPermissions(_ text: String) -> [String]? {
-        let lines = text.components(separatedBy: "\n")
-        guard let start = lines.firstIndex(where: { $0.hasPrefix("permissions:") }) else { return nil }
-        var entries: [String] = []
-        for raw in lines[(start + 1)...] {
-            if let first = raw.first, !first.isWhitespace, first != "#" { break }
-            let trimmed = raw.trimmingCharacters(in: .whitespaces)
-            if trimmed.isEmpty || trimmed.hasPrefix("#") { continue }
-            entries.append(trimmed)
+    /// One `permissions` key of a workflow: how far its line is indented, what stands after the colon, and the lines under
+    /// it. This is no YAML parser: it reads one form, each scope and its level on a line of its own under the key, or `{}`.
+    /// A key found in any other form (inside `{ … }`, after `?`, with a value beside it) keeps its line as the value, and
+    /// the tests refuse it, wherever in the file it stands.
+    struct Permissions: Equatable {
+        let indent: Int
+        let value: String
+        let entries: [String]
+        /// Not so for `write-all`, for an empty key, and for every form this reader does not read.
+        var namesItsScopes: Bool {
+            if value == "{}" { return entries.isEmpty }
+            return value.isEmpty && !entries.isEmpty
+                && entries.allSatisfy { $0.range(of: #"^[a-z-]+: +(read|write|none)$"#, options: .regularExpression) != nil }
         }
-        return entries
+    }
+
+    static func permissions(in text: String) -> [Permissions] {
+        func content(_ line: String) -> String {
+            let uncommented = line.range(of: #"(^|\s)#.*$"#, options: .regularExpression).map { String(line[..<$0.lowerBound]) } ?? line
+            return uncommented.trimmingCharacters(in: .whitespaces)
+        }
+        func indent(_ line: String) -> Int { line.prefix { $0 == " " }.count }
+        let lines = text.components(separatedBy: "\n")
+        return lines.indices.compactMap { index in
+            let line = content(lines[index])
+            guard let key = line.range(of: #"(^|[{,?])\s*["']?permissions["']?\s*(:|$)"#, options: .regularExpression) else { return nil }
+            let own = indent(lines[index])
+            guard key.lowerBound == line.startIndex, !"{,?".contains(line.prefix(1)), line[key].hasSuffix(":") else {
+                return Permissions(indent: own, value: line, entries: [])
+            }
+            var entries: [String] = []
+            for next in lines[(index + 1)...] where !content(next).isEmpty {
+                guard indent(next) > own else { break }
+                entries.append(content(next))
+            }
+            return Permissions(indent: own, value: line[key.upperBound...].trimmingCharacters(in: .whitespaces), entries: entries)
+        }
     }
 
     func testEveryWorkflowDeclaresItsPermissions() throws {
         let files = try workflows()
         XCTAssertFalse(files.isEmpty, "no workflow found")
         for file in files {
-            let text = try String(contentsOf: file, encoding: .utf8)
-            XCTAssertNotNil(topLevelPermissions(text),
-                            "\(file.lastPathComponent) has no top-level `permissions:` block, so its token gets the repository's defaults")
+            let found = Self.permissions(in: try String(contentsOf: file, encoding: .utf8))
+            XCTAssertEqual(found.filter { $0.indent == 0 }.count, 1,
+                           "\(file.lastPathComponent) has no top-level `permissions:` block (this repository's rule: a job without one of its own would get the repository's defaults)")
+            for one in found {
+                XCTAssertTrue(one.namesItsScopes, "\(file.lastPathComponent): `permissions` with `\(([one.value] + one.entries).joined(separator: " "))`: write each scope and its level on a line of its own under the key; this test reads no other form")
+            }
         }
     }
 
     func testTheTestWorkflowOnlyReadsContents() throws {
         let file = try repoRoot().appendingPathComponent(".github/workflows/test.yml")
-        let text = try String(contentsOf: file, encoding: .utf8)
-        XCTAssertEqual(topLevelPermissions(text), ["contents: read"],
-                       "test.yml checks out, caches and runs the tests; it needs no other permission")
-        let jobLevel = text.components(separatedBy: "\n").filter {
-            $0.trimmingCharacters(in: .whitespaces).hasPrefix("permissions:") && $0.first?.isWhitespace == true
+        XCTAssertEqual(Self.permissions(in: try String(contentsOf: file, encoding: .utf8)),
+                       [Permissions(indent: 0, value: "", entries: ["contents: read"])],
+                       "test.yml checks out, caches and runs the tests; it needs no other permission, and no job of it widens this one")
+    }
+
+    /// #728: ways to give the token more that the two tests above did not see.
+    func testTheReaderSeesEveryWayToWiden() {
+        func read(_ text: String) -> [Permissions] { Self.permissions(in: text) }
+        XCTAssertEqual(read("permissions: write-all\n"), [Permissions(indent: 0, value: "write-all", entries: [])])
+        XCTAssertFalse(read("permissions: write-all\n")[0].namesItsScopes)
+        XCTAssertFalse(read("permissions:\njobs:\n  a:\n")[0].namesItsScopes, "an empty key")
+        XCTAssertFalse(read("permissions: read-all # all of them\n")[0].namesItsScopes)
+        XCTAssertTrue(read("permissions: {}\n")[0].namesItsScopes, "no scope at all")
+        for key in [#""permissions":"#, "'permissions':", "permissions :", #""permissions" :"#] {
+            let job = "jobs:\n  a:\n    \(key)\n      contents: write\n    steps:\n"
+            XCTAssertEqual(read(job), [Permissions(indent: 4, value: "", entries: ["contents: write"])], key)
         }
-        XCTAssertEqual(jobLevel, [], "no job of test.yml widens the workflow's permissions")
+        // forms the reader does not read are refused, not passed over
+        for line in ["extra: {runs-on: macos-latest, permissions: {contents: write}, steps: []}", "{permissions: write-all}",
+                     "? permissions", #"{"permissions" : write-all}"#] {
+            let found = read("jobs:\n  \(line)\n")
+            XCTAssertEqual(found, [Permissions(indent: 2, value: line, entries: [])], line)
+            XCTAssertFalse(found[0].namesItsScopes, line)
+        }
+        for value in ["permissions: {contents: write}\n", "permissions: *shared\n", "permissions:\n  <<: *shared\n", "permissions:\n  contents: admin\n"] {
+            XCTAssertEqual(read(value).map(\.namesItsScopes), [false], value)
+        }
+        XCTAssertEqual(read("permissions:\n  # why\n  contents: read # and only that\n\n  actions: none\non: push\n"),
+                       [Permissions(indent: 0, value: "", entries: ["contents: read", "actions: none"])])
+        XCTAssertEqual(read("# permissions: write-all\non:\n  push:\n"), [], "a comment is not a key")
+        XCTAssertEqual(read("run: echo permissions: x\n"), [], "the word elsewhere is not a key")
     }
 }
