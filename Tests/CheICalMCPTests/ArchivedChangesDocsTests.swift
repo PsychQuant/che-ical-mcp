@@ -132,6 +132,8 @@ final class ArchivedChangesDocsTests: XCTestCase {
         ("idd-628-event-travel-time", ["event-travel-time"], nil),
         // #703: the plugin wrapper installs the pin without the API and does not start an older binary.
         ("idd-703-wrapper-installs-the-pin", ["self-hosted-plugin-marketplace"], nil),
+        // #714: what an undo says about a travel time.
+        ("idd-714-travel-time-undo", ["event-travel-time"], nil),
     ]
 
     /// The requirements of an archived change that a later change in `changes` modifies. The archive
@@ -255,6 +257,9 @@ final class ArchivedChangesDocsTests: XCTestCase {
         "idd-667-floating-refusal-texts-low-findings": [
             "### Requirement: Span future refusals say what the identifier takes",
             "### Requirement: A span future update through an occurrence whose recurrence ID reads two ways is refused",
+        ],
+        "idd-628-event-travel-time": [
+            "### Requirement: Undo and copies keep the travel time",
         ],
     ]
 
