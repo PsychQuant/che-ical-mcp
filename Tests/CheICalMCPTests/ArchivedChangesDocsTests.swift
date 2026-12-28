@@ -138,6 +138,8 @@ final class ArchivedChangesDocsTests: XCTestCase {
         ("idd-690-fix1", ["undo-history-discard"], nil),
         // #690 verify round 2: the conditions of #665 are listed once.
         ("idd-690-fix2", ["undo-history-discard"], nil),
+        // #690 verify round 3: what the two descriptions say of a batch.
+        ("idd-690-fix3", ["undo-history-discard"], nil),
     ]
 
     /// The requirements of an archived change that a later change in `changes` modifies. The archive
@@ -271,6 +273,9 @@ final class ArchivedChangesDocsTests: XCTestCase {
         "idd-690-undo-wording": [
             "### Requirement: An occurrence's own delete is refused where the slot check cannot decide",
             "### Requirement: An edited occurrence's recorded slot is read as an instant, and a whole-series delete forecasts its undo",
+        ],
+        "idd-690-fix1": [
+            "### Requirement: An occurrence's own delete is refused where the slot check cannot decide",
         ],
     ]
 
