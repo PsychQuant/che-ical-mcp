@@ -55,7 +55,7 @@ count() { grep -cF -- "$2" "$1" 2>/dev/null | tr -d ' '; }
 
 REPO_PATH="PsychQuant/che-ical-mcp"
 mkdir -p "$TMP/stub"
-printf '#!/bin/sh\necho "${MACOS-27.4}"\n' > "$TMP/stub/sw_vers"
+printf '#!/bin/sh\necho "${MACOS-27.4}"\n[ -z "${MACOS_FAILS:-}" ]\n' > "$TMP/stub/sw_vers"
 chmod +x "$TMP/stub/sw_vers"
 
 # mkfake <path> <--version output> — a CheICalMCP stand-in. `--version` prints the given line
@@ -1003,9 +1003,9 @@ mkdir -p "$TMP/hookstub" "$TMP/hookplugin/hooks" "$TMP/hookplugin/.claude-plugin
 cp "$PROJECT_DIR/plugin/hooks/check-mcp.sh" "$TMP/hookplugin/hooks/"
 cat > "$TMP/hookstub/curl" <<'STUB'
 #!/bin/sh
-{ printf 'curl'; printf ' [%s]' "$@"; echo "${SSLKEYLOGFILE:+ with a key log}"; } >> "$HOOK_LOG"
-printf '%s' "${NEWEST#late:}"
-case "$NEWEST" in late:*) exit 28 ;; esac
+{ echo "curl, $# arguments${SSLKEYLOGFILE:+ with a key log}"; printf '%s\n' "$@"; } >> "$HOOK_LOG"
+printf '%s' "${NEWEST#failed:}"
+case "$NEWEST" in failed:*) exit 28 ;; esac
 STUB
 printf '#!/bin/sh\necho "claude $*" >> "$HOOK_LOG"\n' > "$TMP/hookstub/claude"
 printf '#!/bin/sh\nTZ=Asia/Taipei exec /bin/date -j -f %%Y-%%m-%%dT%%H:%%M:%%S 2026-12-28T17:08:45 "$@"\n' > "$TMP/hookstub/date"
@@ -1013,15 +1013,15 @@ chmod +x "$TMP/hookstub/curl"
 chmod +x "$TMP/hookstub/claude"
 chmod +x "$TMP/hookstub/date"
 RELEASES_PAGE=https://github.com/PsychQuant/che-ical-mcp/releases
-LOOKUP="curl [-q] [-sI] [--max-time] [5] [-o] [/dev/null] [-w] [%{redirect_url}] [$RELEASES_PAGE/latest]"
-hook_home() { (cd "$1" && find . -exec /usr/bin/stat -f '%N %Sp %z %Fm' {} + && find . -type f -exec cksum {} +); }   # names, modes, sizes, times and contents
-# run_hook <case> <macOS> <plugin version> <where the lookup leads> <log, whole> <expected lines before the time> [what the binary prints]
+LOOKUP=$(printf '%s\n' "curl, 9 arguments" -q -sI --max-time 5 -o /dev/null -w '%{http_code} %{redirect_url}' "$RELEASES_PAGE/latest")
+hook_home() { (cd "$1" && find . -exec /usr/bin/stat -f '%N %Sp %z %Fm %Fc' {} + && find . -type f -exec cksum {} +); }   # names, modes, sizes, times of the last change (also of a mode or a date), contents
+# run_hook <case> <macOS> <plugin version> <what the lookup answers> <log, whole> <expected lines before the time> [what the binary prints]
 run_hook() {
     C="$TMP/hook-$1"; mkdir -p "$C/home/bin"; : > "$C/log"
     [ -z "${7:-}" ] || "$TMP/stub/mkfake" "$C/home/bin/CheICalMCP" "$7"
     printf '{\n\t"name": "che-ical-mcp",\n\t"version": "%s"\n}\n' "$3" > "$TMP/hookplugin/.claude-plugin/plugin.json"
     hook_home "$C/home" > "$C/before"
-    env HOME="$C/home" TMPDIR="$TMP/hooktmp" LANG=en_US.UTF-8 HOOK_LOG="$C/log" MACOS="$2" NEWEST="$4" SSLKEYLOGFILE="$C/home/keys" \
+    env MACOS_FAILS="${MACOS_FAILS:-}" HOME="$C/home" TMPDIR="$TMP/hooktmp" LANG=en_US.UTF-8 HOOK_LOG="$C/log" MACOS="$2" NEWEST="$4" SSLKEYLOGFILE="$C/home/keys" \
         PATH="$TMP/hookstub:$TMP/stub:$PATH" /bin/bash "$TMP/hookplugin/hooks/check-mcp.sh" > "$C/out" 2> "$C/err"
     check "session check, $1: exit 0" "$?" "0"
     check "session check, $1: its output, whole" "$(cat "$C/out"; echo end)" "$6
@@ -1037,31 +1037,44 @@ HELP="If the calendar tools are missing in this session, wait a minute or two, r
 MISSING="⚠️  che-ical-mcp: the server is not installed yet; the plugin installs it when Claude Code starts it. $HELP"
 NOVERSION="⚠️  che-ical-mcp: the installed server reports no version. $HELP"
 NEWER="⬆️  Plugin v1.27.0 is available; this one is v1.26.0. A plugin installed from a marketplace is updated with: claude plugin update che-ical-mcp@che-ical-mcp (after the @ goes the marketplace you installed it from), then restart Claude Code."
-SAME="$RELEASES_PAGE/tag/v1.26.0"
-NEXT="$RELEASES_PAGE/tag/v1.27.0"
+SAME="302 $RELEASES_PAGE/tag/v1.26.0"
+NEXT="302 $RELEASES_PAGE/tag/v1.27.0"
 CURRENT="✓ che-ical-mcp v1.26.0"
 run_hook current 15.1 1.26.0 "$SAME" "$LOOKUP" "$CURRENT" "CheICalMCP 1.26.0"
 run_hook with-a-v 15.1 1.26.0 "$SAME" "$LOOKUP" "$CURRENT" "CheICalMCP v1.26.0"
-run_hook binary-ahead 15.1 1.9.0 "$RELEASES_PAGE/tag/v1.9.0" "$LOOKUP" "✓ che-ical-mcp v1.10.0" "CheICalMCP 1.10.0"
+run_hook binary-ahead 15.1 1.9.0 "302 $RELEASES_PAGE/tag/v1.9.0" "$LOOKUP" "✓ che-ical-mcp v1.10.0" "CheICalMCP 1.10.0"
 run_hook binary-older 15.1 1.26.0 "$SAME" "$LOOKUP" "⬆️  che-ical-mcp v1.9.0 is installed; the plugin is v1.26.0. $HELP" "CheICalMCP 1.9.0"
 run_hook missing 15.1 1.26.0 "$SAME" "$LOOKUP" "$MISSING"
 mkdir -p "$TMP/hook-folder/home/bin/CheICalMCP"
 run_hook folder 15.1 1.26.0 "$SAME" "$LOOKUP" "$MISSING"
 run_hook no-version 15.1 1.26.0 "$SAME" "$LOOKUP" "$NOVERSION" "expected version 1.26.0"
 mkdir -p "$TMP/hook-slow/home/bin"
-printf '#!/bin/sh\nexec sleep 9\n' > "$TMP/hook-slow/home/bin/CheICalMCP"
+printf '#!/bin/sh\n(sleep 4; echo CheICalMCP 1.26.0) &\nwait\n' > "$TMP/hook-slow/home/bin/CheICalMCP"
 chmod +x "$TMP/hook-slow/home/bin/CheICalMCP"
 run_hook slow 15.1 1.26.0 "$SAME" "$LOOKUP" "$NOVERSION"
+mkdir -p "$TMP/hook-deaf/home/bin"
+printf '#!/bin/sh\ntrap "" ALRM TERM\nsleep 4\necho CheICalMCP 1.26.0\n' > "$TMP/hook-deaf/home/bin/CheICalMCP"
+chmod +x "$TMP/hook-deaf/home/bin/CheICalMCP"
+run_hook deaf 15.1 1.26.0 "$SAME" "$LOOKUP" "$NOVERSION"
+mkdir -p "$TMP/hook-in-time/home/bin"
+printf '#!/bin/sh\nsleep 0.5\necho CheICalMCP 1.26.0\nsleep 30\n' > "$TMP/hook-in-time/home/bin/CheICalMCP"
+chmod +x "$TMP/hook-in-time/home/bin/CheICalMCP"
+run_hook in-time 15.1 1.26.0 "$SAME" "$LOOKUP" "$CURRENT"
 run_hook plugin-older 15.1 1.26.0 "$NEXT" "$LOOKUP" "$CURRENT
 $NEWER" "CheICalMCP 1.26.0"
 run_hook missing-and-plugin-older 15.1 1.26.0 "$NEXT" "$LOOKUP" "$MISSING
 $NEWER"
-run_hook lookup-too-late 15.1 1.26.0 "late:$NEXT" "$LOOKUP" "$CURRENT" "CheICalMCP 1.26.0"
+run_hook lookup-failed 15.1 1.26.0 "failed:$NEXT" "$LOOKUP" "$CURRENT" "CheICalMCP 1.26.0"
 run_hook lookup-empty 15.1 1.26.0 "" "$LOOKUP" "$CURRENT" "CheICalMCP 1.26.0"
-run_hook another-project 15.1 1.26.0 https://github.com/PsychQuant/other/releases/tag/v1.27.0 "$LOOKUP" "$CURRENT" "CheICalMCP 1.26.0"
-run_hook another-page 15.1 1.26.0 "$RELEASES_PAGE?next=/releases/tag/v1.27.0" "$LOOKUP" "$CURRENT" "CheICalMCP 1.26.0"
+run_hook lookup-no-redirect 15.1 1.26.0 "304 $RELEASES_PAGE/tag/v1.27.0" "$LOOKUP" "$CURRENT" "CheICalMCP 1.26.0"
+run_hook another-project 15.1 1.26.0 "302 https://github.com/PsychQuant/other/releases/tag/v1.27.0" "$LOOKUP" "$CURRENT" "CheICalMCP 1.26.0"
+run_hook another-page 15.1 1.26.0 "302 $RELEASES_PAGE?next=/releases/tag/v1.27.0" "$LOOKUP" "$CURRENT" "CheICalMCP 1.26.0"
 run_hook unreadable-plugin-version 15.1 broken "$NEXT" "" "$CURRENT" "CheICalMCP 1.26.0"
+run_hook large-numbers 15.1 1.10000000000000000000.0 "302 $RELEASES_PAGE/tag/v1.10000000000000000001.0" "$LOOKUP" "✓ che-ical-mcp v1.10000000000000000000.0
+${NEWER/v1.27.0 is available; this one is v1.26.0/v1.10000000000000000001.0 is available; this one is v1.10000000000000000000.0}" "CheICalMCP 1.10000000000000000000.0"
 run_hook unreadable-macos "" 1.26.0 "$NEXT" "" "$CURRENT" "CheICalMCP 1.26.0"
+run_hook unreadable-macos-with-text "15.x" 1.26.0 "$NEXT" "" "$CURRENT" "CheICalMCP 1.26.0"
+MACOS_FAILS=1 run_hook failed-macos 15.1 1.26.0 "$NEXT" "" "$CURRENT" "CheICalMCP 1.26.0"
 run_hook macos-14 14.8.1 1.26.0 "$NEXT" "" "⬆️  che-ical-mcp v1.25.0 is installed; the plugin is v1.26.0. $HELP" "CheICalMCP 1.25.0"
 run_hook macos-14-missing 14.8.1 1.26.0 "$NEXT" "" "$MISSING"
 mkdir -p "$TMP/hook-macos-13/home/bin"

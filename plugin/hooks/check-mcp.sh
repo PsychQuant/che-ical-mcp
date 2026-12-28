@@ -7,48 +7,56 @@
 BINARY="$HOME/bin/CheICalMCP"   # the only place the wrapper uses
 PLUGIN_JSON="$(dirname "${BASH_SOURCE[0]}")/../.claude-plugin/plugin.json"
 RELEASES="https://github.com/PsychQuant/che-ical-mcp/releases"
-VERSION_RE='^([0-9]{1,9})\.([0-9]{1,9})\.([0-9]{1,9})$'
+VERSION_RE='^([0-9]+)\.([0-9]+)\.([0-9]+)$'
 
-# older A B → true when A and B are both x.y.z and A is the older one.
+# older A B → true when A and B are both x.y.z and A is the older one. The parts are compared as text without their leading
+# zeros, the longer one being the greater, so no number is too large.
 older() {
-    local a b i
+    local a b x y i
     [[ "$1" =~ $VERSION_RE ]] || return 1
     a=("${BASH_REMATCH[@]:1}")
     [[ "$2" =~ $VERSION_RE ]] || return 1
     b=("${BASH_REMATCH[@]:1}")
     for i in 0 1 2; do
-        (( 10#${a[$i]} < 10#${b[$i]} )) && return 0
-        (( 10#${a[$i]} > 10#${b[$i]} )) && return 1
+        x="${a[$i]#"${a[$i]%%[!0]*}"}"; y="${b[$i]#"${b[$i]%%[!0]*}"}"
+        [[ "$x" != "$y" ]] || continue
+        if (( ${#x} != ${#y} )); then (( ${#x} < ${#y} )); else [[ "$x" < "$y" ]]; fi
+        return
     done
     return 1
 }
 
 PLUGIN_VERSION=$(grep -oE '"version":[[:space:]]*"[^"]+"' "$PLUGIN_JSON" 2>/dev/null | head -1 | cut -d'"' -f4)
-MACOS_MAJOR=$(sw_vers -productVersion 2>/dev/null | cut -d. -f1)
-[[ "$MACOS_MAJOR" =~ ^[0-9]+$ ]] || MACOS_MAJOR=""   # unknown: nothing below depends on it
+MACOS_MAJOR=14   # when the version cannot be read: the server is asked, and nothing newer is looked for
+OS_VERSION=$(sw_vers -productVersion 2>/dev/null) && [[ "$OS_VERSION" =~ ^([1-9][0-9]?)(\.[0-9]+)*$ ]] && MACOS_MAJOR="${BASH_REMATCH[1]}"
+
+# first_line SECONDS COMMAND… → the first line the command prints in that time, or nothing. macOS has no `timeout`; perl
+# waits for the line itself, so neither a command that ignores the signal nor a child it leaves behind can make it late.
+first_line() {
+    perl -MPOSIX -e 'my $t = shift; my $pid = open(my $out, "-|", @ARGV) or exit;
+        $SIG{ALRM} = sub { kill 9, $pid; POSIX::_exit(0) }; alarm $t;
+        my $line = <$out>; syswrite STDOUT, $line if defined $line; kill 9, $pid; POSIX::_exit(0)' "$@" </dev/null 2>/dev/null
+}
 
 HELP="If the calendar tools are missing in this session, wait a minute or two, run /mcp, select the plugin's server and choose Reconnect."
-if [[ -n "$MACOS_MAJOR" ]] && (( MACOS_MAJOR < 14 )); then
+if (( MACOS_MAJOR < 14 )); then
     echo "⚠️  che-ical-mcp needs macOS 14 or later."
 elif [[ ! -f "$BINARY" || ! -x "$BINARY" ]]; then
     echo "⚠️  che-ical-mcp: the server is not installed yet; the plugin installs it when Claude Code starts it. $HELP"
+elif [[ ! "$(first_line 2 "$BINARY" --version)" =~ ^CheICalMCP[[:space:]]+v?([0-9]+\.[0-9]+\.[0-9]+)[[:space:]]*$ ]]; then
+    echo "⚠️  che-ical-mcp: the installed server reports no version. $HELP"
+elif INSTALLED="${BASH_REMATCH[1]}"; older "$INSTALLED" "$PLUGIN_VERSION"; then
+    echo "⬆️  che-ical-mcp v$INSTALLED is installed; the plugin is v$PLUGIN_VERSION. $HELP"
 else
-    # perl ends it after 2 seconds: macOS has no `timeout` of its own.
-    INSTALLED=$(perl -e 'alarm shift; exec @ARGV' 2 "$BINARY" --version </dev/null 2>/dev/null | head -1)
-    if [[ ! "$INSTALLED" =~ ^CheICalMCP[[:space:]]+v?([0-9]+\.[0-9]+\.[0-9]+)[[:space:]]*$ ]]; then
-        echo "⚠️  che-ical-mcp: the installed server reports no version. $HELP"
-    elif INSTALLED="${BASH_REMATCH[1]}"; older "$INSTALLED" "$PLUGIN_VERSION"; then
-        echo "⬆️  che-ical-mcp v$INSTALLED is installed; the plugin is v$PLUGIN_VERSION. $HELP"
-    else
-        echo "✓ che-ical-mcp v$INSTALLED"
-    fi
+    echo "✓ che-ical-mcp v$INSTALLED"
 fi
 
-# A newer plugin. Only on macOS 15 or later: no newer server runs on 14 (#727). A lookup that fails, takes longer than 5
-# seconds or leads anywhere but to a release of this project says nothing. curl would write a key log if told to.
-if [[ -n "$MACOS_MAJOR" ]] && (( MACOS_MAJOR >= 15 )) && [[ "$PLUGIN_VERSION" =~ $VERSION_RE ]] \
-    && LEADS_TO=$(env -u SSLKEYLOGFILE curl -q -sI --max-time 5 -o /dev/null -w '%{redirect_url}' "$RELEASES/latest" 2>/dev/null </dev/null); then
-    NEWEST="${LEADS_TO#"$RELEASES/tag/"}"
+# A newer plugin. Only on macOS 15 or later: no newer server runs on 14 (#727). The answer counts when it is a redirect to a
+# release of this project. curl would write a key log, or do what its configuration file says, if it were not told otherwise.
+if (( MACOS_MAJOR >= 15 )) && [[ "$PLUGIN_VERSION" =~ $VERSION_RE ]] \
+    && ANSWER=$(env -u SSLKEYLOGFILE curl -q -sI --max-time 5 -o /dev/null -w '%{http_code} %{redirect_url}' "$RELEASES/latest" 2>/dev/null </dev/null) \
+    && [[ "$ANSWER" =~ ^30[12378]\ (.*)$ ]]; then
+    LEADS_TO="${BASH_REMATCH[1]}"; NEWEST="${LEADS_TO#"$RELEASES/tag/"}"
     if [[ "$NEWEST" != "$LEADS_TO" ]] && older "$PLUGIN_VERSION" "${NEWEST#v}"; then
         echo "⬆️  Plugin v${NEWEST#v} is available; this one is v$PLUGIN_VERSION. A plugin installed from a marketplace is updated with: claude plugin update che-ical-mcp@che-ical-mcp (after the @ goes the marketplace you installed it from), then restart Claude Code."
     fi
