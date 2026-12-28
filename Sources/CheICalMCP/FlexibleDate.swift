@@ -6,7 +6,8 @@ import Foundation
 /// 2. ISO8601 without an offset: "2026-02-06T14:00:00", read in `defaultTimezone`;
 /// 3. a date: "2026-02-06", 00:00:00 of that day in `defaultTimezone` (the first instant of the
 ///    day when the zone skips that midnight and the caller opts in, #546);
-/// 4. a time: "14:00" or "14:00:00", that time today in `defaultTimezone`.
+/// 4. a time: "14:00" or "14:00:00", that time today in `defaultTimezone`; "24:00" is the end of today.
+///    It takes no offset (#785).
 /// `defaultTimezone` nil means the host zone.
 ///
 /// #299: the year a caller types is a Gregorian year. Every formatter here is POSIX and
@@ -44,24 +45,28 @@ enum FlexibleDate {
         }
 
         // 4. Time only (e.g., "14:00" or "14:00:00")
-        if !string.contains("-") && string.contains(":") {
-            let components = string.split(separator: ":")
-            if components.count >= 2,
-               let hour = Int(components[0]),
-               let minute = Int(components[1]) {
-                let second = components.count >= 3 ? Int(components[2]) ?? 0 : 0
-                let cal = Calendar.gregorian(in: tz)
-                var dc = cal.dateComponents([.year, .month, .day], from: now)
-                dc.hour = hour
-                dc.minute = minute
-                dc.second = second
-                if let date = cal.date(from: dc) {
-                    return date
-                }
+        if let time = timeOfDay(string) {
+            let cal = Calendar.gregorian(in: tz)
+            var dc = cal.dateComponents([.year, .month, .day], from: now)
+            dc.hour = time.hour
+            dc.minute = time.minute
+            dc.second = time.second
+            if let date = cal.date(from: dc) {
+                return date
             }
         }
 
         throw invalidDate(string)
+    }
+
+    /// #785: the parts of "HH:mm" or "HH:mm:ss" (the hour may have one digit), nil for any other text.
+    /// An offset or other text after the seconds was dropped, and `14:75` or `25:00` moved to another
+    /// time or day. "24:00" is the one value past 23:59:59 that is read.
+    private static func timeOfDay(_ string: String) -> (hour: Int, minute: Int, second: Int)? {
+        guard let match = string.wholeMatch(of: /([0-9]{1,2}):([0-9]{2})(?::([0-9]{2}))?/),
+              let hour = Int(match.1), let minute = Int(match.2), let second = Int(match.3 ?? "0") else { return nil }
+        guard (0...23).contains(hour) && minute <= 59 && second <= 59 || hour == 24 && minute == 0 && second == 0 else { return nil }
+        return (hour, minute, second)
     }
 
     /// #584: the last instant of the day a plain `YYYY-MM-DD` names in `zone`: the first instant

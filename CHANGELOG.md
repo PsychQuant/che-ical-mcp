@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A time without a date is read only as `HH:mm` or `HH:mm:ss`** (#785): an offset after the seconds was dropped, so `14:00:00Z` was read as 14:00 in the local zone, and values out of range moved to another time or day (`14:75` to 15:15, `25:00` to 01:00 the next day), each with a success answer. They are now refused as not a valid date, as `14:00Z` already was. `9:30` and `24:00`, the end of today, are read as before.
 - **Older undo records follow a reminder whose list was changed through `update_reminder`** (#536): a list in another account gives the reminder a new identifier, and so does the undo that moves it back (measured 2026-12-27 between iCloud and Exchange, in both directions). The older records kept the old one, so the undo after that answered not found and its entry stayed on top of the history until it was discarded. They now move to the new identifier at the update and at its undo, as an event's do (#484), and the answer of the undo, with or without `keep_later_edits`, gives `(new ID: …)`. After the entry of the update was given up with `discard_id`, the undo of the creation finds the reminder and refuses because its list changed, instead of answering not found. Two overlapping updates of one reminder are not covered.
 
 ## [2.1.0] - 2026-12-27
