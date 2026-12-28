@@ -13,7 +13,7 @@ final class OccurrenceOriginWiringTests: XCTestCase {
     /// on its own) carries its origin; the series carries its identity.
     func testTheDeleteSnapshotsCarryTheOriginAndTheSeriesIdentity() throws {
         let source = try SourcePins.source("EventKit/DeleteUndo.swift")
-        let initBody = try XCTUnwrap(SourcePins.body(of: "init(series: EKEvent, removed: EKEvent, span: EKSpan = .thisEvent", in: source))
+        let initBody = try XCTUnwrap(SourcePins.body(of: "init(series: EKEvent, id: String, removed: EKEvent, span: EKSpan = .thisEvent", in: source))
         XCTAssertEqual(count("occurrence = hadRules || isDetached ? removedSnapshot.withOccurrenceOrigin(OccurrenceOrigin.of(removed)) : removedSnapshot", in: initBody), 1)
         XCTAssertEqual(count(".withSeriesIdentity(hadRules ? OccurrenceOrigin.seriesIDs(of: series) : nil)", in: initBody), 1)
     }

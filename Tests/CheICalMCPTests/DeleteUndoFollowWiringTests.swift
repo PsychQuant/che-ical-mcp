@@ -135,7 +135,7 @@ final class DeleteUndoFollowWiringTests: XCTestCase {
     /// record type has no default, so a site that leaves it out does not compile; these pins hold
     /// which identifier it reads.
     func testTheRecordSitesReadTheRemovedIdentifierBeforeTheRemoval() throws {
-        let snapshots = try body("init(series: EKEvent, removed: EKEvent, span: EKSpan = .thisEvent,", in: "EventKit/DeleteUndo.swift")
+        let snapshots = try body("init(series: EKEvent, id: String, removed: EKEvent, span: EKSpan = .thisEvent,", in: "EventKit/DeleteUndo.swift")
         assertOnce("removedID = DeleteUndoFollow.removedIdentifier(eventIdentifier: series.eventIdentifier, hasRules: series.hasRecurrenceRules)", in: snapshots)
         let record = try body("func record(for kind: EventRemovalKind) -> UndoOperation", in: "EventKit/DeleteUndo.swift")
         assertOnce("case .wholeEvent: return .deleteEvent(id: removedID, snapshot: series)", in: record)

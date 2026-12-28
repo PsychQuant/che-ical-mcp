@@ -1378,7 +1378,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         // #484: an occurrence's own identifier answers for one occurrence; a write through it is not
         // a rename of the series, so older records are not moved to what the save gives.
         let ownOccurrenceID = DetachedOccurrenceSpan.addressesOneOccurrence(identifier: identifier, isDetached: masterEvent.isDetached)
-        // #710: the one answer to "is this one occurrence of a series" for the refusals below and the undo record.
+        // #710: the one answer to "is this one occurrence of a series" for what is decided before the save.
         let onOccurrence = event !== masterEvent || ownOccurrenceID
         // Read before any field is assigned; also tells the response (#268) not to trust the series
         // object's identifier after the save.
@@ -1942,7 +1942,9 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         let recurringKind = RecurringUpdateKind.of(
             hadRules: hadRules,
             hasRulesAfter: clearRecurrence ? false : (recurrenceRule != nil || hadRules),
-            onOccurrence: onOccurrence, span: span)
+            // Asked again: the save can change what the calendar reports (#710).
+            onOccurrence: event !== masterEvent
+                || DetachedOccurrenceSpan.addressesOneOccurrence(identifier: identifier, isDetached: masterEvent.isDetached), span: span)
         // #246: a calendar change can give the event a new identifier (measured across accounts and,
         // #484, within a Google account), so the record keeps the one the event has now (read here,
         // after the save); #236: and the state the update left.
@@ -2105,7 +2107,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
                 throw EventKitError.occurrenceAddressRefused(reason: DetachedOccurrenceSpan.floatingFollowingDeleteReason)
             }
             anchor = span == .futureEvents ? SeriesDeleteAnchor(of: masterEvent, viaStandIn: resolved.viaStandIn) : nil
-            snapshots = DeletedEventSnapshots(series: masterEvent, removed: occurrence, span: span,
+            snapshots = DeletedEventSnapshots(series: masterEvent, id: identifier, removed: occurrence, span: span,
                                               seriesExceptions: { self.captureSeriesExceptionsForDelete(of: masterEvent, anchor: anchor, readThroughStandIn: resolved.viaStandIn) })
             try eventStore.remove(occurrence, span: span)
         } else if hadRules {
@@ -2114,7 +2116,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
             )
         } else {
             anchor = nil
-            snapshots = DeletedEventSnapshots(series: masterEvent, removed: masterEvent)
+            snapshots = DeletedEventSnapshots(series: masterEvent, id: identifier, removed: masterEvent)
             try eventStore.remove(masterEvent, span: span)
         }
         markNeedsRefresh()
@@ -2163,7 +2165,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         // rebuilds the whole series), consistent with single deleteEvent.
         // #285: a series' exceptions are listed before the removal takes them away.
         let anchor = SeriesDeleteAnchor(of: event, viaStandIn: resolved.viaStandIn)
-        let snapshot = EventSnapshot.recordingSeriesDelete(of: event, capture: { self.captureSeriesExceptionsForDelete(of: event, anchor: anchor, readThroughStandIn: resolved.viaStandIn) })
+        let snapshot = EventSnapshot.recordingSeriesDelete(of: event, id: identifier, capture: { self.captureSeriesExceptionsForDelete(of: event, anchor: anchor, readThroughStandIn: resolved.viaStandIn) })
         // #538: read before the removal.
         let removedID = DeleteUndoFollow.removedIdentifier(eventIdentifier: event.eventIdentifier, hasRules: event.hasRecurrenceRules)
         if event.hasRecurrenceRules {
@@ -2225,7 +2227,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
                             failures.append((id, refusal))
                             continue
                         }
-                        let snapshots = DeletedEventSnapshots(series: occurrence, removed: occurrence)
+                        let snapshots = DeletedEventSnapshots(series: occurrence, id: first.id, removed: occurrence)
                         try eventStore.remove(occurrence, span: .futureEvents)
                         successCount += 1
                         throughFirstOccurrence.append((identifier: id, occurrenceID: first.id))
@@ -2246,7 +2248,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
                     continue
                 }
                 let anchor = forecast.isSuppressed ? nil : SeriesDeleteAnchor(of: event, viaStandIn: resolved.viaStandIn)
-                let snapshot = EventSnapshot.recordingSeriesDelete(of: event, capture: { self.captureSeriesExceptionsForDelete(of: event, anchor: anchor, readThroughStandIn: resolved.viaStandIn) })
+                let snapshot = EventSnapshot.recordingSeriesDelete(of: event, id: id, capture: { self.captureSeriesExceptionsForDelete(of: event, anchor: anchor, readThroughStandIn: resolved.viaStandIn) })
                 // #538: read before the removal.
                 let removedID = DeleteUndoFollow.removedIdentifier(eventIdentifier: event.eventIdentifier, hasRules: event.hasRecurrenceRules)
                 if event.hasRecurrenceRules {
@@ -2460,7 +2462,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
                     }
                     anchor = span == .futureEvents && !forecast.isSuppressed
                         ? SeriesDeleteAnchor(of: masterEvent, viaStandIn: resolvedRow.viaStandIn) : nil
-                    snapshots = DeletedEventSnapshots(series: masterEvent, removed: occurrence, span: span,
+                    snapshots = DeletedEventSnapshots(series: masterEvent, id: item.identifier, removed: occurrence, span: span,
                                                       seriesExceptions: { self.captureSeriesExceptionsForDelete(of: masterEvent, anchor: anchor, readThroughStandIn: resolvedRow.viaStandIn) })
                     let removedStart = occurrence.startDate, removedSlot = occurrence.occurrenceDate
                     try eventStore.remove(occurrence, span: span)
@@ -2473,7 +2475,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
                     continue
                 } else {
                     anchor = nil
-                    snapshots = DeletedEventSnapshots(series: masterEvent, removed: masterEvent)
+                    snapshots = DeletedEventSnapshots(series: masterEvent, id: item.identifier, removed: masterEvent)
                     let removedStart = masterEvent.startDate, removedSlot = masterEvent.occurrenceDate
                     try eventStore.remove(masterEvent, span: span)
                     // An occurrence edited on its own reads back without rules; with span future its

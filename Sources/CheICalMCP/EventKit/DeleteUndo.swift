@@ -62,7 +62,8 @@ struct DeletedEventSnapshots {
     /// `absolute_alarms` when an absolute alarm moved to the occurrence's start.
     let occurrenceNotCarriedOver: [String]
     let hadRules: Bool
-    /// Detached, or an identifier with `/RID=` (#710: the test `updateEvent` and the undo guard use too).
+    /// Detached, or addressed by an identifier with `/RID=` (`id`, the one the event was found by, not the one it reads
+    /// back; #710: the test `updateEvent` and the undo guard use too).
     let isDetached: Bool
     /// The removed occurrence is the series' first: its slot is the series object's. On iCloud the
     /// series object keeps its original first slot after that occurrence was deleted on its own
@@ -84,9 +85,9 @@ struct DeletedEventSnapshots {
     /// `seriesExceptions` (#285) lists the series' exceptions; it runs, before anything is removed,
     /// only for a delete that can turn out to remove the whole series: span other than "this",
     /// started at the series' first occurrence, on a series with rules.
-    init(series: EKEvent, removed: EKEvent, span: EKSpan = .thisEvent, seriesExceptions: (() -> SeriesExceptions?)? = nil) {
+    init(series: EKEvent, id: String, removed: EKEvent, span: EKSpan = .thisEvent, seriesExceptions: (() -> SeriesExceptions?)? = nil) {
         hadRules = series.hasRecurrenceRules
-        isDetached = DetachedOccurrenceSpan.addressesOneOccurrence(identifier: series.eventIdentifier ?? "", isDetached: series.isDetached)
+        isDetached = DetachedOccurrenceSpan.addressesOneOccurrence(identifier: id, isDetached: series.isDetached)
         removedID = DeleteUndoFollow.removedIdentifier(eventIdentifier: series.eventIdentifier, hasRules: series.hasRecurrenceRules)
         fromFirstOccurrence = UndoPostState.sameInstant(removed.occurrenceDate ?? removed.startDate,
                                                         series.occurrenceDate ?? series.startDate)
@@ -303,10 +304,10 @@ extension EventSnapshot {
     /// #321: a series carries its identifiers (`seriesIdentity`); an occurrence edited on its own,
     /// addressed by its own identifier (no rules of its own on iCloud), carries its origin, so its
     /// undo is guarded like an occurrence's (PR #318 round 3, finding 22).
-    static func recordingSeriesDelete(of event: EKEvent, capture: () -> SeriesExceptions?) -> EventSnapshot {
+    static func recordingSeriesDelete(of event: EKEvent, id: String, capture: () -> SeriesExceptions?) -> EventSnapshot {
         let snapshot = EventSnapshot(from: event).withExceptions(event.hasRecurrenceRules ? capture() : nil)
             .withSeriesIdentity(event.hasRecurrenceRules ? OccurrenceOrigin.seriesIDs(of: event) : nil)
-        let isOccurrence = DetachedOccurrenceSpan.addressesOneOccurrence(identifier: event.eventIdentifier ?? "", isDetached: event.isDetached)
+        let isOccurrence = DetachedOccurrenceSpan.addressesOneOccurrence(identifier: id, isDetached: event.isDetached)
         return !event.hasRecurrenceRules && isOccurrence ? snapshot.withOccurrenceOrigin(OccurrenceOrigin.of(event)) : snapshot
     }
 }

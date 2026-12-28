@@ -104,9 +104,9 @@ final class SeriesDeleteForecastWiringTests: XCTestCase {
             assertInOrder(["seriesExceptions: { self.captureSeriesExceptionsForDelete(of: masterEvent, anchor: anchor, readThroughStandIn: \(resolution).viaStandIn) })",
                            "try eventStore.remove(occurrence, span: span)"], in: path, "span future")
         }
-        for declaration in ["func deleteEventSeries(identifier: String) async throws -> SeriesDeleteRoute {",
-                            "func deleteEventSeriesBatch(identifiers: [String]) async throws -> BatchDeleteResult {"] {
-            assertInOrder(["EventSnapshot.recordingSeriesDelete(of: event, capture: { self.captureSeriesExceptionsForDelete(of: event, anchor: anchor, readThroughStandIn: resolved.viaStandIn) })",
+        for (declaration, id) in [("func deleteEventSeries(identifier: String) async throws -> SeriesDeleteRoute {", "identifier"),
+                            ("func deleteEventSeriesBatch(identifiers: [String]) async throws -> BatchDeleteResult {", "id")] {
+            assertInOrder(["EventSnapshot.recordingSeriesDelete(of: event, id: \(id), capture: { self.captureSeriesExceptionsForDelete(of: event, anchor: anchor, readThroughStandIn: resolved.viaStandIn) })",
                            "try eventStore.remove(event, span: .futureEvents)"], in: try body(declaration), "span all")
         }
     }
