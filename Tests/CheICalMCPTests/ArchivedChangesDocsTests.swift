@@ -142,6 +142,8 @@ final class ArchivedChangesDocsTests: XCTestCase {
         ("idd-731-fix3", ["self-hosted-plugin-marketplace"], nil),
         // #731 round 4: the server is waited for, for two seconds at most, and then ended
         ("idd-731-fix4", ["self-hosted-plugin-marketplace"], nil),
+        // #731 round 5: only a whole first line counts, and nothing of the server is left
+        ("idd-731-fix5", ["self-hosted-plugin-marketplace"], nil),
     ]
 
     /// The requirements of an archived change that a later change in `changes` modifies. The archive
@@ -276,6 +278,9 @@ final class ArchivedChangesDocsTests: XCTestCase {
             "### Requirement: The session check leaves installing to the wrapper",
         ],
         "idd-731-fix3": [
+            "### Requirement: The session check leaves installing to the wrapper",
+        ],
+        "idd-731-fix4": [
             "### Requirement: The session check leaves installing to the wrapper",
         ],
     ]
