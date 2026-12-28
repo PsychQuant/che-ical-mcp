@@ -62,7 +62,7 @@ printf '#!/bin/sh\necho "${MACOS-27.4}"\n' > "$TMP/stub/sw_vers"
 # as for a file signed by the project, or with BAD_SIGN as for one that is not. Another codesign stands first on PATH: it
 # accepts everything and must never be asked.
 mkdir -p "$TMP/sign"
-printf '#!/bin/sh\n{ echo codesign; printf "[%%s]\\n" "$@"; } >> "$CURL_LOG.codesign"\n[ -z "${BAD_SIGN:-}" ]\n' > "$TMP/sign/codesign"
+printf '#!/bin/sh\n{ echo codesign; printf "[%%s]\\n" "$@"; } >> "$CURL_LOG.codesign"\nfor f; do :; done; cat "$f" > "$CURL_LOG.codesign-file"\n[ -z "${BAD_SIGN:-}" ]\n' > "$TMP/sign/codesign"
 printf '#!/bin/sh\necho asked >> "%s"\n' "$TMP/path-codesign" > "$TMP/stub/codesign"
 chmod +x "$TMP/stub/sw_vers" "$TMP/stub/codesign" "$TMP/sign/codesign"
 
@@ -248,7 +248,9 @@ EOF
 setup() {
     C="$TMP/$1"
     mkdir -p "$C/home" "$C/releases" "$C/plugin/bin" "$C/plugin/.claude-plugin"
-    sed "s|^CODESIGN=/usr/bin/codesign |CODESIGN='$TMP/sign/codesign' |" "$WRAPPER" > "$C/plugin/bin/che-ical-mcp-wrapper.sh"
+    # The signature check asks the stand-in; everything else is the wrapper as it is shipped.
+    LINE="CODESIGN=$(printf %q "$TMP/sign/codesign")" \
+        awk '/^CODESIGN=\/usr\/bin\/codesign / { print ENVIRON["LINE"]; next } { print }' "$WRAPPER" > "$C/plugin/bin/che-ical-mcp-wrapper.sh"
     printf '{\n  "name": "che-ical-mcp",\n  "version": "%s",\n  "license": "MIT"\n}\n' "$2" \
         > "$C/plugin/.claude-plugin/plugin.json"
     BIN="$C/home/bin/CheICalMCP"
@@ -670,6 +672,8 @@ check "TERM: the older binary is not started" "$(cat "$C/out.a")" ""
 check "TERM: the download is still running (precondition)" "$(bin_version)" "1.22.0"
 i=0; while [ -d "$C/home/bin/.CheICalMCP.lock" ] && [ "$i" -lt 300 ]; do sleep 0.2; i=$((i + 1)); done
 check "TERM: the download went on and installed the pin" "$(bin_version)" "1.23.0"
+# The background download removes its log just after it has released the lock.
+i=0; while [ -n "$(leftovers)" ] && [ "$i" -lt 25 ]; do sleep 0.2; i=$((i + 1)); done
 check "TERM: no lock or temp file left" "$(leftovers)" ""
 run_wrapper
 check "TERM: next spawn runs the pin" "$(cat "$C/out")" "RAN CheICalMCP 1.23.0 req"
@@ -883,7 +887,7 @@ setup bad-sign-latest 1.24.0
 release_json "$C/releases/latest.json" 1.23.0
 run_wrapper BAD_SIGN=1
 check "bad signature, newest release: exit 1" "$RC" "1"
-check "bad signature, newest release: the download was not run" "$(cat "$C/curl.log.ran" 2>/dev/null | grep -cxF "CheICalMCP 1.23.0")" "0"
+check "bad signature, newest release: the download was not run" "$(cat "$C/curl.log.ran" 2>/dev/null | grep -cF "CheICalMCP 1.23.0")" "0"
 check "bad signature, newest release: nothing installed" "$([ -e "$BIN" ] && echo there)" ""
 has "bad signature, newest release: names the cause" "$C/err" "ERROR — download failed (the file is not signed with the project's Developer ID)"
 # Another failure of the newest release's download says what it said before the signature was checked.
@@ -895,15 +899,6 @@ check "newest release fails otherwise: the line is as before" "$(grep -c 'ERROR 
 install_existing 1.22.0 1.22.0
 run_wrapper
 check "newest release fails otherwise: the warning is as before" "$(grep -c 'WARNING — download failed, keeping existing binary$' "$C/err")" "1"
-# The wrapper as it is shipped: macOS's own codesign refuses the stand-in, and the one first on PATH is not asked.
-setup shipped 1.23.0
-cp "$WRAPPER" "$C/plugin/bin/che-ical-mcp-wrapper.sh"
-install_existing 1.22.0 1.22.0
-release_json "$C/releases/tag-v1.23.0.json" 1.23.0
-run_wrapper
-check "shipped wrapper: an unsigned download is refused" "$RC $(bin_version)" "1 1.22.0"
-has "shipped wrapper: names the cause" "$C/err" "the file is not signed with the project's Developer ID"
-check "shipped wrapper: the codesign on PATH was not asked" "$([ -e "$TMP/path-codesign" ] && echo asked)" ""
 # Nothing is asked of codesign when nothing was downloaded.
 setup sign-not-asked 1.23.0
 install_existing 1.23.0 1.23.0
@@ -917,17 +912,32 @@ setup sign-asked 1.23.0
 release_json "$C/releases/tag-v1.23.0.json" 1.23.0
 run_wrapper
 signed_by=$(sed -n "s/^SIGNED_BY='\(.*\)'$/\1/p" "$WRAPPER")
-check "signature: asked of macOS's own codesign, by its path" "$(grep -c '^CODESIGN=/usr/bin/codesign ' "$WRAPPER")$(grep -c 'codesign --' "$WRAPPER")" "10"
 # The whole call: five arguments, the requirement as one of them, then the downloaded file.
 check "signature: the arguments" "$(sed '$d' "$C/curl.log.codesign")" "$(printf '%s\n' codesign '[--verify]' '[--strict]' '[--all-architectures]' "[-R=$signed_by]")"
-check "signature: of the downloaded file, once" "$(sed -n '$p' "$C/curl.log.codesign" | grep -cE "^\[$BIN\.download\.[A-Za-z0-9]{6}\]$")" "1"
+check "signature: of the downloaded file" "$(grep -cF 'echo "CheICalMCP 1.23.0"' "$C/curl.log.codesign-file")" "1"
+check "signature: under its temporary name, once" "$(sed -n '$p' "$C/curl.log.codesign" | grep -cE "^\[$BIN\.download\.[A-Za-z0-9]{6}\]$")" "1"
 case "$signed_by" in "anchor apple generic and "*"certificate leaf[field.1.2.840.113635.100.6.1.13] exists"*'certificate leaf[subject.OU] = "6W377FS7BS"') ok=yes ;; *) ok="$signed_by" ;; esac
 check "signature: a Developer ID Application certificate of the project's team" "$ok" "yes"
 printf '#!/bin/sh\n' > "$C/unsigned"
 real_codesign() { /usr/bin/codesign --verify --strict --all-architectures -R="$signed_by" "$1" 2>&1; }
 check "signature: the requirement is one codesign understands" "$(real_codesign /bin/ls | grep -c 'failed to satisfy')" "1"
 check "signature: an unsigned file is refused" "$(real_codesign "$C/unsigned" | grep -c 'not signed at all')" "1"
-check "signature: the team is the one --self-update checks" "$(grep -c '"6W377FS7BS"' "$PROJECT_DIR/Sources/CheICalMCP/KitConfiguration.swift")" "1"
+check "signature: the team is the one --self-update checks" \
+    "$(sed -n 's/^    static let teamID = "\(.*\)"$/\1/p' "$PROJECT_DIR/Sources/CheICalMCP/KitConfiguration.swift")$(grep -c 'SystemSignatureVerifier(expectedTeamID: teamID)' "$PROJECT_DIR/Sources/CheICalMCP/KitConfiguration.swift")" "6W377FS7BS1"
+# The wrapper as it is shipped, traced: it asks macOS's own codesign, once, about the file it downloaded, and not the one
+# first on PATH; that codesign refuses the stand-in.
+setup shipped 1.23.0
+cp "$WRAPPER" "$C/plugin/bin/che-ical-mcp-wrapper.sh"
+install_existing 1.22.0 1.22.0
+release_json "$C/releases/tag-v1.23.0.json" 1.23.0
+run_wrapper SHELLOPTS=xtrace
+asked=$(sed -n 's/^+* //p' "$C/err" | grep '^[^ ]*codesign --verify')
+file=$(sed -n 's/^+* TMP_FILE=\(.*download\..*\)$/\1/p' "$C/err" | head -1)
+check "shipped wrapper: what it asks" "$asked" "/usr/bin/codesign --verify --strict --all-architectures '-R=$signed_by' $file"
+check "shipped wrapper: the file is the download" "$(printf '%s' "$file" | grep -c 'CheICalMCP\.download\.')" "1"
+check "shipped wrapper: an unsigned download is refused" "$RC $(bin_version)" "1 1.22.0"
+has "shipped wrapper: names the cause" "$C/err" "the file is not signed with the project's Developer ID"
+check "shipped wrapper: the codesign on PATH was not asked" "$([ -e "$TMP/path-codesign" ] && echo asked)" ""
 
 # 42e2. The install directory cannot be written to: said at once, and the older binary not started.
 setup not-writable 1.23.0
