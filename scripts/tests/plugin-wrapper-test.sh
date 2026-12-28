@@ -1020,7 +1020,7 @@ hook_home() { (cd "$1" && find . -exec /usr/bin/stat -f '%N %Sp %z %Fm %Fc' {} +
 run_hook() {
     C="$TMP/hook-$1"; mkdir -p "$C/home/bin"; : > "$C/log"
     [ -z "${7:-}" ] || "$TMP/stub/mkfake" "$C/home/bin/CheICalMCP" "$7"
-    case "$3" in empty) : ;; '{'* | '<'*) echo "$3" ;; *) printf '{\n\t"name": "che-ical-mcp",\n\t"version": "%s"\n}\n' "$3" ;; esac > "$TMP/hookplugin/.claude-plugin/plugin.json"
+    [ -n "${PLUGIN_JSON_KEPT:-}" ] || case "$3" in empty) : ;; '{'* | '<'*) echo "$3" ;; *) printf '{\n\t"name": "che-ical-mcp",\n\t"version": "%s"\n}\n' "$3" ;; esac > "$TMP/hookplugin/.claude-plugin/plugin.json"
     { hook_home "$C/home"; hook_home "$TMP/hookplugin"; } > "$C/before"
     env MACOS_FAILS="${MACOS_FAILS:-}" HOME="$C/home" TMPDIR="$TMP/hooktmp" LANG=en_US.UTF-8 HOOK_LOG="$C/log" MACOS="$2" NEWEST="$4" SSLKEYLOGFILE="$C/home/keys" \
         PATH="$TMP/hookstub:$TMP/stub:$PATH" /bin/bash "$TMP/hookplugin/hooks/check-mcp.sh" > "$C/out" 2> "$C/err"
@@ -1035,10 +1035,10 @@ end"
 }end"
 }
 # own_server <case> <script> — the installed server of that case, when it must do more than print a line. $AFTER is a file
-# it writes when it was left alone.
+# it writes when it was left alone; its process group is that of the number in pid-<case>.
 own_server() {
     mkdir -p "$TMP/hook-$1/home/bin"
-    printf '#!/bin/sh\nAFTER="%s"\n%s\n' "$TMP/after-$1" "$2" > "$TMP/hook-$1/home/bin/CheICalMCP"
+    printf '#!/bin/sh\nAFTER="%s"\necho $$ > "%s"\n%s\n' "$TMP/after-$1" "$TMP/pid-$1" "$2" > "$TMP/hook-$1/home/bin/CheICalMCP"
     chmod +x "$TMP/hook-$1/home/bin/CheICalMCP"
 }
 now() { perl -MTime::HiRes=time -e 'print time'; }
@@ -1078,10 +1078,25 @@ own_server silent 'exec sleep 9'
 started=$(now)
 run_hook silent 15.1 1.26.0 "$SAME" "$LOOKUP" "$NOVERSION"
 check "session check, silent: waited for two seconds at least, and not until it ends" "$(perl -e 'my $t = $ARGV[1] - $ARGV[0]; print $t >= 2 && $t < 9 ? "yes" : $t' "$started" "$(now)")" "yes"
+own_server leaves-one 'echo CheICalMCP 1.26.0
+sleep 9 </dev/null >/dev/null 2>&1 &
+exit 0'
+run_hook leaves-one 15.1 1.26.0 "$SAME" "$LOOKUP" "$CURRENT"
+own_server half-a-line 'printf "CheICalMCP 1.26.0"
+sleep 2.6
+echo 9'
+run_hook half-a-line 15.1 1.26.0 "$SAME" "$LOOKUP" "$NOVERSION"
+own_server no-line-end 'printf "CheICalMCP 1.26.0"'
+run_hook no-line-end 15.1 1.26.0 "$SAME" "$LOOKUP" "$CURRENT"
+own_server long-line 'printf "CheICalMCP 1.26.0%9000sx\n" ""'
+run_hook long-line 15.1 1.26.0 "$SAME" "$LOOKUP" "$NOVERSION"
 own_server in-time 'echo CheICalMCP 1.26.0
 exec sh -c "sleep 0.2; echo more; echo ended > \"\$1\"" sh "$AFTER"'
 run_hook in-time 15.1 1.26.0 "$SAME" "$LOOKUP" "$CURRENT"
 check "session check, in-time: the server ended by itself, and the hook waited for it" "$(cat "$TMP/after-in-time" 2>&1)" "ended"
+check "session check: no process of any of these servers is left" \
+    "$(for f in "$TMP"/pid-*; do ps -axo pgid=,pid=,command= | awk -v g="$(cat "$f")" '$1 == g'; done)" ""
+check "session check: how long it waits for the server" "$(grep -c '\$(first_line 2 "\$BINARY" --version)' "$PROJECT_DIR/plugin/hooks/check-mcp.sh")" "1"
 sleep 1
 check "session check: a server that does not end is ended, with its children" "$(ls -d "$TMP/after-slow" "$TMP/after-deaf" "$TMP/after-stays" "$TMP/after-stays-without-version" 2>/dev/null)" ""
 run_hook second-line 15.1 1.26.0 "$SAME" "$LOOKUP" "$NOVERSION" "starting
@@ -1099,6 +1114,8 @@ run_hook lookup-with-query 15.1 1.26.0 "$NEXT?from=latest" "$LOOKUP" "$CURRENT
 $NEWER" "CheICalMCP 1.26.0"
 run_hook lookup-with-fragment 15.1 1.26.0 "$NEXT#notes" "$LOOKUP" "$CURRENT
 $NEWER" "CheICalMCP 1.26.0"
+run_hook lookup-with-port 15.1 1.26.0 "302 https://github.com:443/PsychQuant/che-ical-mcp/releases/tag/v1.27.0" "$LOOKUP" "$CURRENT
+$NEWER" "CheICalMCP 1.26.0"
 run_hook lookup-longer-tag 15.1 1.26.0 "$NEXT-beta" "$LOOKUP" "$CURRENT" "CheICalMCP 1.26.0"
 run_hook another-project 15.1 1.26.0 "302 https://github.com/PsychQuant/other/releases/tag/v1.27.0" "$LOOKUP" "$CURRENT" "CheICalMCP 1.26.0"
 run_hook another-page 15.1 1.26.0 "302 $RELEASES_PAGE?next=/releases/tag/v1.27.0" "$LOOKUP" "$CURRENT" "CheICalMCP 1.26.0"
@@ -1111,6 +1128,10 @@ run_hook plugin-json-broken 15.1 '{"version":"1.25.0"' "$NEXT" "" "$CURRENT" "Ch
 run_hook plugin-json-line-end 15.1 '{"version":"1.26.0\n"}' "$NEXT" "" "$CURRENT" "CheICalMCP 1.26.0"
 run_hook plugin-json-zero-bytes 15.1 empty "$NEXT" "" "$CURRENT" "CheICalMCP 1.26.0"
 run_hook plugin-json-property-list 15.1 '<?xml version="1.0"?><plist version="1.0"><dict><key>version</key><string>1.26.0</string></dict></plist>' "$NEXT" "" "$CURRENT" "CheICalMCP 1.26.0"
+rm "$TMP/hookplugin/.claude-plugin/plugin.json"
+mkfifo "$TMP/hookplugin/.claude-plugin/plugin.json"
+PLUGIN_JSON_KEPT=1 run_hook plugin-json-pipe 15.1 - "$NEXT" "" "$CURRENT" "CheICalMCP 1.26.0"
+rm "$TMP/hookplugin/.claude-plugin/plugin.json"
 run_hook macos-100 100.1 1.26.0 "$NEXT" "$LOOKUP" "$CURRENT
 $NEWER" "CheICalMCP 1.26.0"
 run_hook unreadable-macos "" 1.26.0 "$NEXT" "" "$CURRENT" "CheICalMCP 1.26.0"

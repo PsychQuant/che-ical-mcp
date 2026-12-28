@@ -27,21 +27,23 @@ older() {
 }
 
 # The member "version" of the JSON object, when it is x.y.z and nothing else.
-PLUGIN_VERSION=$(perl -MJSON::PP -e 'local $/; open(my $in, "<", $ARGV[0]) or exit; my $all = eval { decode_json(<$in>) };
+PLUGIN_VERSION=$([[ -f "$PLUGIN_JSON" ]] && perl -MJSON::PP -e 'local $/; open(my $in, "<", $ARGV[0]) or exit; my $all = eval { decode_json(<$in>) };
     exit unless ref $all eq "HASH"; my $v = $all->{version}; print $v if defined $v && !ref $v && $v =~ /\A[0-9]+\.[0-9]+\.[0-9]+\z/' "$PLUGIN_JSON" 2>/dev/null)
 MACOS_IS=14.0.0   # when the version cannot be read: the server is asked, and nothing newer is looked for
 OS_VERSION=$(sw_vers -productVersion 2>/dev/null) && [[ "$OS_VERSION" =~ ^([0-9]+)(\.[0-9]+)*$ ]] && MACOS_IS="${BASH_REMATCH[1]}.0.0"
 
-# first_line SECONDS COMMAND… → the first line the command prints. It is waited for until it ends, or for that time; then
-# it and the processes of its group are ended. macOS has no `timeout`; perl keeps the time, so nothing the command does
+# first_line SECONDS COMMAND… → the first line the command prints, when it is whole (it has its line end, or the command
+# ended after it) and at most 4096 bytes long. The command is waited for until it ends, or for that time; then what is left
+# of it and of its process group is ended. macOS has no `timeout`; perl keeps the time, so nothing the command does
 # with signals or leaves behind can make this longer.
 first_line() {
     perl -MPOSIX -e 'my ($t, $all) = (shift, ""); my $pid = open(my $out, "-|"); defined $pid or exit;
         if (!$pid) { setpgrp; exec @ARGV; POSIX::_exit(1) }
-        my $done = sub { my ($line) = $all =~ /\A([^\n]*)/; syswrite STDOUT, $line; POSIX::_exit(0) };
-        $SIG{ALRM} = sub { kill 9, -$pid, $pid; $done->() }; alarm $t;
-        while (sysread $out, my $part, 4096) { $all .= $part if length $all < 4096 }
-        waitpid $pid, 0; $done->()' "$@" </dev/null 2>/dev/null
+        my $done = sub { kill 9, -$pid, $pid; my ($line, $end) = $all =~ /\A([^\n]*)(\n?)/;
+            syswrite STDOUT, $line if length $line <= 4096 && ($end || shift); POSIX::_exit(0) };
+        $SIG{ALRM} = sub { $done->(0) }; alarm $t;
+        while (sysread $out, my $part, 4096) { $all .= $part if length $all <= 4096 }
+        waitpid $pid, 0; $done->(1)' "$@" </dev/null 2>/dev/null
 }
 
 HELP="If the calendar tools are missing in this session, wait a minute or two, run /mcp, select the plugin's server and choose Reconnect."
@@ -63,7 +65,7 @@ if older 14.0.0 "$MACOS_IS" && [[ "$PLUGIN_VERSION" =~ $VERSION_RE ]] \
     && ANSWER=$(env -u SSLKEYLOGFILE curl -q -sI --max-time 5 -o /dev/null -w '%{http_code} %{redirect_url}' "$RELEASES/latest" 2>/dev/null </dev/null) \
     && [[ "$ANSWER" == 3* && "$ANSWER" != 304* ]]; then
     shopt -s nocasematch   # GitHub takes the names of an owner and a repository in any letters
-    [[ "${ANSWER#* }" =~ ^"$RELEASES/tag/"v?([0-9.]+)([?#].*)?$ ]] && NEWEST="${BASH_REMATCH[1]}" || NEWEST=""
+    [[ "${ANSWER#* }" =~ ^https://github\.com(:443)?"${RELEASES#https://github.com}/tag/"v?([0-9.]+)([?#].*)?$ ]] && NEWEST="${BASH_REMATCH[2]}" || NEWEST=""
     shopt -u nocasematch
     if older "$PLUGIN_VERSION" "$NEWEST"; then
         echo "⬆️  Plugin v$NEWEST is available; this one is v$PLUGIN_VERSION. A plugin installed from a marketplace is updated with: claude plugin update che-ical-mcp@che-ical-mcp (after the @ goes the marketplace you installed it from), then restart Claude Code."
