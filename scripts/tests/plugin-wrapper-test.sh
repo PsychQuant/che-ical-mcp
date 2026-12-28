@@ -1016,11 +1016,11 @@ RELEASES_PAGE=https://github.com/PsychQuant/che-ical-mcp/releases
 LOOKUP="curl, 9 arguments
 $(printf '[%s]\n' -q -sI --max-time 5 -o /dev/null -w '%{http_code} %{redirect_url}' "$RELEASES_PAGE/latest")"
 hook_home() { (cd "$1" && find . -exec /usr/bin/stat -f '%N %Sp %z %Fm %Fc' {} + && find . -type f -exec cksum {} +); }   # names, modes, sizes, times of the last change (also of a mode or a date), contents
-# run_hook <case> <macOS> <plugin version, or the whole plugin.json> <what the lookup answers> <log, whole> <expected lines before the time> [what the binary prints]
+# run_hook <case> <macOS> <plugin version, the whole plugin.json, or "empty"> <what the lookup answers> <log, whole> <expected lines before the time> [what the binary prints]
 run_hook() {
     C="$TMP/hook-$1"; mkdir -p "$C/home/bin"; : > "$C/log"
     [ -z "${7:-}" ] || "$TMP/stub/mkfake" "$C/home/bin/CheICalMCP" "$7"
-    case "$3" in '{'*) echo "$3" ;; *) printf '{\n\t"name": "che-ical-mcp",\n\t"version": "%s"\n}\n' "$3" ;; esac > "$TMP/hookplugin/.claude-plugin/plugin.json"
+    case "$3" in empty) : ;; '{'* | '<'*) echo "$3" ;; *) printf '{\n\t"name": "che-ical-mcp",\n\t"version": "%s"\n}\n' "$3" ;; esac > "$TMP/hookplugin/.claude-plugin/plugin.json"
     { hook_home "$C/home"; hook_home "$TMP/hookplugin"; } > "$C/before"
     env MACOS_FAILS="${MACOS_FAILS:-}" HOME="$C/home" TMPDIR="$TMP/hooktmp" LANG=en_US.UTF-8 HOOK_LOG="$C/log" MACOS="$2" NEWEST="$4" SSLKEYLOGFILE="$C/home/keys" \
         PATH="$TMP/hookstub:$TMP/stub:$PATH" /bin/bash "$TMP/hookplugin/hooks/check-mcp.sh" > "$C/out" 2> "$C/err"
@@ -1028,11 +1028,20 @@ run_hook() {
     check "session check, $1: its output, whole" "$(cat "$C/out"; echo end)" "$6
 🕐 Now: 2026-12-28T17:08:45+0800 Monday (週一)
 end"
-    check "session check, $1: nothing on stderr" "$(cat "$C/err")" ""
+    check "session check, $1: nothing on stderr" "$(cat "$C/err"; echo end)" "end"
     { hook_home "$C/home"; hook_home "$TMP/hookplugin"; } > "$C/after"
-    check "session check, $1: writes nothing" "$(diff "$C/before" "$C/after"; ls -A "$TMP/hooktmp")" ""
-    check "session check, $1: its requests and calls, whole" "$(cat "$C/log")" "$5"
+    check "session check, $1: writes nothing" "$(diff "$C/before" "$C/after"; find "$TMP/hooktmp" -mindepth 1 -exec echo left \;)" ""
+    check "session check, $1: its requests and calls, whole" "$(cat "$C/log"; echo end)" "${5:+$5
+}end"
 }
+# own_server <case> <script> — the installed server of that case, when it must do more than print a line. $AFTER is a file
+# it writes when it was left alone.
+own_server() {
+    mkdir -p "$TMP/hook-$1/home/bin"
+    printf '#!/bin/sh\nAFTER="%s"\n%s\n' "$TMP/after-$1" "$2" > "$TMP/hook-$1/home/bin/CheICalMCP"
+    chmod +x "$TMP/hook-$1/home/bin/CheICalMCP"
+}
+now() { perl -MTime::HiRes=time -e 'print time'; }
 # spec-example: self-hosted-plugin-marketplace / what the session check prints
 HELP="If the calendar tools are missing in this session, wait a minute or two, run /mcp, select the plugin's server and choose Reconnect."
 MISSING="⚠️  che-ical-mcp: the server is not installed yet; the plugin installs it when Claude Code starts it. $HELP"
@@ -1049,20 +1058,32 @@ run_hook missing 15.1 1.26.0 "$SAME" "$LOOKUP" "$MISSING"
 mkdir -p "$TMP/hook-folder/home/bin/CheICalMCP"
 run_hook folder 15.1 1.26.0 "$SAME" "$LOOKUP" "$MISSING"
 run_hook no-version 15.1 1.26.0 "$SAME" "$LOOKUP" "$NOVERSION" "expected version 1.26.0"
-mkdir -p "$TMP/hook-slow/home/bin"
-printf '#!/bin/sh\n(sleep 2.6; echo CheICalMCP 1.26.0) &\nwait\n' > "$TMP/hook-slow/home/bin/CheICalMCP"
-chmod +x "$TMP/hook-slow/home/bin/CheICalMCP"
+own_server slow '(sleep 2.6; echo CheICalMCP 1.26.0; echo > "$AFTER") &
+wait'
 run_hook slow 15.1 1.26.0 "$SAME" "$LOOKUP" "$NOVERSION"
-mkdir -p "$TMP/hook-deaf/home/bin"
-printf '#!/bin/sh\ntrap "" ALRM TERM\nsleep 2.6\necho CheICalMCP 1.26.0\n' > "$TMP/hook-deaf/home/bin/CheICalMCP"
-chmod +x "$TMP/hook-deaf/home/bin/CheICalMCP"
+own_server deaf 'trap "" ALRM TERM HUP
+sleep 2.6
+echo CheICalMCP 1.26.0
+echo > "$AFTER"'
 run_hook deaf 15.1 1.26.0 "$SAME" "$LOOKUP" "$NOVERSION"
-mkdir -p "$TMP/hook-in-time/home/bin"
-printf '#!/bin/sh\necho CheICalMCP 1.26.0\nexec 1>&-\nsleep 1\necho "went on" > "%s"\n' "$TMP/went-on" > "$TMP/hook-in-time/home/bin/CheICalMCP"
-chmod +x "$TMP/hook-in-time/home/bin/CheICalMCP"
+own_server stays 'echo CheICalMCP 1.26.0
+sleep 2.6
+echo > "$AFTER"'
+run_hook stays 15.1 1.26.0 "$SAME" "$LOOKUP" "$CURRENT"
+own_server stays-without-version 'echo starting
+sleep 2.6
+echo > "$AFTER"'
+run_hook stays-without-version 15.1 1.26.0 "$SAME" "$LOOKUP" "$NOVERSION"
+own_server silent 'exec sleep 9'
+started=$(now)
+run_hook silent 15.1 1.26.0 "$SAME" "$LOOKUP" "$NOVERSION"
+check "session check, silent: waited for two seconds at least, and not until it ends" "$(perl -e 'my $t = $ARGV[1] - $ARGV[0]; print $t >= 2 && $t < 9 ? "yes" : $t' "$started" "$(now)")" "yes"
+own_server in-time 'echo CheICalMCP 1.26.0
+exec sh -c "sleep 0.2; echo more; echo ended > \"\$1\"" sh "$AFTER"'
 run_hook in-time 15.1 1.26.0 "$SAME" "$LOOKUP" "$CURRENT"
-for i in 1 2 3 4 5 6 7 8 9 10; do [ -e "$TMP/went-on" ] || sleep 1; done
-check "session check: a server that answered in time goes on" "$(cat "$TMP/went-on" 2>&1)" "went on"
+check "session check, in-time: the server ended by itself, and the hook waited for it" "$(cat "$TMP/after-in-time" 2>&1)" "ended"
+sleep 1
+check "session check: a server that does not end is ended, with its children" "$(ls -d "$TMP/after-slow" "$TMP/after-deaf" "$TMP/after-stays" "$TMP/after-stays-without-version" 2>/dev/null)" ""
 run_hook second-line 15.1 1.26.0 "$SAME" "$LOOKUP" "$NOVERSION" "starting
 CheICalMCP 1.26.0"
 run_hook plugin-older 15.1 1.26.0 "$NEXT" "$LOOKUP" "$CURRENT
@@ -1074,6 +1095,11 @@ run_hook lookup-empty 15.1 1.26.0 "" "$LOOKUP" "$CURRENT" "CheICalMCP 1.26.0"
 run_hook lookup-no-redirect 15.1 1.26.0 "304 $RELEASES_PAGE/tag/v1.27.0" "$LOOKUP" "$CURRENT" "CheICalMCP 1.26.0"
 run_hook lookup-other-letters 15.1 1.26.0 "300 https://github.com/psychquant/Che-iCal-MCP/releases/tag/v1.27.0" "$LOOKUP" "$CURRENT
 $NEWER" "CheICalMCP 1.26.0"
+run_hook lookup-with-query 15.1 1.26.0 "$NEXT?from=latest" "$LOOKUP" "$CURRENT
+$NEWER" "CheICalMCP 1.26.0"
+run_hook lookup-with-fragment 15.1 1.26.0 "$NEXT#notes" "$LOOKUP" "$CURRENT
+$NEWER" "CheICalMCP 1.26.0"
+run_hook lookup-longer-tag 15.1 1.26.0 "$NEXT-beta" "$LOOKUP" "$CURRENT" "CheICalMCP 1.26.0"
 run_hook another-project 15.1 1.26.0 "302 https://github.com/PsychQuant/other/releases/tag/v1.27.0" "$LOOKUP" "$CURRENT" "CheICalMCP 1.26.0"
 run_hook another-page 15.1 1.26.0 "302 $RELEASES_PAGE?next=/releases/tag/v1.27.0" "$LOOKUP" "$CURRENT" "CheICalMCP 1.26.0"
 run_hook unreadable-plugin-version 15.1 broken "$NEXT" "" "$CURRENT" "CheICalMCP 1.26.0"
@@ -1082,6 +1108,9 @@ ${NEWER/v1.27.0 is available; this one is v1.26.0/v1.10000000000000000001.0 is a
 run_hook plugin-json-spaced 15.1 '{"metadata" : {"version":"1.25.0"}, "version" : "1.26.0"}' "$SAME" "$LOOKUP" "$CURRENT" "CheICalMCP 1.26.0"
 run_hook plugin-json-empty-version 15.1 '{"version":"","metadata":{"version":"1.26.0"}}' "$NEXT" "" "$CURRENT" "CheICalMCP 1.26.0"
 run_hook plugin-json-broken 15.1 '{"version":"1.25.0"' "$NEXT" "" "$CURRENT" "CheICalMCP 1.26.0"
+run_hook plugin-json-line-end 15.1 '{"version":"1.26.0\n"}' "$NEXT" "" "$CURRENT" "CheICalMCP 1.26.0"
+run_hook plugin-json-zero-bytes 15.1 empty "$NEXT" "" "$CURRENT" "CheICalMCP 1.26.0"
+run_hook plugin-json-property-list 15.1 '<?xml version="1.0"?><plist version="1.0"><dict><key>version</key><string>1.26.0</string></dict></plist>' "$NEXT" "" "$CURRENT" "CheICalMCP 1.26.0"
 run_hook macos-100 100.1 1.26.0 "$NEXT" "$LOOKUP" "$CURRENT
 $NEWER" "CheICalMCP 1.26.0"
 run_hook unreadable-macos "" 1.26.0 "$NEXT" "" "$CURRENT" "CheICalMCP 1.26.0"
