@@ -491,9 +491,11 @@ checksum_matches() {
 # the same release as the asset, so it does not tell an asset that was replaced together with it; the signature does.
 # Checked before the file is run for its version. codesign is part of macOS.
 fetch_signed_asset() {
+    UNSIGNED=""
     fetch_asset "$1" || return
     if ! "$CODESIGN" --verify --strict --all-architectures -R="$SIGNED_BY" "$TMP_FILE" >/dev/null 2>&1 </dev/null; then
-        HTTP_CODE="$HTTP_CODE, the file is not signed with the project's Developer ID"
+        UNSIGNED="the file is not signed with the project's Developer ID"
+        HTTP_CODE="$HTTP_CODE, $UNSIGNED"
         return 1
     fi
 }
@@ -553,10 +555,10 @@ download() {
         if ! fetch_signed_asset "$URL"; then
             cleanup_tmp
             if [[ -x "$BINARY" ]]; then
-                echo "$BINARY_NAME: WARNING — download failed (HTTP status ${HTTP_CODE:-none}), keeping existing binary" >&2
+                echo "$BINARY_NAME: WARNING — download failed${UNSIGNED:+ ($UNSIGNED)}, keeping existing binary" >&2
                 return 0
             fi
-            echo "$BINARY_NAME: ERROR — download failed (HTTP status ${HTTP_CODE:-none})" >&2
+            echo "$BINARY_NAME: ERROR — download failed${UNSIGNED:+ ($UNSIGNED)}" >&2
             return 1
         fi
     fi
