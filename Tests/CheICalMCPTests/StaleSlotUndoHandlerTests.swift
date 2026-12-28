@@ -359,9 +359,8 @@ final class StaleSlotUndoHandlerTests: XCTestCase {
 
     // spec-example: undo-history-discard / #690 the same answer in the count of a batch
     func testTheCountOfABatchSaysTheSameOfAnEditedOccurrence() async throws {
-        // Records of occurrences retitled in place and deleted; each one's series has a plain occurrence at the slot. The
-        // members run as an undo runs them, and the summary is made from what they reported.
-        func summary(_ count: Int) async throws -> String {
+        // Records of occurrences retitled in place and deleted; each one's series has a plain occurrence at the slot.
+        func answer(_ count: Int) async throws -> String {
             let store = FakeSeriesExceptionsStore()
             let members: [UndoOperation] = (1...count).map { n in
                 let origin = OccurrenceOrigin(series: .init(eventIdentifier: "S\(n)", externalIdentifier: "X-S\(n)"), slot: slot(2), edited: true)
@@ -369,15 +368,16 @@ final class StaleSlotUndoHandlerTests: XCTestCase {
                 store.addSeries(id: "S\(n)", calendar: record.calendarIdentifier, title: "Standup", slots: (1...6).map(slot))
                 return .deleteOccurrence(snapshot: record, notCarriedOver: [])
             }
-            let run = try await UndoBatchExecution.run(members, verb: .undo, check: { _ in }, restore: { member in
-                guard case .deleteOccurrence(let snapshot, let notCarriedOver) = member else { throw UnrecoverableUndoError(message: "unexpected") }
-                let undone = try SeriesExceptionsUndo.undoDeleteOccurrence(snapshot, notCarriedOver: notCarriedOver, calendar: snapshot.calendarIdentifier, in: store)
-                return UndoMemberOutcome(text: undone.text, differing: [], events: [undone.outcome])
-            }, describe: { $0.localizedDescription })
+            // Not through the tool: a batch undo reads the real calendars first (#248 B). The members run as `undoBatch` runs
+            // them, through the manager's own arm; that it hands what they report to this summary is pinned in
+            // `UndoBatchWiringTests`.
+            let manager = EventKitManager.forTesting(probe: DeniedProbe(), seriesExceptionsStore: store)
+            let run = try await UndoBatchExecution.run(members, verb: .undo, check: { _ in }, restore: { try await manager.undoBatchMember($0) },
+                                                       describe: { $0.localizedDescription })
             XCTAssertFalse(store.log.contains { $0.hasPrefix("save") }, "\(store.log)")
-            return UndoOperation.batchUndoneMessage(count: members.count, events: run.events)
+            return UndoOperation.batchUndoneMessage(count: run.texts.count, events: run.events, differing: run.differing, notFollowed: run.notFollowed)
         }
-        let one = try await summary(1), two = try await summary(2)
+        let one = try await answer(1), two = try await answer(2)
         XCTAssertEqual(one, "Undone batch (1 operation). 1 deleted occurrence that had been edited on its own was not written: its series already has an occurrence at its slot, which is not the edited one, so its edit did not come back")
         XCTAssertEqual(two, "Undone batch (2 operations). 2 deleted occurrences that had been edited on their own were not written: their series already have occurrences at their slots, which are not the edited ones, so their edits did not come back")
     }

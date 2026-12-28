@@ -93,6 +93,8 @@ final class StaleSlotDocsTests: XCTestCase {
         "move_events_batch": [],
     ]
 
+    private static let openEntry = "- **The answer for an edited occurrence whose slot its series already holds no longer calls it a duplicate** (#690), since what holds the slot now does not carry the edit, and no longer says that the series was restored, since it may never have been deleted. Two corrections of #660 and #665 below: in a batch, an occurrence that had not been edited on its own gets the held answer whenever its slot is held; and of two occurrences recorded outside the checked windows that start at one instant, the one written is the first in the record's order that meets the conditions, not simply the first. The texts on the undo of deleted occurrences are corrected in several places (#690, #700, #753): among them, the bundle's `undo` text says that a series that was only moved is covered too"
+
     /// The released entry of #660 on the accepted cost and the batch case, as one passage.
     private static let releasedCost = "**The accepted cost**: such a record is refused also where its slot really came back and the held answer was right (this follows from the rule kept by the decision of 2026-12-10, comment 7573437633; the examples were accepted by comments 7573910288 and 7575190858); for example an occurrence moved on its own whose slot the series brought back, or an occurrence whose slot the series brought back from its rules alone and whose occurrence at that slot was then edited again. Nothing is written. In plain words, for `delete_events_batch`: an occurrence's member is decided by the same rule when its turn comes, after its series' member was undone when the batch has one; it is written back when its recorded slot is not held then, refused when that slot is held and the two conditions hold (the entry is kept with every member not yet undone, and `discard_id` gives up that whole entry), and given the held answer as before when that slot is held and an occurrence that follows the rule starts at its start. For example, with no series move the series' record normally has that occurrence's slot as deleted on its own (rows of identifiers with `/RID=` run before the series' row), so it is written back as on `main`; where the series came back from its rules alone holding that slot, the member of an occurrence moved on its own may be refused where `main` answered held (it is, unless an occurrence that follows the rule starts at its start); after a whole-series move the record may name a stale slot that the recreated series holds, and the member is refused where `main` answered held without writing."
 
@@ -179,6 +181,10 @@ final class StaleSlotDocsTests: XCTestCase {
         ]
         XCTAssertEqual(surfaces.map(\.label), ["undo", "delete_event", "delete_events_batch", "move_events_batch", "manifest",
                                                "README.md", "README_zh-TW.md", "CHANGELOG.md", "rules"])
+        // The refusal stands once in the whole manifest, and the open entry of the changelog is the one below, so neither a
+        // copy under another tool nor a sentence added to the entry goes unseen.
+        XCTAssertEqual(try text("mcpb/manifest.json").components(separatedBy: "is refused (#660), nothing written, entry kept").count - 1, 1)
+        XCTAssertTrue(try text("CHANGELOG.md").components(separatedBy: "\n").contains(Self.openEntry))
         for surface in surfaces {
             assertOnce(surface.refusal + surface.batchEntry, in: surface.label, surface.text)
             assertAbsent(Self.withdrawn, in: surface.label, surface.text)
