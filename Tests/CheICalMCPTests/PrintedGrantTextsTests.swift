@@ -48,7 +48,7 @@ final class PrintedGrantTextsTests: XCTestCase {
         ("Sources/CheICalMCP/EventKit/TCCDriftDetector.swift",
          "[banner] Calendar access is restricted by a policy (configuration profile or Screen Time); --setup cannot change it — ask whoever manages this Mac to allow Calendar access for the process macOS checks", manager),
         ("Sources/CheICalMCP/EventKit/EventKitManager.swift", "dependent on this access: the Claude Code plugin install ", otherInstall),
-        ("Sources/CheICalMCP/EventKit/EventKitManager.swift", "(`claude plugin install che-ical-mcp@psychquant-claude-plugins`)", otherInstall),
+        ("Sources/CheICalMCP/EventKit/EventKitManager.swift", "(`claude plugin marketplace add PsychQuant/che-ical-mcp`, then `claude plugin install che-ical-mcp@che-ical-mcp`)", otherInstall),
         ("Sources/CheICalMCP/EventKit/EventKitManager.swift",
          "The event lookup failed, so this event may still exist. Do not create it again; try again, and restart the server if this keeps happening", notAccess),
         ("Sources/CheICalMCP/EventKit/EventKitManager.swift",
