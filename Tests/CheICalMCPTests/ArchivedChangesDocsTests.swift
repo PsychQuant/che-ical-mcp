@@ -136,6 +136,8 @@ final class ArchivedChangesDocsTests: XCTestCase {
         ("idd-714-travel-time-undo", ["event-travel-time"], nil),
         // #714 verify round 1: a restored travel time is read once.
         ("idd-714-fix1", ["event-travel-time"], nil),
+        // #714 verify round 2: a clearing that cannot be read, and the order of the sentences.
+        ("idd-714-fix2", ["event-travel-time"], nil),
     ]
 
     /// The requirements of an archived change that a later change in `changes` modifies. The archive
@@ -264,6 +266,9 @@ final class ArchivedChangesDocsTests: XCTestCase {
             "### Requirement: Undo and copies keep the travel time",
         ],
         "idd-714-travel-time-undo": [
+            "### Requirement: Undo and copies keep the travel time",
+        ],
+        "idd-714-fix1": [
             "### Requirement: Undo and copies keep the travel time",
         ],
     ]
