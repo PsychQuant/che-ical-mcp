@@ -62,7 +62,7 @@ Event reads in standard detail, and through `fields`, SHALL include `travel_time
 ---
 ### Requirement: Undo and copies keep the travel time
 
-The undo snapshot of an event SHALL record its travel time where it can be read. A delete-undo and an update-undo SHALL write it back when it differs. After the saves of an undo that succeeds, also one that restores part of a batch with `restore_available`, each travel time it wrote back SHALL be read again off the refreshed event and compared to the whole second and by the minutes the tools show, and the answer SHALL give the minutes of each one that does not read back and say that it may not be restored; an undo that is refused or stops part-way SHALL keep its own text. The undo of a move by copy SHALL then not remove the copy, and an answer that leaves the copy, for this or another reason, SHALL also say that the copy may be the only event with the travel time and to check it before removing it. The post-state guard SHALL compare it as `travel_time`, and `keep_later_edits` SHALL treat it as a group of its own. A copy SHALL carry the source's travel time, and `not_carried_over` SHALL name `travel_time` when the copy did not keep it. The post-state guard SHALL compare travel times to the whole second and SHALL count a value that cannot be read on either side as unchanged, except that an update whose travel time did not read back after the save, with a value to restore, SHALL refuse its undo unless the current value is exactly that value; when that is the only difference, the refusal SHALL say that the travel time could not be read after the operation, and not that it was changed, SHALL name the minutes undo would write, and SHALL NOT offer `keep_later_edits` or a retry; beside another difference the refusal SHALL name only the other fields as changed, and SHALL say that the travel time could not be read after the update, that changing the other fields back is not enough and that `keep_later_edits` refuses; a value SHALL count as already restored only when it equals the undo's target exactly. An occurrence edited on its own only in travel time SHALL count as edited for #416 and for the create-undo of its series.
+The undo snapshot of an event SHALL record its travel time where it can be read. A delete-undo and an update-undo SHALL write it back when it differs. After the saves of an undo that succeeds, also one that restores part of a batch with `restore_available`, each travel time it wrote back SHALL be read once more off the refreshed event and compared to the whole second and by the minutes the tools show, and that one result SHALL decide both whether a copy is removed and what the answer says; the answer SHALL give the minutes of each one that does not read back, among them a clearing whose write failed and that cannot be read, and say that it may not be restored; an undo that is refused or stops part-way SHALL keep its own text. The undo of a move by copy SHALL then not remove the copy, and every answer but that of a removed copy, also the one for a copy that was not found, SHALL also say that the copy, if it is still there, may be the only event with the travel time and to check it before removing it. The post-state guard SHALL compare it as `travel_time`, and `keep_later_edits` SHALL treat it as a group of its own. A copy SHALL carry the source's travel time, and `not_carried_over` SHALL name `travel_time` when the copy did not keep it. The post-state guard SHALL compare travel times to the whole second and SHALL count a value that cannot be read on either side as unchanged, except that an update whose travel time did not read back after the save, with a value to restore, SHALL refuse its undo unless the current value is exactly that value; when that is the only difference, the refusal SHALL say that the travel time could not be read after the operation, and not that it was changed, SHALL name the minutes undo would write, and SHALL NOT offer `keep_later_edits` or a retry; beside another difference the refusal SHALL name only the other fields as changed, and SHALL say that the travel time could not be read after the update, that changing the other fields back is not enough and that `keep_later_edits` refuses; a value SHALL count as already restored only when it equals the undo's target exactly. An occurrence edited on its own only in travel time SHALL count as edited for #416 and for the create-undo of its series.
 
 #### Scenario: A snapshot restores the travel time
 
@@ -84,7 +84,13 @@ The undo snapshot of an event SHALL record its travel time where it can be read.
 
 - **GIVEN** a log of one undo with 30 minutes that read back, a cleared one that cannot be read, 45 minutes that cannot be read, and 30.4 seconds that read 29.6
 - **WHEN** the answer is made after each
-- **THEN** it is the undo's own text for the first two, names 45 minutes for one event after the third, and 45 and 1 minutes for two events after the fourth
+- **THEN** it is the undo's own text for the first two, names 45 minutes for one event after the third, and 45 and 1 minutes for two events after the fourth; a clearing whose write failed and that cannot be read is named with 0 minutes
+
+##### Example: a travel time is read once after the save
+
+- **GIVEN** 30 minutes written back that read as 30 minutes first and 0 later, and the other way round
+- **WHEN** the result is asked for three times
+- **THEN** it is the first one each time, and the event was read once
 
 ##### Example: a batch restored in part
 
@@ -95,8 +101,8 @@ The undo snapshot of an event SHALL record its travel time where it can be read.
 ##### Example: the undo of a move by copy keeps the copy
 
 - **GIVEN** a move by copy whose source was restored with 30 minutes that read back as 0
-- **WHEN** the copy is unchanged, and when its title was changed after the move
-- **THEN** the copy is not removed either time, and both answers say that the event is in both calendars and that the copy may be the only event with the travel time, to be checked before it is removed
+- **WHEN** the copy is unchanged, when its title was changed after the move, and when it is not found
+- **THEN** nothing is removed, and each answer ends with the sentence that the copy, if it is still there, may be the only event with the travel time; with 30 minutes that read back, the unchanged copy is removed and the sentence is left out
 
 ##### Example: a refusal for a travel time that was not seen
 
