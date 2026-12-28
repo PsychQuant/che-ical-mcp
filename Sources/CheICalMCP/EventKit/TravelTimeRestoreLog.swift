@@ -5,31 +5,47 @@ import Foundation
 /// through an undocumented key (`EventTravelTime`) and can fail without an error, or be dropped by the store. Each entry
 /// is read again after the undo's saves, off the refreshed event.
 ///
+/// Each value is read once, the first time it is asked for after its event was saved, and that result is used for all
+/// that follows from it: whether a move's copy is removed, and what the answer says.
+///
 /// One log for one undo, carried by a task-local as the write lease is, so the places that write a snapshot
 /// (`EventSnapshot.apply`, `applyRestoring`) need no new parameter. Used on the event manager's actor only; the lock is
 /// for the compiler.
 final class TravelTimeRestoreLog: @unchecked Sendable {
     @TaskLocal static var current: TravelTimeRestoreLog?
 
-    private let lock = NSLock()
-    private var entries: [(seconds: Double, read: () -> Double?)] = []
+    private struct Entry {
+        let seconds: Double
+        let written: Bool
+        let read: () -> Double?
+        var readBack: Bool?
+    }
 
-    /// `seconds` was written to an event; `read` gives what the event holds now, nil when it cannot be read.
-    func wrote(_ seconds: Double, read: @escaping () -> Double?) {
-        lock.withLock { entries.append((seconds, read)) }
+    private let lock = NSLock()
+    private var entries: [Entry] = []
+
+    /// `seconds` was to be written to an event; `written` is what the write answered, and `read` gives what the event
+    /// holds, nil when it cannot be read.
+    func wrote(_ seconds: Double, written: Bool, read: @escaping () -> Double?) {
+        lock.withLock { entries.append(Entry(seconds: seconds, written: written, read: read)) }
     }
 
     /// How many were written so far, so one member of a batch can ask about its own.
     var count: Int { lock.withLock { entries.count } }
 
-    /// The travel times that do not read back, in the order they were written, from the `since`-th on. Clearing one on a
-    /// Mac that cannot read the key leaves nothing to miss. Compared to the whole second and by the minutes the tools
-    /// show, as the post-state guard does.
+    /// The travel times that do not read back, in the order they were written, from the `since`-th on. Compared to the
+    /// whole second and by the minutes the tools show, as the post-state guard does. One that cannot be read counts as
+    /// not back, except a clearing the event took: on a Mac that cannot read the key there is nothing to miss.
     func unconfirmed(since: Int = 0) -> [Double] {
-        lock.withLock { entries }.dropFirst(since).filter { entry in
-            guard let now = entry.read() else { return entry.seconds != 0 }
-            return !EventTravelTime.same(now, entry.seconds)
-        }.map(\.seconds)
+        lock.withLock {
+            entries.indices.dropFirst(since).compactMap { index in
+                let entry = entries[index]
+                let back = entry.readBack ?? entry.read().map { EventTravelTime.same($0, entry.seconds) }
+                    ?? (entry.seconds == 0 && entry.written)
+                entries[index].readBack = back
+                return back ? nil : entry.seconds
+            }
+        }
     }
 
     /// Whether a travel time the current undo wrote, from the `since`-th on, does not read back.
@@ -64,8 +80,8 @@ extension EventTravelTime {
     /// Writes `seconds` as part of an undo and notes it for the answer.
     static func restore(_ seconds: Double, to event: EKEvent) {
         guard self.seconds(of: event) != seconds else { return }
-        write(seconds, to: event)
-        TravelTimeRestoreLog.current?.wrote(seconds) { event.refresh() ? Self.seconds(of: event) : nil }
+        let written = write(seconds, to: event)
+        TravelTimeRestoreLog.current?.wrote(seconds, written: written) { event.refresh() ? Self.seconds(of: event) : nil }
     }
 }
 

@@ -3674,14 +3674,13 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
                     return MoveByCopyUndo.Restore(text: undone.text, outcome: undone.outcome)
                 },
                 checkAndRemove: {
-                    let event = try await self.verifiedEvent(of: .createEvent(id: copyID, title: copy.title, created: copy), verb: .undo)
-                    // Round 3: attendees are not in the #236 compare; a copy that has them now is kept.
-                    guard !event.hasAttendees else { throw MoveByCopyUndo.CopyHasAttendees() }
-                    // #714: the restored event is saved by now; its travel time is read again before the copy goes.
-                    try MoveByCopyUndo.keepCopy(whenTravelTimeMissing: TravelTimeRestoreLog.missing(since: travelTimes))
-                    try MoveByCopyUndo.removing({ try self.removeMoveCopy(event) }, describe: {
-                        EventKitErrorSanitizer.writeFailureLog(handler: "undo.moveByCopy", identifier: copyID, error: $0)
-                    })
+                    // Attendees, and a restored travel time that does not read back (#714), keep an unchanged copy.
+                    try await MoveByCopyUndo.removeUnchanged(
+                        find: { try await self.verifiedEvent(of: .createEvent(id: copyID, title: copy.title, created: copy), verb: .undo) },
+                        hasAttendees: { $0.hasAttendees },
+                        travelTimeMissing: { TravelTimeRestoreLog.missing(since: travelTimes) },
+                        remove: { try self.removeMoveCopy($0) },
+                        describe: { EventKitErrorSanitizer.writeFailureLog(handler: "undo.moveByCopy", identifier: copyID, error: $0) })
                 })
             markNeedsRefresh()
             return MoveByCopyUndo.message(restore: undone.restore, title: original.title, copyID: copyID, copy: undone.copy,
@@ -3800,9 +3799,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
             verify: { try await self.verifyRestoreDestinations(of: ops, verb: .undo) },
             split: { try await self.splitByRestoreDestination(ops) },
             runMembers: { members in try await self.undoBatch(members) })
-        if let kept {
-            throw UndoBatchKeptUnavailable(kept: kept.blocked, restored: kept.restorable, message: UndoBatchPartialRestore.keptMessage(restored: outcome.message, kept: kept))
-        }
+        _ = try UndoBatchPartialRestore.answer(outcome.message, kept: kept)
         return outcome
     }
 

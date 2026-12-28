@@ -76,17 +76,25 @@ enum MoveByCopyUndo {
     /// What `checkAndRemove` throws for an unchanged copy when the restored event's travel time did not read back.
     struct CopyMayHoldTravelTime: Error {}
 
-    /// Called inside `checkAndRemove` before the removal (#714).
-    static func keepCopy(whenTravelTimeMissing missing: Bool) throws {
-        if missing { throw CopyMayHoldTravelTime() }
-    }
-
     /// Runs the removal inside `checkAndRemove`, so its failure is told apart from the check's, and
     /// describes the failure there (round 3: on the caller's actor, as the removal is; `run` takes no
     /// synchronous closure, which it would call off the actor). Synchronous: it runs where its caller
     /// runs.
     static func removing(_ removal: () throws -> Void, describe: (Error) -> String) throws {
         do { try removal() } catch { throw RemovalFailure(code: describe(error)) }
+    }
+
+    /// The check of the copy and its removal, for `checkAndRemove`. `find` gives the copy when it is as the move left it and
+    /// throws otherwise (#236). Then the two things that comparison does not see: attendees (round 3), and a travel time
+    /// the restored event, saved by now, does not have (#714). It stays on the caller's actor, and nothing suspends after
+    /// `find`.
+    nonisolated(nonsending) static func removeUnchanged<Event>(find: () async throws -> Event, hasAttendees: (Event) -> Bool,
+                                                               travelTimeMissing: () -> Bool, remove: (Event) throws -> Void,
+                                                               describe: (Error) -> String) async throws {
+        let event = try await find()
+        guard !hasAttendees(event) else { throw CopyHasAttendees() }
+        guard !travelTimeMissing() else { throw CopyMayHoldTravelTime() }
+        try removing({ try remove(event) }, describe: describe)
     }
 
     /// Restore the source, then check the copy and remove it. Only the restore's error is thrown
@@ -132,12 +140,13 @@ enum MoveByCopyUndo {
     /// LOW 1: a copy moved elsewhere is `changed(["calendar", …])`); and that this entry is used up, and leaves removing the copy to the user, naming no
     /// tool. Field names come from the #236 compare (author-controlled); `copyID` is the store's
     /// identifier, as the restore text gives the new one.
-    /// `travelTimeMissing` (#714): the restored event's travel time did not read back, so an answer that leaves the copy
-    /// also says to look at it before removing it, whatever kept it.
+    /// `travelTimeMissing` (#714): the restored event's travel time did not read back, so every answer but that of a
+    /// removed copy also says to look at the copy before removing it. A copy that was not found is among them: that answer
+    /// tells the user to remove it if it is still there under another identifier.
     static func message(restore: Restore, title: String, copyID: String, copy: Copy, travelTimeMissing: Bool) -> String {
         let text = message(restore: restore, title: title, copyID: copyID, copy: copy)
         guard travelTimeMissing, copy != .removed, case .written = restore else { return text }
-        return text + " The copy may be the only event with the travel time: check it before removing it."
+        return text + " The copy, if it is still there, may be the only event with the travel time: check it before removing it."
     }
 
     static func message(restore: Restore, title: String, copyID: String, copy: Copy) -> String {

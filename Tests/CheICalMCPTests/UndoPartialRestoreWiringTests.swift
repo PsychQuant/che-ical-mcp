@@ -21,7 +21,7 @@ final class UndoPartialRestoreWiringTests: XCTestCase {
         XCTAssertTrue(restoring.contains("splitByRestoreDestination(ops)"))
         XCTAssertTrue(restoring.contains("runMembers: { members in try await self.undoBatch(members) }"),
                       "the restorable members run as a whole batch does: #236's check, #248 A's part-way rule")
-        XCTAssertTrue(restoring.contains("UndoBatchKeptUnavailable("))
+        XCTAssertTrue(restoring.contains("_ = try UndoBatchPartialRestore.answer(outcome.message, kept: kept)"))
         let dispatch = try Self.body("func executeUndo(_ operation: UndoOperation, restoreAvailable: Bool)", in: "EventKit/EventKitManager.swift")
         XCTAssertTrue(dispatch.contains("undoBatch(ops, restoreAvailable: true)"))
     }

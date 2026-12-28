@@ -85,6 +85,12 @@ enum UndoBatchPartialRestore {
         }
     }
 
+    /// `outcome`'s text when nothing was kept; otherwise the error `handleUndo` turns into a partial success.
+    static func answer(_ text: String, kept: Split?) throws -> String {
+        guard let kept else { return text }
+        throw UndoBatchKeptUnavailable(kept: kept.blocked, restored: kept.restorable, message: keptMessage(restored: text, kept: kept))
+    }
+
     /// The answer of a partial restore: what the restored members' undo said, then what is kept and
     /// why, and that discard_id drops only those.
     static func keptMessage(restored: String, kept: Split) -> String {
