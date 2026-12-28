@@ -124,6 +124,20 @@ final class CalendarWriteHandlerTests: XCTestCase {
         XCTAssertEqual(created.first?.color, "#112233")
     }
 
+    /// #784: `red` set black, `blue` #00000B and `#F53` #000F53, each with a success answer; on an
+    /// update the color the calendar had was overwritten.
+    func testAColorThatIsNotSixHexDigitsIsRefusedBeforeTheWrite() async throws {
+        for color in ["red", "blue", "#F53", "#FF5733FF", "rgb(255,0,0)", ""] {
+            let fake = CalendarWriteFake()
+            try await refused("create_calendar", ["title": .string("t"), "type": .string("event"), "color": .string(color)], CalendarColorInput.message, fake)
+            try await refused("update_calendar", ["id": .string("c"), "color": .string(color)], CalendarColorInput.message, fake)
+            try await refused("update_calendar", ["id": .string("c"), "title": .string("New name"), "color": .string(color)], CalendarColorInput.message, fake)
+            let created = await fake.created, updated = await fake.updated
+            XCTAssertTrue(created.isEmpty, color)
+            XCTAssertTrue(updated.isEmpty, color)
+        }
+    }
+
     func testADuplicateAnswersSkipped() async throws {
         let server = try await TestServer.make(calendarWriteSource: CalendarWriteFake(isDuplicate: true))
         let body = try json(try await server.executeToolCall(name: "create_calendar", arguments: ["title": .string("t"), "type": .string("event")]))
@@ -169,6 +183,10 @@ final class CalendarWriteHandlerTests: XCTestCase {
         for tool in ["create_calendar", "update_calendar"] {
             let description = property(tool, "title")["description"]?.stringValue ?? ""
             XCTAssertTrue(description.contains("1 to \(InputValidation.maxTitleLength) characters"), description)
+        }
+        for tool in ["create_calendar", "update_calendar"] {   // #784
+            let description = property(tool, "color")["description"]?.stringValue ?? ""
+            XCTAssertTrue(description.contains("anything else is refused"), description)
         }
         XCTAssertEqual(property("create_calendar", "type")["enum"], .array([.string("event"), .string("reminder")]))
     }
