@@ -34,7 +34,7 @@ chmod +x ~/bin/CheICalMCP
 
 Or download `.mcpb` from [Releases](https://github.com/PsychQuant/che-ical-mcp/releases) for one-click install.
 
-On first use, macOS will prompt for **Calendar** and **Reminders** access - click "Allow".
+The first calendar call and the first reminder call can each make macOS ask for that access: approve it. When a call is refused and nothing was asked, its error links to what to do.
 
 ### Step 2: Install Plugin
 
@@ -148,6 +148,9 @@ This plugin requires macOS permissions:
 Plugin version: 2.1.0 (matches MCP server version)
 
 ### Changelog
+
+**Unreleased**
+- **`/check-tcc` names the install it reports on** (#696): Claude Desktop and Claude Code each start a binary of their own; the command took the first one it found, and did not know a server written into Claude Desktop's configuration by hand. The `troubleshoot-tcc` skill names the same paths, and it and the rule on access errors test a repair with the call that failed instead of trusting a record or `--print-tcc-path`
 
 **2.1.0** (2026-12-27)
 - A period of days is no longer written as a timed event (#743): a new hook refuses the call before the write and gives Claude the all-day form. A long event with clock times is refused once and passes when Claude sends the same call again.

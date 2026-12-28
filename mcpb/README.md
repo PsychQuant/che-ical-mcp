@@ -31,39 +31,28 @@ The silent-failure mode users hit pre-v1.9.0 was instead an in-process cache ant
 
 **v1.9.0 (#108 Phase 2) replaced the cache with a per-call `AuthorizationGate.ensureAccess(...)`** — every Calendar/Reminders operation now reads fresh TCC state via `EKEventStore.authorizationStatus(for:)` before the underlying call. Any subsequent state change surfaces as an immediate `accessDenied` with the appropriate `EventKitError.accessDenied` workaround text (SSH / launchd / interactive variants).
 
-For **first install** on a machine that has never granted TCC to this binary, the steps below are still required — you'll see `notDetermined` from the diagnostic query and need to trigger the initial prompt via Terminal. Subsequent upgrades from v1.9.0+ generally don't need re-running `--setup` unless the system surfaces `denied` (manual revoke or framework-layer reset). The che-ical-mcp startup banner (#122) prints current TCC state on every spawn so you can verify without manual SQL, and since v1.14.0 (#155) it also flags a `csreq` mismatch — the specific silent-denial class where a TCC row pins a signature the running binary no longer satisfies.
+**First install**: ask Claude Desktop for something on a calendar, then for something in a reminder list. macOS can ask for each of the two at its first call: approve it. The steps below are only for when a call is refused and macOS asked nothing. An upgrade from v1.9.0 or later normally needs none of this: access given to an earlier signed version stays.
 
-### Step 1 — verify current TCC state
+### Step 1 — name the installed binary
 
-```bash
-sqlite3 ~/Library/Application\ Support/com.apple.TCC/TCC.db \
-  "SELECT service, client, auth_value, datetime(last_modified,'unixepoch','localtime') FROM access WHERE client LIKE '%CheICalMCP%'"
-```
-
-Interpret the result:
-
-| `auth_value` | Meaning | Action |
-|---|---|---|
-| `2` | Granted | No action needed — calendar tools should work. If they don't, the v1.9.0 per-call gate (#108 Phase 2) will surface the underlying reason as an explicit `accessDenied` error in tool output rather than silently masking it. |
-| `0` | Denied | See [Dialog doesn't appear at all](#dialog-doesnt-appear-at-all) below. |
-| _(empty / no row)_ | Never asked | Proceed to Step 2 to trigger the dialog. |
-
-### Step 2 — locate the installed binary
+This bundle's binary is at one fixed place. Use that path, and no other `CheICalMCP` that a search may find: an older copy or the Claude Code plugin's binary has its own record.
 
 ```bash
-find ~/Library/Application\ Support/Claude -name CheICalMCP 2>/dev/null
+BINARY="$HOME/Library/Application Support/Claude/Claude Extensions/local.mcpb.che-cheng.che-ical-mcp/server/CheICalMCP"
+"$BINARY" --version
 ```
 
-This should print one path under `local.mcpb.che-cheng.che-ical-mcp/server/CheICalMCP`. Copy that path for Step 3.
+If there is no such file, install the `.mcpb` again through Claude Desktop.
 
-If `find` returns nothing, the bundle hasn't been installed correctly — re-do the `.mcpb` install via Claude Desktop.
+### Step 2 — read what the server printed
+
+The tool's error or the server's log of one start can say which process is missing the access. How to read them: [section 3 of grant-attribution](https://github.com/PsychQuant/che-ical-mcp/blob/main/plugin/skills/troubleshoot-tcc/references/grant-attribution.md#3-reading-the-servers-stderr). When they do not tell, collect what section 2 of that file lists and report it. Go on with Step 3 only when section 3 sends you to section 4. A query of the TCC database does not replace this: it lists the records of every install and every host, and does not say which one macOS uses.
 
 ### Step 3 — run `--setup` from Terminal
 
-> **Important**: Run this from `Terminal.app` directly, **not** over SSH. macOS TCC cannot show dialogs in SSH sessions.
+> **Important**: run this from `Terminal.app` on the Mac itself, **not** over SSH.
 
 ```bash
-BINARY=$(find ~/Library/Application\ Support/Claude -name CheICalMCP 2>/dev/null | head -1)
 "$BINARY" --setup
 ```
 
@@ -74,7 +63,7 @@ CheICalMCP Setup — opening the setup window...
 (Nothing is requested until a Grant button is clicked there. Before using the window, read the next line: https://github.com/PsychQuant/che-ical-mcp/blob/main/plugin/skills/troubleshoot-tcc/references/grant-attribution.md#4-giving-cheicalmcp-its-own-access. Close the window to finish.)
 ```
 
-A window titled **CheICalMCP — Calendar & Reminders Setup** opens. It lists Calendar and Reminders with their current status and shows the path of the binary that runs it, labelled `This binary:` ([#164](https://github.com/PsychQuant/che-ical-mcp/issues/164)).
+A window titled **CheICalMCP — Calendar & Reminders Setup** opens. It lists Calendar and Reminders with their current status and shows the path of the binary that runs it, labelled `This binary:` ([#164](https://github.com/PsychQuant/che-ical-mcp/issues/164)). That path is the binary that runs, which is not always the one a grant is recorded for: the line in Terminal says that.
 
 What to read in Terminal before pressing anything, and what to do for each row of the window: [section 4 of grant-attribution](https://github.com/PsychQuant/che-ical-mcp/blob/main/plugin/skills/troubleshoot-tcc/references/grant-attribution.md#4-giving-cheicalmcp-its-own-access). This archive does not contain that file; the link opens it on GitHub.
 
@@ -82,7 +71,7 @@ When both rows are granted, the window says **Both granted — Calendar & Remind
 
 ### Step 4 — restart Claude Desktop
 
-Quit and reopen Claude Desktop. Calendar tool calls should now succeed.
+Quit Claude Desktop (Cmd+Q) and open it again: a running server does not decide again. If one of the two services still works, read the restart caution in [section 1 of grant-attribution](https://github.com/PsychQuant/che-ical-mcp/blob/main/plugin/skills/troubleshoot-tcc/references/grant-attribution.md#1-the-start-up-decision) first: a restart can stop it.
 
 ## Troubleshooting
 
@@ -104,7 +93,7 @@ Restart Claude Desktop afterwards.
 
 > **Corrected #114**: pre-v1.9.0 this section claimed cdhash invalidation was the cause. That hypothesis was disproved by #108 Phase 1 smoke (TCC grants survived 5 binary swaps because csreq is stable across cdhash for the same Developer-ID identity). The real silent-failure mode was the in-process `has*Access` cache anti-pattern, structurally fixed in v1.9.0 (#108 Phase 2): every Calendar/Reminders call now reads fresh TCC state instead of trusting a cached boolean.
 
-If you see `accessDenied` after upgrade on v1.9.0+, the underlying TCC state actually IS denied (changed in System Settings, a framework-layer reset, etc.). Run the Step 1 SQL query to confirm `auth_value` — if `0`, follow [Dialog doesn't appear at all](#dialog-doesnt-appear-at-all). Stale-cache silent failures cannot happen with the per-call gate.
+If you see `accessDenied` after an upgrade on v1.9.0+, the access really is missing at that moment (changed in System Settings, a policy, a reset). Go through Steps 1 to 4; when the error does not say which process is missing it, Step 2 says what to collect. Stale-cache silent failures cannot happen with the per-call gate.
 
 If you're on **v1.8.x or earlier** AND seeing this symptom, upgrading to v1.9.0+ is the structural fix; the manual Steps 1–4 remediation is a stopgap for that older release line. See [#108](https://github.com/PsychQuant/che-ical-mcp/issues/108) for the full root-cause analysis and the disproved-hypothesis audit trail.
 
@@ -118,7 +107,7 @@ Which grant macOS checks, and what to click or switch on: [grant-attribution](ht
 
 ### Verifying the fix worked
 
-After Step 4, run the Step 1 SQL query again. You should now see two rows with `auth_value=2` and a recent `last_modified` timestamp matching today's date. If the timestamp didn't update, Step 3 didn't actually trigger the prompt — follow [Dialog doesn't appear at all](#dialog-doesnt-appear-at-all) and retry.
+After Step 4, call the tool that failed. A calendar tool and a reminder tool each need their own access, so try one of each. The setup window's **Both granted** is a status, not a proof: a record can read as granted and still be refused at use ([#154](https://github.com/PsychQuant/che-ical-mcp/issues/154)). If a call is still refused, start at Step 2 with the new error.
 
 ## See also
 

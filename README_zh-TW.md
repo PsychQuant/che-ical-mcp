@@ -32,7 +32,7 @@ curl -L https://github.com/PsychQuant/che-ical-mcp/releases/latest/download/CheI
 claude mcp add --scope user --transport stdio che-ical-mcp -- ~/bin/CheICalMCP
 ```
 
-首次使用時，macOS 會跳出**行事曆**與**提醒事項**的存取請求 — 點選**允許**。想從原始碼建置、就地升級，或在 SSH／launchd／VS Code 下執行？完整說明見下方 [安裝方式](#安裝方式)。
+第一次呼叫行事曆工具、第一次呼叫提醒事項工具時，macOS 可能各問一次存取權：請允許。呼叫被拒而 macOS 什麼都沒問時，錯誤訊息裡有連結說明怎麼做。想從原始碼建置、就地升級，或在 SSH／launchd／VS Code 下執行？完整說明見下方 [安裝方式](#安裝方式)。
 
 ---
 
@@ -329,7 +329,7 @@ claude mcp add --scope user --transport stdio che-ical-mcp -- ~/bin/CheICalMCP
 
 ### 授予權限
 
-首次使用時，macOS 會詢問**行事曆**和**提醒事項**存取權限。請點選**允許**。
+第一次呼叫行事曆工具、第一次呼叫提醒事項工具時，macOS 可能各問一次存取權：請允許。呼叫被拒而 macOS 什麼都沒問時，錯誤訊息裡有連結說明怎麼做。
 
 macOS 檢查哪一個授權、要按什麼或開哪個開關：見 [grant-attribution](plugin/skills/troubleshoot-tcc/references/grant-attribution.md)（英文）。
 
@@ -565,23 +565,11 @@ claude -p "Run: ~/bin/CheICalMCP --cli list_events_quick --range today"
 
 ### SSH 存取
 
-> **v1.23.0 起（[#343](https://github.com/PsychQuant/che-ical-mcp/issues/343)）**：啟動時的判斷在 SSH 底下和其他 host 底下相同。macOS 在 SSH 下會不會採用 CheICalMCP 自己的存取權還沒量過（[#382](https://github.com/PsychQuant/che-ical-mcp/issues/382)），所以下面的步驟沒有為此修改（#671 起 SSH 的錯誤訊息不再重複這些步驟）：它們寫在 v1.23.0 之前，先試方法 A，方法 B 可能不需要、也可能沒有幫助。
->
-> macOS 檢查哪一個授權、要按什麼或開哪個開關：見 [grant-attribution](plugin/skills/troubleshoot-tcc/references/grant-attribution.md)（英文）。
+行事曆與提醒事項的存取權，macOS 是依行程判斷的。在這台 Mac 上給 Terminal 或 Claude Code 的權限不會延伸到 SSH 連線，而 SSH 連線裡也不會出現授權對話框。v1.23.0 起，啟動時的判斷（[#343](https://github.com/PsychQuant/che-ical-mcp/issues/343)）在 SSH 底下和其他地方相同；macOS 之後會不會接受 CheICalMCP 自己的存取權，還沒有量過（[#382](https://github.com/PsychQuant/che-ical-mcp/issues/382)）。
 
-macOS TCC（透明度、同意與控制）的隱私權限是**依應用程式**授予的。SSH session 跑在 `sshd` 底下，是不同的安全環境 — 因此在本機授予 Terminal 或 Claude Code 的權限**不會**延伸到 SSH。
+所以能試的只有一件事，而且不保證有用：在那台 Mac 前面讓 CheICalMCP 有自己的存取權（[grant-attribution 第 4 節](plugin/skills/troubleshoot-tcc/references/grant-attribution.md#4-giving-cheicalmcp-its-own-access)，英文），再從 SSH 呼叫工具。仍然被拒時，照[第 2 節](plugin/skills/troubleshoot-tcc/references/grant-attribution.md#2-what-the-printed-lines-cannot-tell-and-what-to-collect)收集資料並回報。
 
-**方法 A — 先在本機執行一次（建議）：**
-1. 在目標 Mac 上**本機**（非 SSH）執行一次 `CheICalMCP`
-2. TCC 對話框出現時授予行事曆和提醒事項存取權限
-3. 之後 SSH session 應能沿用該 binary 的授權
-
-**方法 B — 授予 sshd 完整磁碟存取權限：**
-1. 打開**系統設定 → 隱私權與安全性 → 完整磁碟存取權限**
-2. 點 **+**，按 <kbd>⌘</kbd><kbd>⇧</kbd><kbd>G</kbd>，輸入 `/usr/sbin/sshd` 加入
-3. 重新建立 SSH 連線
-
-> ⚠️ 方法 B 會授予 `sshd` 廣泛的檔案存取權限 — 請僅在完全由你控管的機器上使用。
+這一節以前寫的兩個方法已經不成立（#696）。在本機啟動 server，本身不會送出任何存取請求。給 `sshd` 完整磁碟存取權是另一種權限：CheICalMCP 沒有任何地方用它來讀行事曆或提醒事項，而且它讓 SSH 連線讀得到整台 Mac 的檔案。只為了這件事給過的，可以收回。
 
 ---
 

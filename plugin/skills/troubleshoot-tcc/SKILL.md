@@ -32,15 +32,18 @@ There are **two independent installs**, each with its own binary path. First ask
 
 ```bash
 # Claude Desktop (.mcpb install)
-find ~/Library/Application\ Support/Claude -name CheICalMCP 2>/dev/null | head -1
+ls "$HOME/Library/Application Support/Claude/Claude Extensions/local.mcpb.che-cheng.che-ical-mcp/server/CheICalMCP"
+
+# Claude Desktop, when the server was written into its configuration by hand: prints the binary's path
+plutil -extract mcpServers.che-ical-mcp.command raw "$HOME/Library/Application Support/Claude/claude_desktop_config.json"
 
 # Claude Code (plugin wrapper install)
-ls ~/bin/CheICalMCP 2>/dev/null
+ls "$HOME/bin/CheICalMCP"
 ```
 
-Expected: Desktop → a path under `local.mcpb.che-cheng.che-ical-mcp/server/CheICalMCP`; Claude Code → `~/bin/CheICalMCP`.
+Use the path of the install whose tools fail, and no other `CheICalMCP` that a search may find: an older copy has a record of its own. (The configuration can hold the server under another name; use that name then.)
 
-If the relevant one is empty → not installed. Send user to https://github.com/PsychQuant/che-ical-mcp/releases/latest (macOS 14: https://github.com/PsychQuant/che-ical-mcp/releases/tag/v1.25.0)
+If the failing client has none of these → not installed. Send user to https://github.com/PsychQuant/che-ical-mcp/releases/latest (macOS 14: https://github.com/PsychQuant/che-ical-mcp/releases/tag/v1.25.0)
 
 ### Step 2: Read what the failing server printed at start-up
 
@@ -95,25 +98,7 @@ After any change, restart the client (for Claude Desktop, quit with Cmd+Q; closi
 
 ## Verifying the fix worked
 
-```bash
-# Rows for CheICalMCP
-sqlite3 ~/Library/Application\ Support/com.apple.TCC/TCC.db \
-  "SELECT service, client, auth_value, datetime(last_modified,'unixepoch','localtime') FROM access WHERE client LIKE '%CheICalMCP%'"
-
-# Rows for Claude Code or Claude.app
-sqlite3 ~/Library/Application\ Support/com.apple.TCC/TCC.db \
-  "SELECT service, client, auth_value, datetime(last_modified,'unixepoch','localtime') FROM access WHERE client LIKE '%claude%' AND service IN ('kTCCServiceCalendar','kTCCServiceReminders')"
-```
-
-Expected: rows with `auth_value=2` (granted) and `last_modified` matching today's date.
-
-> If sqlite3 fails with `unable to open database file`, the shell running the query lacks Full Disk Access — that's a limitation of the *querying* shell, not a signal about the Calendar/Reminders grants. Fall back to reading System Settings directly.
-
-Then trigger a tool call to confirm:
-
-```
-list 我今天的 events
-```
+Call the tool that failed again, with the same arguments. A calendar tool and a reminder tool each need their own access, so a calendar call says nothing about reminders. A record in the TCC database and the lines of `--print-tcc-path` are no proof: a record can read as granted and still be refused at use ([#154](https://github.com/PsychQuant/che-ical-mcp/issues/154)). If the call is still refused, start again at Step 2 with the new error.
 
 ## Why not just retry the failing tool?
 

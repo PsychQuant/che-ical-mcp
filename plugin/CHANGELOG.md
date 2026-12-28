@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- **`/check-tcc` names the install it reports on** (#696): Claude Desktop and Claude Code each start a binary of their own; the command took the first one it found, and did not know a server written into Claude Desktop's configuration by hand. The `troubleshoot-tcc` skill names the same paths, and it and the rule on access errors test a repair with the call that failed instead of trusting a record or `--print-tcc-path`
+
 ## [2.1.0] - 2026-12-27
 
 - **A period of days is no longer written as a timed event** (#743): a week written from Monday 00:00 to Friday 23:59 covered the calendar's week view from morning to night. A new hook refuses such a call to `create_event`, `create_events_batch` or `update_event` before it is written and gives Claude the all-day form. An event of 24 hours or longer that does not cover whole days is refused once and passes when Claude sends the same call again in that session within a day (when the refusal cannot be recorded, the first call passes); shorter events, such as a night shift, are not touched. The hook asks the server's binary (`--check-event-input`), so it works from the first binary that has this option; with an older one it does nothing. The `calendar-management` skill and `/quick-event` say when an event is all-day, and the skill has steps to turn existing ones into all-day events. Claude Desktop has no hooks: see #745.

@@ -32,7 +32,7 @@ curl -L https://github.com/PsychQuant/che-ical-mcp/releases/latest/download/CheI
 claude mcp add --scope user --transport stdio che-ical-mcp -- ~/bin/CheICalMCP
 ```
 
-On first use, macOS prompts for **Calendar** and **Reminders** access — click **Allow**. Building from source, upgrading in place, or running under SSH / launchd / VS Code? See [Installation](#installation) for the full guide.
+The first calendar call and the first reminder call can each make macOS ask for that access: approve it. When a call is refused and nothing was asked, its error links to what to do. Building from source, upgrading in place, or running under SSH / launchd / VS Code? See [Installation](#installation) for the full guide.
 
 ---
 
@@ -331,7 +331,7 @@ claude mcp add --scope user --transport stdio che-ical-mcp -- ~/bin/CheICalMCP
 
 ### Grant Permissions
 
-On first use, macOS will prompt for **Calendar** and **Reminders** access. Click **Allow** for both.
+The first calendar call and the first reminder call can each make macOS ask for that access: approve it. When a call is refused and nothing was asked, its error links to what to do.
 
 Which grant macOS checks, and what to click or switch on: [grant-attribution](plugin/skills/troubleshoot-tcc/references/grant-attribution.md).
 
@@ -579,7 +579,7 @@ If one service (typically Calendar) returns `access denied` while the other work
 
 As of **v1.14.0+ the startup banner surfaces this directly** — a `[drift] TCC.db <service> entry pins a code requirement this binary no longer satisfies` line ([#155](https://github.com/PsychQuant/che-ical-mcp/issues/155)) — when the Security-framework check can confirm the csreq mismatch. Before that, *every* status-API diagnostic (including the banner) reported green, which is exactly what made this class silent. If you hit the denial through Claude Desktop's `.mcpb` install, the denial message says that a `denied` status there can be this case ([#158](https://github.com/PsychQuant/che-ical-mcp/issues/158)); since #671 it gives a link to the reference for what to do, not steps of its own.
 
-**Fix**: upgrade to **v1.11.0 or later** (the binary now ships both entitlements), restart the host app (full `Cmd+Q` for Claude Desktop), and approve the permission dialog that appears on the first Calendar/Reminders access. Approving rewrites the TCC row keyed to the Developer ID requirement, so it survives all future upgrades. If you refuse the dialog by accident, see the reference linked under [Grant Permissions](#grant-permissions).
+**Fix**, for the install whose tools fail: upgrade it to **v1.11.0 or later** (the binary now ships both entitlements), restart the host app (full `Cmd+Q` for Claude Desktop), and call a tool of the service that fails. macOS may ask: approve it. When it asks nothing, follow the error's link; no other step here brings the dialog back. Approving rewrites the TCC row keyed to the Developer ID requirement, so it survives all future upgrades. If you refuse the dialog by accident, see the reference linked under [Grant Permissions](#grant-permissions).
 
 > ⚠️ **Erratum for the #108-era workaround**: `tccutil reset Calendar com.checheng.CheICalMCP` (or `Reminders`) does **not** work for a bare (non-bundled) binary — it fails with `OSStatus error -10814` (`kLSApplicationNotFoundErr`) because the binary has no LaunchServices registration.
 >
@@ -597,27 +597,15 @@ Which grant macOS checks, and what to click or switch on: [grant-attribution](pl
 
 ### SSH Access
 
-> **Since v1.23.0 ([#343](https://github.com/PsychQuant/che-ical-mcp/issues/343))**: the start-up decision applies over SSH as under any other host. Whether macOS honours CheICalMCP's own access over SSH has not been measured ([#382](https://github.com/PsychQuant/che-ical-mcp/issues/382)), so the steps below have not been changed for it (the SSH error message no longer repeats them since #671): they were written before v1.23.0, Workaround A is the first thing to try, and Workaround B may not be needed, or may not help.
->
-> Which grant macOS checks, and what to click or switch on: [grant-attribution](plugin/skills/troubleshoot-tcc/references/grant-attribution.md).
+macOS decides per process whose Calendar and Reminders access applies. What Terminal or Claude Code was given on the Mac does not carry over to an SSH session, and an SSH session can show no permission dialog. From v1.23.0 the start-up decision ([#343](https://github.com/PsychQuant/che-ical-mcp/issues/343)) applies over SSH as anywhere else; whether macOS then accepts CheICalMCP's own access has not been measured ([#382](https://github.com/PsychQuant/che-ical-mcp/issues/382)).
 
-macOS TCC (Transparency, Consent, and Control) grants privacy permissions **per-application**. SSH sessions run under `sshd`, which is a different security context — so permissions granted to Terminal or Claude Code locally do **not** carry over to SSH.
+So there is one thing to try, and no promise that it works: give CheICalMCP its own access at the Mac itself ([section 4 of grant-attribution](plugin/skills/troubleshoot-tcc/references/grant-attribution.md#4-giving-cheicalmcp-its-own-access)), then call a tool over SSH. If it is still refused, collect what [section 2](plugin/skills/troubleshoot-tcc/references/grant-attribution.md#2-what-the-printed-lines-cannot-tell-and-what-to-collect) lists and report it.
 
-**Workaround A — Run locally first (recommended):**
-1. Run `CheICalMCP` once on the target Mac **locally** (not over SSH)
-2. Grant Calendar and Reminders access when the TCC dialog appears
-3. SSH sessions should then inherit the grant for the `CheICalMCP` binary
-
-**Workaround B — Grant Full Disk Access to sshd:**
-1. Open **System Settings → Privacy & Security → Full Disk Access**
-2. Use the **+** button, press <kbd>⌘</kbd><kbd>⇧</kbd><kbd>G</kbd>, type `/usr/sbin/sshd`, and add it
-3. Restart the SSH session
-
-> ⚠️ Workaround B grants `sshd` broad file access — only use this on machines you fully control.
+Earlier versions of this section gave two workarounds that no longer stand (#696). Starting the server locally asks for nothing by itself. Full Disk Access for `sshd` is another permission: nothing in CheICalMCP reads it for Calendar or Reminders, and it opens every file on the Mac to SSH sessions. If you gave it only for this, you can take it back.
 
 ### launchd / Automation
 
-When running CheICalMCP from `launchd`, cron, or other non-interactive automation, macOS TCC cannot show permission dialogs. Use `--setup` to pre-grant permissions:
+CheICalMCP asks for nothing when its parent process is `launchd` itself, when there is no login session at the screen, or, except in `--setup`, when the variable `CI` is set; a job started through another program inside the login session can get a dialog (see Detection below). Make the grant before the job runs, with `--setup`:
 
 ```bash
 # Run once from Terminal.app on the Mac (opens the setup window)
@@ -626,7 +614,7 @@ CheICalMCP --setup
 
 What to read in that run before pressing anything, and what to do in the window: [section 4 of grant-attribution](plugin/skills/troubleshoot-tcc/references/grant-attribution.md#4-giving-cheicalmcp-its-own-access). For a launchd or `--cli` job whose calls still fail afterwards: [section 5](plugin/skills/troubleshoot-tcc/references/grant-attribution.md#5-checklists).
 
-> **Detection**: CheICalMCP treats a session as non-interactive, where a permission dialog cannot appear, when the process is a direct launchd child, when there is no window-server (GUI login) session, or, for the MCP server only, when the `CI` variable is set; it then gives targeted error messages with `--setup` instructions. `TERM` is not used (#165): a server that a GUI app such as Claude Desktop starts has no `TERM` but is in the GUI session, so it is interactive, and an SSH shell with `TERM` but no GUI session is not. For an indirect launch chain (launchd → Claude Code → CheICalMCP) the parent is not launchd, so the GUI session decides: under a LaunchDaemon, or with no GUI login, it is non-interactive; under a per-user LaunchAgent in the logged-in GUI session it counts as interactive and the access request is made. That reading follows from the rule; it has not been checked on a device.
+> **Detection**: CheICalMCP treats a session as non-interactive, where a permission dialog cannot appear, when the process is a direct launchd child, when there is no window-server (GUI login) session, or, for tool calls (the MCP server and `--cli`) but not for `--setup`, when the `CI` variable is set; it then gives targeted error messages with `--setup` instructions. `TERM` is not used (#165): a server that a GUI app such as Claude Desktop starts has no `TERM` but is in the GUI session, so it is interactive, and an SSH shell with `TERM` but no GUI session is not. For an indirect launch chain (launchd → Claude Code → CheICalMCP) the parent is not launchd, so the GUI session decides: under a LaunchDaemon, or with no GUI login, it is non-interactive; under a per-user LaunchAgent in the logged-in GUI session it counts as interactive and the access request is made. That reading follows from the rule; it has not been checked on a device.
 >
 > **`--setup` in non-interactive sessions** (#143): if you run `--setup` itself from a non-interactive session (a direct launchd child, or no GUI session; a `CI` variable does not count for `--setup`, #143) and permission is still undetermined, `--setup` now **skips the request and exits non-zero** instead of hanging — a TCC dialog can't appear there, so it prints each entity's state and a link to the reference rather than blocking. Run `--setup` from Terminal.app on the Mac itself. (An already-granted binary still reports success even when re-run non-interactively.)
 >
