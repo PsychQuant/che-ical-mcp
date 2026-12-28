@@ -48,7 +48,7 @@ final class OneOccurrenceTestWiringTests: XCTestCase {
         let guarded = SourceScan.collapsingWhitespace(SourcePins.code(try SourcePins.source("EventKit/EventKitManager+UndoGuard.swift")))
         XCTAssertEqual(count("recurringTargetRefusal(hasRecurrenceRules: event.hasRecurrenceRules, isDetached: DetachedOccurrenceSpan.addressesOneOccurrence(identifier: expected.itemID, isDetached: event.isDetached))", in: guarded), 1)
         let deletes = SourceScan.collapsingWhitespace(SourcePins.code(try SourcePins.source("EventKit/DeleteUndo.swift")))
-        XCTAssertEqual(count("isDetached = DetachedOccurrenceSpan.addressesOneOccurrence(identifier: id, isDetached: series.isDetached)", in: deletes), 1)
+        XCTAssertEqual(count("hadRules = series.hasRecurrenceRules isDetached = DetachedOccurrenceSpan.addressesOneOccurrence(identifier: id, isDetached: series.isDetached) removedID = ", in: deletes), 1)
         XCTAssertEqual(count("let isOccurrence = DetachedOccurrenceSpan.addressesOneOccurrence(identifier: id, isDetached: event.isDetached) return !event.hasRecurrenceRules && isOccurrence ? snapshot.withOccurrenceOrigin(OccurrenceOrigin.of(event)) : snapshot", in: deletes), 1)
         // Every delete gives the records the identifier its event was found by.
         let manager = SourceScan.collapsingWhitespace(SourcePins.code(try SourcePins.source("EventKit/EventKitManager.swift")))
@@ -67,8 +67,10 @@ final class OneOccurrenceTestWiringTests: XCTestCase {
         // The object reads back neither a `/RID=` nor the detached flag.
         XCTAssertFalse(event.isDetached)
         for (id, occurrence) in [("S/RID=1000", true), ("S", false)] {
+            for span in [EKSpan.thisEvent, .futureEvents] {
+                XCTAssertEqual(DeletedEventSnapshots(series: event, id: id, removed: event, span: span).isDetached, occurrence, "\(id), \(span.rawValue)")
+            }
             let one = DeletedEventSnapshots(series: event, id: id, removed: event)
-            XCTAssertEqual(one.isDetached, occurrence, id)
             let kind = one.kind(span: .thisEvent, seriesResolves: { false })
             XCTAssertEqual(kind, occurrence ? .occurrence : .wholeEvent, id)
             switch one.record(for: kind) {
