@@ -28,22 +28,20 @@ User-reported symptoms that map to TCC issues:
 
 ### Step 1: Identify the failing host + locate its binary
 
-There are **two independent installs**, each with its own binary path. First ask: which host is failing?
+Each install starts a binary of its own. When the user has not said which client fails, ask; run nothing for the others.
+
+| The failing client | Its binary |
+|---|---|
+| Claude Desktop, installed from the `.mcpb` | `$HOME/Library/Application Support/Claude/Claude Extensions/local.mcpb.che-cheng.che-ical-mcp/server/CheICalMCP` |
+| Claude Code, installed as the plugin | `$HOME/bin/CheICalMCP` |
+| A server written into a client's configuration by hand | Ask the user for the path of the `CheICalMCP` file itself. The configuration's `command` can be a program that starts it. |
 
 ```bash
-# Claude Desktop (.mcpb install)
-ls "$HOME/Library/Application Support/Claude/Claude Extensions/local.mcpb.che-cheng.che-ical-mcp/server/CheICalMCP"
-
-# Claude Desktop, when the server was written into its configuration by hand: prints the binary's path
-plutil -extract mcpServers.che-ical-mcp.command raw "$HOME/Library/Application Support/Claude/claude_desktop_config.json"
-
-# Claude Code (plugin wrapper install)
-ls "$HOME/bin/CheICalMCP"
+BINARY="<the path from the table>"
+[ -x "$BINARY" ] && "$BINARY" --version
 ```
 
-Use the path of the install whose tools fail, and no other `CheICalMCP` that a search may find: an older copy has a record of its own. (The configuration can hold the server under another name; use that name then.)
-
-If the failing client has none of these → not installed. Send user to https://github.com/PsychQuant/che-ical-mcp/releases/latest (macOS 14: https://github.com/PsychQuant/che-ical-mcp/releases/tag/v1.25.0)
+Go on only when this prints `CheICalMCP` and a version. Use no other `CheICalMCP` that a search may find: an older copy has a record of its own. When it prints nothing, that install was not found: send the user to https://github.com/PsychQuant/che-ical-mcp/releases/latest (macOS 14: https://github.com/PsychQuant/che-ical-mcp/releases/tag/v1.25.0)
 
 ### Step 2: Read what the failing server printed at start-up
 
@@ -54,7 +52,6 @@ For a server started by Claude Code, read [section 2 of the reference](reference
 `--print-tcc-path` (v1.9.0+) prints the binary's path, its bundle identifier, the Calendar and Reminders status and a `TCC attribution` line:
 
 ```bash
-BINARY=<path from Step 1>
 "$BINARY" --print-tcc-path
 ```
 

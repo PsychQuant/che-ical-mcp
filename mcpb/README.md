@@ -31,7 +31,7 @@ The silent-failure mode users hit pre-v1.9.0 was instead an in-process cache ant
 
 **v1.9.0 (#108 Phase 2) replaced the cache with a per-call `AuthorizationGate.ensureAccess(...)`** — every Calendar/Reminders operation now reads fresh TCC state via `EKEventStore.authorizationStatus(for:)` before the underlying call. Any subsequent state change surfaces as an immediate `accessDenied` with the appropriate `EventKitError.accessDenied` workaround text (SSH / launchd / interactive variants).
 
-**First install**: ask Claude Desktop for something on a calendar, then for something in a reminder list. macOS can ask for each of the two at its first call: approve it. The steps below are only for when a call is refused and macOS asked nothing. An upgrade from v1.9.0 or later normally needs none of this: access given to an earlier signed version stays.
+**First install**: ask Claude Desktop for something on a calendar, then for something in a reminder list. macOS can ask for each of the two at its first call: approve it. The steps below are for a call that is refused, whether or not macOS asked. An upgrade from v1.9.0 or later normally needs none of this: access given to an earlier signed version stays.
 
 ### Step 1 — name the installed binary
 
@@ -53,6 +53,7 @@ The tool's error or the server's log of one start can say which process is missi
 > **Important**: run this from `Terminal.app` on the Mac itself, **not** over SSH.
 
 ```bash
+BINARY="$HOME/Library/Application Support/Claude/Claude Extensions/local.mcpb.che-cheng.che-ical-mcp/server/CheICalMCP"
 "$BINARY" --setup
 ```
 

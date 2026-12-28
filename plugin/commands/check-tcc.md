@@ -11,19 +11,25 @@ Run the v1.9.0+ binary's `--print-tcc-path` diagnostic, then present the output 
 
 ## Execution
 
-1. **Locate the binaries.** Claude Desktop and Claude Code each have their own install, with its own record:
+1. **Name the binary of the client whose tools fail.** Each install starts a binary of its own. When the user has not said which client fails, ask; run nothing for the others.
+
+   | The failing client | Its binary |
+   |---|---|
+   | Claude Desktop, installed from the `.mcpb` | `$HOME/Library/Application Support/Claude/Claude Extensions/local.mcpb.che-cheng.che-ical-mcp/server/CheICalMCP` |
+   | Claude Code, installed as the plugin | `$HOME/bin/CheICalMCP` |
+   | A server written into a client's configuration by hand | Ask the user for the path of the `CheICalMCP` file itself. The configuration's `command` can be a program that starts it. |
 
    ```bash
-   ls -l "$HOME/Library/Application Support/Claude/Claude Extensions/local.mcpb.che-cheng.che-ical-mcp/server/CheICalMCP" "$HOME/bin/CheICalMCP"
-   plutil -extract mcpServers.che-ical-mcp.command raw "$HOME/Library/Application Support/Claude/claude_desktop_config.json"
+   BINARY="<the path from the table>"
+   [ -x "$BINARY" ] && "$BINARY" --version
    ```
 
-   The first path is the `.mcpb` install of Claude Desktop, the second the one of Claude Code; the last command prints the binary of a server written into Claude Desktop's configuration by hand (under another name when the configuration uses one). Use the one of the client whose tools fail. When the user has not said which and more than one is there, run step 2 for each and label the outputs. When none is there, no install was found: for Claude Desktop, install the `.mcpb`; for Claude Code, the plugin downloads `~/bin/CheICalMCP` when it starts the server. Both from https://github.com/PsychQuant/che-ical-mcp/releases/latest
+   Go on only when this prints `CheICalMCP` and a version. When it does not, that install was not found: for Claude Desktop, install the `.mcpb`; for Claude Code, the plugin downloads `~/bin/CheICalMCP` when it starts the server. Both from https://github.com/PsychQuant/che-ical-mcp/releases/latest
 
 2. **Run the diagnostic**:
 
    ```bash
-   "<path from step 1>" --print-tcc-path
+   "$BINARY" --print-tcc-path
    ```
 
 3. **Present the output** with a quick interpretation:

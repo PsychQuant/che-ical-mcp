@@ -34,7 +34,7 @@ This extension accesses the following data on your Mac:
 
 ## Permissions
 
-This extension uses two permissions of macOS. The first calendar call and the first reminder call can each make macOS ask for that one:
+This extension uses two permissions of macOS. The first calendar call and the first reminder call can each make macOS ask for that one. When a call is refused and nothing was asked, its error links to what to do.
 
 | Permission | Purpose |
 |------------|---------|
