@@ -64,6 +64,10 @@ LOCK_WAIT_SECONDS=20       # how long a spawn waits for a download, its own or a
 LOOKUP_MAX_TIME=5
 ASSET_MAX_TIME=300
 SEGMENTS=8                 # parts of the asset downloaded at once
+# Who must have signed a downloaded binary: a Developer ID Application certificate, issued by Apple, of the team that
+# publishes the releases (#704). --self-update checks the same team (KitConfiguration.swift).
+SIGNED_BY='anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = "6W377FS7BS"'
+CODESIGN=/usr/bin/codesign  # by its path: another codesign first on PATH would decide what is installed
 
 # Locate plugin root via wrapper's own path (more reliable than $CLAUDE_PLUGIN_ROOT
 # which isn't guaranteed in MCP spawn env). Wrapper lives at PLUGIN_ROOT/bin/*.sh.
@@ -391,7 +395,7 @@ wait_curls() {
 # the parts take about a third of the time of one connection. A part that fails leads to one
 # plain download. A server that ignores the range and answers 200 has sent the whole file with
 # the first request. Either way the file is accepted only with the SHA-256 the release publishes
-# next to the asset (<URL>.sha256).
+# next to the asset (<URL>.sha256); fetch_signed_asset then checks who signed it.
 #
 # NOT_PUBLISHED is true only when the address asked for answered 404 without a redirect: that is
 # how GitHub answers for a tag with no release or no such asset. A response whose content type
@@ -483,6 +487,19 @@ checksum_matches() {
     fi
 }
 
+# fetch_signed_asset URL → fetch_asset, and true only when the file is signed as SIGNED_BY says. The checksum comes from
+# the same release as the asset, so it does not tell an asset that was replaced together with it; the signature does.
+# Checked before the file is run for its version. codesign is part of macOS.
+fetch_signed_asset() {
+    UNSIGNED=""
+    fetch_asset "$1" || return
+    if ! "$CODESIGN" --verify --strict --all-architectures -R="$SIGNED_BY" "$TMP_FILE" >/dev/null 2>&1 </dev/null; then
+        UNSIGNED="the file is not signed with the project's Developer ID"
+        HTTP_CODE="$HTTP_CODE, $UNSIGNED"
+        return 1
+    fi
+}
+
 # pinned_release_ships_older → true when the pinned release was downloaded before and its asset
 # reported a version older than the pin, or none (the record names the pinned tag).
 pinned_release_ships_older() {
@@ -500,7 +517,7 @@ download() {
     if [[ -n "$DESIRED_VERSION" ]]; then
         FETCHED_VERSION="$DESIRED_VERSION"
         URL="https://github.com/$REPO/releases/download/v$DESIRED_VERSION/$BINARY_NAME"
-        if ! fetch_asset "$URL"; then
+        if ! fetch_signed_asset "$URL"; then
             cleanup_tmp
             if $NOT_PUBLISHED; then
                 PIN_UNRELEASED=true
@@ -535,13 +552,13 @@ download() {
             return 0
         fi
         URL="https://github.com/$REPO/releases/download/v$FETCHED_VERSION/$BINARY_NAME"
-        if ! fetch_asset "$URL"; then
+        if ! fetch_signed_asset "$URL"; then
             cleanup_tmp
             if [[ -x "$BINARY" ]]; then
-                echo "$BINARY_NAME: WARNING — download failed, keeping existing binary" >&2
+                echo "$BINARY_NAME: WARNING — download failed${UNSIGNED:+ ($UNSIGNED)}, keeping existing binary" >&2
                 return 0
             fi
-            echo "$BINARY_NAME: ERROR — download failed" >&2
+            echo "$BINARY_NAME: ERROR — download failed${UNSIGNED:+ ($UNSIGNED)}" >&2
             return 1
         fi
     fi

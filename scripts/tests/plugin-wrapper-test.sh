@@ -25,6 +25,7 @@
 #   taken at once; a TERM during the download ends the wrapper promptly and not the download,
 #   which installs the binary for the next spawn (#703); leftover temp files of killed runs are
 #   removed.
+# - Neither run nor install a download that is not signed with the project's Developer ID (#704).
 # - Leave stdin alone (`--version` probes read /dev/null): stdin is the MCP channel.
 #
 # Hermetic: HOME is a temp dir (the wrapper installs to $HOME/bin), `curl` is a stub first on
@@ -56,7 +57,14 @@ count() { grep -cF -- "$2" "$1" 2>/dev/null | tr -d ' '; }
 REPO_PATH="PsychQuant/che-ical-mcp"
 mkdir -p "$TMP/stub"
 printf '#!/bin/sh\necho "${MACOS-27.4}"\n' > "$TMP/stub/sw_vers"
-chmod +x "$TMP/stub/sw_vers"
+# The codesign stub (#704): the stand-in binaries are scripts, which nobody can sign. The wrapper asks /usr/bin/codesign by
+# its path, so setup() names the stub in the copy it runs. It logs the arguments, one a line, and answers
+# as for a file signed by the project, or with BAD_SIGN as for one that is not. Another codesign stands first on PATH: it
+# accepts everything and must never be asked.
+mkdir -p "$TMP/sign"
+printf '#!/bin/sh\n{ echo codesign; printf "[%%s]\\n" "$@"; } >> "$CURL_LOG.codesign"\nfor f; do :; done; cat "$f" > "$CURL_LOG.codesign-file"\n[ -z "${BAD_SIGN:-}" ]\n' > "$TMP/sign/codesign"
+printf '#!/bin/sh\necho asked >> "%s"\n' "$TMP/path-codesign" > "$TMP/stub/codesign"
+chmod +x "$TMP/stub/sw_vers" "$TMP/stub/codesign" "$TMP/sign/codesign"
 
 # mkfake <path> <--version output> — a CheICalMCP stand-in. `--version` prints the given line
 # and swallows a line of stdin if one is there (a probe that does not read /dev/null eats the
@@ -66,7 +74,8 @@ cat > "$TMP/stub/mkfake" <<'EOF'
 #!/bin/bash
 cat > "$1" <<FAKE
 #!/bin/bash
-if [ "\${1:-}" = --version ]; then read -r -t 1 _ 2>/dev/null; echo "$2"; exit 0; fi
+if [ "\${1:-}" = --version ]; then [ -z "\${CURL_LOG:-}" ] || echo "$2" >> "\$CURL_LOG.ran"; read -r -t 1 _ 2>/dev/null; echo "$2"; exit 0; fi
+[ -z "\${CURL_LOG:-}" ] || echo "SERVER $2" >> "\$CURL_LOG.ran"
 read -r line
 echo "RAN $2 \$line"
 FAKE
@@ -239,7 +248,9 @@ EOF
 setup() {
     C="$TMP/$1"
     mkdir -p "$C/home" "$C/releases" "$C/plugin/bin" "$C/plugin/.claude-plugin"
-    cp "$WRAPPER" "$C/plugin/bin/che-ical-mcp-wrapper.sh"
+    # The signature check asks the stand-in; everything else is the wrapper as it is shipped.
+    LINE="CODESIGN=$(printf %q "$TMP/sign/codesign")" \
+        awk '/^CODESIGN=\/usr\/bin\/codesign / { print ENVIRON["LINE"]; next } { print }' "$WRAPPER" > "$C/plugin/bin/che-ical-mcp-wrapper.sh"
     printf '{\n  "name": "che-ical-mcp",\n  "version": "%s",\n  "license": "MIT"\n}\n' "$2" \
         > "$C/plugin/.claude-plugin/plugin.json"
     BIN="$C/home/bin/CheICalMCP"
@@ -661,6 +672,8 @@ check "TERM: the older binary is not started" "$(cat "$C/out.a")" ""
 check "TERM: the download is still running (precondition)" "$(bin_version)" "1.22.0"
 i=0; while [ -d "$C/home/bin/.CheICalMCP.lock" ] && [ "$i" -lt 300 ]; do sleep 0.2; i=$((i + 1)); done
 check "TERM: the download went on and installed the pin" "$(bin_version)" "1.23.0"
+# The background download removes its log just after it has released the lock.
+i=0; while [ -n "$(leftovers)" ] && [ "$i" -lt 25 ]; do sleep 0.2; i=$((i + 1)); done
 check "TERM: no lock or temp file left" "$(leftovers)" ""
 run_wrapper
 check "TERM: next spawn runs the pin" "$(cat "$C/out")" "RAN CheICalMCP 1.23.0 req"
@@ -849,6 +862,82 @@ run_wrapper RANGES=1 NO_SHA=1
 check "no checksum: exit 1" "$RC" "1"
 check "no checksum: binary untouched" "$(bin_version)" "1.22.0"
 has "no checksum: names the cause" "$C/err" "its published checksum could not be read"
+
+# 42f. The file has its checksum but not the project's signature (#704): not run, not installed, not started.
+# spec-example: self-hosted-plugin-marketplace / a file without the project's signature is not installed
+setup bad-sign 1.23.0
+install_existing 1.22.0 1.22.0
+release_json "$C/releases/tag-v1.23.0.json" 1.23.0
+cp -p "$BIN" "$C/before"
+run_wrapper BAD_SIGN=1
+check "bad signature: exit 1" "$RC" "1"
+check "bad signature: nothing started" "$(cat "$C/out"; grep SERVER "$C/curl.log.ran")" ""
+check "bad signature: binary untouched" "$(cmp "$BIN" "$C/before" 2>&1 && stat -f %m "$BIN")" "$(stat -f %m "$C/before")"
+check "bad signature: the download was not run" "$(cat "$C/curl.log.ran" 2>/dev/null | grep -cxF "CheICalMCP 1.23.0")" "0"
+check "bad signature: the log of runs works" "$(count "$C/curl.log.ran" "CheICalMCP 1.22.0" | grep -c "[1-9]")" "1"
+has "bad signature: names the cause" "$C/err" "the file is not signed with the project's Developer ID"
+has "bad signature: the older binary is not started" "$C/err" "The older binary is not started"
+check "bad signature: no release record" "$(release_record)" ""
+check "bad signature: nothing left behind" "$(leftovers)" ""
+run_wrapper
+check "bad signature: the next start installs one that is accepted" "$(bin_version)" "1.23.0"
+has "bad signature: the log of server starts works" "$C/curl.log.ran" "SERVER CheICalMCP 1.23.0"
+# The newest release, used while the pinned one does not exist, is checked too.
+setup bad-sign-latest 1.24.0
+release_json "$C/releases/latest.json" 1.23.0
+run_wrapper BAD_SIGN=1
+check "bad signature, newest release: exit 1" "$RC" "1"
+check "bad signature, newest release: the download was not run" "$(cat "$C/curl.log.ran" 2>/dev/null | grep -cF "CheICalMCP 1.23.0")" "0"
+check "bad signature, newest release: nothing installed" "$([ -e "$BIN" ] && echo there)" ""
+has "bad signature, newest release: names the cause" "$C/err" "ERROR — download failed (the file is not signed with the project's Developer ID)"
+# Another failure of the newest release's download says what it said before the signature was checked.
+setup newest-fails 1.24.0
+release_json "$C/releases/latest.json" 1.23.0
+: > "$C/releases/asset-v1.23.0.http-error"
+run_wrapper
+check "newest release fails otherwise: the line is as before" "$(grep -c 'ERROR — download failed$' "$C/err")" "1"
+install_existing 1.22.0 1.22.0
+run_wrapper
+check "newest release fails otherwise: the warning is as before" "$(grep -c 'WARNING — download failed, keeping existing binary$' "$C/err")" "1"
+# Nothing is asked of codesign when nothing was downloaded.
+setup sign-not-asked 1.23.0
+install_existing 1.23.0 1.23.0
+run_wrapper
+check "signature: not checked without a download" "$([ -e "$C/curl.log.codesign" ] && echo asked)" ""
+
+# 42g. What codesign is asked for, and that the real codesign understands it and refuses an unsigned file and one signed by
+# someone else (/bin/ls, signed by Apple).
+# spec-example: self-hosted-plugin-marketplace / the signature asked for names the project's team
+setup sign-asked 1.23.0
+release_json "$C/releases/tag-v1.23.0.json" 1.23.0
+run_wrapper
+signed_by=$(sed -n "s/^SIGNED_BY='\(.*\)'$/\1/p" "$WRAPPER")
+# The whole call: five arguments, the requirement as one of them, then the downloaded file.
+check "signature: the arguments" "$(sed '$d' "$C/curl.log.codesign")" "$(printf '%s\n' codesign '[--verify]' '[--strict]' '[--all-architectures]' "[-R=$signed_by]")"
+check "signature: of the downloaded file" "$(grep -cF 'echo "CheICalMCP 1.23.0"' "$C/curl.log.codesign-file")" "1"
+check "signature: under its temporary name, once" "$(sed -n '$p' "$C/curl.log.codesign" | grep -cE "^\[$BIN\.download\.[A-Za-z0-9]{6}\]$")" "1"
+case "$signed_by" in "anchor apple generic and "*"certificate leaf[field.1.2.840.113635.100.6.1.13] exists"*'certificate leaf[subject.OU] = "6W377FS7BS"') ok=yes ;; *) ok="$signed_by" ;; esac
+check "signature: a Developer ID Application certificate of the project's team" "$ok" "yes"
+printf '#!/bin/sh\n' > "$C/unsigned"
+real_codesign() { /usr/bin/codesign --verify --strict --all-architectures -R="$signed_by" "$1" 2>&1; }
+check "signature: the requirement is one codesign understands" "$(real_codesign /bin/ls | grep -c 'failed to satisfy')" "1"
+check "signature: an unsigned file is refused" "$(real_codesign "$C/unsigned" | grep -c 'not signed at all')" "1"
+check "signature: the team is the one --self-update checks" \
+    "$(sed -n 's/^    static let teamID = "\(.*\)"$/\1/p' "$PROJECT_DIR/Sources/CheICalMCP/KitConfiguration.swift")$(grep -c 'SystemSignatureVerifier(expectedTeamID: teamID)' "$PROJECT_DIR/Sources/CheICalMCP/KitConfiguration.swift")" "6W377FS7BS1"
+# The wrapper as it is shipped, traced: it asks macOS's own codesign, once, about the file it downloaded, and not the one
+# first on PATH; that codesign refuses the stand-in.
+setup shipped 1.23.0
+cp "$WRAPPER" "$C/plugin/bin/che-ical-mcp-wrapper.sh"
+install_existing 1.22.0 1.22.0
+release_json "$C/releases/tag-v1.23.0.json" 1.23.0
+run_wrapper SHELLOPTS=xtrace
+asked=$(sed -n 's/^+* //p' "$C/err" | grep '^[^ ]*codesign --verify')
+file=$(sed -n 's/^+* TMP_FILE=\(.*download\..*\)$/\1/p' "$C/err" | head -1)
+check "shipped wrapper: what it asks" "$asked" "/usr/bin/codesign --verify --strict --all-architectures '-R=$signed_by' $file"
+check "shipped wrapper: the file is the download" "$(printf '%s' "$file" | grep -c 'CheICalMCP\.download\.')" "1"
+check "shipped wrapper: an unsigned download is refused" "$RC $(bin_version)" "1 1.22.0"
+has "shipped wrapper: names the cause" "$C/err" "the file is not signed with the project's Developer ID"
+check "shipped wrapper: the codesign on PATH was not asked" "$([ -e "$TMP/path-codesign" ] && echo asked)" ""
 
 # 42e2. The install directory cannot be written to: said at once, and the older binary not started.
 setup not-writable 1.23.0
