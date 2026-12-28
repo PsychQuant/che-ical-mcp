@@ -997,36 +997,60 @@ for macos in 15.0 27.4 ""; do
     check "macOS '$macos': the pin" "$(cat "$C/out")" "RAN CheICalMCP 1.26.0 req"
 done
 
-# 50. #727: the SessionStart hook installs and suggests the same version as the wrapper.
-mkdir -p "$TMP/hookstub"
+# 50. #731: the SessionStart hook says what is installed and whether a newer plugin is out. It installs nothing, registers
+# nothing, writes nothing and shows no download address; the only request asks where releases/latest leads.
+mkdir -p "$TMP/hookstub" "$TMP/hookplugin/hooks" "$TMP/hookplugin/.claude-plugin" "$TMP/hooktmp"
+cp "$PROJECT_DIR/plugin/hooks/check-mcp.sh" "$TMP/hookplugin/hooks/"
 cat > "$TMP/hookstub/curl" <<'STUB'
 #!/bin/sh
-echo "$*" >> "$HOOK_LOG"
-case "$*" in
-    -sI*) printf 'location: https://github.com/o/r/releases/tag/v1.26.0\r\n' ;;
-    *) while [ "$1" != -o ]; do shift; done; echo binary > "$2" ;;
-esac
+echo "curl $*" >> "$HOOK_LOG"
+[ "$NEWEST" != offline ] || exit 6
+[ -z "$NEWEST" ] || printf 'https://github.com/PsychQuant/che-ical-mcp/releases/tag/v%s' "$NEWEST"
 STUB
-printf '#!/bin/sh\nexit 0\n' > "$TMP/hookstub/claude"
+printf '#!/bin/sh\necho "claude $*" >> "$HOOK_LOG"\n' > "$TMP/hookstub/claude"
 chmod +x "$TMP/hookstub/curl"
 chmod +x "$TMP/hookstub/claude"
-# run_hook <case> <macOS> [installed version]
+HOOK_REQUEST='curl -q -sI --max-time 5 -o /dev/null -w %{redirect_url} https://github.com/PsychQuant/che-ical-mcp/releases/latest'
+hook_home() { (cd "$1" && find . -exec ls -ldnT {} + && find . -type f -exec cksum {} +); }   # names, times, modes and contents
+# run_hook <case> <macOS> <plugin version> <newest release, or offline> <request, or empty> <expected lines before the time> [what the binary prints]
 run_hook() {
-    C="$TMP/hook-$1"; mkdir -p "$C/home/bin"
-    [ -n "${3:-}" ] && fake_binary "$C/home/bin/CheICalMCP" "$3"
-    env HOME="$C/home" HOOK_LOG="$C/curl.log" MACOS="$2" PATH="$TMP/hookstub:$TMP/stub:$PATH" /bin/bash "$PROJECT_DIR/plugin/hooks/check-mcp.sh" > "$C/out" 2>&1
-    touch "$C/curl.log"
+    C="$TMP/hook-$1"; mkdir -p "$C/home/bin"; : > "$C/log"
+    [ -z "${7:-}" ] || "$TMP/stub/mkfake" "$C/home/bin/CheICalMCP" "$7"
+    printf '{\n\t"name": "che-ical-mcp",\n\t"version": "%s"\n}\n' "$3" > "$TMP/hookplugin/.claude-plugin/plugin.json"
+    hook_home "$C/home" > "$C/before"
+    env HOME="$C/home" TMPDIR="$TMP/hooktmp" LANG=en_US.UTF-8 HOOK_LOG="$C/log" MACOS="$2" NEWEST="$4" PATH="$TMP/hookstub:$TMP/stub:$PATH" \
+        /bin/bash "$TMP/hookplugin/hooks/check-mcp.sh" > "$C/out" 2> "$C/err"
+    check "session check, $1: exit 0" "$?" "0"
+    check "session check, $1: its lines, whole" "$(sed '$d' "$C/out"; echo end)" "$6
+end"
+    check "session check, $1: then the time" \
+        "$(tail -1 "$C/out" | grep -cE '^🕐 Now: [0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[+-][0-9]{4} [A-Z][a-z]+day \(週.+\)$')" "1"
+    check "session check, $1: nothing on stderr" "$(cat "$C/err")" ""
+    hook_home "$C/home" > "$C/after"
+    check "session check, $1: writes nothing" "$(diff "$C/before" "$C/after"; ls -A "$TMP/hooktmp")" ""
+    check "session check, $1: its requests, whole" "$(cat "$C/log")" "$5"
 }
-run_hook old-current 14.8.1 1.25.0
-has "hook, macOS 14: v1.25.0 is the latest" "$C/out" "v1.25.0 (latest)"
-hasnt "hook, macOS 14: suggests nothing newer" "$C/out" "1.26.0"
-run_hook old-missing 14.8.1
-has "hook, macOS 14: installs v1.25.0" "$C/curl.log" "/releases/download/v1.25.0/CheICalMCP"
-hasnt "hook, macOS 14: does not ask for the newest" "$C/curl.log" "releases/latest"
-run_hook new-outdated 15.1 1.25.0
-has "hook, macOS 15: suggests the newest" "$C/out" "v1.25.0 → v1.26.0"
-run_hook new-missing 15.1
-has "hook, macOS 15: installs the newest" "$C/curl.log" "/releases/latest/download/CheICalMCP"
+# spec-example: self-hosted-plugin-marketplace / what the session check prints
+HELP="If the calendar tools are missing in this session, wait a minute or two, run /mcp, select the plugin's server and choose Reconnect."
+MISSING="⚠️  che-ical-mcp: the server is not installed yet; the plugin installs it when Claude Code starts it. $HELP"
+NOVERSION="⚠️  che-ical-mcp: the installed server reports no version. $HELP"
+NEWER="⬆️  Plugin v1.27.0 is available; this one is v1.26.0. A plugin installed from a marketplace is updated with: claude plugin update che-ical-mcp@che-ical-mcp (after the @ goes the marketplace you installed it from), then restart Claude Code."
+run_hook current 15.1 1.26.0 1.26.0 "$HOOK_REQUEST" "✓ che-ical-mcp v1.26.0" "CheICalMCP 1.26.0"
+run_hook with-a-v 15.1 1.26.0 1.26.0 "$HOOK_REQUEST" "✓ che-ical-mcp v1.26.0" "CheICalMCP v1.26.0"
+run_hook binary-ahead 15.1 1.9.0 1.9.0 "$HOOK_REQUEST" "✓ che-ical-mcp v1.10.0" "CheICalMCP 1.10.0"
+run_hook binary-older 15.1 1.26.0 1.26.0 "$HOOK_REQUEST" "⬆️  che-ical-mcp v1.9.0 is installed; the plugin is v1.26.0. $HELP" "CheICalMCP 1.9.0"
+run_hook missing 15.1 1.26.0 1.26.0 "$HOOK_REQUEST" "$MISSING"
+run_hook no-version 15.1 1.26.0 1.26.0 "$HOOK_REQUEST" "$NOVERSION" "expected version 1.26.0"
+run_hook plugin-older 15.1 1.26.0 1.27.0 "$HOOK_REQUEST" "✓ che-ical-mcp v1.26.0
+$NEWER" "CheICalMCP 1.26.0"
+run_hook missing-and-plugin-older 15.1 1.26.0 1.27.0 "$HOOK_REQUEST" "$MISSING
+$NEWER"
+run_hook offline 15.1 1.26.0 offline "$HOOK_REQUEST" "✓ che-ical-mcp v1.26.0" "CheICalMCP 1.26.0"
+run_hook no-redirect 15.1 1.26.0 "" "$HOOK_REQUEST" "✓ che-ical-mcp v1.26.0" "CheICalMCP 1.26.0"
+run_hook unreadable-plugin-version 15.1 broken 1.27.0 "" "✓ che-ical-mcp v1.26.0" "CheICalMCP 1.26.0"
+run_hook macos-14 14.8.1 1.26.0 1.27.0 "" "⬆️  che-ical-mcp v1.25.0 is installed; the plugin is v1.26.0. $HELP" "CheICalMCP 1.25.0"
+run_hook macos-14-missing 14.8.1 1.26.0 1.27.0 "" "$MISSING"
+run_hook macos-13 13.6 1.26.0 1.27.0 "" "⚠️  che-ical-mcp needs macOS 14 or later."
 
 hasnt "no case reached an unexpected URL" <(cat "$TMP"/*/curl.log) "UNEXPECTED"
 

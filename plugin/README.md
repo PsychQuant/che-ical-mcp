@@ -12,7 +12,7 @@ Claude Code plugin for macOS Calendar & Reminders management using native EventK
 - **Skills**: Guided calendar management workflow
 - **Commands**: Quick shortcuts for common operations
 - **Auto-detection**: Automatically finds installed MCP binary
-- **Setup check**: Warns if MCP is not installed on session start (version-aware auto-download since v1.7.2)
+- **Setup check**: at session start, says which server is installed and whether a newer plugin is out. It installs nothing itself (#731)
 - **i18n Week Support**: Configurable week start day (Monday/Sunday/Saturday/System)
 - **Per-event timezone**: Each event can carry its own timezone instead of relying on the system default
 - **Day-of-week verification hook** (PreToolUse): catches "Friday 2026-04-26" mismatches before they reach Calendar.app
@@ -58,12 +58,9 @@ Add to `~/.claude/settings.json`:
 
 ## How It Works
 
-The plugin automatically detects your MCP installation from these locations:
-- `~/bin/CheICalMCP`
-- `/usr/local/bin/che-ical-mcp`
-- `~/Library/Application Support/Claude/mcp-servers/che-ical-mcp/` (MCPB)
+The plugin runs `~/bin/CheICalMCP`. When Claude Code starts the server, the plugin's wrapper installs the plugin's version there if none is installed or the installed one is older, after checking the SHA-256 the release publishes. On macOS 14 it is v1.25.0, the last version for it.
 
-A **SessionStart hook** checks if the MCP is properly installed and shows setup instructions if needed.
+A **SessionStart hook** says which version is installed and whether a newer plugin is out. It installs nothing and adds no registration of its own (#731).
 
 A **trip-folder reminder** (#341): in a folder with a project-level `.claude/.ical/config.yaml`, when files change during a session (a receipt archived, a program revised, a booking saved), a Stop hook asks Claude once per interactive session (never in `claude -p`, Agent SDK or scheduled runs) to run `itinerary-check`, which compares the calendar with what changed and changes nothing until you agree. A calendar module it hands a change to writes nothing before that yes either. Your yes to its table is the only gate for a write: if your settings already allow calendar writes, nothing else stops one. It is on by default: existing project-level configs start getting the reminder after upgrading. Put `itinerary_check: off` in that config to turn it off, or `itinerary_ignore: [drafts/]` to skip files (`/drafts/` skips only the one at the top of the folder; sync clients such as Dropbox, and another session in the same folder, also change files; `.DS_Store` is always skipped). It compares modification times, so a file copied with its old time kept (`unzip`, `cp -p`, some sync clients) is not seen, and neither is a fact that exists only outside the folder. The user-level `~/.claude/.ical/config.yaml` does not turn it on. **Known limit:** a session run as a Claude Code background job may get no reminder: such a session's processes have been seen with `CLAUDE_CODE_SESSION_ATTENDED=0` while a person was answering in it, and whether the main agent's Stop hook sees that value is not known yet.
 
@@ -148,6 +145,9 @@ This plugin requires macOS permissions:
 Plugin version: 2.1.0 (matches MCP server version)
 
 ### Changelog
+
+**Unreleased**
+- **The check at session start installs nothing** (#731): it used to download a missing binary without checking it, compare with the newest release instead of the plugin's version, print a `curl` command as the way to update, and could register the server a second time. It now says what is installed, how to try again when the calendar tools are missing, and when a newer plugin is out
 
 **2.1.0** (2026-12-27)
 - A period of days is no longer written as a timed event (#743): a new hook refuses the call before the write and gives Claude the all-day form. A long event with clock times is refused once and passes when Claude sends the same call again.
