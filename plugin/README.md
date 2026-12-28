@@ -34,7 +34,7 @@ chmod +x ~/bin/CheICalMCP
 
 Or download `.mcpb` from [Releases](https://github.com/PsychQuant/che-ical-mcp/releases) for one-click install.
 
-The first calendar call and the first reminder call can each make macOS ask for that access: approve it. When a call is refused and nothing was asked, its error links to what to do.
+The first calendar call and the first reminder call can each make macOS ask for that access: approve it. When a call is refused, its error links to what to do.
 
 ### Step 2: Install Plugin
 
@@ -150,7 +150,7 @@ Plugin version: 2.1.0 (matches MCP server version)
 ### Changelog
 
 **Unreleased**
-- **`/check-tcc` names the install it reports on** (#696): Claude Desktop and Claude Code each start a binary of their own; the command took the first one it found. It now asks which client fails and runs nothing before the file has said that it is `CheICalMCP`. The `troubleshoot-tcc` skill does the same, and it and the rule on access errors test a repair with the call that failed instead of trusting a record or `--print-tcc-path`. A report of a call that is still refused leaves out private content, and the user sees it before it is filed
+- **`/check-tcc` names the install it reports on** (#696): Claude Desktop and Claude Code each start a binary of their own; the command took the first one it found. It now asks which server fails and runs only that one's binary, by its whole path. The `troubleshoot-tcc` skill does the same, and it and the rule on access errors test a repair with the call that failed instead of trusting a record or `--print-tcc-path`. A report of a call that is still refused leaves out private content, and the user sees it before it is filed
 
 **2.1.0** (2026-12-27)
 - A period of days is no longer written as a timed event (#743): a new hook refuses the call before the write and gives Claude the all-day form. A long event with clock times is refused once and passes when Claude sends the same call again.

@@ -31,15 +31,14 @@ The silent-failure mode users hit pre-v1.9.0 was instead an in-process cache ant
 
 **v1.9.0 (#108 Phase 2) replaced the cache with a per-call `AuthorizationGate.ensureAccess(...)`** — every Calendar/Reminders operation now reads fresh TCC state via `EKEventStore.authorizationStatus(for:)` before the underlying call. Any subsequent state change surfaces as an immediate `accessDenied` with the appropriate `EventKitError.accessDenied` workaround text (SSH / launchd / interactive variants).
 
-**First install**: ask Claude Desktop for something on a calendar, then for something in a reminder list. macOS can ask for each of the two at its first call: approve it. The steps below are for a call that is refused, whether or not macOS asked. An upgrade from v1.9.0 or later normally needs none of this: access given to an earlier signed version stays.
+**First install**: ask Claude Desktop for something on a calendar, then for something in a reminder list. macOS can ask for each of the two at its first call: approve it. The steps below are for a call that is refused, whether or not macOS asked. An upgrade from v1.9.0 or later normally needs none of this: access given to an earlier version stays when both are signed with the same Developer ID, as the released ones are.
 
 ### Step 1 — name the installed binary
 
 This bundle's binary is at one fixed place. Use that path, and no other `CheICalMCP` that a search may find: an older copy or the Claude Code plugin's binary has its own record.
 
 ```bash
-BINARY="$HOME/Library/Application Support/Claude/Claude Extensions/local.mcpb.che-cheng.che-ical-mcp/server/CheICalMCP"
-"$BINARY" --version
+ls "$HOME/Library/Application Support/Claude/Claude Extensions/local.mcpb.che-cheng.che-ical-mcp/server/CheICalMCP"
 ```
 
 If there is no such file, install the `.mcpb` again through Claude Desktop.
@@ -53,8 +52,7 @@ The tool's error or the server's log of one start can say which process is missi
 > **Important**: run this from `Terminal.app` on the Mac itself, **not** over SSH.
 
 ```bash
-BINARY="$HOME/Library/Application Support/Claude/Claude Extensions/local.mcpb.che-cheng.che-ical-mcp/server/CheICalMCP"
-"$BINARY" --setup
+"$HOME/Library/Application Support/Claude/Claude Extensions/local.mcpb.che-cheng.che-ical-mcp/server/CheICalMCP" --setup
 ```
 
 Terminal prints these two lines, then the line that section 4 of grant-attribution (linked below) is about:
@@ -108,7 +106,7 @@ Which grant macOS checks, and what to click or switch on: [grant-attribution](ht
 
 ### Verifying the fix worked
 
-After Step 4, call the tool that failed. A calendar tool and a reminder tool each need their own access, so try one of each. The setup window's **Both granted** is a status, not a proof: a record can read as granted and still be refused at use ([#154](https://github.com/PsychQuant/che-ical-mcp/issues/154)). If a call is still refused, start at Step 2 with the new error.
+After Step 4, call the tool that failed once more, and only that one. The setup window's **Both granted** is a status, not a proof: a record can read as granted and still be refused at use ([#154](https://github.com/PsychQuant/che-ical-mcp/issues/154)). If the call is still refused, do not go through the steps again: collect what [section 2 of grant-attribution](https://github.com/PsychQuant/che-ical-mcp/blob/main/plugin/skills/troubleshoot-tcc/references/grant-attribution.md#2-what-the-printed-lines-cannot-tell-and-what-to-collect) lists and report it.
 
 ## See also
 

@@ -32,7 +32,7 @@ curl -L https://github.com/PsychQuant/che-ical-mcp/releases/latest/download/CheI
 claude mcp add --scope user --transport stdio che-ical-mcp -- ~/bin/CheICalMCP
 ```
 
-The first calendar call and the first reminder call can each make macOS ask for that access: approve it. When a call is refused and nothing was asked, its error links to what to do. Building from source, upgrading in place, or running under SSH / launchd / VS Code? See [Installation](#installation) for the full guide.
+The first calendar call and the first reminder call can each make macOS ask for that access: approve it. When a call is refused, its error links to what to do. Building from source, upgrading in place, or running under SSH / launchd / VS Code? See [Installation](#installation) for the full guide.
 
 ---
 
@@ -331,7 +331,7 @@ claude mcp add --scope user --transport stdio che-ical-mcp -- ~/bin/CheICalMCP
 
 ### Grant Permissions
 
-The first calendar call and the first reminder call can each make macOS ask for that access: approve it. When a call is refused and nothing was asked, its error links to what to do.
+The first calendar call and the first reminder call can each make macOS ask for that access: approve it. When a call is refused, its error links to what to do.
 
 Which grant macOS checks, and what to click or switch on: [grant-attribution](plugin/skills/troubleshoot-tcc/references/grant-attribution.md).
 
@@ -614,7 +614,7 @@ CheICalMCP --setup
 
 What to read in that run before pressing anything, and what to do in the window: [section 4 of grant-attribution](plugin/skills/troubleshoot-tcc/references/grant-attribution.md#4-giving-cheicalmcp-its-own-access). For a launchd or `--cli` job whose calls still fail afterwards: [section 5](plugin/skills/troubleshoot-tcc/references/grant-attribution.md#5-checklists).
 
-> **Detection**: CheICalMCP treats a session as non-interactive, where a permission dialog cannot appear, when the process is a direct launchd child, when there is no window-server (GUI login) session, or, for tool calls (the MCP server and `--cli`) but not for `--setup`, when the `CI` variable is set; it then gives targeted error messages with `--setup` instructions. `TERM` is not used (#165): a server that a GUI app such as Claude Desktop starts has no `TERM` but is in the GUI session, so it is interactive, and an SSH shell with `TERM` but no GUI session is not. For an indirect launch chain (launchd → Claude Code → CheICalMCP) the parent is not launchd, so the GUI session decides: under a LaunchDaemon, or with no GUI login, it is non-interactive; under a per-user LaunchAgent in the logged-in GUI session, without `CI`, it counts as interactive and the access request is made. That reading follows from the rule; it has not been checked on a device.
+> **Detection**: CheICalMCP treats a session as non-interactive, where a permission dialog cannot appear, when the process is a direct launchd child, when there is no window-server (GUI login) session, or, for tool calls (the MCP server and `--cli`) but not for `--setup`, when the `CI` variable is set; it then gives targeted error messages with `--setup` instructions. `TERM` is not used (#165): a server that a GUI app such as Claude Desktop starts has no `TERM` but is in the GUI session, so it is interactive, and an SSH shell with `TERM` but no GUI session is not. For an indirect launch chain (launchd → Claude Code → CheICalMCP) the parent is not launchd, so the GUI session decides: under a LaunchDaemon, or with no GUI login, it is non-interactive; under a per-user LaunchAgent in the logged-in GUI session, without `CI`, it counts as interactive, so a tool call whose access is still undecided makes the request. That reading follows from the rule; it has not been checked on a device.
 >
 > **`--setup` in non-interactive sessions** (#143): if you run `--setup` itself from a non-interactive session (a direct launchd child, or no GUI session; a `CI` variable does not count for `--setup`, #143) and permission is still undetermined, `--setup` now **skips the request and exits non-zero** instead of hanging — a TCC dialog can't appear there, so it prints each entity's state and a link to the reference rather than blocking. Run `--setup` from Terminal.app on the Mac itself. (An already-granted binary still reports success even when re-run non-interactively.)
 >

@@ -28,20 +28,9 @@ User-reported symptoms that map to TCC issues:
 
 ### Step 1: Identify the failing host + locate its binary
 
-Each install starts a binary of its own. When the user has not said which client fails, ask; run nothing for the others.
+Each server starts a binary of its own, and one client can have more than one (the `.mcpb` and one written into its configuration by hand). When the user has not said which client fails, or when that client has more than one, ask; run nothing for the others.
 
-| The failing client | Its binary |
-|---|---|
-| Claude Desktop, installed from the `.mcpb` | `$HOME/Library/Application Support/Claude/Claude Extensions/local.mcpb.che-cheng.che-ical-mcp/server/CheICalMCP` |
-| Claude Code, installed as the plugin | `$HOME/bin/CheICalMCP` |
-| A server written into a client's configuration by hand | Ask the user for the path of the `CheICalMCP` file itself. The configuration's `command` can be a program that starts it. |
-
-```bash
-BINARY="<the path from the table>"
-[ -x "$BINARY" ] && "$BINARY" --version
-```
-
-Go on only when this prints `CheICalMCP` and a version. Use no other `CheICalMCP` that a search may find: an older copy has a record of its own. When it prints nothing, that install was not found: send the user to https://github.com/PsychQuant/che-ical-mcp/releases/latest (macOS 14: https://github.com/PsychQuant/che-ical-mcp/releases/tag/v1.25.0)
+Use no other `CheICalMCP` that a search may find: an older copy has a record of its own.
 
 ### Step 2: Read what the failing server printed at start-up
 
@@ -49,11 +38,15 @@ Find the server's stderr and read the lines of one start. Where the stderr is, a
 
 For a server started by Claude Code, read [section 2 of the reference](references/grant-attribution.md#2-what-the-printed-lines-cannot-tell-and-what-to-collect) first: this repository does not record where that stderr is kept.
 
-`--print-tcc-path` (v1.9.0+) prints the binary's path, its bundle identifier, the Calendar and Reminders status and a `TCC attribution` line:
+`--print-tcc-path` (v1.9.0+) prints the binary's path, its bundle identifier, the Calendar and Reminders status and a `TCC attribution` line. Run it for the server named in Step 1, with the whole path in the command:
 
-```bash
-"$BINARY" --print-tcc-path
-```
+| The failing server | Command |
+|---|---|
+| Claude Desktop, from the `.mcpb` | `"$HOME/Library/Application Support/Claude/Claude Extensions/local.mcpb.che-cheng.che-ical-mcp/server/CheICalMCP" --print-tcc-path` |
+| Claude Code, from the plugin | `"$HOME/bin/CheICalMCP" --print-tcc-path` |
+| Written into a client's configuration by hand | Ask the user for the path of the `CheICalMCP` file itself: the configuration's `command` can be a program that starts it. Put that path in single quotes, with each `'` in it written as `'\''`, then `--print-tcc-path` |
+
+The output starts with `CheICalMCP TCC diagnostic info` and gives the path it ran from. When it does not, stop: that file is not the server's binary. When the shell says that there is no such file, the server is not installed at that place: send the user to https://github.com/PsychQuant/che-ical-mcp/releases/latest (macOS 14: https://github.com/PsychQuant/che-ical-mcp/releases/tag/v1.25.0). Any other failure is not a missing installation: report it with its message.
 
 It reports its own start, in the place it is run from, which is not always what the server sees; section 2 of the reference says why its output alone does not show that. The status lines read:
 
@@ -81,9 +74,7 @@ When the banner prints a `[drift] TCC.db … entry pins a code requirement this 
 
 Only when Step 3's row sends you here. [Section 4 of the reference](references/grant-attribution.md#4-giving-cheicalmcp-its-own-access) says what to read before pressing anything in the setup window, and what each line it prints means.
 
-```bash
-"$BINARY" --setup
-```
+The command is the one of Step 2 with `--setup` in the place of `--print-tcc-path`.
 
 Over SSH, or anywhere without a GUI session (a launchd daemon), no macOS prompt can appear: `--setup` reports each entity's status and requests nothing there. Tell the user to run it in `Terminal.app` on the Mac itself.
 
@@ -95,7 +86,7 @@ After any change, restart the client (for Claude Desktop, quit with Cmd+Q; closi
 
 ## Verifying the fix worked
 
-Call the tool that failed again, with the same arguments. A calendar tool and a reminder tool each need their own access, so a calendar call says nothing about reminders. A record in the TCC database and the lines of `--print-tcc-path` are no proof: a record can read as granted and still be refused at use ([#154](https://github.com/PsychQuant/che-ical-mcp/issues/154)). If the call is still refused, start again at Step 2 with the new error.
+Call the tool that failed once more, with the same arguments, unless that was already done after the change. When it works, stop: a second call would write a second time. No call of a tool that did not fail is needed. A record in the TCC database and the lines of `--print-tcc-path` are no proof: a record can read as granted and still be refused at use ([#154](https://github.com/PsychQuant/che-ical-mcp/issues/154)). When the call is still refused, do not go through the steps again: collect and report as step 5 of the plugin's rule on access errors says.
 
 ## Why not just retry the failing tool?
 

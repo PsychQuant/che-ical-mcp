@@ -32,7 +32,7 @@ curl -L https://github.com/PsychQuant/che-ical-mcp/releases/latest/download/CheI
 claude mcp add --scope user --transport stdio che-ical-mcp -- ~/bin/CheICalMCP
 ```
 
-第一次呼叫行事曆工具、第一次呼叫提醒事項工具時，macOS 可能各問一次存取權：請允許。呼叫被拒而 macOS 什麼都沒問時，錯誤訊息裡有連結說明怎麼做。想從原始碼建置、就地升級，或在 SSH／launchd／VS Code 下執行？完整說明見下方 [安裝方式](#安裝方式)。
+第一次呼叫行事曆工具、第一次呼叫提醒事項工具時，macOS 可能各問一次存取權：請允許。呼叫被拒時，錯誤訊息裡有連結說明怎麼做。想從原始碼建置、就地升級，或在 SSH／launchd／VS Code 下執行？完整說明見下方 [安裝方式](#安裝方式)。
 
 ---
 
@@ -329,7 +329,7 @@ claude mcp add --scope user --transport stdio che-ical-mcp -- ~/bin/CheICalMCP
 
 ### 授予權限
 
-第一次呼叫行事曆工具、第一次呼叫提醒事項工具時，macOS 可能各問一次存取權：請允許。呼叫被拒而 macOS 什麼都沒問時，錯誤訊息裡有連結說明怎麼做。
+第一次呼叫行事曆工具、第一次呼叫提醒事項工具時，macOS 可能各問一次存取權：請允許。呼叫被拒時，錯誤訊息裡有連結說明怎麼做。
 
 macOS 檢查哪一個授權、要按什麼或開哪個開關：見 [grant-attribution](plugin/skills/troubleshoot-tcc/references/grant-attribution.md)（英文）。
 

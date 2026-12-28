@@ -11,26 +11,17 @@ Run the v1.9.0+ binary's `--print-tcc-path` diagnostic, then present the output 
 
 ## Execution
 
-1. **Name the binary of the client whose tools fail.** Each install starts a binary of its own. When the user has not said which client fails, ask; run nothing for the others.
+1. **Name the failing server.** Each server starts a binary of its own, and one client can have more than one (the `.mcpb` and one written into its configuration by hand). When the user has not said which client fails, or when that client has more than one, ask; run nothing for the others.
 
-   | The failing client | Its binary |
+2. **Run the diagnostic** of that server, with the whole path in the command (a variable from an earlier shell may be empty or name another binary):
+
+   | The failing server | Command |
    |---|---|
-   | Claude Desktop, installed from the `.mcpb` | `$HOME/Library/Application Support/Claude/Claude Extensions/local.mcpb.che-cheng.che-ical-mcp/server/CheICalMCP` |
-   | Claude Code, installed as the plugin | `$HOME/bin/CheICalMCP` |
-   | A server written into a client's configuration by hand | Ask the user for the path of the `CheICalMCP` file itself. The configuration's `command` can be a program that starts it. |
+   | Claude Desktop, from the `.mcpb` | `"$HOME/Library/Application Support/Claude/Claude Extensions/local.mcpb.che-cheng.che-ical-mcp/server/CheICalMCP" --print-tcc-path` |
+   | Claude Code, from the plugin | `"$HOME/bin/CheICalMCP" --print-tcc-path` |
+   | Written into a client's configuration by hand | Ask the user for the path of the `CheICalMCP` file itself: the configuration's `command` can be a program that starts it. Put that path in single quotes, with each `'` in it written as `'\''`, then `--print-tcc-path` |
 
-   ```bash
-   BINARY="<the path from the table>"
-   [ -x "$BINARY" ] && "$BINARY" --version
-   ```
-
-   Go on only when this prints `CheICalMCP` and a version. When it does not, that install was not found: for Claude Desktop, install the `.mcpb`; for Claude Code, the plugin downloads `~/bin/CheICalMCP` when it starts the server. Both from https://github.com/PsychQuant/che-ical-mcp/releases/latest
-
-2. **Run the diagnostic**:
-
-   ```bash
-   "$BINARY" --print-tcc-path
-   ```
+   The output starts with `CheICalMCP TCC diagnostic info` and gives the path it ran from. When it does not, stop: that file is not the server's binary. When the shell says that there is no such file, the server is not installed at that place: for Claude Desktop, install the `.mcpb`; for Claude Code, the plugin downloads `~/bin/CheICalMCP` when it starts the server. Both from https://github.com/PsychQuant/che-ical-mcp/releases/latest. Any other failure is not a missing installation: report it with its message.
 
 3. **Present the output** with a quick interpretation:
 

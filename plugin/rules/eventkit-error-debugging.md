@@ -13,9 +13,9 @@ Pre-v1.9.0 you could rationalize "maybe the cache is stale, retry will work"; po
 1. **Stop**. Do not retry the failing tool.
 2. **Invoke the `troubleshoot-tcc` skill** or run the `/check-tcc` slash command (both wrap the v1.9.0 `--print-tcc-path` diagnostic flag).
 3. Read the binary's output carefully — it self-describes the current state and the appropriate fix path.
-4. Once something about the access has changed, whether the user changed it on their own or after the skill, retry the original tool call once. `--print-tcc-path` cannot stand in for that call: it reports the context it runs in, which can differ from the failing server's.
+4. Once something about the access has changed, whether the user changed it on their own or after the skill, call the original tool once more; when the skill has already done that, this is that call, and it is not made again. When it works, stop. `--print-tcc-path` cannot stand in for that call: it reports the context it runs in, which can differ from the failing server's.
 5. **If the call still fails**, it can be a bug. Collect and report:
-   - the full error message, the `--print-tcc-path` output, the tool's name and its arguments, with every title, name, note, address and identifier of the user's replaced by a placeholder
+   - the full error message, the `--print-tcc-path` output, the tool's name and its arguments, with everything in them that is the user's own replaced by a placeholder (titles, names, notes, places, dates and times, identifiers and paths are examples, not the whole list)
    - show the user this text, and file it at https://github.com/PsychQuant/che-ical-mcp/issues only when the user agrees: that page is public
 
 ## What NOT to do
