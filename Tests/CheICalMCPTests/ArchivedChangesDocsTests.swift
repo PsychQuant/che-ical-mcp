@@ -136,6 +136,8 @@ final class ArchivedChangesDocsTests: XCTestCase {
         ("idd-696-grant-texts-left", ["grant-guidance-single-source"], nil),
         // #696 verify round 1: which binary the command and the skill run, and the rule on access errors.
         ("idd-696-fix1", ["grant-guidance-single-source"], nil),
+        // #696 verify round 2: the whole path in each command, and one retry.
+        ("idd-696-fix2", ["grant-guidance-single-source"], nil),
     ]
 
     /// The requirements of an archived change that a later change in `changes` modifies. The archive
@@ -261,6 +263,9 @@ final class ArchivedChangesDocsTests: XCTestCase {
             "### Requirement: A span future update through an occurrence whose recurrence ID reads two ways is refused",
         ],
         "idd-696-grant-texts-left": [
+            "### Requirement: Documents promise no access that was not seen to work",
+        ],
+        "idd-696-fix1": [
             "### Requirement: Documents promise no access that was not seen to work",
         ],
     ]
