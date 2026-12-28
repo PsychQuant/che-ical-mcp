@@ -136,6 +136,8 @@ final class ArchivedChangesDocsTests: XCTestCase {
         ("idd-710-one-occurrence-test", ["edited-occurrence-addressing", "timed-occurrence-all-day"], nil),
         // #710 verify round 1: which identifier is asked about, and when.
         ("idd-710-fix1", ["edited-occurrence-addressing"], nil),
+        // #710 verify round 2: what the refusal of a rule change says.
+        ("idd-710-fix2", ["edited-occurrence-addressing"], nil),
     ]
 
     /// The requirements of an archived change that a later change in `changes` modifies. The archive
@@ -261,6 +263,9 @@ final class ArchivedChangesDocsTests: XCTestCase {
             "### Requirement: A span future update through an occurrence whose recurrence ID reads two ways is refused",
         ],
         "idd-710-one-occurrence-test": [
+            "### Requirement: One occurrence of a series is told from a one-off event in one way",
+        ],
+        "idd-710-fix1": [
             "### Requirement: One occurrence of a series is told from a one-off event in one way",
         ],
     ]
