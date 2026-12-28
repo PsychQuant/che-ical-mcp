@@ -438,6 +438,7 @@ final class SeriesExceptionsRestorerTests: XCTestCase {
         let (outcome, log) = try run(gapped, generated: [six[0], six[1], six[2], six[5]].map(at))
         XCTAssertEqual(outcome, SeriesExceptionsRestorer.Outcome(stayedDeleted: 0, oneOffs: 1))
         XCTAssertEqual(log.created, ["Before the first"])
+        XCTAssertEqual(log.createdRecords.map(\.snapshot.startDate), [at(six[1])], "at the slot both start at")
     }
 
     /// #695 row 2, KNOWN LIMIT recorded as current behaviour: one set of taken slots serves the count and the choice of

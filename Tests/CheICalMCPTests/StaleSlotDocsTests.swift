@@ -75,6 +75,13 @@ final class StaleSlotDocsTests: XCTestCase {
                                        "when its turn comes", "after its series' member was undone", "is not held then", "both conditions hold",
                                        "every member it still holds", "gives up that whole entry", "the held answer as before when that slot"]
 
+    private static func batchSentences(of text: String) -> [String] {
+        text.replacingOccurrences(of: #"(?<=[.;]) "#, with: "\n", options: .regularExpression).components(separatedBy: "\n").filter {
+            $0.range(of: #"(?i)\b(batch|members?)\b"#, options: .regularExpression) != nil
+                && $0.range(of: #"(?i)\bslots?\b|written back|held answer"#, options: .regularExpression) != nil
+        }
+    }
+
     // spec-example: undo-history-discard / #660 the texts say the undo is refused where the check cannot decide
     func testTheTextsSayWhereTheUndoIsRefused() throws {
         let tools = CheICalMCPServer.defineTools()
@@ -89,13 +96,13 @@ final class StaleSlotDocsTests: XCTestCase {
                     batchEntry: ["A batch undo that fails part-way keeps only the items not yet restored.",
                                  "In a delete_events_batch undo, an occurrence's member is decided by the same rule when its turn comes, after its series' member was undone when the batch has one",
                                  "written back when its recorded slot is not held then; refused when that slot is held and both conditions hold",
-                                 "discard_id gives up that whole entry", "the held answer as before when that slot is held and an occurrence that follows the rule starts at its start, or when it had not been edited on its own"]),
+                                 "discard_id gives up that whole entry", "the held answer as before when that slot is held and either an occurrence that follows the rule starts at its start or the occurrence had not been edited on its own"]),
             Surface(label: "delete_event", text: description("delete_event"), refusal: ownDelete, batchEntry: []),
             Surface(label: "delete_events_batch", text: description("delete_events_batch"),
                     refusal: ["except (#660) where that occurrence had been edited on its own and no occurrence that follows the series' rule starts where it started (also where the series was never deleted and still holds that slot): the check cannot tell whether it is back, so that member's undo is refused, writing nothing"],
                     batchEntry: ["the members undone before it stay undone, and the entry keeps the members not yet undone, this one included;",
                                  "An occurrence's member is decided by the same rule when its turn comes, after its series' member was undone when the batch has one",
-                                 "written back when its recorded slot is not held then; refused as above when that slot is held and both conditions hold; the held answer as before when that slot is held and an occurrence that follows the rule starts at its start, or when it had not been edited on its own",
+                                 "written back when its recorded slot is not held then; refused as above when that slot is held and both conditions hold; the held answer as before when that slot is held and either an occurrence that follows the rule starts at its start or the occurrence had not been edited on its own",
                                  "discard_id gives up that entry with every member it still holds",
                                  "after a whole-series move the record may name a stale slot that the recreated series holds, and it is refused although its real slot stayed deleted"]),
             Surface(label: "move_events_batch", text: description("move_events_batch"),
@@ -117,7 +124,7 @@ final class StaleSlotDocsTests: XCTestCase {
                     batchEntry: ["the entry keeps the members not yet undone, this one included.",
                                  "An occurrence's member is decided by the same rule when its turn comes, after its series' member was undone when the batch has one",
                                  "it is written back when its recorded slot is not held then; refused when that slot is held and the two conditions hold",
-                                 "`discard_id` then gives up the kept entry with every member it still holds", "and given the held answer as before when that slot is held and an occurrence that follows the rule starts at its start, or when it had not been edited on its own",
+                                 "`discard_id` then gives up the kept entry with every member it still holds", "and given the held answer as before when that slot is held and either an occurrence that follows the rule starts at its start or the occurrence had not been edited on its own",
                                  "after a whole-series move the record may name a stale slot that the recreated series holds, and the member is refused although its real slot stayed deleted"]),
             Surface(label: "README_zh-TW.md", text: try text("README_zh-TW.md"),
                     refusal: ["**檢查無法判斷時（#660）：**",
@@ -128,13 +135,13 @@ final class StaleSlotDocsTests: XCTestCase {
                               "或在單獨移動的場次不帶 `/RID=` 的來源上",
                               "若系列（或復原從它重建的系列，依 identifier 比對，#321）在原本的日曆已經佔著那個場次原本的時段",
                               "其中被搬走的場次是單獨修改過的，而系列沒有依規則的場次在它開始的時間開始時，undo 無法判斷它是否已回來，會拒絕、什麼都不寫，也不去找副本（#660）。"],
-                    batchEntry: ["紀錄保留所有還沒復原的成員，包括這一個。", "場次的成員輪到時才用同一條規則判定（批次裡有系列的成員時，那時它已經復原）", "紀錄的時段沒被佔著就寫回；時段被佔著而兩個條件都成立就拒絕", "時段被佔著、但它開始的時間有依規則的場次，或它不是單獨修改過的場次，就照舊回答已在", "`discard_id` 會放棄保留下來的整筆紀錄，連同它還留著的每個成員",
+                    batchEntry: ["紀錄保留所有還沒復原的成員，包括這一個。", "場次的成員輪到時才用同一條規則判定（批次裡有系列的成員時，那時它已經復原）", "紀錄的時段沒被佔著就寫回；時段被佔著而兩個條件都成立就拒絕", "時段被佔著，而它開始的時間有依規則的場次，或它不是單獨修改過的（這兩種都要時段被佔著），就照舊回答已在", "`discard_id` 會放棄保留下來的整筆紀錄，連同它還留著的每個成員",
                                  "整個系列搬移之後，紀錄可能指著已過時、由重建的系列佔著的時段，那個成員會被拒絕，雖然它真正的時段維持刪除"]),
             Surface(label: "CHANGELOG.md", text: try text("CHANGELOG.md"),
                     refusal: ["(#660, the maintainer's decision 2026-12-09; the rule narrowed and widened in verify round 1, its day-grid condition removed after verify round 3, the text simplified after verify round 4, decisions 2026-12-10)",
                               "`undo` now refuses when the record is of an occurrence edited on its own and no occurrence that follows the series' rule (a plain one, without `/RID=`), under any of those names, starts where it started",
                               "the text names that start and the slot the record names",
-                              "**The accepted cost**: such a record is refused also where its slot really came back", "an occurrence moved on its own whose slot the series brought back", "whose slot the series brought back from its rules alone and whose occurrence at that slot was then edited again",
+                              "**The accepted cost**: such a record is refused also where its slot really came back and the held answer was right (this follows from the rule kept by the decision of 2026-12-10", "an occurrence moved on its own whose slot the series brought back", "whose slot the series brought back from its rules alone and whose occurrence at that slot was then edited again",
                               "says to give the entry up with `discard_id` before recreating the occurrence by hand",
                               "a record without an origin (written back with a note that the slot was not checked)",
                               "**Not refused (answered as before), a closed list:**"],
@@ -142,6 +149,7 @@ final class StaleSlotDocsTests: XCTestCase {
                                  "In plain words, for `delete_events_batch`: an occurrence's member is decided by the same rule when its turn comes, after its series' member was undone when the batch has one",
                                  "it is written back when its recorded slot is not held then, refused when that slot is held and the two conditions hold",
                                  "`discard_id` gives up that whole entry", "and given the held answer as before when that slot is held and an occurrence that follows the rule starts at its start",
+                                 "in a batch, an occurrence that had not been edited on its own gets the held answer whenever its slot is held;",
                                  "may be refused where `main` answered held (it is, unless an occurrence that follows the rule starts at its start)"]),
             Surface(label: "rules", text: try text(".claude/rules/mcp-binary-version-testing.md"),
                     refusal: ["**拒絕的條件**（封閉列舉，兩條都成立才拒絕",
@@ -153,14 +161,20 @@ final class StaleSlotDocsTests: XCTestCase {
                               "同一天內的移動與整個系列的搬移（verify r3，兩種順序都要拒絕）",
                               "以自己的 id 和系列一起刪掉的場次（`delete_events_batch`，`recreateDeletedEvent` 那條路）",
                               "**回報到 #660 與 #679 的內容**（公開 issue）：只寫每一步的判定"],
-                    batchEntry: ["紀錄保留所有還沒復原的成員，包括這一個。", "場次的成員輪到時才用同一條規則判定（批次裡有系列的成員時，那時它已經復原）", "紀錄的時段沒被佔著就寫回；時段被佔著而兩個條件都成立就拒絕", "時段被佔著、但它開始的時間有依規則的場次，或它不是單獨修改過的場次，就照舊回答已在", "`discard_id` 會放棄保留下來的整筆紀錄，連同它還留著的每個成員"]),
+                    batchEntry: ["紀錄保留所有還沒復原的成員，包括這一個。", "場次的成員輪到時才用同一條規則判定（批次裡有系列的成員時，那時它已經復原）", "紀錄的時段沒被佔著就寫回；時段被佔著而兩個條件都成立就拒絕", "時段被佔著，而它開始的時間有依規則的場次，或它不是單獨修改過的（這兩種都要時段被佔著），就照舊回答已在", "`discard_id` 會放棄保留下來的整筆紀錄，連同它還留著的每個成員"]),
         ]
         XCTAssertEqual(surfaces.map(\.label), ["undo", "delete_event", "delete_events_batch", "move_events_batch", "manifest",
                                                "README.md", "README_zh-TW.md", "CHANGELOG.md", "rules"])
         for surface in surfaces {
             assertOnce(surface.refusal + surface.batchEntry, in: surface.label, surface.text)
             assertAbsent(Self.withdrawn, in: surface.label, surface.text)
-            if surface.batchEntry.isEmpty { assertAbsent(Self.batchClauses, in: surface.label, surface.text) }
+            if surface.batchEntry.isEmpty {
+                assertAbsent(Self.batchClauses, in: surface.label, surface.text)
+                // Whatever its words: no sentence of these two speaks of a batch or its members and of a slot.
+                XCTAssertEqual(Self.batchSentences(of: surface.text), [], surface.label)
+                XCTAssertEqual(Self.batchSentences(of: surface.text + " A batch member is restored if its recorded slot is free.").count, 1)
+                XCTAssertEqual(Self.batchSentences(of: surface.text + " For batch undo, an occurrence is written back when nothing is there.").count, 1)
+            }
         }
     }
 }
