@@ -31,7 +31,7 @@ final class OneOccurrenceTestWiringTests: XCTestCase {
         let update = try body("func updateEvent(", "EventKit/EventKitManager.swift")
         let ask = "DetachedOccurrenceSpan.addressesOneOccurrence(identifier: identifier, isDetached: masterEvent.isDetached)"
         // Each call whole, up to its closing parenthesis.
-        for call in ["let ownOccurrenceID = \(ask) let onOccurrence = event !== masterEvent || ownOccurrenceID",
+        for call in ["let ownOccurrenceID = \(ask) let onOccurrence = event !== masterEvent || ownOccurrenceID let crossesAccounts = newCalendar.map {",
                      "Self.refusesOccurrenceEditAcrossAccounts( onOccurrence: onOccurrence, span: span, crossesAccounts: crossesAccounts)",
                      "Self.refusesCalendarOnOccurrence( onOccurrence: onOccurrence, span: span, applyToAll: applyToAll, changesCalendar: changesCalendar)",
                      "Self.refusesRecurrenceChangeOnOccurrence( onOccurrence: onOccurrence, span: span, changesRecurrence: clearRecurrence || recurrenceRule != nil)",
@@ -69,17 +69,26 @@ final class OneOccurrenceTestWiringTests: XCTestCase {
         for (id, occurrence) in [("S/RID=1000", true), ("S", false)] {
             let one = DeletedEventSnapshots(series: event, id: id, removed: event)
             XCTAssertEqual(one.isDetached, occurrence, id)
-            XCTAssertEqual(one.kind(span: .thisEvent, seriesResolves: { false }), occurrence ? .occurrence : .wholeEvent, id)
+            let kind = one.kind(span: .thisEvent, seriesResolves: { false })
+            XCTAssertEqual(kind, occurrence ? .occurrence : .wholeEvent, id)
+            switch one.record(for: kind) {
+            case .deleteOccurrence(let snapshot, _): XCTAssertTrue(occurrence, id); XCTAssertEqual(snapshot.title, "Standup")
+            case .deleteEvent(_, let snapshot): XCTAssertFalse(occurrence, id); XCTAssertEqual(snapshot.title, "Standup")
+            case let other: XCTFail("\(id): \(other)")
+            }
         }
     }
 
-    // spec-example: edited-occurrence-addressing / the refusal of a rule change names the address that was used
-    func testTheRefusalOfARuleChangeNamesTheAddressThatWasUsed() {
-        for detached in [true, false] {
-            let own = DetachedOccurrenceSpan.addressesOneOccurrence(identifier: "S/RID=1000", isDetached: detached)
-            guard case .occurrenceOwnId(let series) = EventKitManager.recurrenceChangeAddress(identifier: "S/RID=1000", ownOccurrence: own, viaStandIn: false) else { return XCTFail("\(detached)") }
-            XCTAssertEqual(series, "S")
+    // spec-example: edited-occurrence-addressing / the refusal of a rule change says which kind of identifier was used
+    func testTheRefusalOfARuleChangeSaysWhichKindOfIdentifierWasUsed() {
+        func answer(_ identifier: String, detached: Bool) -> String {
+            let own = DetachedOccurrenceSpan.addressesOneOccurrence(identifier: identifier, isDetached: detached)
+            let address = EventKitManager.recurrenceChangeAddress(identifier: identifier, ownOccurrence: own, viaStandIn: false)
+            return EventKitError.recurrenceChangeOnOccurrenceRefused(clearing: false, address: address).localizedDescription
         }
-        guard case .seriesId = EventKitManager.recurrenceChangeAddress(identifier: "S", ownOccurrence: false, viaStandIn: false) else { return XCTFail("the series' identifier") }
+        let ownID = "This id is one occurrence edited on its own, and the recurrence rule belongs to the whole series. Call update_event with the series' id, S, instead: span 'all' for the whole series, or span 'future' with the occurrence_date of an occurrence not edited on its own. Nothing was written."
+        XCTAssertEqual(answer("S/RID=1000", detached: true), ownID)
+        XCTAssertEqual(answer("S/RID=1000", detached: false), ownID)
+        XCTAssertEqual(answer("S", detached: false), "The recurrence rule belongs to the whole series, so it cannot be changed on one occurrence (occurrence_date with span 'this'). Pass span 'all' for the whole series, or span 'future' with occurrence_date to change it from that occurrence on. Nothing was written.")
     }
 }
