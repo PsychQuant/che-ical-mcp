@@ -138,6 +138,8 @@ final class ArchivedChangesDocsTests: XCTestCase {
         ("idd-696-fix1", ["grant-guidance-single-source"], nil),
         // #696 verify round 2: the whole path in each command, and one retry.
         ("idd-696-fix2", ["grant-guidance-single-source"], nil),
+        // #696 verify round 3: when an installation is missing, and which call counts as the test.
+        ("idd-696-fix3", ["grant-guidance-single-source"], nil),
     ]
 
     /// The requirements of an archived change that a later change in `changes` modifies. The archive
@@ -266,6 +268,9 @@ final class ArchivedChangesDocsTests: XCTestCase {
             "### Requirement: Documents promise no access that was not seen to work",
         ],
         "idd-696-fix1": [
+            "### Requirement: Documents promise no access that was not seen to work",
+        ],
+        "idd-696-fix2": [
             "### Requirement: Documents promise no access that was not seen to work",
         ],
     ]
