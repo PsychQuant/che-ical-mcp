@@ -12,7 +12,7 @@ extension EventKitManager {
     func executeUndoKeepingLaterEdits(_ operation: UndoOperation) async throws -> String {
         switch operation {
         case .updateEvent(_, let old, let saved):
-            return try await undoUpdatedEventKeepingLaterEdits(operation, old: old, saved: saved)
+            return try await reportingTravelTimes { try await self.undoUpdatedEventKeepingLaterEdits(operation, old: old, saved: saved) }
         case .updateReminder(let recordedID, let old, let saved):
             return try await undoUpdatedReminderKeepingLaterEdits(operation, recordedID: recordedID, old: old, saved: saved)
         default: return try await executeUndo(operation)

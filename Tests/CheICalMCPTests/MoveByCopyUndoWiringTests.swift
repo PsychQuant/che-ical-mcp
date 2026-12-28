@@ -41,7 +41,7 @@ final class MoveByCopyUndoWiringTests: XCTestCase {
         XCTAssertEqual(SourcePins.ranges(of: "removeCopy:", in: arm).count, 0)
         let remove = try XCTUnwrap(SourcePins.body(of: "func removeMoveCopy(", in: Self.manager))
         XCTAssertEqual(SourcePins.ranges(of: "try eventStore.remove(copy, span: .thisEvent)", in: remove).count, 1)
-        XCTAssertEqual(SourcePins.ranges(of: "MoveByCopyUndo.message(restore: undone.restore, title: original.title, copyID: copyID, copy: undone.copy)", in: arm).count, 1)
+        XCTAssertEqual(SourcePins.ranges(of: "MoveByCopyUndo.message(restore: undone.restore, title: original.title, copyID: copyID, copy: undone.copy,", in: arm).count, 1)
 
         let seam = SourcePins.code(try SourcePins.source("EventKit/MoveByCopyUndo.swift"))
         let run = try XCTUnwrap(SourcePins.body(of: "static func run(", in: seam))

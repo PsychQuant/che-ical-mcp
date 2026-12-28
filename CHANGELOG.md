@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **An undo says when a travel time did not come back** (#714): it is written back through an undocumented field, and a write that did not take was not reported. The answer now names the minutes, also when `restore_available` restores part of a batch, and the undo of a move that made a copy then keeps the copy and says to look at it before removing it. When an update's travel time could not be read after its save, the refusal of its undo says that, instead of naming it among the later changes. An undo of several events that stops part-way does not report this for the ones it had restored.
+
 ### Fixed
 
 - **Older undo records follow a reminder whose list was changed through `update_reminder`** (#536): a list in another account gives the reminder a new identifier, and so does the undo that moves it back (measured 2026-12-27 between iCloud and Exchange, in both directions). The older records kept the old one, so the undo after that answered not found and its entry stayed on top of the history until it was discarded. They now move to the new identifier at the update and at its undo, as an event's do (#484), and the answer of the undo, with or without `keep_later_edits`, gives `(new ID: …)`. After the entry of the update was given up with `discard_id`, the undo of the creation finds the reminder and refuses because its list changed, instead of answering not found. Two overlapping updates of one reminder are not covered.

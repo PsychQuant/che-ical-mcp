@@ -228,11 +228,9 @@ struct EventSnapshot: Sendable {
 
         // Travel time (#628): written back, best effort, when it differs. The write can fail without an
         // exception (an event, a new one for a delete-undo included, whose class lacks the setter) or
-        // be dropped by the store; the event is then saved with the travel time it has, and the undo
-        // does not say so (a known limit, review rounds 1 and 2).
-        if let travelTime, EventTravelTime.seconds(of: event) != travelTime {
-            EventTravelTime.write(travelTime, to: event)
-        }
+        // be dropped by the store; the event is then saved with the travel time it has, and the undo's
+        // answer says so (#714, `TravelTimeRestoreLog`).
+        if let travelTime { EventTravelTime.restore(travelTime, to: event) }
 
         // Alarms (#230): rebuilt from value snapshots, and only those that differ
         AlarmSnapshot.restore(alarms, to: event)

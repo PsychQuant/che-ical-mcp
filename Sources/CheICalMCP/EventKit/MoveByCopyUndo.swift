@@ -56,6 +56,9 @@ enum MoveByCopyUndo {
         /// Unchanged in the compared fields, but it has attendees now (the move refuses an event with
         /// attendees, so they were added after it): removing it could send them a cancellation.
         case hasAttendees
+        /// Unchanged, but the restored event's travel time did not read back, and the copy may be the only event that has
+        /// it (#714).
+        case mayHoldTravelTime
         /// The check failed for another reason (a lookup that raised, #288; an access gate).
         case unchecked
         /// Found and unchanged, but its removal failed with this sanitized code.
@@ -69,6 +72,14 @@ enum MoveByCopyUndo {
 
     /// What `checkAndRemove` throws for a copy that passed the #236 compare but has attendees.
     struct CopyHasAttendees: Error {}
+
+    /// What `checkAndRemove` throws for an unchanged copy when the restored event's travel time did not read back.
+    struct CopyMayHoldTravelTime: Error {}
+
+    /// Called inside `checkAndRemove` before the removal (#714).
+    static func keepCopy(whenTravelTimeMissing missing: Bool) throws {
+        if missing { throw CopyMayHoldTravelTime() }
+    }
 
     /// Runs the removal inside `checkAndRemove`, so its failure is told apart from the check's, and
     /// describes the failure there (round 3: on the caller's actor, as the removal is; `run` takes no
@@ -110,6 +121,7 @@ enum MoveByCopyUndo {
         if let changed = error as? UndoTargetChangedError { return .changed(changed.changedFields) }
         if error is UndoTargetMissingError { return .notFound }
         if error is CopyHasAttendees { return .hasAttendees }
+        if error is CopyMayHoldTravelTime { return .mayHoldTravelTime }
         return .unchecked
     }
 
@@ -120,6 +132,14 @@ enum MoveByCopyUndo {
     /// LOW 1: a copy moved elsewhere is `changed(["calendar", …])`); and that this entry is used up, and leaves removing the copy to the user, naming no
     /// tool. Field names come from the #236 compare (author-controlled); `copyID` is the store's
     /// identifier, as the restore text gives the new one.
+    /// `travelTimeMissing` (#714): the restored event's travel time did not read back, so an answer that leaves the copy
+    /// also says to look at it before removing it, whatever kept it.
+    static func message(restore: Restore, title: String, copyID: String, copy: Copy, travelTimeMissing: Bool) -> String {
+        let text = message(restore: restore, title: title, copyID: copyID, copy: copy)
+        guard travelTimeMissing, copy != .removed, case .written = restore else { return text }
+        return text + " The copy may be the only event with the travel time: check it before removing it."
+    }
+
     static func message(restore: Restore, title: String, copyID: String, copy: Copy) -> String {
         let id = copyID.isEmpty ? "" : " (id \(copyID))"
         let used = " This history entry is used up: running undo again undoes the operation before it, not this copy."
@@ -146,6 +166,8 @@ enum MoveByCopyUndo {
             return restored + ". The copy the move made\(id) was changed after the move (\(fields.joined(separator: ", "))), so it was left in the calendar it was moved to, " + both + used
         case .hasAttendees:
             return restored + ". The copy the move made\(id) has attendees now, so it was not removed (removing it could send them a cancellation); it was left in the calendar it was moved to, " + both + used
+        case .mayHoldTravelTime:
+            return restored + ". The copy the move made\(id) was not removed, since the restored event's travel time did not read back; it was left in the calendar it was moved to, " + both + used
         case .unchecked:
             return restored + ". The copy the move made\(id) could not be checked, so it was not removed; if it is still in the calendar it was moved to, the event is in both calendars: remove the copy there if it should go." + used
         case .removalFailed(let code):
