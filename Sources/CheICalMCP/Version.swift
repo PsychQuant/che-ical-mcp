@@ -51,7 +51,7 @@ enum AppVersion {
                            on an install without the plugin. With the plugin,
                            update the plugin instead: at the next start of
                            Claude Code its wrapper installs the plugin's
-                           version (#49, #730).
+                           version, or keeps a newer one (#49, #730).
           --check-event-input
                            For the plugin's hook (#743): read the hook's JSON from
                            stdin and print a refusal when an event call would write

@@ -339,7 +339,7 @@ v1.23.0 之前，這一段要 VS Code 的使用者在 VS Code 的 `Info.plist` �
 
 **用 plugin 安裝的**要更新的是 plugin，不是 binary：執行 `claude plugin update che-ical-mcp@che-ical-mcp`（`@` 後面是你安裝時用的 marketplace），或在 `/plugin` 的 **Marketplaces** 分頁為該 marketplace 開啟自動更新（預設關閉）。接著重啟 Claude Code：在那次啟動時 wrapper 會安裝 plugin 版本的 binary（先以 release 發布的 SHA-256 檢查下載的檔案）。比 plugin 版本新的 binary 會保留。
 
-wrapper 開始後 20 秒內沒有裝好那個版本時，不會啟動較舊的 binary：server 不啟動，wrapper 的錯誤訊息會寫出 plugin 的版本、已安裝的版本與原因。下載太慢時會在背景繼續，過一兩分鐘再試；下載失敗時，下次啟動會重新下載。有些情況 wrapper 仍會啟動已安裝的 binary，並印出警告說明原因，例如 plugin 的 release 還沒有 binary 的時候。
+已安裝的 binary 較舊或還沒有 binary，而 wrapper 開始後 20 秒內沒有裝好新的時，不會啟動較舊的 binary：server 不啟動，wrapper 的錯誤訊息會寫出 plugin 的版本、已安裝的版本與原因。下載太慢時會在背景繼續，下載完成並裝好之後的啟動才會找到新的 binary：過一兩分鐘再試。下載失敗時，下次啟動會重新下載。有些情況 wrapper 仍會啟動已安裝的 binary，並印出警告說明原因，例如 plugin 的 release 還沒有 binary 的時候。
 
 啟動失敗後 15 分鐘內重啟 Claude Code 不會執行 wrapper：plugin 的 server 若在 15 分鐘內連線失敗過，Claude Code 會[略過它](https://code.claude.com/docs/en/errors#skipping-connection-recent-failure-cached)。想早點再試，執行 `/mcp`、選這個 plugin 的 server，再選 **Reconnect**；否則在失敗滿 15 分鐘後開新的 session。
 
