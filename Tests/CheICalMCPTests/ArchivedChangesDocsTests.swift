@@ -132,6 +132,18 @@ final class ArchivedChangesDocsTests: XCTestCase {
         ("idd-628-event-travel-time", ["event-travel-time"], nil),
         // #703: the plugin wrapper installs the pin without the API and does not start an older binary.
         ("idd-703-wrapper-installs-the-pin", ["self-hosted-plugin-marketplace"], nil),
+        // #731: the check at session start installs nothing.
+        ("idd-731-session-check-installs-nothing", ["self-hosted-plugin-marketplace"], nil),
+        // #731 round 1: the conditions of the line on a newer plugin
+        ("idd-731-fix1", ["self-hosted-plugin-marketplace"], nil),
+        // #731 round 2: the requirement item by item, and the time limit kept by the reader
+        ("idd-731-fix2", ["self-hosted-plugin-marketplace"], nil),
+        // #731 round 3: plugin.json read by a parser, every redirect counted
+        ("idd-731-fix3", ["self-hosted-plugin-marketplace"], nil),
+        // #731 round 4: the server is waited for, for two seconds at most, and then ended
+        ("idd-731-fix4", ["self-hosted-plugin-marketplace"], nil),
+        // #731 round 5: only a whole first line counts, and nothing of the server is left
+        ("idd-731-fix5", ["self-hosted-plugin-marketplace"], nil),
     ]
 
     /// The requirements of an archived change that a later change in `changes` modifies. The archive
@@ -255,6 +267,21 @@ final class ArchivedChangesDocsTests: XCTestCase {
         "idd-667-floating-refusal-texts-low-findings": [
             "### Requirement: Span future refusals say what the identifier takes",
             "### Requirement: A span future update through an occurrence whose recurrence ID reads two ways is refused",
+        ],
+        "idd-731-session-check-installs-nothing": [
+            "### Requirement: The session check leaves installing to the wrapper",
+        ],
+        "idd-731-fix1": [
+            "### Requirement: The session check leaves installing to the wrapper",
+        ],
+        "idd-731-fix2": [
+            "### Requirement: The session check leaves installing to the wrapper",
+        ],
+        "idd-731-fix3": [
+            "### Requirement: The session check leaves installing to the wrapper",
+        ],
+        "idd-731-fix4": [
+            "### Requirement: The session check leaves installing to the wrapper",
         ],
     ]
 

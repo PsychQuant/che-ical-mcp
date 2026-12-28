@@ -1,105 +1,75 @@
 #!/bin/bash
-# Auto-install and update check for che-ical-mcp
+# SessionStart: which che-ical-mcp server is installed, whether a newer plugin is out, and the current time.
+# It installs nothing, registers nothing, writes nothing and names no download (#731). The wrapper,
+# bin/che-ical-mcp-wrapper.sh, installs the server when Claude Code starts it, and says itself what it did; this hook
+# does not foretell it. The two versions are read as the wrapper reads them.
 
-BINARY_NAME="CheICalMCP"
-INSTALL_PATH="$HOME/bin/$BINARY_NAME"
-GITHUB_REPO="PsychQuant/che-ical-mcp"
-RELEASE_URL="https://github.com/$GITHUB_REPO/releases/latest/download/$BINARY_NAME"
+BINARY="$HOME/bin/CheICalMCP"   # the only place the wrapper uses
+PLUGIN_JSON="$(dirname "${BASH_SOURCE[0]}")/../.claude-plugin/plugin.json"
+RELEASES="https://github.com/PsychQuant/che-ical-mcp/releases"
+VERSION_RE='^([0-9]+)\.([0-9]+)\.([0-9]+)$'
 
-# #727: later versions need macOS 15. The same rule as bin/che-ical-mcp-wrapper.sh.
-LAST_FOR_MACOS_14="1.25.0"
-MACOS_MAJOR=$(sw_vers -productVersion 2>/dev/null | cut -d. -f1)
-OLD_MACOS=false
-if [[ "$MACOS_MAJOR" =~ ^[0-9]+$ ]] && (( MACOS_MAJOR < 15 )); then
-    OLD_MACOS=true
-    RELEASE_URL="https://github.com/$GITHUB_REPO/releases/download/v$LAST_FOR_MACOS_14/$BINARY_NAME"
+# older A B → true when A and B are both x.y.z and A is the older one. The parts are compared as text without their leading
+# zeros, the longer one being the greater, so no number is too large.
+older() {
+    local a b x y i
+    [[ "$1" =~ $VERSION_RE ]] || return 1
+    a=("${BASH_REMATCH[@]:1}")
+    [[ "$2" =~ $VERSION_RE ]] || return 1
+    b=("${BASH_REMATCH[@]:1}")
+    for i in 0 1 2; do
+        x="${a[$i]#"${a[$i]%%[!0]*}"}"; y="${b[$i]#"${b[$i]%%[!0]*}"}"
+        [[ "$x" != "$y" ]] || continue
+        if (( ${#x} != ${#y} )); then (( ${#x} < ${#y} )); else [[ "$x" < "$y" ]]; fi
+        return
+    done
+    return 1
+}
+
+# The member "version" of the JSON object, when it is x.y.z and nothing else.
+PLUGIN_VERSION=$([[ -f "$PLUGIN_JSON" ]] && perl -MJSON::PP -e 'local $/; open(my $in, "<", $ARGV[0]) or exit; my $all = eval { decode_json(<$in>) };
+    exit unless ref $all eq "HASH"; my $v = $all->{version}; print $v if defined $v && !ref $v && $v =~ /\A[0-9]+\.[0-9]+\.[0-9]+\z/' "$PLUGIN_JSON" 2>/dev/null)
+MACOS_IS=14.0.0   # when the version cannot be read: the server is asked, and nothing newer is looked for
+OS_VERSION=$(sw_vers -productVersion 2>/dev/null) && [[ "$OS_VERSION" =~ ^([0-9]+)(\.[0-9]+)*$ ]] && MACOS_IS="${BASH_REMATCH[1]}.0.0"
+
+# first_line SECONDS COMMAND… → the first line the command prints, when it is whole (it has its line end, or the command
+# ended after it) and at most 4096 bytes long. The command is waited for until it ends, or for that time; then what is left
+# of it and of its process group is ended. macOS has no `timeout`; perl keeps the time, so nothing the command does
+# with signals or leaves behind can make this longer.
+first_line() {
+    perl -MPOSIX -e 'my ($t, $all) = (shift, ""); my $pid = open(my $out, "-|"); defined $pid or exit;
+        if (!$pid) { setpgrp; exec @ARGV; POSIX::_exit(1) }
+        my $done = sub { kill 9, -$pid, $pid; my ($line, $end) = $all =~ /\A([^\n]*)(\n?)/;
+            syswrite STDOUT, $line if length $line <= 4096 && ($end || shift); POSIX::_exit(0) };
+        $SIG{ALRM} = sub { $done->(0) }; alarm $t;
+        while (sysread $out, my $part, 4096) { $all .= $part if length $all <= 4096 }
+        waitpid $pid, 0; $done->(1)' "$@" </dev/null 2>/dev/null
+}
+
+HELP="If the calendar tools are missing in this session, wait a minute or two, run /mcp, select the plugin's server and choose Reconnect."
+if older "$MACOS_IS" 14.0.0; then
+    echo "⚠️  che-ical-mcp needs macOS 14 or later."
+elif [[ ! -f "$BINARY" || ! -x "$BINARY" ]]; then
+    echo "⚠️  che-ical-mcp: the server is not installed yet; the plugin installs it when Claude Code starts it. $HELP"
+elif [[ ! "$(first_line 2 "$BINARY" --version)" =~ ^CheICalMCP[[:space:]]+v?([0-9]+\.[0-9]+\.[0-9]+)[[:space:]]*$ ]]; then
+    echo "⚠️  che-ical-mcp: the installed server reports no version. $HELP"
+elif INSTALLED="${BASH_REMATCH[1]}"; older "$INSTALLED" "$PLUGIN_VERSION"; then
+    echo "⬆️  che-ical-mcp v$INSTALLED is installed; the plugin is v$PLUGIN_VERSION. $HELP"
+else
+    echo "✓ che-ical-mcp v$INSTALLED"
 fi
 
-# Possible installation locations
-LOCATIONS=(
-    "$HOME/bin/$BINARY_NAME"
-    "/usr/local/bin/che-ical-mcp"
-    "/usr/local/bin/$BINARY_NAME"
-    "$HOME/.local/bin/$BINARY_NAME"
-)
-
-MCP_FOUND=false
-MCP_PATH=""
-
-# Check for existing installation
-for loc in "${LOCATIONS[@]}"; do
-    if [[ -x "$loc" ]]; then
-        MCP_FOUND=true
-        MCP_PATH="$loc"
-        break
+# A newer plugin. Only on macOS 15 or later: no newer server runs on 14 (#727). The answer counts when it is a redirect to a
+# release of this project. curl would write a key log, or do what its configuration file says, if it were not told otherwise.
+if older 14.0.0 "$MACOS_IS" && [[ "$PLUGIN_VERSION" =~ $VERSION_RE ]] \
+    && ANSWER=$(env -u SSLKEYLOGFILE curl -q -sI --max-time 5 -o /dev/null -w '%{http_code} %{redirect_url}' "$RELEASES/latest" 2>/dev/null </dev/null) \
+    && [[ "$ANSWER" == 3* && "$ANSWER" != 304* ]]; then
+    shopt -s nocasematch   # GitHub takes the names of an owner and a repository in any letters
+    [[ "${ANSWER#* }" =~ ^https://github\.com(:443)?"${RELEASES#https://github.com}/tag/"v?([0-9.]+)([?#].*)?$ ]] && NEWEST="${BASH_REMATCH[2]}" || NEWEST=""
+    shopt -u nocasematch
+    if older "$PLUGIN_VERSION" "$NEWEST"; then
+        echo "⬆️  Plugin v$NEWEST is available; this one is v$PLUGIN_VERSION. A plugin installed from a marketplace is updated with: claude plugin update che-ical-mcp@che-ical-mcp (after the @ goes the marketplace you installed it from), then restart Claude Code."
     fi
-done
-
-# Function to get latest version from GitHub
-get_latest_version() {
-    if $OLD_MACOS; then printf '%s' "$LAST_FOR_MACOS_14"; return; fi
-    curl -sI "https://github.com/$GITHUB_REPO/releases/latest" 2>/dev/null | \
-        grep -i "^location:" | \
-        sed -E 's|.*/v?([0-9]+\.[0-9]+\.[0-9]+).*|\1|' | \
-        tr -d '\r\n'
-}
-
-# Function to install binary
-install_binary() {
-    echo "📦 Installing $BINARY_NAME..."
-    mkdir -p "$HOME/bin"
-
-    if curl -fsSL "$RELEASE_URL" -o "$INSTALL_PATH" 2>/dev/null; then
-        chmod +x "$INSTALL_PATH"
-        echo "✅ Installed $BINARY_NAME to $INSTALL_PATH"
-
-        # Register with Claude if not already
-        if command -v claude &> /dev/null; then
-            if ! claude mcp list 2>/dev/null | grep -q "che-ical-mcp"; then
-                claude mcp add --scope user che-ical-mcp -- "$INSTALL_PATH" 2>/dev/null || true
-                echo "✅ Registered with Claude Code"
-            fi
-        fi
-        return 0
-    else
-        echo "❌ Failed to download $BINARY_NAME"
-        echo "   Manual install: $RELEASE_URL"
-        return 1
-    fi
-}
-
-if [[ "$MCP_FOUND" == "true" ]]; then
-    # Get installed version
-    # perl ends it after 2 seconds: macOS has no `timeout` of its own.
-    INSTALLED_VERSION=$(perl -e 'alarm shift; exec @ARGV' 2 "$MCP_PATH" --version </dev/null 2>/dev/null | awk '{print $NF}' || true)
-
-    # Get latest version
-    LATEST_VERSION=$(get_latest_version)
-
-    if [[ -n "$INSTALLED_VERSION" && -n "$LATEST_VERSION" ]]; then
-        if [[ "$INSTALLED_VERSION" != "$LATEST_VERSION" ]]; then
-            echo "⬆️  che-ical-mcp v$INSTALLED_VERSION → v$LATEST_VERSION available"
-            echo "   Update: curl -fsSL $RELEASE_URL -o $MCP_PATH && chmod +x $MCP_PATH"
-        else
-            echo "✓ che-ical-mcp v$INSTALLED_VERSION (latest)"
-        fi
-    elif [[ -n "$INSTALLED_VERSION" ]]; then
-        echo "✓ che-ical-mcp v$INSTALLED_VERSION installed"
-    else
-        echo "✓ che-ical-mcp installed: $MCP_PATH"
-    fi
-else
-    # Check if registered via claude mcp (might be using different path)
-    if command -v claude &> /dev/null; then
-        if claude mcp list 2>/dev/null | grep -q "che-ical-mcp"; then
-            echo "✓ che-ical-mcp registered (via claude mcp)"
-            exit 0
-        fi
-    fi
-
-    # Not found - auto install
-    echo "⚠️  che-ical-mcp not found - installing automatically..."
-    install_binary
 fi
 
 # Current time context (always output for temporal awareness)
