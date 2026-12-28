@@ -134,6 +134,8 @@ final class ArchivedChangesDocsTests: XCTestCase {
         ("idd-703-wrapper-installs-the-pin", ["self-hosted-plugin-marketplace"], nil),
         // #710: one test of an occurrence of a series.
         ("idd-710-one-occurrence-test", ["edited-occurrence-addressing", "timed-occurrence-all-day"], nil),
+        // #710 verify round 1: which identifier is asked about, and when.
+        ("idd-710-fix1", ["edited-occurrence-addressing"], nil),
     ]
 
     /// The requirements of an archived change that a later change in `changes` modifies. The archive
@@ -257,6 +259,9 @@ final class ArchivedChangesDocsTests: XCTestCase {
         "idd-667-floating-refusal-texts-low-findings": [
             "### Requirement: Span future refusals say what the identifier takes",
             "### Requirement: A span future update through an occurrence whose recurrence ID reads two ways is refused",
+        ],
+        "idd-710-one-occurrence-test": [
+            "### Requirement: One occurrence of a series is told from a one-off event in one way",
         ],
     ]
 
