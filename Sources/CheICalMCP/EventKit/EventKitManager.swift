@@ -1162,9 +1162,9 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         case occurrenceOwnId(series: String?)
     }
 
-    static func recurrenceChangeAddress(identifier: String, isDetached: Bool, viaStandIn: Bool) -> RecurrenceChangeAddress {
+    static func recurrenceChangeAddress(identifier: String, ownOccurrence: Bool, viaStandIn: Bool) -> RecurrenceChangeAddress {
         // A stand-in may be an edited occurrence, but the caller named the series.
-        guard isDetached, !viaStandIn else { return .seriesId }
+        guard ownOccurrence, !viaStandIn else { return .seriesId }
         return .occurrenceOwnId(series: UpdatedIdentifier.seriesOfOccurrenceId(identifier))
     }
 
@@ -1378,6 +1378,8 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         // #484: an occurrence's own identifier answers for one occurrence; a write through it is not
         // a rename of the series, so older records are not moved to what the save gives.
         let ownOccurrenceID = DetachedOccurrenceSpan.addressesOneOccurrence(identifier: identifier, isDetached: masterEvent.isDetached)
+        // #710: the one answer to "is this one occurrence of a series" for the refusals below and the undo record.
+        let onOccurrence = event !== masterEvent || ownOccurrenceID
         // Read before any field is assigned; also tells the response (#268) not to trust the series
         // object's identifier after the save.
         // The calendar the event is already in moves nothing, even when its account cannot be read
@@ -1397,24 +1399,24 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         // An occurrence addressed by its own detached id resolves as masterEvent itself; it is an
         // occurrence edit all the same (final review), as the undo classifier below counts it.
         if Self.refusesOccurrenceEditAcrossAccounts(
-            onOccurrence: event !== masterEvent || masterEvent.isDetached, span: span, crossesAccounts: crossesAccounts) {
+            onOccurrence: onOccurrence, span: span, crossesAccounts: crossesAccounts) {
             throw EventKitError.moveRefused(reason: Self.occurrenceAcrossAccountsReason)
         }
         // #426: within one account too. It answered updated and every occurrence moved (device), with
         // the series' id plus occurrence_date and with the occurrence's own id.
         if Self.refusesCalendarOnOccurrence(
-            onOccurrence: event !== masterEvent || masterEvent.isDetached, span: span, applyToAll: applyToAll,
+            onOccurrence: onOccurrence, span: span, applyToAll: applyToAll,
             changesCalendar: changesCalendar) {
             throw EventKitError.moveRefused(reason: Self.occurrenceCalendarReason)
         }
         if Self.refusesRecurrenceChangeOnOccurrence(
-            onOccurrence: event !== masterEvent || masterEvent.isDetached, span: span,
+            onOccurrence: onOccurrence, span: span,
             changesRecurrence: clearRecurrence || recurrenceRule != nil)
             || Self.refusesClearRecurrenceFromOccurrence(
                 onOccurrenceObject: event !== masterEvent, span: span, clearRecurrence: clearRecurrence) {
             throw EventKitError.recurrenceChangeOnOccurrenceRefused(
                 clearing: clearRecurrence,
-                address: Self.recurrenceChangeAddress(identifier: identifier, isDetached: masterEvent.isDetached,
+                address: Self.recurrenceChangeAddress(identifier: identifier, ownOccurrence: ownOccurrenceID,
                                                       viaStandIn: resolved.viaStandIn))
         }
 
@@ -1443,7 +1445,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         // #564: one timed occurrence made all-day on its own landed on other days. `event.isAllDay` is
         // still the stored flag here (no field is assigned yet); the plan's flag is the result.
         if Self.refusesAllDayOnTimedOccurrence(
-            onOccurrence: event !== masterEvent || masterEvent.isDetached, span: span, applyToAll: applyToAll,
+            onOccurrence: onOccurrence, span: span, applyToAll: applyToAll,
             storedAllDay: event.isAllDay, resultAllDay: datePlan.isAllDay) {
             throw EventKitError.occurrenceAddressRefused(reason: Self.timedOccurrenceAllDayReason)
         }
@@ -1827,7 +1829,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         let seriesPlan = seriesUpdatePlan(
             series: masterEvent,
             kind: RecurringUpdateKind.of(hadRules: hadRules, hasRulesAfter: clearRecurrence ? false : (recurrenceRule != nil || hadRules),
-                                         onOccurrence: event !== masterEvent || masterEvent.isDetached, span: span),
+                                         onOccurrence: onOccurrence, span: span),
             wholeSeries: applyToAll, throughOwnOccurrence: addressesOwnOccurrence, viaStandIn: resolved.viaStandIn,
             requested: fields, written: SeriesUpdateUndo.writtenValues(title: title, notes: notes, location: location))
 
@@ -1940,7 +1942,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         let recurringKind = RecurringUpdateKind.of(
             hadRules: hadRules,
             hasRulesAfter: clearRecurrence ? false : (recurrenceRule != nil || hadRules),
-            onOccurrence: event !== masterEvent || masterEvent.isDetached, span: span)
+            onOccurrence: onOccurrence, span: span)
         // #246: a calendar change can give the event a new identifier (measured across accounts and,
         // #484, within a Google account), so the record keeps the one the event has now (read here,
         // after the save); #236: and the state the update left.

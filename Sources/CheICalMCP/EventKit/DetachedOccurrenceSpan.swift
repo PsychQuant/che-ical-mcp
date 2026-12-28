@@ -171,7 +171,9 @@ enum DetachedOccurrenceSpan {
 
     /// The identifier names one occurrence: the object is detached, or the identifier carries a
     /// `/RID=` slot. `/RID=` was measured reliable on Google (#320); Exchange was not measured and
-    /// may give none, so the object's `isDetached` is read too.
+    /// may give none, so the object's `isDetached` is read too. #710: every refusal and undo record that asks whether
+    /// an event is one occurrence of a series asks this; an occurrence with a `/RID=` that was not reported as
+    /// detached counted as a one-off event in some of them.
     static func addressesOneOccurrence(identifier: String, isDetached: Bool) -> Bool {
         isDetached || identifier.contains(slotMarker)
     }

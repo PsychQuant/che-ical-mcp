@@ -144,7 +144,7 @@ final class UpdatedIdentifierTests: XCTestCase {
         // #484: the calendar change is read once into `changesCalendar`, which this refusal reads; the
         // read stands before the refusal, and the refusal before the first write.
         let read = try XCTUnwrap(source.range(of: "let changesCalendar = newCalendar.map { $0.calendarIdentifier != event.calendar?.calendarIdentifier } ?? false"))
-        let refusal = try XCTUnwrap(source.range(of: "if Self.refusesCalendarOnOccurrence( onOccurrence: event !== masterEvent || masterEvent.isDetached, span: span, applyToAll: applyToAll, changesCalendar: changesCalendar) { throw EventKitError.moveRefused(reason: Self.occurrenceCalendarReason) }"))
+        let refusal = try XCTUnwrap(source.range(of: "if Self.refusesCalendarOnOccurrence( onOccurrence: onOccurrence, span: span, applyToAll: applyToAll, changesCalendar: changesCalendar) { throw EventKitError.moveRefused(reason: Self.occurrenceCalendarReason) }"))
         let write = try XCTUnwrap(source.range(of: "if let t = title { event.title = t }"))
         XCTAssertLessThan(read.lowerBound, refusal.lowerBound)
         XCTAssertLessThan(refusal.lowerBound, write.lowerBound)
@@ -182,7 +182,7 @@ final class UpdatedIdentifierTests: XCTestCase {
     /// stand-in was reached through the series' id.
     func testTheRefusalKnowsHowTheOccurrenceWasAddressed() {
         func address(_ id: String, detached: Bool, standIn: Bool = false) -> EventKitManager.RecurrenceChangeAddress {
-            EventKitManager.recurrenceChangeAddress(identifier: id, isDetached: detached, viaStandIn: standIn)
+            EventKitManager.recurrenceChangeAddress(identifier: id, ownOccurrence: detached, viaStandIn: standIn)
         }
         XCTAssertEqual(address("S:E", detached: false), .seriesId)
         XCTAssertEqual(address("S:E/RID=123", detached: true), .occurrenceOwnId(series: "S:E"))
@@ -235,7 +235,7 @@ final class UpdatedIdentifierTests: XCTestCase {
     func testUpdateEventRefusesARuleChangeOnOneOccurrenceBeforeAnyWrite() throws {
         let body = try XCTUnwrap(SourcePins.body(of: "func updateEvent(", in: SourcePins.source("EventKit/EventKitManager.swift")))
         let flat = body.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-        let refusal = "if Self.refusesRecurrenceChangeOnOccurrence( onOccurrence: event !== masterEvent || masterEvent.isDetached, span: span, changesRecurrence: clearRecurrence || recurrenceRule != nil) || Self.refusesClearRecurrenceFromOccurrence( onOccurrenceObject: event !== masterEvent, span: span, clearRecurrence: clearRecurrence) { throw EventKitError.recurrenceChangeOnOccurrenceRefused( clearing: clearRecurrence, address: Self.recurrenceChangeAddress(identifier: identifier, isDetached: masterEvent.isDetached, viaStandIn: resolved.viaStandIn)) }"
+        let refusal = "if Self.refusesRecurrenceChangeOnOccurrence( onOccurrence: onOccurrence, span: span, changesRecurrence: clearRecurrence || recurrenceRule != nil) || Self.refusesClearRecurrenceFromOccurrence( onOccurrenceObject: event !== masterEvent, span: span, clearRecurrence: clearRecurrence) { throw EventKitError.recurrenceChangeOnOccurrenceRefused( clearing: clearRecurrence, address: Self.recurrenceChangeAddress(identifier: identifier, ownOccurrence: ownOccurrenceID, viaStandIn: resolved.viaStandIn)) }"
         let refuse = try XCTUnwrap(flat.range(of: refusal), "refusal wired")
         let firstWrite = try XCTUnwrap(flat.range(of: "if let t = title { event.title = t }"))
         XCTAssertLessThan(refuse.lowerBound, firstWrite.lowerBound, "refused before the first field is assigned")
@@ -251,7 +251,7 @@ final class UpdatedIdentifierTests: XCTestCase {
                       String(flat.suffix(900)))
         XCTAssertTrue(flat.contains("let crossesAccounts = newCalendar.map { $0.calendarIdentifier != event.calendar?.calendarIdentifier && FirstRemainingOccurrence.movesAcrossAccounts(fromSourceID: event.calendar?.source?.sourceIdentifier, toSourceID: $0.source?.sourceIdentifier) } ?? false"), "the calendar it is already in moves nothing")
         XCTAssertTrue(flat.contains("changesAccount: crossesAccounts,"))
-        let refusal = "if Self.refusesOccurrenceEditAcrossAccounts( onOccurrence: event !== masterEvent || masterEvent.isDetached, span: span, crossesAccounts: crossesAccounts) { throw EventKitError.moveRefused(reason: Self.occurrenceAcrossAccountsReason) }"
+        let refusal = "if Self.refusesOccurrenceEditAcrossAccounts( onOccurrence: onOccurrence, span: span, crossesAccounts: crossesAccounts) { throw EventKitError.moveRefused(reason: Self.occurrenceAcrossAccountsReason) }"
         let refuse = try XCTUnwrap(flat.range(of: refusal), "refusal wired")
         let firstWrite = try XCTUnwrap(flat.range(of: "if let t = title { event.title = t }"))
         XCTAssertLessThan(refuse.lowerBound, firstWrite.lowerBound, "refused before the first field is assigned")
