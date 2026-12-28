@@ -1194,7 +1194,7 @@ final class ManifestParityTests: XCTestCase {
         let entries = manifest?["tools"] as? [[String: Any]] ?? []
         let summary = entries.first { $0["name"] as? String == "undo" }?["description"] as? String ?? ""
         let declared = CheICalMCPServer.defineTools().first { $0.name == "undo" }?.description ?? ""
-        XCTAssertEqual(summary.components(separatedBy: "except (#660)").count - 1, 1, summary)
+        XCTAssertEqual(summary.components(separatedBy: "is refused (#660), nothing written, entry kept").count - 1, 1, summary)
         XCTAssertEqual(declared.components(separatedBy: "(#660)").count - 1, 1, declared)
     }
 }

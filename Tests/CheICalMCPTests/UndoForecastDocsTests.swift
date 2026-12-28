@@ -83,6 +83,7 @@ final class UndoForecastDocsTests: XCTestCase {
                         "Now, the undo writes that occurrence back as every other edited occurrence comes back: as a separate one-off event at its start, with its edit, no longer part of the series",
                         "The count of occurrences deleted on their own leaves out one of those slots, as the slot the edited occurrence is taken to have left.",
                         "the undo checks the start instead: it must lie inside the windows, and, for a record read through a stand-in, within a second of one of the slots the record does not account for",
+                        "an occurrence recorded outside the windows is written back only when its recorded slot is earlier than the series' first slot, that first slot is inside the windows, the record was not read through a stand-in, and it starts at a slot which the record leaves unaccounted for and no other recorded occurrence has taken (#665); any other is left to the rule.",
                         "The same record can also come from a second occurrence edited, not deleted, whose stale `/RID=` fell before the windows (#665)",
                         "That is when no slot is unaccounted for (the occurrence's own slot cannot be among them), when the edited occurrence starts outside the windows",
                         "Followed, at any interval unless stated: a daily rule with no weekdays or days of the month; a weekly rule with no days of the month on the first occurrence's weekday alone, or on several weekdays that include it at an interval of 1;",
@@ -112,7 +113,7 @@ final class UndoForecastDocsTests: XCTestCase {
                         "它是其中之一，而這些時段都會移除"], in: "README_zh-TW.md")
         try assertOnce(["**記在第一個時段的單獨修改場次（#560）：**", "現在，undo 把那個場次照其他改過的場次一樣寫回",
                         "單獨刪除的場次數會扣掉其中一個時段，當作那個場次離開的時段", "無法照原樣還原時拒絕：什麼都不寫、紀錄保留", "沒有量過（#662）",
-                        "整批在讀任何日曆、還原任何事件之前就被拒絕", "紀錄裡只有那個場次的開始時間，沒有它離開的時段，所以 undo 改查開始時間", "會處理的（除了註明的以外，間隔不限）：沒有星期幾或日期的每日規則", "也包括沒給日期、第一場在 29 到 31 日的每月規則", "沒有涵蓋（#665）；舊 `/RID=` 記在視窗外的場次，開始於視窗內、紀錄沒有說明的時段時會寫回（#665）", "剛好落在視窗結束的時段不列入、推算繼續"], in: "README_zh-TW.md")
+                        "整批在讀任何日曆、還原任何事件之前就被拒絕", "紀錄裡只有那個場次的開始時間，沒有它離開的時段，所以 undo 改查開始時間", "會處理的（除了註明的以外，間隔不限）：沒有星期幾或日期的每日規則", "也包括沒給日期、第一場在 29 到 31 日的每月規則", "沒有涵蓋（#665）；記在視窗外的場次，只有在它記錄的時段早於系列第一個時段、那個第一個時段在視窗內、紀錄不是經替代場次讀到的，而且它開始於紀錄沒有說明、也沒有被另一筆記錄的場次取用的時段時才會寫回（#665）；其他的留給規則。", "剛好落在視窗結束的時段不列入、推算繼續"], in: "README_zh-TW.md")
         try assertOnce(["**The undo of a whole-series delete whose record has an edited occurrence at the series' first slot brings that occurrence back, or is refused** (#560)",
                         "In `FloatingSeriesUndoMatrixTests` 600 cells collide, listed cell by cell with their decision",
                         "leaves out one slot among them, as the slot the edited occurrence is taken to have left; the answer says so",

@@ -103,6 +103,11 @@ final class SeriesExceptionsTextTests: XCTestCase {
         XCTAssertEqual(UndoOperation.occurrenceAlreadyRestoredMessage(title: "Standup"),
                        "Undone: the deleted occurrence of 'Standup' is already restored by its series, so nothing was written (a one-off event beside it would have been a duplicate)")
     }
+
+    func testTheHeldAnswerOfAnEditedOccurrenceCallsItNoDuplicate() {
+        XCTAssertEqual(UndoOperation.occurrenceAlreadyRestoredMessage(title: "Standup", edited: true),
+                       "Undone: nothing was written for the deleted occurrence of 'Standup': its series already has an occurrence at its slot, which is not the edited one, so its edit did not come back: the occurrence had been edited on its own before it was deleted")
+    }
     func testUndoTextSaysWhenTheFirstOccurrenceWasKeptFromTheRule() {
         let snapshot = UndoSnapshotFixtures.event(title: "Standup", weeklyOccurrences: 4)
         let message = UndoOperation.eventRestoredMessage(snapshot: snapshot, newID: "NEW",
@@ -210,7 +215,7 @@ final class SeriesExceptionsTextTests: XCTestCase {
         let message = UndoOperation.batchUndoneMessage(count: 2, events: [.occurrenceAlreadyHeld, .editedOccurrenceAlreadyHeld])
         // Round 2: the held edited occurrence is not counted as "already restored".
         XCTAssertTrue(message.contains("1 deleted occurrence was already restored by its series, so nothing was written for it"), message)
-        XCTAssertTrue(message.contains("1 deleted occurrence that had been edited on its own was not written: its restored series already has an occurrence at its slot, which is not the edited one, so its edit did not come back"), message)
+        XCTAssertTrue(message.contains("1 deleted occurrence that had been edited on its own was not written: its series already has an occurrence at its slot, which is not the edited one, so its edit did not come back"), message)
         XCTAssertFalse(message.contains("2 deleted occurrences were already restored"), message)
     }
 
