@@ -6,6 +6,7 @@
 
 BINARY="$HOME/bin/CheICalMCP"   # the only place the wrapper uses
 PLUGIN_JSON="$(dirname "${BASH_SOURCE[0]}")/../.claude-plugin/plugin.json"
+RELEASES="https://github.com/PsychQuant/che-ical-mcp/releases"
 VERSION_RE='^([0-9]{1,9})\.([0-9]{1,9})\.([0-9]{1,9})$'
 
 # older A B → true when A and B are both x.y.z and A is the older one.
@@ -24,33 +25,31 @@ older() {
 
 PLUGIN_VERSION=$(grep -oE '"version":[[:space:]]*"[^"]+"' "$PLUGIN_JSON" 2>/dev/null | head -1 | cut -d'"' -f4)
 MACOS_MAJOR=$(sw_vers -productVersion 2>/dev/null | cut -d. -f1)
-[[ "$MACOS_MAJOR" =~ ^[0-9]+$ ]] || MACOS_MAJOR=15   # unreadable changes nothing
-
-INSTALLED=""
-if [[ -f "$BINARY" && -x "$BINARY" ]]; then
-    # perl ends it after 2 seconds: macOS has no `timeout` of its own.
-    FIRST=$(perl -e 'alarm shift; exec @ARGV' 2 "$BINARY" --version </dev/null 2>/dev/null | head -1)
-    [[ "$FIRST" =~ ^CheICalMCP[[:space:]]+v?([0-9]+\.[0-9]+\.[0-9]+)[[:space:]]*$ ]] && INSTALLED="${BASH_REMATCH[1]}"
-fi
+[[ "$MACOS_MAJOR" =~ ^[0-9]+$ ]] || MACOS_MAJOR=""   # unknown: nothing below depends on it
 
 HELP="If the calendar tools are missing in this session, wait a minute or two, run /mcp, select the plugin's server and choose Reconnect."
-if (( MACOS_MAJOR < 14 )); then
+if [[ -n "$MACOS_MAJOR" ]] && (( MACOS_MAJOR < 14 )); then
     echo "⚠️  che-ical-mcp needs macOS 14 or later."
-elif [[ ! -x "$BINARY" ]]; then
+elif [[ ! -f "$BINARY" || ! -x "$BINARY" ]]; then
     echo "⚠️  che-ical-mcp: the server is not installed yet; the plugin installs it when Claude Code starts it. $HELP"
-elif [[ -z "$INSTALLED" ]]; then
-    echo "⚠️  che-ical-mcp: the installed server reports no version. $HELP"
-elif older "$INSTALLED" "$PLUGIN_VERSION"; then
-    echo "⬆️  che-ical-mcp v$INSTALLED is installed; the plugin is v$PLUGIN_VERSION. $HELP"
 else
-    echo "✓ che-ical-mcp v$INSTALLED"
+    # perl ends it after 2 seconds: macOS has no `timeout` of its own.
+    INSTALLED=$(perl -e 'alarm shift; exec @ARGV' 2 "$BINARY" --version </dev/null 2>/dev/null | head -1)
+    if [[ ! "$INSTALLED" =~ ^CheICalMCP[[:space:]]+v?([0-9]+\.[0-9]+\.[0-9]+)[[:space:]]*$ ]]; then
+        echo "⚠️  che-ical-mcp: the installed server reports no version. $HELP"
+    elif INSTALLED="${BASH_REMATCH[1]}"; older "$INSTALLED" "$PLUGIN_VERSION"; then
+        echo "⬆️  che-ical-mcp v$INSTALLED is installed; the plugin is v$PLUGIN_VERSION. $HELP"
+    else
+        echo "✓ che-ical-mcp v$INSTALLED"
+    fi
 fi
 
-# A newer plugin. Not on macOS 14, where no newer server runs (#727).
-if (( MACOS_MAJOR >= 15 )) && [[ "$PLUGIN_VERSION" =~ $VERSION_RE ]]; then
-    NEWEST=$(curl -q -sI --max-time 5 -o /dev/null -w '%{redirect_url}' "https://github.com/PsychQuant/che-ical-mcp/releases/latest" 2>/dev/null </dev/null)
-    NEWEST="${NEWEST##*/releases/tag/}"
-    if older "$PLUGIN_VERSION" "${NEWEST#v}"; then
+# A newer plugin. Only on macOS 15 or later: no newer server runs on 14 (#727). A lookup that fails, takes longer than 5
+# seconds or leads anywhere but to a release of this project says nothing. curl would write a key log if told to.
+if [[ -n "$MACOS_MAJOR" ]] && (( MACOS_MAJOR >= 15 )) && [[ "$PLUGIN_VERSION" =~ $VERSION_RE ]] \
+    && LEADS_TO=$(env -u SSLKEYLOGFILE curl -q -sI --max-time 5 -o /dev/null -w '%{redirect_url}' "$RELEASES/latest" 2>/dev/null </dev/null); then
+    NEWEST="${LEADS_TO#"$RELEASES/tag/"}"
+    if [[ "$NEWEST" != "$LEADS_TO" ]] && older "$PLUGIN_VERSION" "${NEWEST#v}"; then
         echo "⬆️  Plugin v${NEWEST#v} is available; this one is v$PLUGIN_VERSION. A plugin installed from a marketplace is updated with: claude plugin update che-ical-mcp@che-ical-mcp (after the @ goes the marketplace you installed it from), then restart Claude Code."
     fi
 fi
