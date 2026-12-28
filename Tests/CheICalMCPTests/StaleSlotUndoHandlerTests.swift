@@ -338,7 +338,7 @@ final class StaleSlotUndoHandlerTests: XCTestCase {
             + "The copy the move made was not looked up; if it is still in the calendar it was moved to, it is the only version that has the occurrence's edit. "
             + "Look at the calendar the occurrence was moved from, at TIME and at TIME, and judge. "
             + "To recreate the occurrence by hand, first give this entry up with discard_id, then create it: a create made first would sit on top of this entry in the undo history. "
-            + SeriesUpdateUndo.wayOn, file: file, line: line)
+            + "To go on, ask the user whether to give up this undo; if they agree, read undo_history and call undo with discard_id set to its id.", file: file, line: line)
     }
 
     // spec-example: undo-history-discard / #690 the held answer of an edited occurrence calls it no duplicate
@@ -358,9 +358,27 @@ final class StaleSlotUndoHandlerTests: XCTestCase {
     }
 
     // spec-example: undo-history-discard / #690 the same answer in the count of a batch
-    func testTheCountOfABatchSaysTheSameOfAnEditedOccurrence() {
-        func message(_ held: Int) -> String { UndoOperation.batchUndoneMessage(count: held, events: Array(repeating: .editedOccurrenceAlreadyHeld, count: held)) }
-        XCTAssertEqual(message(1), "Undone batch (1 operation). 1 deleted occurrence that had been edited on its own was not written: its series already has an occurrence at its slot, which is not the edited one, so its edit did not come back")
-        XCTAssertEqual(message(2), "Undone batch (2 operations). 2 deleted occurrences that had been edited on their own were not written: their series already have occurrences at their slots, which are not the edited ones, so their edits did not come back")
+    func testTheCountOfABatchSaysTheSameOfAnEditedOccurrence() async throws {
+        // Records of occurrences retitled in place and deleted; each one's series has a plain occurrence at the slot. The
+        // members run as an undo runs them, and the summary is made from what they reported.
+        func summary(_ count: Int) async throws -> String {
+            let store = FakeSeriesExceptionsStore()
+            let members: [UndoOperation] = (1...count).map { n in
+                let origin = OccurrenceOrigin(series: .init(eventIdentifier: "S\(n)", externalIdentifier: "X-S\(n)"), slot: slot(2), edited: true)
+                let record = UndoSnapshotFixtures.event(title: "Edited \(n)", startDate: slot(2), timeZone: TimeZone(identifier: "UTC")!).withOccurrenceOrigin(origin)
+                store.addSeries(id: "S\(n)", calendar: record.calendarIdentifier, title: "Standup", slots: (1...6).map(slot))
+                return .deleteOccurrence(snapshot: record, notCarriedOver: [])
+            }
+            let run = try await UndoBatchExecution.run(members, verb: .undo, check: { _ in }, restore: { member in
+                guard case .deleteOccurrence(let snapshot, let notCarriedOver) = member else { throw UnrecoverableUndoError(message: "unexpected") }
+                let undone = try SeriesExceptionsUndo.undoDeleteOccurrence(snapshot, notCarriedOver: notCarriedOver, calendar: snapshot.calendarIdentifier, in: store)
+                return UndoMemberOutcome(text: undone.text, differing: [], events: [undone.outcome])
+            }, describe: { $0.localizedDescription })
+            XCTAssertFalse(store.log.contains { $0.hasPrefix("save") }, "\(store.log)")
+            return UndoOperation.batchUndoneMessage(count: members.count, events: run.events)
+        }
+        let one = try await summary(1), two = try await summary(2)
+        XCTAssertEqual(one, "Undone batch (1 operation). 1 deleted occurrence that had been edited on its own was not written: its series already has an occurrence at its slot, which is not the edited one, so its edit did not come back")
+        XCTAssertEqual(two, "Undone batch (2 operations). 2 deleted occurrences that had been edited on their own were not written: their series already have occurrences at their slots, which are not the edited ones, so their edits did not come back")
     }
 }
