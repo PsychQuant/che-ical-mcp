@@ -99,16 +99,10 @@ final class GrantGuidanceTripwireTests: XCTestCase {
     /// Flagged units that stay, each with its reason. `file` is the path from the repository root; `unit` is
     /// the whole unit, so a sentence added to it is flagged again.
     static let allowed: [(file: String, unit: String, reason: String)] = [
-        ("README.md", "On first use, macOS prompts for **Calendar** and **Reminders** access — click **Allow**.", firstUse),
-        ("README.md", "Click **Allow** for both.", firstUse),
-        ("plugin/README.md", "On first use, macOS will prompt for **Calendar** and **Reminders** access - click \"Allow\".", firstUse),
-        ("README_zh-TW.md", "首次使用時，macOS 會跳出**行事曆**與**提醒事項**的存取請求 — 點選**允許**。想從原始碼建置、就地升級，或在 SSH／launchd／VS Code 下執行？完整說明見下方 [安裝方式](#安裝方式)。", firstUse),
-        ("README_zh-TW.md", "首次使用時，macOS 會詢問**行事曆**和**提醒事項**存取權限。請點選**允許**。", firstUse),
         ("README.md", "A followed entry is checked like any other (#236): an edit made in between is refused, naming the field, and so is a field that the recreate or this server's own later operations changed (a weekly reminder's create after its completion and its next occurrence's delete: `due_date` and `start_date`), with a text that names this server's own later operations among the possible sources (#540).", "about undo entries, not grants"),
         ("plugin/rules/modules/lodging.md", "The record is found by scanning the entries' `reservation` field, and a record counts for a message only when it has the same normalised reservation number **and** the same property, **and** the message states no dates or states the record's check-in and check-out days (a notice for the same number on other days is shown with the record and asked about); a record with the number and another property (a reused number), a record written before #365 (it has no property), and any record that a message naming no property meets are shown next to the message and the user is asked; they suppress nothing by themselves.", "about lodging records, not grants"),
         ("plugin/skills/itinerary-check/SKILL.md", "The output is UTF-8 JSON (`trip_folder`, `complete`, `total`, `unreadable`, `files`); a `complete: false` list stopped early or could not open or list a folder (or check an entry), and `unreadable` counts stored names that hold a control or format character (a newline, a bidi override, a zero-width space) or are not text: the helper never prints them, and the report counts them as not read.", "about the itinerary check's output, not grants"),
     ]
-    private static let firstUse = "the install step for the first prompt of a new install; whose prompt it is, and what to do when none appears, is in the source"
 
     static func isAllowed(_ entry: (file: String, unit: String, reason: String), _ file: String, _ unit: String) -> Bool {
         entry.file == file && entry.unit == unit

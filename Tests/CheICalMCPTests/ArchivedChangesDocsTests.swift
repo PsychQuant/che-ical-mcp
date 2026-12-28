@@ -132,6 +132,14 @@ final class ArchivedChangesDocsTests: XCTestCase {
         ("idd-628-event-travel-time", ["event-travel-time"], nil),
         // #703: the plugin wrapper installs the pin without the API and does not start an older binary.
         ("idd-703-wrapper-installs-the-pin", ["self-hosted-plugin-marketplace"], nil),
+        // #696: texts on access outside the source.
+        ("idd-696-grant-texts-left", ["grant-guidance-single-source"], nil),
+        // #696 verify round 1: which binary the command and the skill run, and the rule on access errors.
+        ("idd-696-fix1", ["grant-guidance-single-source"], nil),
+        // #696 verify round 2: the whole path in each command, and one retry.
+        ("idd-696-fix2", ["grant-guidance-single-source"], nil),
+        // #696 verify round 3: when an installation is missing, and which call counts as the test.
+        ("idd-696-fix3", ["grant-guidance-single-source"], nil),
     ]
 
     /// The requirements of an archived change that a later change in `changes` modifies. The archive
@@ -255,6 +263,15 @@ final class ArchivedChangesDocsTests: XCTestCase {
         "idd-667-floating-refusal-texts-low-findings": [
             "### Requirement: Span future refusals say what the identifier takes",
             "### Requirement: A span future update through an occurrence whose recurrence ID reads two ways is refused",
+        ],
+        "idd-696-grant-texts-left": [
+            "### Requirement: Documents promise no access that was not seen to work",
+        ],
+        "idd-696-fix1": [
+            "### Requirement: Documents promise no access that was not seen to work",
+        ],
+        "idd-696-fix2": [
+            "### Requirement: Documents promise no access that was not seen to work",
         ],
     ]
 
