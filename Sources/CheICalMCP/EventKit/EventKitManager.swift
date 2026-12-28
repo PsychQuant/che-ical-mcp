@@ -651,7 +651,9 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
     }
 
     /// #781: for a recurring request whose title lookup missed, an occurrence in the same window that
-    /// was moved on its own off the requested start (`isOccurrenceMovedOffStart`).
+    /// was moved on its own off the requested start (`isOccurrenceMovedOffStart`). Missed, so that the
+    /// create goes on to the #585 read: one whose `/RID=` holds wall-clock digits (edited while its
+    /// series had no time zone, #539), and one without `/RID=` whose `occurrenceDate` reads as the moved start.
     private func findMovedOccurrence(title: String, startDate: Date, isAllDay: Bool, calendar: EKCalendar) -> EKEvent? {
         startWindowEvents(startDate: startDate, calendar: calendar).first {
             Self.isOccurrenceMovedOffStart(
