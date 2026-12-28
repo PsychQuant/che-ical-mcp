@@ -19,30 +19,26 @@ final class TravelTimeRestoreTests: XCTestCase {
     func testATravelTimeThatDidNotTake() {
         let log = TravelTimeRestoreLog()
         func answer(_ text: String = "Undone: X") -> String { TravelTimeRestoreLog.answer(text, unconfirmed: log.unconfirmed()) }
-        log.wrote(1800, written: true) { 1800 }
+        log.wrote(1800) { 1800 }
         XCTAssertEqual(answer(), "Undone: X")
-        log.wrote(0, written: true) { nil }   // cleared, on a Mac that cannot read the key
-        XCTAssertEqual(answer(), "Undone: X")
-        log.wrote(2700, written: true) { nil }
+        log.wrote(2700) { nil }
         let one = "The restored event's travel time (45 minutes) did not read back after the save, so it may not be restored: check it in Calendar."
         XCTAssertEqual(answer(), "Undone: X. " + one)
         XCTAssertEqual(answer("Undone: X."), "Undone: X. " + one)
-        log.wrote(30.4, written: true) { 29.6 }   // the same whole second, and 1 minute against 0 in the tools
+        log.wrote(30.4) { 29.6 }   // the same whole second, and 1 minute against 0 in the tools
         XCTAssertEqual(answer(), "Undone: X. The travel times of 2 restored events (45, 1 minutes) did not read back after the save, so they may not be restored: check them in Calendar.")
-        XCTAssertEqual(log.unconfirmed(since: 3), [30.4], "a member of a batch asks about its own")
-        let failed = TravelTimeRestoreLog()
-        failed.wrote(0, written: false) { nil }   // a clearing the event did not take
-        XCTAssertEqual(TravelTimeRestoreLog.answer("Undone: X", unconfirmed: failed.unconfirmed()),
+        XCTAssertEqual(log.unconfirmed(since: 2), [30.4], "a member of a batch asks about its own")
+        let cleared = TravelTimeRestoreLog()
+        cleared.wrote(0) { nil }   // a clearing whose event cannot be refreshed
+        XCTAssertEqual(TravelTimeRestoreLog.answer("Undone: X", unconfirmed: cleared.unconfirmed()),
                        "Undone: X. The restored event's travel time (0 minutes) did not read back after the save, so it may not be restored: check it in Calendar.")
-        failed.wrote(600, written: false) { 600 }   // whatever the write said, the value is there
-        XCTAssertEqual(failed.unconfirmed(), [0])
     }
 
     // spec-example: event-travel-time / a travel time is read once after the save
     func testATravelTimeIsReadOnceAfterTheSave() {
         for (first, later, back) in [(1800.0, 0.0, true), (0.0, 1800.0, false)] {
             let log = TravelTimeRestoreLog(), reads = NSMutableArray()
-            log.wrote(1800, written: true) { reads.add("read"); return reads.count == 1 ? first : later }
+            log.wrote(1800) { reads.add("read"); return reads.count == 1 ? first : later }
             for _ in 0..<3 { XCTAssertEqual(log.unconfirmed(), back ? [] : [1800]) }
             XCTAssertEqual(reads.count, 1)
         }
@@ -78,7 +74,7 @@ final class TravelTimeRestoreTests: XCTestCase {
                     verify: { throw UndoRestoreDestinationMissingError(findings: split.findings, total: 2) }, split: { split },
                     runMembers: { restored in
                         XCTAssertEqual(titles(restored), ["R"])
-                        TravelTimeRestoreLog.current?.wrote(2700, written: true) { nil }
+                        TravelTimeRestoreLog.current?.wrote(2700) { nil }
                         return "Undone batch (1 operation)"
                     })
                 return try UndoBatchPartialRestore.answer(message, kept: kept)
@@ -97,15 +93,16 @@ final class TravelTimeRestoreTests: XCTestCase {
         let used = " This history entry is used up: running undo again undoes the operation before it, not this copy."
         let both = "and the event is now in both calendars: remove the copy there if it should go." + used
         let check = " The copy, if it is still there, may be the only event with the travel time: check it before removing it."
+            + " The restored event's travel time (30 minutes) did not read back after the save, so it may not be restored: check it in Calendar."
         let recorded = EventSnapshot(from: try event(30))
         let move = UndoOperation.createEvent(id: "COPY", title: "Visit", created: recorded)
         let expected = try XCTUnwrap(move.undoPostState)
         /// Only the store is replaced: what it holds, what the restored event reads, and the removal.
         func undo(copy: EKEvent?, reads: Double) async throws -> (answer: String, removed: Int) {
             let removals = NSMutableArray()
-            let answer = try await TravelTimeRestoreLog.$current.withValue(TravelTimeRestoreLog()) {
+            let answer = try await TravelTimeRestoreLog.reporting {
                 let undone = try await MoveByCopyUndo.run(copyID: "COPY", restoreOriginal: {
-                    TravelTimeRestoreLog.current?.wrote(1800, written: true) { reads }
+                    TravelTimeRestoreLog.current?.wrote(1800) { reads }
                     return .written("Undone: restored event 'Visit' (new ID: N)")
                 }, checkAndRemove: {
                     try await MoveByCopyUndo.removeUnchanged(
@@ -130,8 +127,9 @@ final class TravelTimeRestoreTests: XCTestCase {
         XCTAssertEqual(changed.answer, restored + "was changed after the move (title), so it was left in the calendar it was moved to, " + both + check)
         XCTAssertEqual(changed.removed, 0)
         let gone = try await undo(copy: nil, reads: 0)
+        XCTAssertEqual(gone.answer, MoveByCopyUndo.message(restore: .written("Undone: restored event 'Visit' (new ID: N)"), title: "Visit", copyID: "COPY", copy: .notFound) + check)
         XCTAssertTrue(gone.answer.hasPrefix(restored + "was not found under its recorded identifier ("), gone.answer)
-        XCTAssertTrue(gone.answer.hasSuffix("remove the copy there if it should go." + used + check), gone.answer)
+        XCTAssertEqual(gone.removed, 0)
         let back = try await undo(copy: try event(30), reads: 1800)
         XCTAssertEqual(back.answer, "Undone: restored event 'Visit' (new ID: N). The copy the move made was removed from the calendar it was moved to.")
         XCTAssertEqual(back.removed, 1)
@@ -157,8 +155,10 @@ final class TravelTimeRestoreTests: XCTestCase {
         let giveUp = "ask the user whether to give up this undo; if they agree, read undo_history and call undo with discard_id set to its id."
         XCTAssertEqual(try refusal(title: "Visit", minutes: 0), "Cannot undo: the travel time of the event 'Visit' could not be read after this operation, so undo cannot tell whether it was changed since, and writing it back (30 minutes) could overwrite a later change. Nothing else differs from what the operation left. Nothing was written and this history entry was kept. keep_later_edits refuses for the same reason. To go on, " + giveUp)
         let both = try XCTUnwrap(try refusal(title: "Later", minutes: 0))
+        XCTAssertEqual(both, UndoTargetChangedError(verb: .undo, kind: .event, title: "Visit", changedFields: ["title"]).message
+            + " The update changed: travel_time. Changed after it: title. The travel time could not be read after the update, so undo cannot tell whether it was changed since: changing the other fields back is not enough, and keep_later_edits refuses for the same reason.")
         XCTAssertTrue(both.hasPrefix("Cannot undo: the event 'Visit' was changed after this operation (title), "), both)
-        XCTAssertTrue(both.hasSuffix(" The update changed: travel_time. Changed after it: title. The travel time could not be read after the update, so undo cannot tell whether it was changed since: changing the other fields back is not enough, and keep_later_edits refuses for the same reason."), both)
+        XCTAssertEqual(both.components(separatedBy: "keep_later_edits").count, 2, "named once, as refusing")
         XCTAssertNil(try refusal(title: "Visit", minutes: 30), "already at the value undo writes")
     }
 

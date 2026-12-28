@@ -16,7 +16,6 @@ final class TravelTimeRestoreLog: @unchecked Sendable {
 
     private struct Entry {
         let seconds: Double
-        let written: Bool
         let read: () -> Double?
         var readBack: Bool?
     }
@@ -24,10 +23,9 @@ final class TravelTimeRestoreLog: @unchecked Sendable {
     private let lock = NSLock()
     private var entries: [Entry] = []
 
-    /// `seconds` was to be written to an event; `written` is what the write answered, and `read` gives what the event
-    /// holds, nil when it cannot be read.
-    func wrote(_ seconds: Double, written: Bool, read: @escaping () -> Double?) {
-        lock.withLock { entries.append(Entry(seconds: seconds, written: written, read: read)) }
+    /// `seconds` was to be written to an event; `read` gives what the event holds, nil when it cannot be read.
+    func wrote(_ seconds: Double, read: @escaping () -> Double?) {
+        lock.withLock { entries.append(Entry(seconds: seconds, read: read)) }
     }
 
     /// How many were written so far, so one member of a batch can ask about its own.
@@ -35,13 +33,12 @@ final class TravelTimeRestoreLog: @unchecked Sendable {
 
     /// The travel times that do not read back, in the order they were written, from the `since`-th on. Compared to the
     /// whole second and by the minutes the tools show, as the post-state guard does. One that cannot be read counts as
-    /// not back, except a clearing the event took: on a Mac that cannot read the key there is nothing to miss.
+    /// not back, a clearing too: a snapshot holds a travel time only where this Mac reads the field.
     func unconfirmed(since: Int = 0) -> [Double] {
         lock.withLock {
             entries.indices.dropFirst(since).compactMap { index in
                 let entry = entries[index]
-                let back = entry.readBack ?? entry.read().map { EventTravelTime.same($0, entry.seconds) }
-                    ?? (entry.seconds == 0 && entry.written)
+                let back = entry.readBack ?? entry.read().map { EventTravelTime.same($0, entry.seconds) } ?? false
                 entries[index].readBack = back
                 return back ? nil : entry.seconds
             }
@@ -80,8 +77,8 @@ extension EventTravelTime {
     /// Writes `seconds` as part of an undo and notes it for the answer.
     static func restore(_ seconds: Double, to event: EKEvent) {
         guard self.seconds(of: event) != seconds else { return }
-        let written = write(seconds, to: event)
-        TravelTimeRestoreLog.current?.wrote(seconds, written: written) { event.refresh() ? Self.seconds(of: event) : nil }
+        write(seconds, to: event)
+        TravelTimeRestoreLog.current?.wrote(seconds) { event.refresh() ? Self.seconds(of: event) : nil }
     }
 }
 
