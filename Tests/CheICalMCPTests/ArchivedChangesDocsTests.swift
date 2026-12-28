@@ -138,6 +138,8 @@ final class ArchivedChangesDocsTests: XCTestCase {
         ("idd-683-fix1", ["device-check-calendars"], nil),
         // #683 verify round 2: one deletion rule for every section.
         ("idd-683-fix2", ["device-check-calendars"], nil),
+        // #683 verify round 3: nothing deleted, no answer, and a series moved elsewhere.
+        ("idd-683-fix3", ["device-check-calendars"], nil),
     ]
 
     /// The requirements of an archived change that a later change in `changes` modifies. The archive
@@ -266,6 +268,10 @@ final class ArchivedChangesDocsTests: XCTestCase {
             "### Requirement: A device check writes into and deletes only the calendars it created",
         ],
         "idd-683-fix1": [
+            "### Requirement: A device check writes into and deletes only the calendars it created",
+            "### Requirement: A retry row compares two readings of one range",
+        ],
+        "idd-683-fix2": [
             "### Requirement: A device check writes into and deletes only the calendars it created",
             "### Requirement: A retry row compares two readings of one range",
         ],
