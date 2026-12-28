@@ -68,6 +68,25 @@ final class CreateDuplicateKeyTests: XCTestCase {
         }
     }
 
+    /// #781: a series' occurrence moved on its own from the requested start to 30 minutes earlier still
+    /// overlaps the window. A recurring retry keeps matching it by its original slot, or it would create
+    /// a second series; an earlier event that was not moved off this start is not matched.
+    func testAnOccurrenceMovedOffTheRequestedStartIsStillFoundForARecurringRequest() {
+        func moved(title: String? = "Focus", allDay: Bool = false, candidateAllDay: Bool = false, one: Bool = true, slot: Date?) -> Bool {
+            EventKitManager.isOccurrenceMovedOffStart(
+                title: "Focus", start: day(11, 9), isAllDay: allDay, candidateTitle: title, candidateAllDay: candidateAllDay,
+                addressesOneOccurrence: one, slot: slot)
+        }
+        XCTAssertTrue(moved(slot: day(11, 9)))
+        XCTAssertFalse(moved(slot: day(11, 8)), "another occurrence that is still running")
+        XCTAssertFalse(moved(one: false, slot: day(11, 9)), "a one-off event, or a series' own occurrence")
+        XCTAssertFalse(moved(title: "Other", slot: day(11, 9)))
+        XCTAssertFalse(moved(title: nil, slot: day(11, 9)))
+        XCTAssertFalse(moved(slot: nil))
+        XCTAssertFalse(moved(allDay: true, candidateAllDay: true, slot: day(11, 9)), "all-day goes to the #585 read")
+        XCTAssertFalse(moved(candidateAllDay: true, slot: day(11, 9)))
+    }
+
     /// #364 verify round 2: a timed create used to match a same-titled ALL-DAY event that covers
     /// its start (any all-day event on that day overlaps the search window) and create nothing.
     func testATimedCreateDoesNotMatchAnAllDayEvent() {

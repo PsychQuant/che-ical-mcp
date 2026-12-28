@@ -18,6 +18,8 @@ final class CreateRetryIdentityWiringTests: XCTestCase {
     func testTheRetitledScanRunsAfterTheLookupMissedAndBeforeAnyWrite() throws {
         let body = try create()
         assertOnce("let duplicate = findDuplicateEvent(title: title, startDate: startDate, isAllDay: isAllDay, calendar: calendar)", in: body)
+        // #781: only a recurring request reads the window again, for an occurrence moved off the start.
+        assertOnce("calendar: calendar) ?? (recurrenceRule == nil ? nil : findMovedOccurrence(title: title, startDate: startDate, isAllDay: isAllDay, calendar: calendar))", in: body)
         assertOnce("if duplicate == nil, let retitled = CreateRetryIdentity.retitledFirstOccurrence( recurring: recurrenceRule != nil, candidates: recurrenceRule == nil ? [] : startWindowEvents(startDate: startDate, calendar: calendar).compactMap(CreateRetryIdentity.Candidate.init), isAllDay: isAllDay, request: retryRequest, series: retrySeriesFacts) { throw EventKitError.createRetryRetitledFirstOccurrence(seriesId: retitled.seriesID, occurrenceId: retitled.occurrenceID) }", in: body)
         assertOnce("if let existing = duplicate {", in: body)
         let scan = try XCTUnwrap(body.range(of: "CreateRetryIdentity.retitledFirstOccurrence("))

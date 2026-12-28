@@ -650,6 +650,18 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         }
     }
 
+    /// #781: for a recurring request whose title lookup missed, an occurrence in the same window that
+    /// was moved on its own off the requested start (`isOccurrenceMovedOffStart`).
+    private func findMovedOccurrence(title: String, startDate: Date, isAllDay: Bool, calendar: EKCalendar) -> EKEvent? {
+        startWindowEvents(startDate: startDate, calendar: calendar).first {
+            Self.isOccurrenceMovedOffStart(
+                title: title, start: startDate, isAllDay: isAllDay, candidateTitle: $0.title, candidateAllDay: $0.isAllDay,
+                addressesOneOccurrence: DetachedOccurrenceSpan.addressesOneOccurrence(identifier: $0.eventIdentifier ?? "", isDetached: $0.isDetached),
+                slot: UndoPostState.ruleSlot(eventIdentifier: $0.eventIdentifier, externalIdentifier: $0.calendarItemExternalIdentifier,
+                                             occurrenceDate: $0.occurrenceDate, isAllDay: $0.isAllDay))
+        }
+    }
+
     /// The events of `calendar` in the 1-minute window around `startDate`, the window the duplicate
     /// lookup reads (#578 reads it again only after that lookup missed).
     private func startWindowEvents(startDate: Date, calendar: EKCalendar) -> [EKEvent] {
@@ -699,6 +711,19 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
     ) -> Bool {
         guard candidateTitle == title, candidateAllDay == isAllDay, let candidateStart else { return false }
         return isAllDay ? candidateStart == start : abs(candidateStart.timeIntervalSince(start)) <= 30
+    }
+
+    /// #781: whether a timed event found around the start is an occurrence edited on its own whose
+    /// original slot is the requested start: it was moved, and still overlaps the window. A recurring
+    /// request keeps matching it, since it can be a retry of that series, and the answers for such a
+    /// match stay as they were (`ExclusionRetryTarget`, `CreateRetryIdentity.answeredSeries`). An
+    /// all-day one was never matched (#364) and goes to the #585 read.
+    static func isOccurrenceMovedOffStart(
+        title: String, start: Date, isAllDay: Bool,
+        candidateTitle: String?, candidateAllDay: Bool, addressesOneOccurrence: Bool, slot: Date?
+    ) -> Bool {
+        guard !isAllDay, !candidateAllDay, addressesOneOccurrence, candidateTitle == title, let slot else { return false }
+        return UndoPostState.sameInstant(slot, start)
     }
 
     func listEvents(
@@ -796,7 +821,10 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
 
         // Idempotency: check for existing event with same title + start time on same calendar
         let retryRequest = ExclusionRetryTarget.Request(title: title, start: startDate, host: .current)
+        // #781: a recurring request also takes an occurrence moved on its own off the requested start that
+        // still overlaps the window, as before; without it that retry could create a second series.
         let duplicate = findDuplicateEvent(title: title, startDate: startDate, isAllDay: isAllDay, calendar: calendar)
+            ?? (recurrenceRule == nil ? nil : findMovedOccurrence(title: title, startDate: startDate, isAllDay: isAllDay, calendar: calendar))
         // #578: the series' first occurrence was retitled on its own, so the title lookup missed; the
         // window still holds it, of a series with the requested title and first slot. Refused, writing
         // nothing: this server cannot tell whether the request is a retry of that series.
