@@ -136,6 +136,8 @@ final class ArchivedChangesDocsTests: XCTestCase {
         ("idd-731-session-check-installs-nothing", ["self-hosted-plugin-marketplace"], nil),
         // #731 round 1: the conditions of the line on a newer plugin
         ("idd-731-fix1", ["self-hosted-plugin-marketplace"], nil),
+        // #731 round 2: the requirement item by item, and the time limit kept by the reader
+        ("idd-731-fix2", ["self-hosted-plugin-marketplace"], nil),
     ]
 
     /// The requirements of an archived change that a later change in `changes` modifies. The archive
@@ -261,6 +263,9 @@ final class ArchivedChangesDocsTests: XCTestCase {
             "### Requirement: A span future update through an occurrence whose recurrence ID reads two ways is refused",
         ],
         "idd-731-session-check-installs-nothing": [
+            "### Requirement: The session check leaves installing to the wrapper",
+        ],
+        "idd-731-fix1": [
             "### Requirement: The session check leaves installing to the wrapper",
         ],
     ]
