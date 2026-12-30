@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **BREAKING (behavior): a date-only `end_date` includes that day on `list_events`, `search_events` and `find_duplicate_events`** (#786): `end_date` given as `YYYY-MM-DD` was read as 00:00 of that day, so the events of the last day were left out with no note, and the same day as `start_date` and `end_date` was an empty range. The range now ends at the last second of that day in this Mac's zone, as a date-only `recurrence.end_date` does since #584; `searched_range` of `search_events` shows it. A day whose midnight the zone skips is taken as an end too; as a `start_date` it is still refused. A call that sent the day after the last one it wanted now gets that day as well: send the last day itself, or an end with a time, which is read as before. `before_date` and `after_date` of `delete_events_batch`, `check_conflicts` and `list_events_quick` are unchanged.
+
 ### Fixed
 
 - **`update_reminder` clears the tags of a reminder whose notes hold nothing else** (#783): `clear_tags: true` and `tags: []` answered `updated` and left the tags in place when the notes were only the tag line, which is what `create_reminder` writes for `tags` without `notes`. The notes are now written as empty.

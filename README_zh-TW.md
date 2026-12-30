@@ -378,7 +378,7 @@ claude -p "Run: ~/bin/CheICalMCP --cli list_events_quick --range today"
 |------|------|------|
 | 完整 ISO8601 | `"2026-02-06T14:00:00+08:00"` | 精確日期和時間（offset 保留） |
 | 無時區 | `"2026-02-06T14:00:00"` | 使用事件 `timezone`（若有），否則系統時區。該時區撥快時鐘跳過的時間會被拒絕，訊息說明它在該時區不存在，不會改成別的時刻（#567）。 |
-| 僅日期 | `"2026-02-06"` | 依剖析時區讀取午夜。全天起訖值與場次選擇在跳過午夜的日期使用當天第一個有效時刻（#546）。提醒事項的 `due_date` 儲存沒有時間的日期（#267）。 |
+| 僅日期 | `"2026-02-06"` | 依剖析時區讀取午夜。全天起訖值與場次選擇在跳過午夜的日期使用當天第一個有效時刻（#546）。提醒事項的 `due_date` 儲存沒有時間的日期（#267）。作為 `list_events`、`search_events`、`find_duplicate_events` 的 `end_date` 時包含當天整天（#786），`recurrence.end_date` 也是（#584）。 |
 | 僅時間 | `"14:00"` | 今天該時間 |
 
 ### 個別事件時區（v1.5.0）
@@ -454,7 +454,7 @@ claude -p "Run: ~/bin/CheICalMCP --cli list_events_quick --range today"
 
 **`find_duplicate_events` 會檢查 `calendar_names`（#437）：** 名稱的比對方式與其他工具相同：先比對完全相同的標題，都沒有時才忽略大小寫。對不到任何行事曆的名稱、不足兩個行事曆，或不是字串陣列的值，都會被拒絕，不回傳結果，因為它只比對不同行事曆。沒給名稱時比對每個行事曆，所以這台電腦不足兩個行事曆時同樣會被拒絕。兩個帳號共用的名稱兩邊都會讀；這個工具沒有 `calendar_source`，`calendar_name`、`calendar_source` 與 `calendars` 都會被拒絕，不會被忽略。`calendars_checked` 列出實際讀到的行事曆，標題相同時附上帳號（`Work (iCloud)` 是標籤，傳入時要用 `list_calendars` 的標題）；沒給名稱時列出每個行事曆，不再是 `all calendars`。配對的每一邊都有 `calendar` 與 `calendar_source`，可分出兩個帳號；同一帳號內兩個同名行事曆，配對兩邊的內容會相同。兩個帳號共用名稱的情況只有單元測試；沒給名稱的讀取還沒在裝置上跑過。
 
-**大範圍讀取的上限（#332）：** 1462 天以內的範圍不論有多少事件都完整讀取；跨過時鐘調整的四個日曆年是 1461 天又一小時，所以仍算窄範圍。超過 1462 天時，`list_events`、`search_events`、`check_conflicts`、`find_duplicate_events` 與依日期範圍的 `delete_events_batch` 一旦讀到超過約 200,000 個場次就會停下並回錯誤，不回傳任何結果，也不刪除任何東西。所有被讀取的行事曆合併計算，`search_events` 是在比對關鍵字之前計數。這是安全閥，不是日常上限：在 100 年的範圍約等於每年 2,000 個場次（五到六條沒有結束日的每日系列，或約 40 條每週系列），在 400 年的上限範圍約等於每年 500 個場次。每讀完一段 1460 天才檢查一次，而 EventKit 一次讀完一段，所以實際讀入量可能再超過那一段的量。`limit` 不會解除這個上限。請縮小範圍或指定一個行事曆；`find_duplicate_events` 減少 `calendar_names` 也能少讀一些，但至少留兩個，因為它只比對不同行事曆；`check_conflicts` 指定行事曆後，其他行事曆就不會檢查；`delete_events_batch` 請同時給 `after_date` 與 `before_date`，相距最多 1460 天。
+**大範圍讀取的上限（#332）：** 1462 天以內的範圍不論有多少事件都完整讀取；跨過時鐘調整的四個日曆年是 1461 天又一小時，所以仍算窄範圍（`end_date` 只寫日期時包含當天（#786），是 1462 天又一小時，就不算）。超過 1462 天時，`list_events`、`search_events`、`check_conflicts`、`find_duplicate_events` 與依日期範圍的 `delete_events_batch` 一旦讀到超過約 200,000 個場次就會停下並回錯誤，不回傳任何結果，也不刪除任何東西。所有被讀取的行事曆合併計算，`search_events` 是在比對關鍵字之前計數。這是安全閥，不是日常上限：在 100 年的範圍約等於每年 2,000 個場次（五到六條沒有結束日的每日系列，或約 40 條每週系列），在 400 年的上限範圍約等於每年 500 個場次。每讀完一段 1460 天才檢查一次，而 EventKit 一次讀完一段，所以實際讀入量可能再超過那一段的量。`limit` 不會解除這個上限。請縮小範圍或指定一個行事曆；`find_duplicate_events` 減少 `calendar_names` 也能少讀一些，但至少留兩個，因為它只比對不同行事曆；`check_conflicts` 指定行事曆後，其他行事曆就不會檢查；`delete_events_batch` 請同時給 `after_date` 與 `before_date`，相距最多 1460 天。
 
 超過 1462 天時，沒給 `limit` 最多回傳 500 筆，並回報 `default_limit`（`list_events` 在 `metadata.default_limit`）。`search_events` 只給 `start_date` 或只給 `end_date` 時，另一端維持距今兩年，所以這種範圍常常超過 1462 天。`limit` 最多 10000，需要更多筆時請縮小範圍。不論範圍多大，`event_count` 都是總數，只要回傳筆數少於 `event_count` 就會出現 `truncated: true`，不管是預設值還是你的 `limit` 造成的。截斷時留下哪些事件依工具而定：`list_events` 依 `sort` 取前面的；`search_events` 沒有排序參數，所以保留最接近今天的事件，依開始時間排序回傳，並在 `truncation_note` 說明。沒有截斷時，`search_events` 依讀取順序回傳，那不是時間順序。
 

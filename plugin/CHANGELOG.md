@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- **BREAKING (behavior): a date-only `end_date` includes that day on `list_events`, `search_events` and `find_duplicate_events`** (#786): it was read as 00:00 of that day, so the events of the last day were left out. A call that sent the day after the last one it wanted now gets that day as well; an end with a time is read as before, and so is `before_date` of `delete_events_batch`.
 - **`update_reminder` clears the tags of a reminder whose notes hold nothing else** (#783): `clear_tags: true` and `tags: []` answered `updated` and left them in place.
 
 ## [2.1.0] - 2026-12-27

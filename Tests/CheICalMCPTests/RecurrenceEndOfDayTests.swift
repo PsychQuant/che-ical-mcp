@@ -30,4 +30,29 @@ final class RecurrenceEndOfDayTests: XCTestCase {
             XCTAssertNil(FlexibleDate.endOfDay(ofDateOnly: text, in: taipei), text)
         }
     }
+
+    // MARK: the end of an event read (#786)
+
+    func testAPlainDateEndsARangeAtTheLastSecondOfThatDay() throws {
+        let iso = ISO8601DateFormatter()
+        for (day, name, end) in [("2026-12-31", "Asia/Taipei", "2026-12-31T23:59:59+08:00"),
+                                 ("2027-03-14", "America/New_York", "2027-03-14T23:59:59-04:00"),
+                                 // Its midnight is skipped, which `parse` refuses; its last second exists.
+                                 ("2028-03-12", "America/Havana", "2028-03-12T23:59:59-04:00")] {
+            XCTAssertEqual(try FlexibleDate.parseRangeEnd(day, in: zone(name), iso: iso), instant(end), "\(day) \(name)")
+        }
+    }
+
+    func testAnyOtherFormEndsARangeWhereItSays() throws {
+        let iso = ISO8601DateFormatter(), taipei = zone("Asia/Taipei"), now = instant("2026-12-28T09:00:00+08:00")
+        for (text, end) in [("2026-12-31T00:00:00", "2026-12-31T00:00:00+08:00"), ("2026-12-31T00:00:00Z", "2026-12-31T00:00:00Z"),
+                            ("14:00", "2026-12-28T14:00:00+08:00")] {
+            XCTAssertEqual(try FlexibleDate.parseRangeEnd(text, in: taipei, now: now, iso: iso), instant(end), text)
+        }
+        for text in ["2026-02-30", "2026-12-1", "tomorrow", ""] {
+            XCTAssertThrowsError(try FlexibleDate.parseRangeEnd(text, in: taipei, now: now, iso: iso), text) {
+                XCTAssertEqual($0.localizedDescription, FlexibleDate.invalidDate(text).localizedDescription)
+            }
+        }
+    }
 }
