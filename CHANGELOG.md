@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **An undo says when a travel time did not come back** (#714): it is written back through an undocumented field, and a write that did not take was not reported. The answer now names the minutes, also when `restore_available` restores part of a batch, and the undo of a move that made a copy then keeps the copy and says to look at it before removing it. When an update's travel time could not be read after its save, the refusal of its undo says that, instead of naming it among the changes. An undo of several events that stops part-way does not report this for the ones it had restored.
+
 ### Fixed
 
 - **`update_reminder` clears the tags of a reminder whose notes hold nothing else** (#783): `clear_tags: true` and `tags: []` answered `updated` and left the tags in place when the notes were only the tag line, which is what `create_reminder` writes for `tags` without `notes`. The notes are now written as empty.

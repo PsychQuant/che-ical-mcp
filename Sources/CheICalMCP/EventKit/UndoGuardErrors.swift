@@ -104,6 +104,9 @@ struct UndoTargetChangedError: LocalizedError, Sendable {
         /// The rule of a created event was shortened (rounds 5–7): an update or delete of an
         /// occurrence and the following ones does this, and the part cut off cannot be put back.
         case changedRecurrence
+        /// An update's travel time did not read back after its save, and nothing else differs: whether it was changed
+        /// since cannot be told (#714). `minutes`: the value undo would write.
+        case unseenTravelTime(minutes: Int)
     }
 
     let message: String
@@ -151,6 +154,8 @@ struct UndoTargetChangedError: LocalizedError, Sendable {
             message = "Cannot \(verb.rawValue): the occurrences of the \(item) could not be checked for individual edits (\(fields)), and undoing would delete every occurrence of the series, so nothing was written and \(kept). To go on, \(giveUp); the series can then be deleted by hand if it should still go."
         case .changedRecurrence:
             message = "Cannot \(verb.rawValue): the series of the \(item) was shortened after it was created (\(fields)); an update or delete of an occurrence and the following ones does this. Undoing would delete the series as it is now, and the part cut off cannot be put back, so nothing was written and \(kept). To go on, \(giveUp); the series can then be deleted by hand if it should still go."
+        case .unseenTravelTime(let minutes):
+            message = "Cannot undo: the travel time of the \(item) could not be read after this operation, so undo cannot tell whether it was changed since, and writing it back (\(minutes) minutes) could overwrite a later change. Nothing else differs from what the operation left. Nothing was written and \(kept). keep_later_edits refuses for the same reason. To go on, \(giveUp)."
         case .unconfirmedOccurrence:
             message = "Cannot \(verb.rawValue): the completion of the recurring \(item) differs from the state this operation expects (\(fields)), and the record cannot confirm which occurrence its identifier points at now: it may be a later occurrence of the series (EventKit advances a recurring reminder in place). Nothing was written and \(kept). To go on, \(giveUp), and act on the intended occurrence explicitly (list_reminders with completed=true, then complete_reminder)."
         }
@@ -244,6 +249,11 @@ extension UndoOperation {
                                                current: event.recurrenceRules?.map(RecurrenceRuleSnapshot.init(from:))) {
             situation = .changedRecurrence
         }
+        // #714: a travel time that could not be read after the update is not reported as a change.
+        var seen = changedFields
+        if verb == .undo, let minutes = unseenTravelTime(changedFields) {
+            if changedFields == ["travel_time"] { situation = .unseenTravelTime(minutes: minutes) } else { seen.removeAll { $0 == "travel_time" } }
+        }
         if case .completeReminder(_, _, _, _, let title, _, true) = self {
             if let reminder = item as? EKReminder, reminder.hasRecurrenceRules,
                case .reminderCompletion(_, _, let state, _)? = expected, reminder.isCompleted != state.isCompleted {
@@ -252,16 +262,28 @@ extension UndoOperation {
             situation = .unconfirmedOccurrence
         }
         return UndoTargetChangedError(verb: verb, kind: expected?.kind ?? .reminder, title: expected?.title ?? "",
-                                      changedFields: changedFields, situation: situation,
+                                      changedFields: seen, situation: situation,
                                       updateNote: verb == .undo ? updateRefusalNote(changedElsewhere: changedFields) : nil)
+    }
+
+    /// The minutes undo would write, when `changed` names the travel time only because it could not be read after the
+    /// update (#714); nil otherwise.
+    private func unseenTravelTime(_ changed: [String]) -> Int? {
+        guard case .updateEvent(_, let old, let saved) = self, saved.travelTime == nil, changed.contains("travel_time") else { return nil }
+        return EventTravelTime.minutes(old.travelTime)
     }
 
     /// #265: the note of an update-undo's refusal; nil for every other record.
     func updateRefusalNote(changedElsewhere: [String]) -> String? {
         switch self {
         case .updateEvent(_, let old, let saved):
-            return UndoKeepLaterEdits.refusalNote(changedByUpdate: UndoKeepLaterEdits.changedByUpdate(old: old, saved: saved),
-                                                  changedElsewhere: changedElsewhere, groups: UndoKeepLaterEdits.eventGroups)
+            let updated = UndoKeepLaterEdits.changedByUpdate(old: old, saved: saved)
+            guard unseenTravelTime(changedElsewhere) != nil else {
+                return UndoKeepLaterEdits.refusalNote(changedByUpdate: updated, changedElsewhere: changedElsewhere, groups: UndoKeepLaterEdits.eventGroups)
+            }
+            let seen = changedElsewhere.filter { $0 != "travel_time" }
+            let known = updated.filter { $0 != "travel_time" }
+            return "The travel time could not be read after the update, so undo cannot tell whether the update or a later edit changed it. Besides it, the update changed: \(known.isEmpty ? "none of the fields undo restores" : known.joined(separator: ", ")). Changed after it: \(seen.joined(separator: ", ")). Changing these back is not enough, and keep_later_edits refuses for the same reason."
         case .updateReminder(_, let old, let saved):
             return UndoKeepLaterEdits.refusalNote(changedByUpdate: UndoKeepLaterEdits.changedByUpdate(old: old, saved: saved),
                                                   changedElsewhere: changedElsewhere, groups: UndoKeepLaterEdits.reminderGroups)

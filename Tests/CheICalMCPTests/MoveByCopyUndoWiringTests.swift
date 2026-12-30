@@ -34,16 +34,22 @@ final class MoveByCopyUndoWiringTests: XCTestCase {
     func testTheArmChecksTheCopyAsACreatedEventAndRemovesOnlyThatOccurrence() throws {
         let arm = try arm()
         XCTAssertEqual(SourcePins.ranges(of: "checkAndRemove: {", in: arm).count, 1)
-        XCTAssertEqual(SourcePins.ranges(of: "let event = try await self.verifiedEvent(of: .createEvent(id: copyID, title: copy.title, created: copy), verb: .undo)", in: arm).count, 1)
+        XCTAssertEqual(SourcePins.ranges(of: "find: { try await self.verifiedEvent(of: .createEvent(id: copyID, title: copy.title, created: copy), verb: .undo) },", in: arm).count, 1)
         // Round 3: a copy with attendees is kept; the failure is described in the closure, on the actor.
-        XCTAssertEqual(SourcePins.ranges(of: "guard !event.hasAttendees else { throw MoveByCopyUndo.CopyHasAttendees() }", in: arm).count, 1)
-        XCTAssertEqual(SourcePins.ranges(of: "try MoveByCopyUndo.removing({ try self.removeMoveCopy(event) }, describe: {", in: arm).count, 1)
+        XCTAssertEqual(SourcePins.ranges(of: "try await MoveByCopyUndo.removeUnchanged(", in: arm).count, 1)
+        XCTAssertEqual(SourcePins.ranges(of: "hasAttendees: { $0.hasAttendees },", in: arm).count, 1)
+        XCTAssertEqual(SourcePins.ranges(of: "travelTimeMissing: { TravelTimeRestoreLog.missing(since: travelTimes) },", in: arm).count, 1)
+        XCTAssertEqual(SourcePins.ranges(of: "remove: { try self.removeMoveCopy($0) },", in: arm).count, 1)
         XCTAssertEqual(SourcePins.ranges(of: "removeCopy:", in: arm).count, 0)
         let remove = try XCTUnwrap(SourcePins.body(of: "func removeMoveCopy(", in: Self.manager))
         XCTAssertEqual(SourcePins.ranges(of: "try eventStore.remove(copy, span: .thisEvent)", in: remove).count, 1)
-        XCTAssertEqual(SourcePins.ranges(of: "MoveByCopyUndo.message(restore: undone.restore, title: original.title, copyID: copyID, copy: undone.copy)", in: arm).count, 1)
+        XCTAssertEqual(SourcePins.ranges(of: "MoveByCopyUndo.message(restore: undone.restore, title: original.title, copyID: copyID, copy: undone.copy,", in: arm).count, 1)
 
         let seam = SourcePins.code(try SourcePins.source("EventKit/MoveByCopyUndo.swift"))
+        // Nothing suspends between the comparison `find` ends with and the removal.
+        let unchanged = try XCTUnwrap(SourcePins.body(of: "static func removeUnchanged<Event>(", in: seam))
+        XCTAssertEqual(SourcePins.ranges(ofPattern: #"\bawait\b"#, in: unchanged).count, 1, unchanged)
+        XCTAssertTrue(seam.contains("nonisolated(nonsending) static func removeUnchanged<Event>("))
         let run = try XCTUnwrap(SourcePins.body(of: "static func run(", in: seam))
         XCTAssertEqual(SourcePins.ranges(of: "try await checkAndRemove()", in: run).count, 1)
         let signature = try XCTUnwrap(seam.range(of: "static func run(")).upperBound

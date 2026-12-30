@@ -148,9 +148,7 @@ extension EventSnapshot {
             event.availability = value
         }
         if fields.contains("alarms") { AlarmSnapshot.restore(alarms, to: event) }
-        if fields.contains("travel_time"), let travelTime, EventTravelTime.seconds(of: event) != travelTime {
-            EventTravelTime.write(travelTime, to: event)
-        }
+        if fields.contains("travel_time"), let travelTime { EventTravelTime.restore(travelTime, to: event) }
         if fields.contains("structured_location"), let locTitle = structuredLocationTitle {
             let structured = EKStructuredLocation(title: locTitle)
             if let lat = structuredLocationLat, let lon = structuredLocationLon {

@@ -3541,7 +3541,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
     /// no longer holds the state the operation left, and writes to that refreshed object.
     func executeUndo(_ operation: UndoOperation) async throws -> String {
         // #459: one write store for the whole undo (a batch record's members share it).
-        guard WriteStoreContext.current is WriteStoreLease<EKEventStore> else { return try await withWriteLease { try await self.executeUndo(operation) } }
+        guard WriteStoreContext.current is WriteStoreLease<EKEventStore> else { return try await withWriteLease { try await self.reportingTravelTimes { try await self.executeUndo(operation) } } }
         switch operation {
         case .createEvent(_, let title, _):
             // Undo create = delete. #182 verify: the record is already popped, so a
@@ -3664,6 +3664,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
             // the create-undo arm's order). That excludes this server's other calls, not a change
             // another process saves in between. A synchronous removal closure called from `run`
             // after the check ran off the actor.
+            let travelTimes = TravelTimeRestoreLog.current?.count ?? 0
             let undone = try await MoveByCopyUndo.run(
                 copyID: copyID,
                 restoreOriginal: {
@@ -3673,15 +3674,17 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
                     return MoveByCopyUndo.Restore(text: undone.text, outcome: undone.outcome)
                 },
                 checkAndRemove: {
-                    let event = try await self.verifiedEvent(of: .createEvent(id: copyID, title: copy.title, created: copy), verb: .undo)
-                    // Round 3: attendees are not in the #236 compare; a copy that has them now is kept.
-                    guard !event.hasAttendees else { throw MoveByCopyUndo.CopyHasAttendees() }
-                    try MoveByCopyUndo.removing({ try self.removeMoveCopy(event) }, describe: {
-                        EventKitErrorSanitizer.writeFailureLog(handler: "undo.moveByCopy", identifier: copyID, error: $0)
-                    })
+                    // Attendees, and a restored travel time that does not read back (#714), keep an unchanged copy.
+                    try await MoveByCopyUndo.removeUnchanged(
+                        find: { try await self.verifiedEvent(of: .createEvent(id: copyID, title: copy.title, created: copy), verb: .undo) },
+                        hasAttendees: { $0.hasAttendees },
+                        travelTimeMissing: { TravelTimeRestoreLog.missing(since: travelTimes) },
+                        remove: { try self.removeMoveCopy($0) },
+                        describe: { EventKitErrorSanitizer.writeFailureLog(handler: "undo.moveByCopy", identifier: copyID, error: $0) })
                 })
             markNeedsRefresh()
-            return MoveByCopyUndo.message(restore: undone.restore, title: original.title, copyID: copyID, copy: undone.copy)
+            return MoveByCopyUndo.message(restore: undone.restore, title: original.title, copyID: copyID, copy: undone.copy,
+                                          travelTimeMissing: TravelTimeRestoreLog.missing(since: travelTimes))
 
         case .createReminder(_, let title, _):
             // Undo create = delete. #236: a missing reminder is not found (UndoTargetMissingError:
@@ -3735,7 +3738,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
     /// #287: `undo` with `restore_available`. Only a batch can be restored in part; every other
     /// record runs the plain undo.
     func executeUndo(_ operation: UndoOperation, restoreAvailable: Bool) async throws -> String {
-        guard WriteStoreContext.current is WriteStoreLease<EKEventStore> else { return try await withWriteLease { try await self.executeUndo(operation, restoreAvailable: restoreAvailable) } }
+        guard WriteStoreContext.current is WriteStoreLease<EKEventStore> else { return try await withWriteLease { try await self.reportingTravelTimes { try await self.executeUndo(operation, restoreAvailable: restoreAvailable) } } }
         if restoreAvailable, case .batch(let ops) = operation {
             return try await undoBatch(ops, restoreAvailable: true).message
         }
@@ -3796,9 +3799,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
             verify: { try await self.verifyRestoreDestinations(of: ops, verb: .undo) },
             split: { try await self.splitByRestoreDestination(ops) },
             runMembers: { members in try await self.undoBatch(members) })
-        if let kept {
-            throw UndoBatchKeptUnavailable(kept: kept.blocked, restored: kept.restorable, message: UndoBatchPartialRestore.keptMessage(restored: outcome.message, kept: kept))
-        }
+        _ = try UndoBatchPartialRestore.answer(outcome.message, kept: kept)
         return outcome
     }
 

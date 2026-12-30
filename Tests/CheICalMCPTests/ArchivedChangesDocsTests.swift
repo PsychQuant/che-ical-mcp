@@ -132,6 +132,14 @@ final class ArchivedChangesDocsTests: XCTestCase {
         ("idd-628-event-travel-time", ["event-travel-time"], nil),
         // #703: the plugin wrapper installs the pin without the API and does not start an older binary.
         ("idd-703-wrapper-installs-the-pin", ["self-hosted-plugin-marketplace"], nil),
+        // #714: what an undo says about a travel time.
+        ("idd-714-travel-time-undo", ["event-travel-time"], nil),
+        // #714 verify round 1: a restored travel time is read once.
+        ("idd-714-fix1", ["event-travel-time"], nil),
+        // #714 verify round 2: a clearing that cannot be read, and the order of the sentences.
+        ("idd-714-fix2", ["event-travel-time"], nil),
+        // #714 verify round 3: a travel time there before the save is read again too.
+        ("idd-714-fix3", ["event-travel-time"], nil),
     ]
 
     /// The requirements of an archived change that a later change in `changes` modifies. The archive
@@ -255,6 +263,18 @@ final class ArchivedChangesDocsTests: XCTestCase {
         "idd-667-floating-refusal-texts-low-findings": [
             "### Requirement: Span future refusals say what the identifier takes",
             "### Requirement: A span future update through an occurrence whose recurrence ID reads two ways is refused",
+        ],
+        "idd-628-event-travel-time": [
+            "### Requirement: Undo and copies keep the travel time",
+        ],
+        "idd-714-travel-time-undo": [
+            "### Requirement: Undo and copies keep the travel time",
+        ],
+        "idd-714-fix1": [
+            "### Requirement: Undo and copies keep the travel time",
+        ],
+        "idd-714-fix2": [
+            "### Requirement: Undo and copies keep the travel time",
         ],
     ]
 
