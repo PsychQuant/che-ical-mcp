@@ -40,51 +40,33 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+# Three jobs side by side (#643). One job took about 20 minutes in December 2026: `swift test` 7, the
+# Buddhist pass 5.6, the shell tests 6. Nothing in one job reads what another made.
+#
+# Caps (#636). Each `run:` step has its own `timeout-minutes`, so a hang (like #131's `swift test` with no
+# output) is cut in the step that hangs and is named there. A step's cap is the smallest multiple of 5
+# minutes that is at least 2.5 times the longest time seen (minimum 5). `make install` 3.33 -> 10 and
+# `swift build` 2.8 -> 10 (November 2026), plugin config and quota 4.28 -> 15 and `swift test` 7.63 -> 20
+# (since 2026-11-24), Buddhist locale 5.40 -> 15 (since
+# 2026-11-24; the 6.78 of December 2026 is below it too, and the cap stays). `swift build --build-tests` in the job of
+# its own has no history: 15. A job's cap is at least the
+# sum of its steps' caps, except in the shell job, where 30 minutes is five times what its steps take
+# together; it also bounds the checkout and cache steps, which have no cap of their own, and a step whose
+# process tree outlives its cap.
 jobs:
-  test:
-    name: swift build + swift test
+  shell:
+    name: shell and plugin tests
     runs-on: macos-latest
-    # Caps (#636). Each `run:` step has its own `timeout-minutes`, so a hang (like #131's
-    # `swift test` with no output) is cut in the step that hangs and is named there. A step's
-    # cap is the smallest multiple of 5 minutes that is at least 2.5 times its longest time in
-    # this job from 2026-11-24 to 2026-12-03 (minimum 5): `make install` 3.33 -> 10, plugin
-    # config and quota 4.28 -> 15, `swift test` 7.30 -> 20, Buddhist locale 5.48 -> 15.
-    # `swift build` now finishes in seconds (the compile happens inside `swift test`), so it is
-    # sized from its longest time in November, 2.8 on 2026-11-04 when it still compiled -> 10.
-    # The `swift test` step already compiles every module, dependencies included (seen on
-    # 2026-12-03; the cached .build is from 2026-10-04 and is never saved again); a run
-    # without that cache was not measured. The job cap is the smallest multiple of 5 that is
-    # at least twice the sum of every step's longest time (23.05 -> 50): it bounds the
-    # checkout and cache steps, which have no cap of their own. At November's growth (`swift test` about +4 minutes a month)
-    # the step caps hold about two to three months; #643 tracks the run time itself.
-    timeout-minutes: 50
+    timeout-minutes: 30
 
     steps:
       - name: Checkout
         uses: actions/checkout@v6
 
-      - name: Show toolchain version
-        timeout-minutes: 5
-        run: |
-          swift --version
-          xcodebuild -version
-
-      # Cache .build/ — SPM dependency resolution + compilation is the
-      # bulk of the runtime. Keyed on Package.resolved so cache invalidates
-      # automatically on dependency upgrade.
-      - name: Cache SPM .build
-        uses: actions/cache@v5
-        with:
-          path: .build
-          key: ${{ runner.os }}-spm-${{ hashFiles('Package.resolved') }}
-          restore-keys: |
-            ${{ runner.os }}-spm-
-
       - name: build-mcpb staged-product check tests
         timeout-minutes: 5
         # #238: missing / wrong-architecture / wrong-version / unrunnable products must
-        # stop the release build. Fixtures are compiled with clang (seconds); runs before
-        # the long test step so a swift test failure cannot hide it. The other-architecture
+        # stop the release build. Fixtures are compiled with clang (seconds). The other-architecture
         # run is skipped, with a note, when the runner cannot execute it.
         run: bash scripts/tests/check-staged-product-test.sh
 
@@ -92,7 +74,7 @@ jobs:
         timeout-minutes: 10
         # #239: make install / install-signed copy a product they built in the same run
         # (from --show-bin-path) and checked (host arch, --version); a wrong product is
-        # refused before the install directory is touched. swift is stubbed; seconds.
+        # refused before the install directory is touched. swift is stubbed. Up to 3.33 minutes seen (2026-11).
         run: bash scripts/tests/install-local-test.sh
 
       - name: verify-release-ready tag selection tests
@@ -126,6 +108,32 @@ jobs:
         # HOME, CLAUDE_PLUGIN_DATA and the trip folders are temp dirs; no calendar is read.
         run: bash scripts/tests/itinerary-reminder-test.sh
 
+  test:
+    name: swift build + swift test
+    runs-on: macos-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Show toolchain version
+        timeout-minutes: 5
+        run: |
+          swift --version
+          xcodebuild -version
+
+      # Cache .build/ — SPM dependency resolution + compilation is the
+      # bulk of the runtime. Keyed on Package.resolved so cache invalidates
+      # automatically on dependency upgrade.
+      - name: Cache SPM .build
+        uses: actions/cache@v5
+        with:
+          path: .build
+          key: ${{ runner.os }}-spm-${{ hashFiles('Package.resolved') }}
+          restore-keys: |
+            ${{ runner.os }}-spm-
+
       - name: swift build
         timeout-minutes: 10
         run: swift build
@@ -155,11 +163,45 @@ jobs:
           TZ: America/Havana
         run: swift test --skip-build --filter 'AllDayStoredDaysTests|OccurrenceDayTests|OccurrenceDayStartRuleTests|SkippedMidnightDateTests|EventCreateHandlerTests|EventUpdateHandlerTests|OccurrenceDateZoneTests|SeriesIdRouteWiringTests|DeleteEventsBatchHandlerTests|EventCopyHandlerTests|EventMoveFieldsTests|SkippedMidnightWiringTests|ManifestParityTests'
 
+  buddhist:
+    name: swift test under a Buddhist launch locale
+    runs-on: macos-latest
+    timeout-minutes: 35
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Show toolchain version
+        timeout-minutes: 5
+        run: |
+          swift --version
+          xcodebuild -version
+
+      # Cache .build/ — SPM dependency resolution + compilation is the
+      # bulk of the runtime. Keyed on Package.resolved so cache invalidates
+      # automatically on dependency upgrade.
+      - name: Cache SPM .build
+        uses: actions/cache@v5
+        with:
+          path: .build
+          key: ${{ runner.os }}-spm-${{ hashFiles('Package.resolved') }}
+          restore-keys: |
+            ${{ runner.os }}-spm-
+
+      - name: swift build with the tests
+        timeout-minutes: 15
+        # This job shares no files with the other, so it compiles the bundle itself. A cached .build may bring
+        # a test bundle of an earlier run: it goes first, so the bundle found below is the one made here.
+        run: |
+          if [ -d .build ]; then find .build -name '*.xctest' -prune -exec rm -rf {} +; fi
+          swift build --build-tests
+
       - name: swift test under a Buddhist launch locale
         timeout-minutes: 15
         # #304 / #306: the date output must not depend on the host's region calendar or digits.
         # `-AppleLocale` makes Locale.current and Calendar.current Buddhist inside the xctest
-        # process (`-XCTest All` is required for xctest to accept the flag). Reuses the test
+        # process (`-XCTest All` is required for xctest to accept the flag). Runs the test
         # bundle the step above built. Its name and directory depend on the build system: the
         # native SwiftPM build (this runner) writes `CheICalMCPPackageTests.xctest` into
         # `swift build --show-bin-path`; the swiftbuild system (Xcode 27) writes
@@ -168,7 +210,7 @@ jobs:
         run: |
           BUNDLE=$(find "$(swift build --show-bin-path)" .build/out -maxdepth 4 -name '*.xctest' -print -prune 2>/dev/null | head -n 1)
           if [ -z "$BUNDLE" ]; then
-            echo "No .xctest bundle found under $(swift build --show-bin-path) or .build/out; did the swift test step build the tests?" >&2
+            echo "No .xctest bundle found under $(swift build --show-bin-path) or .build/out; did the step swift build with the tests (swift build --build-tests) make one?" >&2
             exit 1
           fi
           echo "Test bundle: $BUNDLE"
