@@ -9,8 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **A calendar `color` that is not six hex digits is refused** (#784): `create_calendar` and `update_calendar` read any text as a color, so `red` set black, `blue` set `#00000B` and `#F53` set `#000F53`, each with a success answer, and an update lost the color the calendar had. Only `#RRGGBB`, with or without `#`, is taken now; anything else is refused before anything is written.
+- **`update_reminder` clears the tags of a reminder whose notes hold nothing else** (#783): `clear_tags: true` and `tags: []` answered `updated` and left the tags in place when the notes were only the tag line, which is what `create_reminder` writes for `tags` without `notes`. The notes are now written as empty.
 - **Older undo records follow a reminder whose list was changed through `update_reminder`** (#536): a list in another account gives the reminder a new identifier, and so does the undo that moves it back (measured 2026-12-27 between iCloud and Exchange, in both directions). The older records kept the old one, so the undo after that answered not found and its entry stayed on top of the history until it was discarded. They now move to the new identifier at the update and at its undo, as an event's do (#484), and the answer of the undo, with or without `keep_later_edits`, gives `(new ID: …)`. After the entry of the update was given up with `discard_id`, the undo of the creation finds the reminder and refuses because its list changed, instead of answering not found. Two overlapping updates of one reminder are not covered.
+- **A calendar `color` that is not six hex digits is refused** (#784): `create_calendar` and `update_calendar` read any text as a color, so `red` set black, `blue` set `#00000B` and `#F53` set `#000F53`, each with a success answer, and an update lost the color the calendar had. Only `#RRGGBB`, with or without `#`, is taken now; anything else is refused before anything is written.
 
 ## [2.1.0] - 2026-12-27
 

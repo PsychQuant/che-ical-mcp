@@ -5,6 +5,8 @@ import XCTest
 private actor WriteFake: ReminderWriteSource {
     var created: [ReminderCreateRequest] = []
     var updated: [ReminderUpdateRequest] = []
+    private let storedNotes: String?
+    init(storedNotes: String? = "original\n#old") { self.storedNotes = storedNotes }
     func createReminder(_ request: ReminderCreateRequest) async throws -> EventKitManager.CreateReminderResult {
         created.append(request)
         let isDuplicate = request.title == "duplicate" || request.title == "duplicate-timed"
@@ -39,7 +41,7 @@ private actor WriteFake: ReminderWriteSource {
             dateSync: touchedDue ? sync : nil)
     }
     func getReminder(identifier: String) async throws -> ReminderWriteSnapshot {
-        ReminderWriteSnapshot(id: identifier, title: "Old", notes: "original\n#old")
+        ReminderWriteSnapshot(id: identifier, title: "Old", notes: storedNotes)
     }
 }
 final class ReminderWriteHandlerTests: XCTestCase {
@@ -82,6 +84,35 @@ final class ReminderWriteHandlerTests: XCTestCase {
         let requests = await fake.updated
         XCTAssertEqual(requests[0].notes, "replacement\n#old")
         XCTAssertEqual(requests[1].notes, "original")
+    }
+    // #783: notes that hold only a tag line have no body left once the tags go. The request carried
+    // nil, which the store reads as "leave the notes alone", so the tags stayed with a success answer.
+    func testClearingTheTagsOfATagOnlyReminderWritesEmptyNotes() async throws {
+        let ways: [[String: Value]] = [["clear_tags": .bool(true)], ["tags": .array([])], ["tags": .array([.string("#")])]]
+        for way in ways {
+            let fake = WriteFake(storedNotes: "#work #home")
+            let server = try await TestServer.make(reminderWriteSource: fake)
+            _ = try await server.executeToolCall(name: "update_reminder", arguments: way.merging(["reminder_id": .string("r")]) { $1 })
+            let updated = await fake.updated
+            XCTAssertEqual(updated.count, 1)
+            XCTAssertEqual(updated.first?.notes, "", "\(way)")
+        }
+    }
+    func testReplacingTheTagsOfATagOnlyReminderWritesOnlyTheNewOnes() async throws {
+        let fake = WriteFake(storedNotes: "#work #home")
+        let server = try await TestServer.make(reminderWriteSource: fake)
+        _ = try await server.executeToolCall(name: "update_reminder", arguments: ["reminder_id": .string("r"), "tags": .array([.string("new")])])
+        let updated = await fake.updated
+        XCTAssertEqual(updated.first?.notes, "#new")
+    }
+    // #783: with no notes stored there is nothing to clear, and the notes are left alone.
+    func testClearingTagsWhereThereAreNoNotesLeavesTheNotesAlone() async throws {
+        let fake = WriteFake(storedNotes: nil)
+        let server = try await TestServer.make(reminderWriteSource: fake)
+        _ = try await server.executeToolCall(name: "update_reminder", arguments: ["reminder_id": .string("r"), "clear_tags": .bool(true)])
+        let updated = await fake.updated
+        XCTAssertEqual(updated.count, 1)
+        XCTAssertNil(updated.first?.notes)
     }
     // #486: a value with the flag that clears it is refused before any read or write, as
     // recurrence with clear_recurrence is (#354). The clear flag used to win and the value was
