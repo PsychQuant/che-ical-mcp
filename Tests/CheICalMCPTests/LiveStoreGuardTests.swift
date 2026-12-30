@@ -256,7 +256,7 @@ final class LiveStoreGuardTests: XCTestCase {
         let sqlite = try String(contentsOf: Self.tests.appendingPathComponent("LiveTCCDatabaseSourceTests.swift"), encoding: .utf8)
         XCTAssertEqual(sqlite.components(separatedBy: #"executableURL = URL(fileURLWithPath: "/usr/bin/sqlite3")"#).count - 1, 1)
         XCTAssertEqual(throughHelper.sorted(), ["LiveStoreGuardTests.swift", "MultiDayGuardBinaryTests.swift", "PrintTCCPathBinaryTests.swift", "SelfDisclaimBinaryTests.swift",
-                                                "StdioEOFDrainTests.swift", "TCCDriftDetectorBannerTests.swift"])
+                                                "StdioEOFDrainTests.swift", "TCCDriftDetectorBannerTests.swift", "WorkflowPermissionsTests.swift"])
 
         let raw = try String(contentsOf: Self.tests.appendingPathComponent("Helpers/LaunchedBinary.swift"), encoding: .utf8)
         let helper = SourcePins.code(raw)
