@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- **A timed create is no longer skipped because an earlier event with the same title is still running** (#781): `create_event` and `create_events_batch` now take an existing timed event as the one asked for only when it starts within 30 seconds of the requested start; a recurring create also still matches an occurrence moved on its own off that start that overlaps those 30 seconds. The conference module says so, and keeps its own check of the slot before each create.
 - **`update_reminder` clears the tags of a reminder whose notes hold nothing else** (#783): `clear_tags: true` and `tags: []` answered `updated` and left them in place.
 
 ## [2.1.0] - 2026-12-27
