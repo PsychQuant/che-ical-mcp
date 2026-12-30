@@ -193,6 +193,42 @@ final class StaleSlotLimitsTests: XCTestCase {
         }
     }
 
+    /// #679: the state after the move was measured on iCloud (a deletion on its own does not go with a whole-series move,
+    /// every occurrence is there afterwards); it is built in memory here, and the undo was run only here. The record is
+    /// not of an edited occurrence and its slot is held, so the answer is the held one, and it is right.
+    // spec-example: undo-history-discard / #679 a deletion before a whole-series move is answered as already restored
+    func testADeletionBeforeAWholeSeriesMoveIsAnsweredAsAlreadyRestored() throws {
+        for zone in zones {
+            let all = slots(from: DateComponents(year: 2027, month: 3, day: 1), count: 7, in: zone)
+            let store = FakeSeriesExceptionsStore()
+            store.zone = zone
+            store.addSeries(id: "S", calendar: "C", title: "Standup", slots: Array(all[1...]))
+            let record = UndoSnapshotFixtures.event(title: "Standup", startDate: all[2], timeZone: zone)
+                .withOccurrenceOrigin(OccurrenceOrigin(series: series, slot: all[2], edited: false))
+            let undone = try SeriesExceptionsUndo.undoDeleteOccurrence(record, notCarriedOver: [], calendar: "C", in: store)
+            XCTAssertEqual(undone.outcome, .occurrenceAlreadyHeld, zone.identifier)
+            XCTAssertFalse(store.log.contains { $0.hasPrefix("save") || $0.hasPrefix("remove") }, "\(zone.identifier): \(store.log)")
+        }
+    }
+
+    /// #679, the known limit: an occurrence moved back one period on its own (its `/RID=` keeps the third slot, its start
+    /// is the second), then the series moved one period later. The state after the move was measured on iCloud; it is
+    /// built in memory here, and the undo was run only here. The recorded slot is held and a plain occurrence starts at
+    /// its start, so the answer is the held one although the day the occurrence belongs to is empty.
+    // spec-example: undo-history-discard / #679 an occurrence moved back before a whole-series move is answered as already restored, a known limit
+    func testAnOccurrenceMovedBackBeforeAWholeSeriesMoveIsAnsweredAsAlreadyRestored() throws {
+        for zone in zones {
+            let all = slots(from: DateComponents(year: 2027, month: 3, day: 1), count: 7, in: zone)
+            let (store, record) = try movedSeries(all, original: 2, start: all[1], zone: zone)
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = zone
+            XCTAssertFalse(store.events.contains { calendar.isDate($0.start, inSameDayAs: all[3]) }, "its own day is empty")
+            let undone = try SeriesExceptionsUndo.undoDeleteOccurrence(record, notCarriedOver: [], calendar: "C", in: store)
+            XCTAssertEqual(undone.outcome, .editedOccurrenceAlreadyHeld, zone.identifier)
+            XCTAssertFalse(store.log.contains { $0.hasPrefix("save") || $0.hasPrefix("remove") }, "\(zone.identifier): \(store.log)")
+        }
+    }
+
     /// The accepted cost's second shape (verify round 4, row 3; decision 7575190858): an occurrence edited in
     /// place (its start on its slot) and deleted on its own, its series deleted and brought back from the rules
     /// alone, and the occurrence at that slot then edited again, so it carries `/RID=` and is not plain. Refused,
