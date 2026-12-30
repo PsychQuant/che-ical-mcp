@@ -76,6 +76,65 @@ final class ToolArgumentCheckDispatchTests: XCTestCase {
         XCTAssertTrue(type.contains("latitude must be a number"), type)
     }
 
+    // MARK: enum values (#782)
+
+    /// Each of these ran with the handler's fallback, and most answers repeated the caller's value.
+    func testAValueOutsideTheEnumIsRefused() async throws {
+        let day: [String: Value] = ["start_date": .string("2026-01-01"), "end_date": .string("2026-02-01")]
+        let ids: [String: Value] = ["event_ids": .array([.string("e")])]
+        let cases: [(String, [String: Value], String)] = [
+            ("list_events_quick", ["range": .string("next_month")],
+             "range must be one of: today, tomorrow, this_week, next_week, this_month, next_7_days, next_30_days."),
+            ("list_events_quick", ["range": .string("today"), "week_starts_on": .string("Monday")],
+             "week_starts_on must be one of: system, monday, sunday, saturday."),
+            ("delete_event", ["event_id": .string("e"), "span": .string("All")], "span must be one of: this, future, all."),
+            ("delete_events_batch", ids.merging(["span": .string("All"), "dry_run": .bool(false)]) { $1 }, "span must be one of: this, future, all."),
+            ("update_event", ["event_id": .string("e"), "title": .string("t"), "span": .string("following")], "span must be one of: this, future, all."),
+            ("move_events_batch", ids.merging(["target_calendar": .string("c"), "span": .string("future")]) { $1 }, "span must be one of: this, all."),
+            ("list_reminders", ["filter": .string("Overdue")], "filter must be one of: all, incomplete, completed, overdue."),
+            ("list_reminders", ["sort": .string("due")], "sort must be one of: due_date, creation_date, priority, title."),
+            ("list_events", day.merging(["filter": .string("upcoming")]) { $1 }, "filter must be one of: all, past, future, all_day."),
+            ("list_events", day.merging(["sort": .string("ascending")]) { $1 }, "sort must be one of: asc, desc."),
+            ("search_events", ["keyword": .string("k"), "match_mode": .string("ALL")], "match_mode must be one of: any, all."),
+            ("search_reminders", ["keyword": .string("k"), "match_mode": .string("")], "match_mode must be one of: any, all.")
+        ]
+        for (tool, arguments, expected) in cases {
+            let message = try await refusal(tool, arguments)
+            XCTAssertTrue(message.contains(expected), "\(tool): \(message)")
+        }
+    }
+
+    /// Every enum a tool declares, at the top level and in an object beside it, refuses another value
+    /// before the handler runs, or its handler refuses with a message of its own.
+    func testEveryDeclaredEnumIsCheckedOrItsReaderRefuses() {
+        var checked: Set<String> = [], own: Set<String> = []
+        func visit(_ properties: [String: Value], tool: String, wrap: ([String: Value]) -> [String: Value]) {
+            for (key, schema) in properties where key != "recurrence" {
+                if let nested = schema.objectValue?["properties"]?.objectValue {
+                    visit(nested, tool: tool) { wrap([key: .object($0)]) }
+                }
+                guard schema.objectValue?["enum"] != nil else { continue }
+                XCTAssertNoThrow(try ToolArgumentCheck.check(tool: tool, arguments: wrap([key: .null])), "\(tool) \(key)")
+                let given = wrap([key: .string(planted)])
+                if ToolArgumentCheck.valuesTheReaderRefuses.contains(key) {
+                    own.insert(key)
+                    XCTAssertNoThrow(try ToolArgumentCheck.check(tool: tool, arguments: given), "\(tool) \(key)")
+                } else {
+                    checked.insert(key)
+                    XCTAssertThrowsError(try ToolArgumentCheck.check(tool: tool, arguments: given), "\(tool) \(key)") {
+                        XCTAssertTrue($0.localizedDescription.contains("\(key) must be one of: "), $0.localizedDescription)
+                        XCTAssertFalse($0.localizedDescription.contains(planted), "#37")
+                    }
+                }
+            }
+        }
+        for tool in CheICalMCPServer.defineTools() {
+            visit(tool.inputSchema.objectValue?["properties"]?.objectValue ?? [:], tool: tool.name) { $0 }
+        }
+        XCTAssertEqual(checked, ["filter", "sort", "span", "match_mode", "range", "week_starts_on"])
+        XCTAssertEqual(own, ToolArgumentCheck.valuesTheReaderRefuses, "a key no schema has is a stale exception")
+    }
+
     /// `recurrence` keeps its parser's refusal (#434).
     func testRecurrenceKeepsItsOwnMessage() async throws {
         let message = try await refusal("update_event", ["event_id": .string("e"), "recurrence": .object(["frequency": .string("daily"), "count": .int(3)])])
@@ -86,6 +145,7 @@ final class ToolArgumentCheckDispatchTests: XCTestCase {
     /// A call with every declared key passes, so the check cannot refuse a key a schema offers.
     func testEveryDeclaredKeyPasses() throws {
         func sample(_ schema: Value) -> Value {
+            if let first = schema.objectValue?["enum"]?.arrayValue?.first { return first }   // #782
             switch schema.objectValue?["type"]?.stringValue {
             case "string": return .string("x")
             case "integer": return .int(1)

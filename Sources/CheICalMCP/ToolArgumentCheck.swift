@@ -16,10 +16,16 @@ enum ToolArgumentCheck {
         return keys
     }()
 
+    /// #782: enum arguments whose reader refuses another value with a message of its own, in every
+    /// tool that takes them: the two calendar handlers, `EventAvailabilityInput`, `LocationArguments`
+    /// and `InputValidation.validateDetailLevel`.
+    static let valuesTheReaderRefuses: Set<String> = ["type", "availability", "proximity", "detail_level"]
+
     private static let schemas: [String: Value] = Dictionary(
         uniqueKeysWithValues: CheICalMCPServer.defineTools().map { ($0.name, $0.inputSchema) })
 
-    /// Refuses a top-level key the tool does not read, or a value of the wrong type. The message
+    /// Refuses a top-level key the tool does not read, a value of the wrong type, or a string outside
+    /// the key's `enum` (#782: the handler's fallback ran and the answer repeated the value). The message
     /// prints only names from this server's schema (#37). JSON null on a declared key passes this
     /// check, and a handler may still refuse it; on an undeclared key it is refused like any other
     /// value, since `delete_calendar` depends on a misspelled key failing whatever it holds (#328).
@@ -54,6 +60,9 @@ enum ToolArgumentCheck {
         for key in properties.keys.sorted() where key != "recurrence" {
             guard let value = object[key], let schema = properties[key] else { continue }
             if let expected = expectedType(value, schema: schema) { return "\(key) must be \(expected)." }
+            if !valuesTheReaderRefuses.contains(key), let names = enumNames(refusing: value, schema: schema) {
+                return "\(key) must be one of: \(names.joined(separator: ", "))."
+            }
             guard let nested = schema.objectValue?["properties"]?.objectValue, let inner = value.objectValue else { continue }
             if let problem = problem(inner, properties: nested, ownRefusals: [],
                                      unknownKey: "\(key) has a key this tool does not read, and nothing was done.") {
@@ -61,6 +70,13 @@ enum ToolArgumentCheck {
             }
         }
         return nil
+    }
+
+    /// #782: the names of the schema's `enum` when `value` is a string that is not one of them.
+    private static func enumNames(refusing value: Value, schema: Value) -> [String]? {
+        guard let text = value.stringValue,
+              let names = schema.objectValue?["enum"]?.arrayValue?.compactMap(\.stringValue), !names.contains(text) else { return nil }
+        return names
     }
 
     /// What `value` should have been, where a handler's read returns nil on a mismatch. Booleans have
