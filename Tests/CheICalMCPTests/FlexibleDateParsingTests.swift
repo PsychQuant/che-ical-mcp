@@ -204,6 +204,37 @@ final class FlexibleDateParsingTests: XCTestCase {
         XCTAssertEqual(iso8601Formatter.string(from: date), "2026-02-07T01:30:00Z")
     }
 
+    // MARK: - #785: a time alone is HH:mm or HH:mm:ss, in range, with nothing after it
+
+    private func time(_ text: String) throws -> String {
+        let now = try XCTUnwrap(iso8601Formatter.date(from: "2026-12-28T04:00:00Z"))   // 12:00 in Taipei
+        return iso8601Formatter.string(from: try FlexibleDate.parse(text, defaultTimezone: taipei, now: now, iso: iso8601Formatter))
+    }
+
+    func testATimeInRangeIsRead() throws {
+        for (text, expected) in [("00:00", "2026-12-27T16:00:00Z"), ("9:30", "2026-12-28T01:30:00Z"), ("09:30:05", "2026-12-28T01:30:05Z"),
+                                 ("23:59", "2026-12-28T15:59:00Z"), ("23:59:59", "2026-12-28T15:59:59Z")] {
+            XCTAssertEqual(try time(text), expected, text)
+        }
+    }
+
+    /// An offset after the seconds was dropped, and the others moved to another time or day.
+    func testATimeWithAnOffsetOrOutOfRangeIsRefused() {
+        for text in ["14:00:00Z", "14:00:00+00:00", "14:00:00+08:00", "14:00Z", "14:00+08:00", "14:00:xx", "14:75", "14:00:60", "25:00",
+                     "99:99", "24:01", "24:00:01", "014:00", "14:0", "14:000", "14:00:0", "+4:00", "14:+5", "14:00:", ":14:00", "14::00",
+                     "14:00:00:00", "14:00:00.5", " 14:00", "14:00 ", "2:00 PM", "\u{0661}\u{0664}:00"] {
+            XCTAssertThrowsError(try time(text), text) { error in
+                XCTAssertEqual(error.localizedDescription, FlexibleDate.invalidDate(text).localizedDescription, text)
+            }
+        }
+    }
+
+    /// `24:00` stays the end of today, the one value past 23:59:59 that is read.
+    func testTwentyFourHoursIsTheEndOfToday() throws {
+        XCTAssertEqual(try time("24:00"), "2026-12-28T16:00:00Z")
+        XCTAssertEqual(try time("24:00:00"), "2026-12-28T16:00:00Z")
+    }
+
     // A day that does not exist is refused, as before (`create_reminder` relies on it, #267).
     func testADayThatDoesNotExistIsRefused() {
         XCTAssertThrowsError(try FlexibleDate.parse("2026-02-30", defaultTimezone: utc, iso: iso8601Formatter))
