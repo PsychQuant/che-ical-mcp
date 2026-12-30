@@ -191,7 +191,7 @@ final class CheICalMCPServer: Sendable {
                         ]),
                         "color": .object([
                             "type": .string("string"),
-                            "description": .string("Optional hex color code (e.g., '#FF5733')")
+                            "description": .string("Optional hex color code, six digits with or without # (e.g., '#FF5733'); anything else is refused")
                         ])
                     ]),
                     "required": .array([.string("title"), .string("type")])
@@ -233,7 +233,7 @@ final class CheICalMCPServer: Sendable {
                         ]),
                         "color": .object([
                             "type": .string("string"),
-                            "description": .string("New hex color code (e.g., '#FF5733')")
+                            "description": .string("New hex color code, six digits with or without # (e.g., '#FF5733'); anything else is refused")
                         ])
                     ]),
                     "required": .array([.string("id")])
@@ -1341,6 +1341,7 @@ final class CheICalMCPServer: Sendable {
         }
         try InputValidation.validateCalendarTitle(title)
         let color = arguments["color"]?.stringValue
+        if let color { _ = try CalendarColorInput.parse(color) }   // #784
 
         let result = try await calendarWriteSource.writeNewCalendar(title: title, entityType: entityType, color: color)
 
@@ -2308,6 +2309,7 @@ final class CheICalMCPServer: Sendable {
         }
 
         if let title { try InputValidation.validateCalendarTitle(title) }
+        if let color { _ = try CalendarColorInput.parse(color) }   // #784
 
         let calendar = try await calendarWriteSource.writeCalendarUpdate(identifier: id, title: title, color: color)
 

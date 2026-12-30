@@ -461,6 +461,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
     }
 
     func createCalendar(title: String, entityType: EKEntityType, color: String? = nil) async throws -> CreateCalendarResult {
+        let cgColor = try color.map { try CalendarColorInput.parse($0).cgColor }   // #784
         if entityType == .event {
             try await ensureCalendarAccess()
         } else {
@@ -484,8 +485,8 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         }
 
         // Set color if provided
-        if let colorHex = color {
-            calendar.cgColor = parseColor(colorHex)
+        if let cgColor {
+            calendar.cgColor = cgColor
         }
 
         // #261: a reminder list whose save failed may stay pending and be written by the next
@@ -514,6 +515,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         title: String? = nil,
         color: String? = nil
     ) async throws -> EKCalendar {
+        let cgColor = try color.map { try CalendarColorInput.parse($0).cgColor }   // #784
         try await ensureCalendarAccess()
         try await ensureReminderAccess()
 
@@ -536,7 +538,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
         // #273: the title before the rename, for the marker's listing.
         let titleBefore = calendar.title
         if let t = title { calendar.title = t }
-        if let c = color { calendar.cgColor = parseColor(c) }
+        if let cgColor { calendar.cgColor = cgColor }
         var requested: Set<ListFieldCopy.Field> = []
         if title != nil { requested.insert(.title) }
         if color != nil { requested.insert(.cgColor) }
@@ -3518,20 +3520,6 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
 
     private func createRecurrenceRule(from input: RecurrenceRuleInput) -> EKRecurrenceRule {
         Self.makeRecurrenceRule(from: input)
-    }
-
-    private func parseColor(_ hex: String) -> CGColor {
-        var hexSanitized = hex.trimmingCharacters(in: .whitespacesAndNewlines)
-        hexSanitized = hexSanitized.replacingOccurrences(of: "#", with: "")
-
-        var rgb: UInt64 = 0
-        Scanner(string: hexSanitized).scanHexInt64(&rgb)
-
-        let r = CGFloat((rgb & 0xFF0000) >> 16) / 255.0
-        let g = CGFloat((rgb & 0x00FF00) >> 8) / 255.0
-        let b = CGFloat(rgb & 0x0000FF) / 255.0
-
-        return CGColor(red: r, green: g, blue: b, alpha: 1.0)
     }
 
     // MARK: - Undo/Redo Execution
