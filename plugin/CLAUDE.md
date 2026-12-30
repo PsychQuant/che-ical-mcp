@@ -38,7 +38,7 @@ macOS Calendar & Reminders MCP server with native EventKit integration. Binary s
 
 ### Binary distribution (`bin/`)
 
-`che-ical-mcp-wrapper.sh` auto-downloads the notarized binary from GitHub releases on first install. See `mcpb/README.md` in the source repo for `.mcpb` bundle installation.
+`che-ical-mcp-wrapper.sh` runs on each start: it downloads the notarized binary of the plugin's version from GitHub releases when none is installed or the installed one is older, puts it in place of the older one, and keeps a newer one. See `mcpb/README.md` in the source repo for `.mcpb` bundle installation.
 
 ## Version history (recent)
 

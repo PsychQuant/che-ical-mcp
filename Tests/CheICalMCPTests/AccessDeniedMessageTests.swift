@@ -119,11 +119,11 @@ final class AccessDeniedMessageTests: XCTestCase {
 
     func testMCPBDeniedByStatus_pointsAtWorkingAlternatives() {
         let msg = message(mcpb: true, denied: true)
-        XCTAssertTrue(msg.contains("Not dependent on this access: the Claude Code plugin install (`claude plugin install che-ical-mcp@psychquant-claude-plugins`), or `.ics` import for one-off calendar data."), msg)
+        XCTAssertTrue(msg.contains("Not dependent on this access: the Claude Code plugin install (`claude plugin marketplace add PsychQuant/che-ical-mcp`, then `claude plugin install che-ical-mcp@che-ical-mcp`), or `.ics` import for one-off calendar data."), msg)
         // `.ics` import is about calendar data, so a Reminders answer does not offer it.
         let reminders = message("Reminders", mcpb: true, denied: true)
         XCTAssertFalse(reminders.contains(".ics"), reminders)
-        XCTAssertTrue(reminders.contains("(`claude plugin install che-ical-mcp@psychquant-claude-plugins`)."), reminders)
+        XCTAssertTrue(reminders.contains("(`claude plugin marketplace add PsychQuant/che-ical-mcp`, then `claude plugin install che-ical-mcp@che-ical-mcp`)."), reminders)
         // The System Settings switch it offered is gone (#671).
         XCTAssertFalse(msg.contains("System Settings → Privacy & Security"), msg)
     }

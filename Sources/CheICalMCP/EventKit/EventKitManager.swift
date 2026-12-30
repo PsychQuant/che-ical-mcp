@@ -286,7 +286,7 @@ actor EventKitManager: EventKitManaging, ReminderReadSource, ReminderCompletionS
                 lines.append("A `denied` status here can be the #154 case: a TCC record made for an older "
                     + "build that this binary no longer satisfies (anthropics/claude-code#63032). Not "
                     + "dependent on this access: the Claude Code plugin install "
-                    + "(`claude plugin install che-ical-mcp@psychquant-claude-plugins`)"
+                    + "(`claude plugin marketplace add PsychQuant/che-ical-mcp`, then `claude plugin install che-ical-mcp@che-ical-mcp`)"
                     + (type == "Calendar" ? ", or `.ics` import for one-off calendar data." : "."))
             }
         }
