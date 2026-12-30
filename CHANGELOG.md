@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **The texts no longer say that moving one occurrence out of a timed series with no time zone was not measured** (#682): it was, on iCloud, 2026-12-28. Through `move_events_batch` with span `this` and its day, an occurrence edited in place, one moved to a later day, one moved to an earlier day and one not edited each moved alone to another calendar of the account, at the time it had, and the other occurrences stayed. In the same series the rule route was measured too: through the series' identifier with span `all`, a later end was written and the edited occurrence kept, and `clear_recurrence` left the first occurrence. So the #532 move row, the update refusals of such a series and the `move_events_batch` description drop that sentence (#652, #666), and agree with the `calendar_name` answer of #426, which gave the move without it. Wording only: what is refused or moved did not change.
+
 ### Fixed
 
 - **`update_reminder` clears the tags of a reminder whose notes hold nothing else** (#783): `clear_tags: true` and `tags: []` answered `updated` and left the tags in place when the notes were only the tag line, which is what `create_reminder` writes for `tags` without `notes`. The notes are now written as empty.

@@ -1,10 +1,9 @@
 import XCTest
 
-/// #666: the READMEs and the CHANGELOG say that the #532 move row of a timed series with no time zone
-/// adds that the move it gives was not measured for an occurrence whose `/RID=` reads two ways, as the
-/// update refusal of such a series says of the same move (#652). Each phrase occurs exactly once in
-/// its document. The `move_events_batch` description is pinned in `ManifestParityTests`.
-final class MoveRowNotMeasuredDocsTests: XCTestCase {
+/// #682: the READMEs say that the move the #532 move row gives was measured in a timed series with no time zone, where
+/// #666 had them say that it was not. The entry of #666 in the CHANGELOG stays as it was released. Each phrase occurs
+/// exactly once in its document.
+final class MoveRowMeasuredDocsTests: XCTestCase {
     private func text(_ relative: String) throws -> String {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         return try String(contentsOf: root.appendingPathComponent(relative), encoding: .utf8)
@@ -17,10 +16,10 @@ final class MoveRowNotMeasuredDocsTests: XCTestCase {
         }
     }
 
-    func testTheReadmesSayTheMoveRowAddsTheCaveat() throws {
-        try assertOnce(["and this refusal was not run there. In a timed series with no time zone, the refusal adds that this move was not measured for an occurrence whose `/RID=` reads two ways (#666), as the update refusal says of the same move. The other rows of the call go on."],
+    func testTheReadmesSayTheMoveWasMeasured() throws {
+        try assertOnce(["and this refusal was not run there. The move works the same in a timed series with no time zone: an occurrence edited in place, one moved to a later or an earlier day and one not edited each moved alone, at the time it had, and the other occurrences stayed (measured on iCloud between two calendars of one account, #682). The other rows of the call go on."],
                        in: "README.md")
-        try assertOnce(["這個拒絕訊息沒有在那裡跑過。沒有時區的非全天系列，訊息還會說這個搬移在 `/RID=` 讀成兩種的場次上沒有量過（#666），與更新的拒絕訊息對同一個搬移的說法一致。同一次呼叫的其他列照常執行。"],
+        try assertOnce(["這個拒絕訊息沒有在那裡跑過。這個搬移在沒有時區的非全天系列上也一樣：原地修改的場次、移到較晚或較早一天的場次、沒修改過的場次，各自單獨搬走、時間不變，其他場次都留著（在 iCloud 上、同一個帳號的兩個日曆之間量過，#682）。同一次呼叫的其他列照常執行。"],
                        in: "README_zh-TW.md")
     }
 
