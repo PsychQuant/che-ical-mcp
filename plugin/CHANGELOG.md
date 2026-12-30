@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- **`update_reminder` clears the tags of a reminder whose notes hold nothing else** (#783): `clear_tags: true` and `tags: []` answered `updated` and left them in place.
 - **A time without a date is read only as `HH:mm` or `HH:mm:ss`** (#785): an offset on it (`14:00:00Z`) was dropped, and `14:75` or `25:00` moved to another time or day, with a success answer. They are refused now.
 
 ## [2.1.0] - 2026-12-27
