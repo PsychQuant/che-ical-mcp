@@ -8,7 +8,7 @@ import XCTest
 /// requirements of earlier ones (#621 / #622 two of `setup-window-gui`; #625 one more of it and one of
 /// #621's; #658 and its fix rounds the series-rename requirement of #537, then of each earlier #658 change;
 /// #667's fix round two requirements of `edited-occurrence-addressing` that #667 modified;
-/// #669 that of #658's last fix round; #660's fix rounds its stale-slot requirement, each replacing the
+/// #669 the series-rename requirement of #658's last fix round; #660's fix rounds its stale-slot requirement, each replacing the
 /// one before;
 /// #674 the grant-and-data requirement of #597, and its fix rounds the snapshot requirement of #674):
 /// each such requirement is compared with the latest delta that modifies it (`supersededLater`).
@@ -132,6 +132,14 @@ final class ArchivedChangesDocsTests: XCTestCase {
         ("idd-628-event-travel-time", ["event-travel-time"], nil),
         // #703: the plugin wrapper installs the pin without the API and does not start an older binary.
         ("idd-703-wrapper-installs-the-pin", ["self-hosted-plugin-marketplace"], nil),
+        // #687, #683, #688: one rule for the throwaway calendars of the release gates.
+        ("idd-683-device-check-calendars", ["device-check-calendars"], nil),
+        // #683 verify round 1: the closing count deletes nothing.
+        ("idd-683-fix1", ["device-check-calendars"], nil),
+        // #683 verify round 2: one deletion rule for every section.
+        ("idd-683-fix2", ["device-check-calendars"], nil),
+        // #683 verify round 3: nothing deleted, no answer, and a series moved elsewhere.
+        ("idd-683-fix3", ["device-check-calendars"], nil),
     ]
 
     /// The requirements of an archived change that a later change in `changes` modifies. The archive
@@ -255,6 +263,17 @@ final class ArchivedChangesDocsTests: XCTestCase {
         "idd-667-floating-refusal-texts-low-findings": [
             "### Requirement: Span future refusals say what the identifier takes",
             "### Requirement: A span future update through an occurrence whose recurrence ID reads two ways is refused",
+        ],
+        "idd-683-device-check-calendars": [
+            "### Requirement: A device check writes into and deletes only the calendars it created",
+        ],
+        "idd-683-fix1": [
+            "### Requirement: A device check writes into and deletes only the calendars it created",
+            "### Requirement: A retry row compares two readings of one range",
+        ],
+        "idd-683-fix2": [
+            "### Requirement: A device check writes into and deletes only the calendars it created",
+            "### Requirement: A retry row compares two readings of one range",
         ],
     ]
 
