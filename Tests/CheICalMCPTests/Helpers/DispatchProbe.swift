@@ -77,7 +77,7 @@ actor DispatchProbe: EventKitManaging, ReminderReadSource, EventCopySource, Even
 
     // CalendarDeletionSource and CalendarWriteSource
     func deleteCalendar(identifier: String, requireEmpty: Bool) async throws -> CalendarEmptiness.Checked? { try reach("deleteCalendar") }
-    func writeNewCalendar(title: String, entityType: EKEntityType, color: String?) async throws -> CalendarWriteValue {
+    func writeNewCalendar(title: String, entityType: EKEntityType, color: String?, account: String?) async throws -> CalendarWriteValue {
         try reach("writeNewCalendar")
     }
     func writeCalendarUpdate(identifier: String, title: String?, color: String?) async throws -> CalendarWriteValue {

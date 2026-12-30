@@ -652,12 +652,12 @@ final class NewObjectSaveTests: XCTestCase {
             let (name, type) = (construction.groups[1], construction.groups[2])
             let body = segment(of: code, at: construction.start)
             XCTAssertEqual(try matches(#"saveCalendar\( ?\#(name) ?,"#, in: body).count, 2, body)
-            XCTAssertEqual(try matches(#"var storeDiffers: ?\[String\] ?= ?\[ ?\] ?if NewObjectSave\.keepsFailedInsert\( ?\#(type) ?\) ?\{ ?storeDiffers = try NewObjectSave\.run\( ?save: ?\{ ?try \w+\.saveCalendar\( ?\#(name) ?, ?commit: ?true ?\) ?\} ?, ?"#
-                                       + freshCheck("listCheck", name)
+            XCTAssertEqual(try matches(#"var storeDiffers: ?\[String\] ?= ?\[ ?\] ?var seen = true ?if NewObjectSave\.keepsFailedInsert\( ?\#(type) ?\) ?\{ ?storeDiffers = try NewObjectSave\.run\( ?save: ?\{ ?try \w+\.saveCalendar\( ?\#(name) ?, ?commit: ?true ?\) ?\} ?, ?verified: ?\{ ?seen = CalendarAccount\.sees\( ?\#(name) ?, ?in: ?chosen\?\.sourceIdentifier ?\) ?\} ?, ?"#
+                                       + freshCheck("listCheck", name + #" ?, ?in: ?chosen\?\.sourceIdentifier"#)
                                        + #" ?, ?onNoAnswer: ?\.keep"#
                                        + #" ?, ?discard: ?\{ ?try \w+\.removeCalendar\( ?\#(name) ?, ?commit: ?false ?\) ?\} ?, ?"#
                                        + report(#""""#, #"\#(name)\.calendarIdentifier"#)
-                                       + #" ?\) ?\} ?else ?\{ ?try \w+\.saveCalendar\( ?\#(name) ?, ?commit: ?true ?\) ?\} ?markNeedsRefresh\( ?\) ?return CreateCalendarResult\( ?calendar: ?\#(name) ?, ?isDuplicate: ?false ?, ?storeDiffers: ?storeDiffers ?\) ?\}"#,
+                                       + #" ?\) ?\} ?else ?\{ ?try \w+\.saveCalendar\( ?\#(name) ?, ?commit: ?true ?\) ?seen = CalendarAccount\.sees\( ?\#(name) ?, ?in: ?chosen\?\.sourceIdentifier ?\) ?\} ?markNeedsRefresh\( ?\) ?if chosen != nil, ?!seen \|\| storeDiffers\.contains\( ?"" ?\) ?\{ ?throw EventKitError\.accountCreateUnconfirmed ?\} ?return CreateCalendarResult\( ?calendar: ?\#(name) ?, ?isDuplicate: ?false ?, ?storeDiffers: ?storeDiffers ?\) ?\}"#,
                                        in: body).count, 1, body)
         }
         // A list a new store finds after its save threw is created: nothing is caught on the way
@@ -670,7 +670,7 @@ final class NewObjectSaveTests: XCTestCase {
     /// one that saved (which finds its own pending insert, 6 of 6 on device). So the body of
     /// `freshStoreFinds` is pinned whole: one new `EKEventStore()`, released with its pool, nil
     /// when it has no sources, and the closure given that store and no other. It is the only
-    /// `EKEventStore()` in its file, and the two save sites are its only callers. The closures
+    /// `EKEventStore()` in its file, and its callers are the two save sites and the check after a create into a named account (#530). The closures
     /// they hand it (`reminderCheck`, `listCheck`) are pinned too: what they look up in that
     /// store, by which identifier, and that they compare it with the object as it was saved.
     func testTheCheckReadsANewStoreOnlyAndComparesItsCopy() throws {
@@ -683,17 +683,17 @@ final class NewObjectSaveTests: XCTestCase {
         let reminderCheck = try body(of: "func reminderCheck(_ reminder: EKReminder) -> (EKEventStore) -> Found", in: code)
         XCTAssertEqual(try matches(#"^\{ ?\{ ?check\( ?Fields\( ?reminder: ?reminder ?\) ?, ?against: ?\( ?\$0\.calendarItem\( ?withIdentifier: ?reminder\.calendarItemIdentifier ?\) ?as\? ?EKReminder ?\)\.map\( ?Fields\.init\( ?reminder:\) ?\) ?\) ?\} ?\}$"#,
                                    in: reminderCheck).count, 1, reminderCheck)
-        let listFields = try body(of: "init(list: EKCalendar)", in: code)
-        XCTAssertEqual(try matches(#"list\.title ?, ?"" ?: ?list\.source\?\.sourceIdentifier ?\?\? ?"" ?\]"#, in: listFields).count, 1, listFields)
+        let listFields = try body(of: "init(list: EKCalendar, in account: String? = nil)", in: code)
+        XCTAssertEqual(try matches(#"list\.title ?, ?"" ?: ?account ?\?\? ?list\.source\?\.sourceIdentifier ?\?\? ?"" ?\]"#, in: listFields).count, 1, listFields)
         let reminderFields = try body(of: "init(reminder: EKReminder)", in: code)
         XCTAssertEqual(try matches(#"reminder\.calendar\?\.calendarIdentifier ?\?\? ?"""#, in: reminderFields).count, 1, reminderFields)
-        let listCheck = try body(of: "func listCheck(_ list: EKCalendar) -> (EKEventStore) -> Found", in: code)
-        XCTAssertEqual(try matches(#"^\{ ?\{ ?check\( ?Fields\( ?list: ?list ?\) ?, ?against: ?\$0\.calendar\( ?withIdentifier: ?list\.calendarIdentifier ?\)\.map\( ?Fields\.init\( ?list:\) ?\) ?\) ?\} ?\}$"#,
+        let listCheck = try body(of: "func listCheck(_ list: EKCalendar, in account: String? = nil) -> (EKEventStore) -> Found", in: code)
+        XCTAssertEqual(try matches(#"^\{ ?\{ ?check\( ?Fields\( ?list: ?list ?, ?in: ?account ?\) ?, ?against: ?\$0\.calendar\( ?withIdentifier: ?list\.calendarIdentifier ?\)\.map ?\{ ?Fields\( ?list: ?\$0 ?\) ?\} ?\) ?\} ?\}$"#,
                                    in: listCheck).count, 1, listCheck)
         let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Sources/CheICalMCP/EventKit/NewObjectSave.swift")
         XCTAssertEqual(try matches(#"EKEventStore ?(?:\.init ?)?\("#, in: stripped(try String(contentsOf: file, encoding: .utf8))).count, 1)
-        XCTAssertEqual(try matches(#"freshStoreFinds"#, in: code).count, 3, "the definition and the two save sites")
+        XCTAssertEqual(try matches(#"freshStoreFinds"#, in: code).count, 4, "the definition, the two save sites and the check of a create into a named account (#530)")
     }
 
     /// Every outcome reaches stderr as one escaped line: `logNewObjectOutcome` is pinned whole, so

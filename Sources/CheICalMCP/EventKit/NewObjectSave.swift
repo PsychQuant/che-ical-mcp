@@ -310,9 +310,10 @@ enum NewObjectSave {
             ])
         }
 
-        /// A reminder list: its title and its account (source).
-        init(list: EKCalendar) {
-            self.init(["title": list.title, "account": list.source?.sourceIdentifier ?? ""])
+        /// A reminder list: its title and its account (source), or the account it was to go into when
+        /// the call named one (#530): the list's own source is not evidence of that.
+        init(list: EKCalendar, in account: String? = nil) {
+            self.init(["title": list.title, "account": account ?? list.source?.sourceIdentifier ?? ""])
         }
     }
 
@@ -331,8 +332,8 @@ enum NewObjectSave {
     }
 
     /// The check `createCalendar` hands `freshStoreFinds` for a reminder list.
-    static func listCheck(_ list: EKCalendar) -> (EKEventStore) -> Found {
-        { check(Fields(list: list), against: $0.calendar(withIdentifier: list.calendarIdentifier).map(Fields.init(list:))) }
+    static func listCheck(_ list: EKCalendar, in account: String? = nil) -> (EKEventStore) -> Found {
+        { check(Fields(list: list, in: account), against: $0.calendar(withIdentifier: list.calendarIdentifier).map { Fields(list: $0) }) }
     }
 
     /// What a store made now holds, or nil when that store has no sources and cannot answer. It

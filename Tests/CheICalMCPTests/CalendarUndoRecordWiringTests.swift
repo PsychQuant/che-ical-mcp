@@ -44,20 +44,33 @@ final class CalendarUndoRecordWiringTests: XCTestCase {
     /// as is by `NewObjectSaveTests.testEveryNewCalendarIsSavedThroughNewObjectSave`), and never for
     /// the existing calendar a title match returns.
     func testCreateCalendarRecordsItsMarkerAfterTheSaveOnly() throws {
-        let create = try Self.body("func createCalendar(title: String, entityType: EKEntityType, color: String? = nil)")
+        let create = try Self.body("func createCalendar(title: String, entityType: EKEntityType, color: String? = nil, account: String? = nil)")
         XCTAssertEqual(Self.offsets(of: "CalendarUndoManager.shared.record(", in: create).count, 0, "recorded by the seam")
         // With its opening brace, so the protocol requirement of the same signature is not read.
-        let declaration = "func writeNewCalendar(title: String, entityType: EKEntityType, color: String?) async throws -> CalendarWriteValue {"
+        let declaration = "func writeNewCalendar(title: String, entityType: EKEntityType, color: String?, account: String?) async throws -> CalendarWriteValue {"
         guard let body = SourcePins.body(of: declaration, in: try SourcePins.source("CalendarWriteSource.swift")) else {
             throw Missing(description: "not found: \(declaration)")
         }
-        let save = try Self.only("let result = try await createCalendar(title: title, entityType: entityType, color: color)", in: body)
+        let save = try Self.only("let result = try await createCalendar(title: title, entityType: entityType, color: color, account: account)", in: body)
         let gate = try Self.only("if !result.isDuplicate {", in: body)
         let record = try Self.only("await CalendarUndoManager.shared.record(.calendarOperation(kind: .created, title: result.calendar.title))", in: body)
         let back = try Self.only("return CalendarWriteValue(", in: body)
         XCTAssertLessThan(save, gate, "recorded after the create returned")
         XCTAssertLessThan(gate, record, "only for a calendar that was created")
         XCTAssertLessThan(record, back)
+        // #530: the account is chosen before the title check and before the calendar is made, both use
+        // it, and a refusal by the store about the account is explained.
+        let chosen = try Self.only("let chosen = try account.map {", in: create)
+        let existing = try Self.only("CalendarAccount.existing(eventStore.calendars(for: entityType), title: title, account: chosen?.sourceIdentifier,", in: create)
+        let made = try Self.only("let calendar = EKCalendar(for: entityType, eventStore: eventStore)", in: create)
+        let set = try Self.only("if let chosen { calendar.source = chosen } else if entityType == .event {", in: create)
+        XCTAssertEqual([chosen, existing, made, set], [chosen, existing, made, set].sorted())
+        // Looked for in the account chosen above, inside `createCalendar`: a create that throws records nothing.
+        XCTAssertEqual(Self.offsets(of: "seen = CalendarAccount.sees(calendar, in: chosen?.sourceIdentifier)", in: create).count, 2)
+        // One refresh mark after a save that wrote, also when the answer is then an error; none for a refused save.
+        let mark = try Self.only("markNeedsRefresh()", in: create)
+        XCTAssertLessThan(mark, try Self.only("if chosen != nil, !seen || storeDiffers.contains(", in: create))
+        XCTAssertGreaterThan(mark, try XCTUnwrap(Self.offsets(of: "seen = CalendarAccount.sees(", in: create).last))
         XCTAssertEqual(Self.offsets(of: "CalendarUndoManager.shared.record(", in: body).count, 1)
         // The gate holds only the record: nothing else is skipped for a duplicate.
         let afterGate = body[body.index(body.startIndex, offsetBy: gate)...]

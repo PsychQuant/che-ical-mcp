@@ -192,6 +192,10 @@ final class CheICalMCPServer: Sendable {
                         "color": .object([
                             "type": .string("string"),
                             "description": .string("Optional hex color code (e.g., '#FF5733')")
+                        ]),
+                        "calendar_source": .object([
+                            "type": .string("string"),
+                            "description": .string("Optional account to create it in: the source of a calendar as list_calendars shows it (e.g. 'iCloud'), matched exactly or ignoring case. Without it, the default account. With it, only a calendar of this title in that account counts as already existing, and the answer is created only when the new one is seen in that account. An account may refuse a new calendar: a Google account refuses calendars and lists (measured), and the answer says so; make those on the account's own site.")
                         ])
                     ]),
                     "required": .array([.string("title"), .string("type")])
@@ -1341,8 +1345,19 @@ final class CheICalMCPServer: Sendable {
         }
         try InputValidation.validateCalendarTitle(title)
         let color = arguments["color"]?.stringValue
+        // #530: null must not fall back to the default account, which is not what a named one asks for.
+        if case .null? = arguments["calendar_source"] {
+            throw ToolError.invalidParameter("calendar_source must be a string; leave it out for the default account. Nothing was created.")
+        }
 
-        let result = try await calendarWriteSource.writeNewCalendar(title: title, entityType: entityType, color: color)
+        let result: CalendarWriteValue
+        do {
+            result = try await calendarWriteSource.writeNewCalendar(title: title, entityType: entityType, color: color,
+                                                                    account: arguments["calendar_source"]?.stringValue)
+        } catch {
+            // #530: an account that takes no new calendar is given as the cause; any other error as it was.
+            throw CalendarAccount.refusal(error, kind: entityType) ?? error
+        }
 
         if result.isDuplicate {
             return try actionResult(["action": "skipped", "reason": "duplicate", "calendar": result.title, "id": result.identifier])
