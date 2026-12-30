@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **The answer for an edited occurrence whose slot its series already holds no longer calls it a duplicate** (#690), since what holds the slot now does not carry the edit, and no longer says that the series was restored, since it may never have been deleted. Two corrections of #660 and #665 below: in a batch, an occurrence that had not been edited on its own gets the held answer whenever its slot is held; and of two occurrences recorded outside the checked windows that start at one instant, the one written is the first in the record's order that meets the conditions, not simply the first. The texts on the undo of deleted occurrences are corrected in several places (#690, #700, #753): among them, the bundle's `undo` text says that a series that was only moved is covered too
+
 ### Fixed
 
 - **`update_reminder` clears the tags of a reminder whose notes hold nothing else** (#783): `clear_tags: true` and `tags: []` answered `updated` and left the tags in place when the notes were only the tag line, which is what `create_reminder` writes for `tags` without `notes`. The notes are now written as empty.

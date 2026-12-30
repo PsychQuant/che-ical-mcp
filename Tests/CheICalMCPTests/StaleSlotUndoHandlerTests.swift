@@ -95,9 +95,7 @@ final class StaleSlotUndoHandlerTests: XCTestCase {
         let message = try text(result)
         XCTAssertTrue(message.contains("Cannot undo the move of an occurrence of an event (event 'Edited'): the check cannot decide"), message)
         XCTAssertTrue(message.contains("The copy the move made was not looked up; if it is still in the calendar it was moved to, it is the only version that has the occurrence's edit."), message)
-        for instruction in ["keep it", "Keep it", "do not create the occurrence again"] {
-            XCTAssertFalse(message.contains(instruction), "an instruction about the copy (\(instruction)): \(message)")
-        }
+        assertTheCopyIsOnlyDescribed(message)
         XCTAssertFalse(message.contains("stays where it was moved to"), message)
         XCTAssertTrue(message.hasSuffix(" " + SeriesUpdateUndo.wayOn), message)
         XCTAssertFalse(store.log.contains { $0.hasPrefix("save") }, "\(store.log)")
@@ -306,9 +304,7 @@ final class StaleSlotUndoHandlerTests: XCTestCase {
         assertNamesStartAndSlot(message, "split move")
         XCTAssertTrue(message.contains("Look at the calendar the occurrence was moved from, at \(startShown) and at \(slotShown), and judge."), message)
         // Verify round 6, row 2: the Example's clause that the text gives no instruction about the copy.
-        for instruction in ["keep it", "Keep it", "do not create the occurrence again"] {
-            XCTAssertFalse(message.contains(instruction), "an instruction about the copy (\(instruction)): \(message)")
-        }
+        assertTheCopyIsOnlyDescribed(message)
     }
 
     // spec-example: undo-history-discard / #660 a batch member's refusal names the start and the recorded slot in the record's zone
@@ -328,5 +324,61 @@ final class StaleSlotUndoHandlerTests: XCTestCase {
         let message = try XCTUnwrap((error as? UndoBatchPartiallyUndoneError)?.message)
         assertNamesStartAndSlot(message, "batch member")
         XCTAssertTrue(message.contains("Look at the calendar at \(startShown) and at \(slotShown) and judge."), message)
+    }
+
+    /// The refusal says two facts about the copy and nothing else: the whole answer is this one (its two times aside), so
+    /// an instruction added anywhere, whatever its words, is found (#690).
+    private func assertTheCopyIsOnlyDescribed(_ message: String, file: StaticString = #filePath, line: UInt = #line) {
+        let shown = message.replacingOccurrences(of: #"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(Z|[+-]\d{2}:\d{2})"#, with: "TIME", options: .regularExpression)
+        XCTAssertEqual(shown, "Error: Cannot undo the move of an occurrence of an event (event 'Edited'): the check cannot decide whether it is already back. "
+            + "Nothing was written and this history entry was kept; older undo entries stay blocked until it is undone or given up. "
+            + "The occurrence had been edited on its own and started at TIME; its record names the slot TIME, held by an occurrence of its series (which may show elsewhere if it was moved), "
+            + "and no occurrence that follows the series' rule starts at TIME. "
+            + "The recorded slot may be stale after a whole-series move (#660; measured once, on iCloud), or it may be the occurrence's true slot come back; the record cannot tell which. "
+            + "The copy the move made was not looked up; if it is still in the calendar it was moved to, it is the only version that has the occurrence's edit. "
+            + "Look at the calendar the occurrence was moved from, at TIME and at TIME, and judge. "
+            + "To recreate the occurrence by hand, first give this entry up with discard_id, then create it: a create made first would sit on top of this entry in the undo history. "
+            + "To go on, ask the user whether to give up this undo; if they agree, read undo_history and call undo with discard_id set to its id.", file: file, line: line)
+    }
+
+    // spec-example: undo-history-discard / #690 the held answer of an edited occurrence calls it no duplicate
+    func testAnEditedOccurrenceWhoseSlotItsSeriesHoldsIsAnsweredWithoutAWrite() async throws {
+        let store = FakeSeriesExceptionsStore()
+        // Retitled in place and deleted; its series was never deleted and has an occurrence at the slot.
+        let origin = OccurrenceOrigin(series: .init(eventIdentifier: "S", externalIdentifier: "X-S"), slot: slot(2), edited: true)
+        let record = UndoSnapshotFixtures.event(title: "Edited", startDate: slot(2), timeZone: TimeZone(identifier: "UTC")!).withOccurrenceOrigin(origin)
+        store.addSeries(id: "S", calendar: record.calendarIdentifier, title: "Standup", slots: (1...6).map(slot))
+        let result = try await undo(await history(with: .deleteOccurrence(snapshot: record, notCarriedOver: [])), on: store)
+        let message = try text(result)
+        XCTAssertNotEqual(result.isError, true, message)
+        let answer = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(message.utf8)) as? [String: Any], message)
+        XCTAssertEqual(answer["message"] as? String, "Undone: nothing was written for the deleted occurrence of 'Edited': its series already has an occurrence at its slot, which is not the edited one, "
+            + "so its edit did not come back: the occurrence had been edited on its own before it was deleted")
+        XCTAssertFalse(store.log.contains { $0.hasPrefix("save") }, "\(store.log)")
+    }
+
+    // spec-example: undo-history-discard / #690 the same answer in the count of a batch
+    func testTheCountOfABatchSaysTheSameOfAnEditedOccurrence() async throws {
+        // Records of occurrences retitled in place and deleted; each one's series has a plain occurrence at the slot.
+        func answer(_ count: Int) async throws -> String {
+            let store = FakeSeriesExceptionsStore()
+            let members: [UndoOperation] = (1...count).map { n in
+                let origin = OccurrenceOrigin(series: .init(eventIdentifier: "S\(n)", externalIdentifier: "X-S\(n)"), slot: slot(2), edited: true)
+                let record = UndoSnapshotFixtures.event(title: "Edited \(n)", startDate: slot(2), timeZone: TimeZone(identifier: "UTC")!).withOccurrenceOrigin(origin)
+                store.addSeries(id: "S\(n)", calendar: record.calendarIdentifier, title: "Standup", slots: (1...6).map(slot))
+                return .deleteOccurrence(snapshot: record, notCarriedOver: [])
+            }
+            // Not through the tool: a batch undo reads the real calendars first (#248 B). The members run as `undoBatch` runs
+            // them, through the manager's own arm; that it hands what they report to this summary is pinned in
+            // `UndoBatchWiringTests`.
+            let manager = EventKitManager.forTesting(probe: DeniedProbe(), seriesExceptionsStore: store)
+            let run = try await UndoBatchExecution.run(members, verb: .undo, check: { _ in }, restore: { try await manager.undoBatchMember($0) },
+                                                       describe: { $0.localizedDescription })
+            XCTAssertFalse(store.log.contains { $0.hasPrefix("save") }, "\(store.log)")
+            return UndoOperation.batchUndoneMessage(count: run.texts.count, events: run.events, differing: run.differing, notFollowed: run.notFollowed)
+        }
+        let one = try await answer(1), two = try await answer(2)
+        XCTAssertEqual(one, "Undone batch (1 operation). 1 deleted occurrence that had been edited on its own was not written: its series already has an occurrence at its slot, which is not the edited one, so its edit did not come back")
+        XCTAssertEqual(two, "Undone batch (2 operations). 2 deleted occurrences that had been edited on their own were not written: their series already have occurrences at their slots, which are not the edited ones, so their edits did not come back")
     }
 }

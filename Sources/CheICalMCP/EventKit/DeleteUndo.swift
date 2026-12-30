@@ -373,7 +373,7 @@ extension UndoOperation {
     /// rather than that the occurrence is restored.
     static func occurrenceAlreadyRestoredMessage(title: String, edited: Bool = false) -> String {
         if edited {
-            return "Undone: nothing was written for the deleted occurrence of '\(undoVisibleTitle(title))': its restored series already has an occurrence at its slot (a one-off event beside it would have been a duplicate), which is not the edited one, so its edit did not come back: the occurrence had been edited on its own before it was deleted"
+            return "Undone: nothing was written for the deleted occurrence of '\(undoVisibleTitle(title))': its series already has an occurrence at its slot, which is not the edited one, so its edit did not come back: the occurrence had been edited on its own before it was deleted"
         }
         return "Undone: the deleted occurrence of '\(undoVisibleTitle(title))' is already restored by its series, so nothing was written (a one-off event beside it would have been a duplicate)"
     }

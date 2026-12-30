@@ -581,9 +581,10 @@ enum SeriesExceptionsRestorer {
         // one the rule brings back there while its own edit moved it onto a vacated slot inside them.
         // #695 row 3, KNOWN LIMIT: with two windows and time between them (a rule that ends by count, deleted years
         // after its first occurrence) the slots in between were not judged, so the slot the occurrence left may be one
-        // of those, which the rule brings back: the one-off is then one event too many. Leaving such a record's strays
+        // of those (only for a recorded slot before the first one; one that still names its slot in the gap is left to the rule), which the rule brings back: the one-off is then one event too many. Leaving such a record's strays
         // to the rule was tried and taken out again (the cross-model review of 2026-12-11): the record cannot tell
         // that shape from an occurrence that was only retitled, which would then be removed and not written.
+        // Of two that start at one instant, the first in the record's order that meets these conditions is written (#700).
         let strays = exceptions.readThroughStandIn || !firstSlotChecked ? [] : exceptions.strays.filter {
             $0.slot < seriesStart && !isAnchor($0.slot) && take($0.snapshot.startDate)
         }

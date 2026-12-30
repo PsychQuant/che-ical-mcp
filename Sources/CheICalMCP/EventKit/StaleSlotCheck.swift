@@ -40,7 +40,8 @@ import Foundation
 /// the batch has one: written back when its recorded slot is not held then; refused when the slot is held
 /// and both conditions hold (nothing written; the members undone before it stay undone; the entry keeps the
 /// members not yet undone, this one included, and `discard_id` gives up that whole entry); the held answer
-/// as before when the slot is held and an occurrence that follows the rule starts at its start. For example: with no series move, `delete_events_batch` with span `all`
+/// as before when the slot is held and either an occurrence that follows the rule starts at its start or the
+/// occurrence had not been edited on its own. For example: with no series move, `delete_events_batch` with span `all`
 /// runs rows of identifiers with `/RID=` before the others (`DetachedOccurrenceSpan.occurrenceRowsFirst`)
 /// and the series' row captures before its delete (`recordingSeriesDelete`), so the series' record
 /// normally has that occurrence's slot as deleted on its own and the occurrence is written back; after a

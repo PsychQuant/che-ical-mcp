@@ -427,6 +427,20 @@ final class SeriesExceptionsRestorerTests: XCTestCase {
         XCTAssertEqual(log.created, ["A"])
     }
 
+    // spec-example: undo-history-discard / #700 of two that start at one instant the first that meets the conditions is written
+    /// The first in the record names a slot between the two windows, not before the series' first one: it is passed over.
+    func testOfTwoAtOneInstantTheFirstThatMeetsTheConditionsIsWritten() throws {
+        var gapped = SeriesExceptions(window: DateInterval(start: at("2028-04-02T10:00:00+08:00"), end: at("2028-04-19T10:00:00+08:00")),
+                                      keptSlots: [six[0], six[2], six[5]].map(at), detached: [])
+        gapped.extraWindows = [DateInterval(start: at("2028-05-07T10:00:00+08:00"), end: at("2028-05-09T10:00:00+08:00"))]
+        gapped = withStrays(gapped, [stray("In the gap", recordedAt: six[3], startingAt: six[1]),
+                                     stray("Before the first", recordedAt: "2028-03-20T10:00:00+08:00", startingAt: six[1])])
+        let (outcome, log) = try run(gapped, generated: [six[0], six[1], six[2], six[5]].map(at))
+        XCTAssertEqual(outcome, SeriesExceptionsRestorer.Outcome(stayedDeleted: 0, oneOffs: 1))
+        XCTAssertEqual(log.created, ["Before the first"])
+        XCTAssertEqual(log.createdRecords.map(\.snapshot.startDate), [at(six[1])], "at the slot both start at")
+    }
+
     /// #695 row 2, KNOWN LIMIT recorded as current behaviour: one set of taken slots serves the count and the choice of
     /// which stray is written. A stale record of #659 (recorded at the kept third slot, starting at the second) takes the
     /// second slot first; a stray that starts at the same instant is then not written, and its edit does not come back.
