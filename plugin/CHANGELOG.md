@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 - **A value outside an argument's declared `enum` is refused** (#782): `span: "All"`, `range: "next_month"` or `filter: "Overdue"` ran with a fallback, such as one occurrence instead of the series, and the answer repeated the value. The message lists the accepted values.
+- **`update_reminder` clears the tags of a reminder whose notes hold nothing else** (#783): `clear_tags: true` and `tags: []` answered `updated` and left them in place.
 
 ## [2.1.0] - 2026-12-27
 

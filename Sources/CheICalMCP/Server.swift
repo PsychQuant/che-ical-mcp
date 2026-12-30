@@ -2210,6 +2210,9 @@ final class CheICalMCPServer: Sendable {
                 let (_, existingTags) = extractTags(from: existingReminder.notes)
                 finalNotes = buildNotesWithTags(notes: baseNotes, tags: existingTags)
             }
+            // #783: nil leaves the stored notes as they are, so notes that held only the tags that went
+            // are written as empty.
+            if finalNotes == nil, existingReminder.notes != nil { finalNotes = "" }
         }
 
         let update = try await reminderWriteSource.updateReminder(ReminderUpdateRequest(
@@ -4113,21 +4116,6 @@ final class CheICalMCPServer: Sendable {
         } else {
             return tagLine
         }
-    }
-
-    /// Merge tags into existing notes: remove old tag line, append new tags
-    private func mergeTagsIntoNotes(existingNotes: String?, newTags: [String]?, clearTags: Bool) -> String? {
-        let (cleanNotes, _) = extractTags(from: existingNotes)
-
-        if clearTags {
-            return cleanNotes
-        }
-
-        guard let tags = newTags, !tags.isEmpty else {
-            return existingNotes  // No tag change requested, keep as-is
-        }
-
-        return buildNotesWithTags(notes: cleanNotes, tags: tags)
     }
 
 }
