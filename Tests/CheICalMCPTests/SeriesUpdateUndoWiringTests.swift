@@ -67,7 +67,7 @@ final class SeriesUpdateUndoWiringTests: XCTestCase {
         for argument in ["series: masterEvent,",
                          "wholeSeries: applyToAll, throughOwnOccurrence: addressesOwnOccurrence, viaStandIn: resolved.viaStandIn,",
                          "requested: fields, written: SeriesUpdateUndo.writtenValues(title: title, notes: notes, location: location))",
-                         "onOccurrence: event !== masterEvent || masterEvent.isDetached, span: span),"] {
+                         "onOccurrence: onOccurrence, span: span),"] {
             XCTAssertEqual(SourcePins.ranges(of: argument, in: call).count, 1, argument)
         }
         let arm = SourcePins.code(try SourcePins.source(Self.arm))

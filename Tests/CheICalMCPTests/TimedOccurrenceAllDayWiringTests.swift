@@ -12,7 +12,7 @@ final class TimedOccurrenceAllDayWiringTests: XCTestCase {
         SourceScan.collapsingWhitespace(try XCTUnwrap(SourcePins.body(of: "func updateEvent(", in: try SourcePins.source(Self.manager))))
     }
 
-    private static let refusal = "if Self.refusesAllDayOnTimedOccurrence( onOccurrence: event !== masterEvent || masterEvent.isDetached, span: span, applyToAll: applyToAll, storedAllDay: event.isAllDay, resultAllDay: datePlan.isAllDay) { throw EventKitError.occurrenceAddressRefused(reason: Self.timedOccurrenceAllDayReason) }"
+    private static let refusal = "if Self.refusesAllDayOnTimedOccurrence( onOccurrence: onOccurrence, span: span, applyToAll: applyToAll, storedAllDay: event.isAllDay, resultAllDay: datePlan.isAllDay) { throw EventKitError.occurrenceAddressRefused(reason: Self.timedOccurrenceAllDayReason) }"
 
     func testUpdateEventAsksOnceWithTheResolvedOccurrenceAndThePlannedFlag() throws {
         let body = try updateEventBody()

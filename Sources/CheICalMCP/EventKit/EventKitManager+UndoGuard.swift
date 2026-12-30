@@ -158,7 +158,7 @@ extension EventKitManager {
                         // event that repeats or is an edited occurrence now; refused and discarded
                         // before the comparison.
                         if let refusal = operation.recurringTargetRefusal(hasRecurrenceRules: event.hasRecurrenceRules,
-                                                                          isDetached: event.isDetached) {
+                                                                          isDetached: DetachedOccurrenceSpan.addressesOneOccurrence(identifier: expected.itemID, isDetached: event.isDetached)) {
                             throw refusal
                         }
                         let fields = keepingLaterEdits?(event, expected.changedFields(in: event)) ?? expected.changedFields(in: event)

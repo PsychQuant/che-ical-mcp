@@ -13,7 +13,7 @@ final class OccurrenceOriginWiringTests: XCTestCase {
     /// on its own) carries its origin; the series carries its identity.
     func testTheDeleteSnapshotsCarryTheOriginAndTheSeriesIdentity() throws {
         let source = try SourcePins.source("EventKit/DeleteUndo.swift")
-        let initBody = try XCTUnwrap(SourcePins.body(of: "init(series: EKEvent, removed: EKEvent, span: EKSpan = .thisEvent", in: source))
+        let initBody = try XCTUnwrap(SourcePins.body(of: "init(series: EKEvent, id: String, removed: EKEvent, span: EKSpan = .thisEvent", in: source))
         XCTAssertEqual(count("occurrence = hadRules || isDetached ? removedSnapshot.withOccurrenceOrigin(OccurrenceOrigin.of(removed)) : removedSnapshot", in: initBody), 1)
         XCTAssertEqual(count(".withSeriesIdentity(hadRules ? OccurrenceOrigin.seriesIDs(of: series) : nil)", in: initBody), 1)
     }
@@ -25,7 +25,7 @@ final class OccurrenceOriginWiringTests: XCTestCase {
         let source = try SourcePins.source("EventKit/DeleteUndo.swift")
         let body = try XCTUnwrap(SourcePins.body(of: "static func recordingSeriesDelete(of event: EKEvent", in: source))
         XCTAssertEqual(count(".withSeriesIdentity(event.hasRecurrenceRules ? OccurrenceOrigin.seriesIDs(of: event) : nil)", in: body), 1)
-        XCTAssertEqual(count("return !event.hasRecurrenceRules && event.isDetached ? snapshot.withOccurrenceOrigin(OccurrenceOrigin.of(event)) : snapshot", in: body), 1)
+        XCTAssertEqual(count("return !event.hasRecurrenceRules && isOccurrence ? snapshot.withOccurrenceOrigin(OccurrenceOrigin.of(event)) : snapshot", in: body), 1)
     }
 
     /// A move that split one occurrence out records its origin, so its undo's slot check (#466 runs

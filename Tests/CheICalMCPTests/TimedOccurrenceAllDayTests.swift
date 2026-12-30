@@ -27,17 +27,22 @@ final class TimedOccurrenceAllDayTests: XCTestCase {
         XCTAssertFalse(refuses(resultAllDay: false), "a timed occurrence that stays timed")
     }
 
-    /// The shapes measured to pass are not refused.
+    /// Every row of the Example.
     // spec-example: timed-occurrence-all-day / shapes
-    func testTheShapesMeasuredToPassAreNotRefused() {
-        // #428 (h): all_day: true through the first occurrence's own id with span all (span future plus applyToAll).
-        XCTAssertFalse(refuses(onOccurrence: true, span: .futureEvents, applyToAll: true, storedAllDay: false, resultAllDay: true))
-        // #364 T1/T2: a timed one-off event turned all-day in the same call.
-        XCTAssertFalse(refuses(onOccurrence: false, span: .thisEvent, applyToAll: false, storedAllDay: false, resultAllDay: true))
-        // The issue's control and #543 steps 1-2: an occurrence of an all-day series moved with all_day: true.
-        XCTAssertFalse(refuses(onOccurrence: true, span: .thisEvent, applyToAll: false, storedAllDay: true, resultAllDay: true))
-        // #570's direction (all-day occurrence made timed) is not this check.
-        XCTAssertFalse(refuses(onOccurrence: true, span: .thisEvent, applyToAll: false, storedAllDay: true, resultAllDay: false))
+    func testTheShapes() {
+        // (one occurrence, span, span all, all-day before, all-day after, refused)
+        let rows: [(String, Bool, EKSpan, Bool, Bool, Bool, Bool)] = [
+            ("one occurrence, timed to all-day", true, .thisEvent, false, false, true, true),
+            ("one occurrence, all-day stays (the issue's control, #543 steps 1-2)", true, .thisEvent, false, true, true, false),
+            ("one occurrence, timed stays", true, .thisEvent, false, false, false, false),
+            ("one occurrence, all-day to timed (#570's direction)", true, .thisEvent, false, true, false, false),
+            ("one-off event, timed to all-day (#364 T1/T2)", false, .thisEvent, false, false, true, false),
+            ("span all through the first occurrence's own id (#428 h: span future plus applyToAll)", true, .futureEvents, true, false, true, false),
+            ("span future from an occurrence", true, .futureEvents, false, false, true, false),
+        ]
+        for (name, occurrence, span, all, before, after, refused) in rows {
+            XCTAssertEqual(refuses(onOccurrence: occurrence, span: span, applyToAll: all, storedAllDay: before, resultAllDay: after), refused, name)
+        }
     }
 
     /// The text says what was measured, that nothing was written, and points to no route that was not measured.
